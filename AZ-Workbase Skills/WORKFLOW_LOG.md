@@ -8559,3 +8559,17 @@ Now [deploy]
 > Ép kiểu `((_k: string) => true) as (_k: string) => boolean`. Chỉ sửa file test, không đổi logic.
 
 ---
+
+## [2026-11-26 23:00] | Công tắc "Hiện dạng cột Ngày" ở Xem theo Ngày (Công việc định kỳ) | [Status: Success (tsc sạch, vitest periodic-tasks + cong-viec-dinh-ky 28 pass; chưa thử trên trình duyệt)]
+
+**Actor:** Agent
+**Files Changed:**
+- `frontend/src/components/periodic-tasks/PeriodicTaskSheetTable.tsx` — prop `dayColumn`: 1 bảng chung, cột NGÀY gộp dòng theo ngày (thứ + ngày, tag "Hôm nay", "x/y đã xong"), bỏ cột NGÀY THỰC HIỆN; bên trong vẫn gom theo người phụ trách
+- `frontend/src/components/periodic-tasks/PeriodicTasksAgendaView.tsx` — prop `dayColumn` (bật thì bỏ Collapse theo ngày, render bảng chung)
+- `frontend/src/app/(dashboard)/cong-viec-dinh-ky/page.tsx` — state `agendaDayColumn` + Switch "Hiện dạng cột Ngày" CHỈ hiện khi `view === 'agenda'`
+- `PeriodicTaskSheetTable.test.tsx` — 2 test mới
+
+**Notes:**
+> - Mặc định tắt (giữ nguyên giao diện cũ). Không đổi dữ liệu/RBAC/nút thao tác, không BE, không migration. Trạng thái công tắc chưa lưu qua lần tải lại trang.
+
+---

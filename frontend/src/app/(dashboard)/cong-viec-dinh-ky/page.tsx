@@ -380,6 +380,8 @@ function PeriodicTasksPageContent() {
     // Nút thao tác chỉ-icon: 1 toggle DUY NHẤT cho mọi view (Bảng/Ngày/Kanban), mặc định BẬT.
     // Tách biệt hoàn toàn với chế độ mật độ card Kanban (Tự động/Mở rộng/Thu gọn).
     const [iconActions, setIconActions] = useState(true);
+    // Chỉ cho view 'agenda' (Xem theo Ngày): bật = 1 bảng chung có cột NGÀY thay vì panel gập theo ngày.
+    const [agendaDayColumn, setAgendaDayColumn] = useState(false);
 
     const { data, isLoading, isFetching } = usePeriodicTasks(filters, view === 'table');
     const tasks = data?.data ?? [];
@@ -1465,6 +1467,12 @@ function PeriodicTasksPageContent() {
                     <Text type="secondary" style={{ fontSize: 12 }}>Nút thao tác gọn (chỉ icon)</Text>
                 </span>
             )}
+            {view === 'agenda' && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <Switch size="small" checked={agendaDayColumn} onChange={setAgendaDayColumn} />
+                    <Text type="secondary" style={{ fontSize: 12 }}>Hiện dạng cột Ngày</Text>
+                </span>
+            )}
             </div>
 
             {view === 'table' && (
@@ -1502,6 +1510,7 @@ function PeriodicTasksPageContent() {
             {view === 'agenda' && (
                 <PeriodicTasksAgendaView
                     iconActions={iconActions}
+                    dayColumn={agendaDayColumn}
                     tasks={viewTasks}
                     loading={viewBusy}
                     chains={chains}

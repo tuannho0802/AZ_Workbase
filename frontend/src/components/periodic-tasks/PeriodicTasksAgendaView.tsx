@@ -33,6 +33,8 @@ export interface PeriodicTasksAgendaViewProps extends ActionHandlers {
     loading?: boolean;
     /** Nút thao tác chỉ icon - do toggle ở page quyết định. */
     iconActions?: boolean;
+    /** Bật = bỏ các panel gập theo ngày, hiện 1 bảng duy nhất có cột NGÀY (toggle ở page). Mặc định tắt. */
+    dayColumn?: boolean;
     /** Phase 8 - chuỗi liên kết đã tính từ TOÀN BỘ `tasks` (không chỉ trong
      * 1 ngày) - Agenda tự sắp lại thành viên LIỀN NHAU trong TỪNG panel
      * ngày (2 Task cùng chuỗi nhưng khác ngày sẽ KHÔNG được nối - chỉ hiện
@@ -63,7 +65,7 @@ export interface PeriodicTasksAgendaViewProps extends ActionHandlers {
  * filter từ trang cha (`cong-viec-dinh-ky/page.tsx`), mirror đúng nguyên tắc
  * "FE chỉ việc gọi bình thường" ở JSDoc đầu file đó.
  */
-export function PeriodicTasksAgendaView({ tasks, loading, chains, resolveChainTask, iconActions = true, ...actions }: PeriodicTasksAgendaViewProps) {
+export function PeriodicTasksAgendaView({ tasks, loading, chains, resolveChainTask, iconActions = true, dayColumn = false, ...actions }: PeriodicTasksAgendaViewProps) {
     const groups = useMemo(() => {
         const map = new Map<string, PeriodicTask[]>();
         for (const t of tasks) {
@@ -107,6 +109,32 @@ export function PeriodicTasksAgendaView({ tasks, loading, chains, resolveChainTa
 
     if (groups.length === 0) {
         return <Empty description="Không có Công việc nào khớp bộ lọc" style={{ padding: 48 }} />;
+    }
+
+    if (dayColumn) {
+        // NEW (2026-11-26): 1 bảng chung, cột NGÀY gộp dòng thay cho panel gập theo ngày.
+        return (
+            <PeriodicTaskSheetTable
+                tasks={tasks}
+                dayColumn
+                chains={chains}
+                resolveChainTask={resolveChainTask}
+                iconActions={iconActions}
+                canEdit={actions.canEdit}
+                canEditLocked={actions.canEditLocked}
+                canApprove={actions.canApprove}
+                canDelete={actions.canDelete}
+                onLink={actions.onLink}
+                onChecklist={actions.onChecklist}
+                onCustomers={actions.onCustomers}
+                onAudit={actions.onAudit}
+                onEdit={actions.onEdit}
+                onLock={actions.onLock}
+                onUnlock={actions.onUnlock}
+                onDelete={actions.onDelete}
+                isUnlocking={actions.isUnlocking}
+            />
+        );
     }
 
     const todayKey = dayjs().format('YYYY-MM-DD');

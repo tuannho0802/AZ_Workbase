@@ -51,4 +51,28 @@ describe('PeriodicTaskSheetTable', () => {
         render(<PeriodicTaskSheetTable {...props} tasks={[mk(1, 1, 'A', { status: { id: 9, code: 'done', name: 'Hoàn thành', color: '#0050b3', isDoneState: true } as PeriodicTask['status'] })]} />);
         expect(screen.getByText('Đã xong')).toBeInTheDocument();
     });
+
+    describe('dayColumn (bảng chung có cột NGÀY)', () => {
+        const tasks = [
+            mk(1, 1, 'A', { periodStartDate: '2026-11-26' }),
+            mk(2, 2, 'B', { periodStartDate: '2026-11-25', status: { id: 9, code: 'done', name: 'Hoàn thành', color: '#0050b3', isDoneState: true } as PeriodicTask['status'] }),
+            mk(3, 1, 'A', { periodStartDate: '2026-11-25' }),
+        ];
+        it('mặc định (tắt) KHÔNG có cột NGÀY, vẫn có NGÀY THỰC HIỆN', () => {
+            render(<PeriodicTaskSheetTable {...props} tasks={tasks} />);
+            expect(screen.queryByRole('columnheader', { name: 'NGÀY' })).toBeNull();
+            expect(screen.getByRole('columnheader', { name: 'NGÀY THỰC HIỆN' })).toBeInTheDocument();
+        });
+        it('bật: thêm cột NGÀY, bỏ NGÀY THỰC HIỆN, gộp dòng theo ngày tăng dần, đếm đã xong', () => {
+            const { container } = render(<PeriodicTaskSheetTable {...props} tasks={tasks} dayColumn />);
+            expect(screen.getByRole('columnheader', { name: 'NGÀY' })).toBeInTheDocument();
+            expect(screen.queryByRole('columnheader', { name: 'NGÀY THỰC HIỆN' })).toBeNull();
+            const dates = screen.getAllByText(/^\d{2}\/11\/2026$/).map((e) => e.textContent);
+            // 25/11 (2 việc) đứng trước 26/11 (1 việc); chỉ in 1 lần/ngày (ô gộp) + deadline không trùng định dạng này vì 2099
+            expect(dates).toEqual(['25/11/2026', '26/11/2026']);
+            expect(container.querySelectorAll('td[rowspan="2"]').length).toBeGreaterThanOrEqual(1);
+            expect(screen.getByText('1/2 đã xong')).toBeInTheDocument();
+            expect([1, 2, 3].every((i) => screen.getByTestId(`act-${i}`))).toBe(true);
+        });
+    });
 });

@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { Tag, Tooltip, Typography, theme } from 'antd';
 import { LockOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import 'dayjs/locale/vi';
 import type { PeriodicTask } from '@/lib/api/periodic-tasks.api';
 import { TaskActionsBar, TaskActionsBarProps } from './TaskActionsBar';
 import { TaskChainBadge } from './TaskTitlePill';
@@ -24,11 +25,21 @@ export interface PeriodicTaskSheetTableProps extends ActionHandlers {
     /** Task của ĐÚNG 1 ngày (panel Agenda). */
     tasks: PeriodicTask[];
     iconActions?: boolean;
+    /** Chế độ "Cột ngày": `tasks` có thể nhiều ngày - gộp thành 1 bảng duy nhất, cột NGÀY (ô gộp dòng theo ngày) ở đầu
+     * thay cho 1 panel/ngày; bỏ cột "NGÀY THỰC HIỆN" vì đã trùng cột NGÀY. Mặc định tắt = bảng của đúng 1 ngày. */
+    dayColumn?: boolean;
     chains?: Map<number, TaskChainInfo>;
     resolveChainTask?: (taskId: number) => Pick<PeriodicTask, 'title' | 'periodStartDate'> | undefined;
 }
 
+const DAY_HEADER = 'NGÀY';
 const HEADERS = ['TÊN', 'NỘI DUNG CÔNG VIỆC', 'TIẾN ĐỘ CÔNG VIỆC', 'LINK SẢN PHẨM', 'GHI CHÚ', 'NGÀY THỰC HIỆN', 'DEADLINE', 'TÌNH TRẠNG', 'THAO TÁC'] as const;
+
+/** "Thứ Hai, 23/11/2026" - viết hoa chữ cái đầu mỗi từ của thứ (dayjs vi trả "thứ hai"). */
+function formatDayLabel(dateKey: string): { weekday: string; date: string } {
+    const weekday = dayjs(dateKey).locale('vi').format('dddd').replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+    return { weekday, date: dayjs(dateKey).format('DD/MM/YYYY') };
+}
 
 /** Ô "Tình trạng": Đã xong / Quá hạn N ngày / Quá deadline / Trong hạn (cùng ngưỡng với cờ quá hạn ở TaskMiniCard). */
 function TaskState({ task }: { task: PeriodicTask }) {
@@ -45,12 +56,26 @@ function TaskState({ task }: { task: PeriodicTask }) {
  * mỗi Task 1 dòng: Nội dung | Tiến độ (ô tô màu trạng thái) | Link sản phẩm (field `productLink`, chỉ hiện khi có) | Ghi chú | Ngày thực hiện |
  * Deadline | Tình trạng | Thao tác. Chỉ đổi cách HIỂN THỊ - dữ liệu/RBAC/nút thao tác giữ nguyên (TaskActionsBar dùng chung).
  */
-export function PeriodicTaskSheetTable({ tasks, iconActions = true, chains, resolveChainTask, ...actions }: PeriodicTaskSheetTableProps) {
+export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = false, chains, resolveChainTask, ...actions }: PeriodicTaskSheetTableProps) {
     const { token } = theme.useToken();
-    const groups = useMemo(() => {
-        const ordered = chains ? sortTasksByPeriodHierarchy(tasks, chains) : tasks;
-        return groupTasksByAssignee(ordered);
-    }, [tasks, chains]);
+    // Mỗi block = 1 nhóm hàng có ô NGÀY gộp dòng. Chế độ thường: 1 block duy nhất (không có cột ngày);
+    // chế độ Cột ngày: mỗi ngày 1 block (tăng dần), bên trong vẫn gom theo Người phụ trách chính như cũ.
+    const blocks = useMemo(() => {
+        const build = (list: PeriodicTask[]) => groupTasksByAssignee(chains ? sortTasksByPeriodHierarchy(list, chains) : list);
+        if (!dayColumn) return [{ dayKey: null as string | null, count: tasks.length, groups: build(tasks) }];
+        const byDay = new Map<string, PeriodicTask[]>();
+        for (const t of tasks) {
+            const key = dayjs(t.periodStartDate).format('YYYY-MM-DD');
+            const arr = byDay.get(key) ?? [];
+            arr.push(t);
+            byDay.set(key, arr);
+        }
+        return Array.from(byDay.entries())
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .map(([dayKey, list]) => ({ dayKey: dayKey as string | null, count: list.length, groups: build(list) }));
+    }, [tasks, chains, dayColumn]);
+    const headers = dayColumn ? [DAY_HEADER, ...HEADERS.filter((h) => h !== 'NGÀY THỰC HIỆN')] : HEADERS;
+    const todayKey = dayjs().format('YYYY-MM-DD');
 
     const border = `1px solid ${token.colorBorder}`;
     const th: React.CSSProperties = { border, padding: '6px 8px', background: token.colorFillTertiary, fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap' };
@@ -58,16 +83,17 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, chains, reso
 
     return (
         <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', minWidth: 1000, borderCollapse: 'collapse', fontSize: 13 }}>
+            <table style={{ width: '100%', minWidth: dayColumn ? 1100 : 1000, borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                     <tr>
-                        {HEADERS.map((h) => (
+                        {headers.map((h) => (
                             <th key={h} style={th}>{h}</th>
                         ))}
                     </tr>
                 </thead>
                 <tbody>
-                    {groups.map((g) =>
+                    {blocks.map((block) =>
+                        block.groups.map((g, gIdx) =>
                         g.tasks.map((task, idx) => {
                             const productUrl = safeHttpUrl(task.productLink); // chỉ hiện khi CÓ link hợp lệ
                             const chain = chains?.get(task.id);
@@ -75,6 +101,16 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, chains, reso
                             const secondary = task.secondaryAssignees ?? [];
                             return (
                                 <tr key={task.id}>
+                                    {block.dayKey && gIdx === 0 && idx === 0 && (
+                                        <td rowSpan={block.count} style={{ ...td, textAlign: 'center', minWidth: 120, background: token.colorFillQuaternary }}>
+                                            <div style={{ fontWeight: 700 }}>{formatDayLabel(block.dayKey).weekday}</div>
+                                            <div style={{ whiteSpace: 'nowrap' }}>{formatDayLabel(block.dayKey).date}</div>
+                                            {block.dayKey === todayKey && <Tag color="blue" style={{ margin: '4px 0 0' }}>Hôm nay</Tag>}
+                                            <div style={{ color: token.colorTextSecondary, fontSize: 12 }}>
+                                                {block.groups.reduce((n, grp) => n + grp.tasks.filter((t) => t.status?.isDoneState).length, 0)}/{block.count} đã xong
+                                            </div>
+                                        </td>
+                                    )}
                                     {idx === 0 && (
                                         <td rowSpan={g.tasks.length} style={{ ...td, background: sheetNameColor(g.assigneeId), color: '#fff', fontWeight: 700, textAlign: 'center', minWidth: 110 }}>
                                             {g.assigneeName.toUpperCase()}
@@ -110,7 +146,9 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, chains, reso
                                         )}
                                     </td>
                                     <td style={{ ...td, minWidth: 140 }}>{task.note ? <LinkifiedText text={task.note} /> : null}</td>
-                                    <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>{dayjs(task.periodStartDate).format('DD/MM/YYYY')}</td>
+                                    {!dayColumn && (
+                                        <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>{dayjs(task.periodStartDate).format('DD/MM/YYYY')}</td>
+                                    )}
                                     <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>{dayjs(task.periodEndDate).format('DD/MM/YYYY')}</td>
                                     <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}><TaskState task={task} /></td>
                                     <td style={{ ...td, minWidth: 120 }}>
@@ -136,6 +174,7 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, chains, reso
                                 </tr>
                             );
                         }),
+                        ),
                     )}
                 </tbody>
             </table>
