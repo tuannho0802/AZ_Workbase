@@ -38,7 +38,10 @@
     "b2:test-presign": "ts-node -r tsconfig-paths/register scripts/test-b2-presign.ts",
     "guides:sync": "ts-node -r tsconfig-paths/register scripts/guides-sync.ts",
     "perf:fanpage": "ts-node -r tsconfig-paths/register scripts/perf-fanpage.ts",
-    "templates:generate": "ts-node -r tsconfig-paths/register scripts/generate-import-templates.ts"
+    "templates:generate": "ts-node -r tsconfig-paths/register scripts/generate-import-templates.ts",
+    "db:local-bootstrap": "ts-node -r tsconfig-paths/register scripts/local-db-bootstrap.ts",
+    "seed:fanpage-kpi-demo": "ts-node -r tsconfig-paths/register scripts/seed-fanpage-kpi-demo.ts",
+    "kpi:bot-demo": "ts-node -r tsconfig-paths/register scripts/fanpage-kpi-bot-demo.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1127.0",

@@ -248,6 +248,8 @@ export default function DashboardLayout({
       newKey = 'security-activity';
     } else if (pathname.includes('/system-health')) {
       newKey = 'system-health';
+    } else if (pathname.includes('/bao-cao-kpi-fanpage')) {
+      newKey = 'bao-cao-kpi-fanpage';
     } else if (pathname.includes('/chia-data')) {
       newKey = 'chia-data';
     } else if (pathname.includes('/customers/reports/invalid-data')) {
