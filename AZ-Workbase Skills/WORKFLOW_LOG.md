@@ -8573,3 +8573,17 @@ Now [deploy]
 > - Mặc định tắt (giữ nguyên giao diện cũ). Không đổi dữ liệu/RBAC/nút thao tác, không BE, không migration. Trạng thái công tắc chưa lưu qua lần tải lại trang.
 
 ---
+
+## [2026-11-30 12:00] | Sửa nhanh ngay trên ô ở bảng "Xem theo Ngày" (Công việc định kỳ) | [Status: Success (tsc sạch ngoài 4 lỗi logo.png có sẵn, vitest periodic-tasks + app 112 pass; chưa thử trên trình duyệt)]
+
+**Actor:** Agent
+**Files Changed:**
+- `frontend/src/components/periodic-tasks/TaskInlineEdit.tsx` (MỚI) — `InlineTextCell` (Tên/Mô tả/Link/Ghi chú), `InlineStatusSelect` (Tiến độ), `InlineDateCell`, `InlineTimeCell`
+- `frontend/src/lib/hooks/useInlineTaskSave.ts` (MỚI) — lưu từng ô bằng `mutateAsync`, giữ Guard checklist 409
+- `frontend/src/components/periodic-tasks/PeriodicTaskSheetTable.tsx` — props `onInlineSave`/`statuses`; ô Nội dung tách Tên + Mô tả; Tiến độ = Select; Link/Ghi chú nhập nhanh; Ngày thực hiện + Deadline (ngày + giờ) chọn nhanh; Tình trạng giữ nguyên (tự động)
+- `PeriodicTasksAgendaView.tsx`, `cong-viec-dinh-ky/page.tsx` — nối prop; `PeriodicTaskSheetTable.test.tsx` — 10 test mới
+
+**Notes:**
+> - Quyền: chỉ sửa được khi `canEdit` và (Task không khoá hoặc có `edit_locked`) - cùng điều kiện nút Sửa; BE vẫn kiểm scope. Không BE, không migration. Dời Ngày thực hiện quá Deadline -> tự dời Deadline giữ nguyên độ dài kỳ.
+
+---

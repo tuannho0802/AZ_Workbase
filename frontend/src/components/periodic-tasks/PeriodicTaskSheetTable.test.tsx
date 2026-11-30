@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { PeriodicTask } from '@/lib/api/periodic-tasks.api';
 import { PeriodicTaskSheetTable } from './PeriodicTaskSheetTable';
 
@@ -73,6 +74,127 @@ describe('PeriodicTaskSheetTable', () => {
             expect(container.querySelectorAll('td[rowspan="2"]').length).toBeGreaterThanOrEqual(1);
             expect(screen.getByText('1/2 đã xong')).toBeInTheDocument();
             expect([1, 2, 3].every((i) => screen.getByTestId(`act-${i}`))).toBe(true);
+        });
+    });
+
+    describe('sửa nhanh ngay trên ô (onInlineSave)', () => {
+        const statuses = [
+            { id: 1, code: 'doing', name: 'Đang làm', color: '#52c41a', sortOrder: 2, isDoneState: false },
+            { id: 2, code: 'todo', name: 'To-Do', color: '#faad14', sortOrder: 1, isDoneState: false },
+        ] as never;
+        const setup = (task: PeriodicTask, extra: Record<string, unknown> = {}) => {
+            const onInlineSave = vi.fn().mockResolvedValue(true);
+            render(<PeriodicTaskSheetTable {...props} tasks={[task]} statuses={statuses} onInlineSave={onInlineSave} {...extra} />);
+            return onInlineSave;
+        };
+
+        it('không truyền onInlineSave -> không có ô sửa nhanh (bảng chỉ đọc như cũ)', () => {
+            render(<PeriodicTaskSheetTable {...props} tasks={[mk(1, 1, 'A')]} />);
+            expect(screen.queryByRole('button', { name: 'Sửa tên công việc' })).toBeNull();
+            expect(screen.queryByRole('combobox')).toBeNull();
+        });
+
+        it('Tên và Mô tả sửa tách riêng: Enter lưu đúng field', async () => {
+            const user = userEvent.setup();
+            const task = mk(1, 1, 'A', { description: 'mô tả cũ' });
+            const onInlineSave = setup(task);
+            await user.click(screen.getByRole('button', { name: 'Sửa tên công việc' }));
+            const title = screen.getByRole('textbox', { name: 'tên công việc' });
+            await user.clear(title);
+            await user.type(title, 'Tên mới{Enter}');
+            await waitFor(() => expect(onInlineSave).toHaveBeenCalledWith(task, { title: 'Tên mới' }));
+
+            await user.click(screen.getByRole('button', { name: 'Sửa mô tả' }));
+            const desc = screen.getByRole('textbox', { name: 'mô tả' });
+            await user.clear(desc);
+            await user.type(desc, 'mô tả mới{Enter}');
+            await waitFor(() => expect(onInlineSave).toHaveBeenCalledWith(task, { description: 'mô tả mới' }));
+        });
+
+        it('Tên không được để trống -> báo lỗi, không gọi lưu; Esc huỷ', async () => {
+            const user = userEvent.setup();
+            const onInlineSave = setup(mk(1, 1, 'A'));
+            await user.click(screen.getByRole('button', { name: 'Sửa tên công việc' }));
+            await user.clear(screen.getByRole('textbox', { name: 'tên công việc' }));
+            await user.keyboard('{Enter}');
+            expect(screen.getByText('Không được để trống')).toBeInTheDocument();
+            await user.keyboard('{Escape}');
+            expect(onInlineSave).not.toHaveBeenCalled();
+            expect(screen.getByText('Việc 1')).toBeInTheDocument();
+        });
+
+        it('không đổi gì -> không gọi API', async () => {
+            const user = userEvent.setup();
+            const onInlineSave = setup(mk(1, 1, 'A', { note: 'giữ nguyên' }));
+            await user.click(screen.getByRole('button', { name: 'Sửa ghi chú' }));
+            await user.keyboard('{Enter}');
+            expect(onInlineSave).not.toHaveBeenCalled();
+        });
+
+        it('Link sản phẩm: sai định dạng bị chặn; xoá trống gửi null; hợp lệ gửi nguyên chuỗi', async () => {
+            const user = userEvent.setup();
+            const task = mk(1, 1, 'A', { productLink: 'https://a.com/x.mp4' });
+            const onInlineSave = setup(task);
+            await user.click(screen.getByRole('button', { name: 'Sửa link sản phẩm' }));
+            const input = screen.getByRole('textbox', { name: 'link sản phẩm' });
+            await user.clear(input);
+            await user.type(input, 'abc{Enter}');
+            expect(screen.getByText(/phải bắt đầu bằng http/)).toBeInTheDocument();
+            expect(onInlineSave).not.toHaveBeenCalled();
+
+            await user.clear(input);
+            await user.type(input, 'https://b.com/y{Enter}');
+            await waitFor(() => expect(onInlineSave).toHaveBeenCalledWith(task, { productLink: 'https://b.com/y' }));
+
+            await user.click(screen.getByRole('button', { name: 'Sửa link sản phẩm' }));
+            await user.clear(screen.getByRole('textbox', { name: 'link sản phẩm' }));
+            await user.keyboard('{Enter}');
+            await waitFor(() => expect(onInlineSave).toHaveBeenLastCalledWith(task, { productLink: null }));
+        });
+
+        it('bấm vào link sản phẩm KHÔNG vào chế độ sửa', async () => {
+            const user = userEvent.setup();
+            setup(mk(1, 1, 'A', { productLink: 'https://a.com/x.mp4' }));
+            await user.click(screen.getByRole('link', { name: 'x.mp4' }));
+            expect(screen.queryByRole('textbox', { name: 'link sản phẩm' })).toBeNull();
+        });
+
+        it('lưu thất bại (false) -> ô giữ chế độ sửa để thử lại', async () => {
+            const user = userEvent.setup();
+            const onInlineSave = setup(mk(1, 1, 'A'));
+            onInlineSave.mockResolvedValue(false);
+            await user.click(screen.getByRole('button', { name: 'Sửa ghi chú' }));
+            await user.type(screen.getByRole('textbox', { name: 'ghi chú' }), 'abc{Enter}');
+            await waitFor(() => expect(onInlineSave).toHaveBeenCalled());
+            expect(screen.getByRole('textbox', { name: 'ghi chú' })).toBeInTheDocument();
+        });
+
+        it('Task khoá mà thiếu quyền sửa khi khoá / không có quyền sửa -> chỉ đọc', () => {
+            const { unmount } = render(
+                <PeriodicTaskSheetTable {...props} canEditLocked={false} tasks={[mk(1, 1, 'A', { isLocked: true })]} statuses={statuses} onInlineSave={vi.fn()} />,
+            );
+            expect(screen.queryByRole('button', { name: 'Sửa tên công việc' })).toBeNull();
+            expect(screen.queryByRole('combobox')).toBeNull();
+            unmount();
+            render(<PeriodicTaskSheetTable {...props} canEdit={false} tasks={[mk(2, 1, 'A')]} statuses={statuses} onInlineSave={vi.fn()} />);
+            expect(screen.queryByRole('button', { name: 'Sửa tên công việc' })).toBeNull();
+        });
+
+        it('Tiến độ: Select đổi trạng thái gửi statusId', async () => {
+            const user = userEvent.setup();
+            const task = mk(1, 1, 'A', { status: { id: 1, code: 'doing', name: 'Đang làm', color: '#52c41a', isDoneState: false } as PeriodicTask['status'] });
+            const onInlineSave = setup(task);
+            await user.click(screen.getByRole('combobox', { name: 'Đổi tiến độ công việc' }));
+            const option = await screen.findByText('To-Do', { selector: '.ant-select-item-option-content *' }).catch(() => screen.findByText('To-Do'));
+            await user.click(option);
+            await waitFor(() => expect(onInlineSave).toHaveBeenCalledWith(task, { statusId: 2 }));
+        });
+
+        it('Deadline & Ngày thực hiện: hiện ô chọn ngày/giờ với giá trị hiện tại (giờ mặc định 23:59)', () => {
+            setup(mk(1, 1, 'A'));
+            expect(screen.getByDisplayValue('26/11/2026')).toBeInTheDocument(); // Ngày thực hiện
+            expect(screen.getByDisplayValue('26/11/2099')).toBeInTheDocument(); // Deadline
+            expect(screen.getByDisplayValue('23:59')).toBeInTheDocument();
         });
     });
 });

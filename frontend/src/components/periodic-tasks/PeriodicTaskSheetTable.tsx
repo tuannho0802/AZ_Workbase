@@ -5,7 +5,10 @@ import { Tag, Tooltip, Typography, theme } from 'antd';
 import { LockOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
-import type { PeriodicTask } from '@/lib/api/periodic-tasks.api';
+import type { PeriodicTask, UpdatePeriodicTaskPayload } from '@/lib/api/periodic-tasks.api';
+import type { PeriodicTaskStatus } from '@/lib/api/periodic-task-statuses.api';
+import type { InlineTaskSave } from '@/lib/hooks/useInlineTaskSave';
+import { InlineDateCell, InlineStatusSelect, InlineTextCell, InlineTimeCell, validateProductLink } from './TaskInlineEdit';
 import { TaskActionsBar, TaskActionsBarProps } from './TaskActionsBar';
 import { TaskChainBadge } from './TaskTitlePill';
 import { TaskTimeLog } from './TaskTimeLog';
@@ -31,6 +34,10 @@ export interface PeriodicTaskSheetTableProps extends ActionHandlers {
     dayColumn?: boolean;
     chains?: Map<number, TaskChainInfo>;
     resolveChainTask?: (taskId: number) => Pick<PeriodicTask, 'title' | 'periodStartDate'> | undefined;
+    /** Sửa nhanh ngay trên ô (Tên/Mô tả/Tiến độ/Link/Ghi chú/Ngày thực hiện/Deadline). Thiếu prop này = bảng chỉ đọc như cũ. */
+    onInlineSave?: InlineTaskSave;
+    /** Danh sách trạng thái cho Select ở ô TIẾN ĐỘ (cần cùng `onInlineSave`). */
+    statuses?: PeriodicTaskStatus[];
 }
 
 const DAY_HEADER = 'NGÀY';
@@ -57,7 +64,7 @@ function TaskState({ task }: { task: PeriodicTask }) {
  * mỗi Task 1 dòng: Nội dung | Tiến độ (ô tô màu trạng thái) | Link sản phẩm (field `productLink`, chỉ hiện khi có) | Ghi chú | Ngày thực hiện |
  * Deadline | Tình trạng | Thao tác. Chỉ đổi cách HIỂN THỊ - dữ liệu/RBAC/nút thao tác giữ nguyên (TaskActionsBar dùng chung).
  */
-export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = false, chains, resolveChainTask, ...actions }: PeriodicTaskSheetTableProps) {
+export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = false, chains, resolveChainTask, onInlineSave, statuses = [], ...actions }: PeriodicTaskSheetTableProps) {
     const { token } = theme.useToken();
     // Mỗi block = 1 nhóm hàng có ô NGÀY gộp dòng. Chế độ thường: 1 block duy nhất (không có cột ngày);
     // chế độ Cột ngày: mỗi ngày 1 block (tăng dần), bên trong vẫn gom theo Người phụ trách chính như cũ.
@@ -78,6 +85,17 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
     const headers = dayColumn ? [DAY_HEADER, ...HEADERS.filter((h) => h !== 'NGÀY THỰC HIỆN')] : HEADERS;
     const todayKey = dayjs().format('YYYY-MM-DD');
 
+    // Cùng điều kiện với nút Sửa ở TaskActionsBar: có quyền sửa VÀ (Task không khoá HOẶC có quyền sửa khi khoá). BE vẫn kiểm scope own/department/all.
+    const isEditable = (task: PeriodicTask) => !!onInlineSave && actions.canEdit && !(task.isLocked && !actions.canEditLocked);
+    const save = (task: PeriodicTask, patch: UpdatePeriodicTaskPayload) => onInlineSave!(task, patch);
+    // Dời Ngày thực hiện quá Deadline -> dời luôn Deadline giữ nguyên độ dài kỳ (BE chặn end < start).
+    const saveStartDate = (task: PeriodicTask, next: string) => {
+        const end = dayjs(task.periodEndDate);
+        if (!dayjs(next).isAfter(end, 'day')) return save(task, { periodStartDate: next });
+        const span = end.diff(dayjs(task.periodStartDate), 'day');
+        return save(task, { periodStartDate: next, periodEndDate: dayjs(next).add(span, 'day').format('YYYY-MM-DD') });
+    };
+
     const border = `1px solid ${token.colorBorder}`;
     const th: React.CSSProperties = { border, padding: '6px 8px', background: token.colorFillTertiary, fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap' };
     const td: React.CSSProperties = { border, padding: '6px 8px', verticalAlign: 'middle', wordBreak: 'break-word' };
@@ -96,7 +114,6 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                     {blocks.map((block) =>
                         block.groups.map((g, gIdx) =>
                         g.tasks.map((task, idx) => {
-                            const productUrl = safeHttpUrl(task.productLink); // chỉ hiện khi CÓ link hợp lệ
                             const chain = chains?.get(task.id);
                             const statusColor = resolveEntityColor(task.status?.color);
                             const secondary = task.secondaryAssignees ?? [];
@@ -117,9 +134,21 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                             {g.assigneeName.toUpperCase()}
                                         </td>
                                     )}
-                                    <td style={{ ...td, background: getTaskCardBackground(task.color), minWidth: 220 }}>
+                                    <td style={{ ...td, background: getTaskCardBackground(task.color), minWidth: 240 }}>
                                         <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                                            <Text strong style={{ whiteSpace: 'pre-wrap' }}>{task.title}</Text>
+                                            <div style={{ flex: 1, minWidth: 120 }}>
+                                                <InlineTextCell
+                                                    value={task.title}
+                                                    editable={isEditable(task)}
+                                                    label="tên công việc"
+                                                    placeholder="Nhập tên công việc"
+                                                    multiline
+                                                    required
+                                                    maxLength={255}
+                                                    onSave={(v) => save(task, { title: v })}
+                                                    renderView={(v) => <Text strong style={{ whiteSpace: 'pre-wrap' }}>{v}</Text>}
+                                                />
+                                            </div>
                                             {task.isLocked && (
                                                 <Tooltip title="Đã khoá">
                                                     <LockOutlined aria-label="Đã khoá" style={{ color: token.colorTextSecondary }} />
@@ -127,42 +156,96 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                             )}
                                             {chain && resolveChainTask && <TaskChainBadge chain={chain} currentTaskId={task.id} resolveTask={resolveChainTask} />}
                                         </div>
-                                        {task.description && (
-                                            <div style={{ color: token.colorTextSecondary, whiteSpace: 'pre-wrap' }}>
-                                                <LinkifiedText text={task.description} />
-                                            </div>
-                                        )}
+                                        <InlineTextCell
+                                            value={task.description}
+                                            editable={isEditable(task)}
+                                            label="mô tả"
+                                            placeholder="Thêm mô tả…"
+                                            multiline
+                                            onSave={(v) => save(task, { description: v })}
+                                            renderView={(v) => (
+                                                <div style={{ color: token.colorTextSecondary, whiteSpace: 'pre-wrap' }}>
+                                                    <LinkifiedText text={v} />
+                                                </div>
+                                            )}
+                                        />
                                         {secondary.length > 0 && (
                                             <div style={{ color: token.colorTextSecondary, fontSize: 12 }}>Phụ trách phụ: {secondary.map((u) => u.name).join(', ')}</div>
                                         )}
                                     </td>
-                                    <td style={{ ...td, background: statusColor, color: '#fff', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase', minWidth: 120 }}>
-                                        {task.status?.name ?? '—'}
+                                    <td style={{ ...td, background: statusColor, color: '#fff', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase', minWidth: 140 }}>
+                                        <InlineStatusSelect
+                                            current={task.status}
+                                            statuses={statuses}
+                                            editable={isEditable(task) && statuses.length > 0}
+                                            onSave={(statusId) => save(task, { statusId })}
+                                        />
                                     </td>
-                                    <td style={{ ...td, minWidth: 150 }}>
-                                        {productUrl && (
-                                            <a href={productUrl} target="_blank" rel="noopener noreferrer" title={productUrl} style={{ textDecoration: 'underline' }}>
-                                                {linkLabel(productUrl)}
-                                            </a>
-                                        )}
+                                    <td style={{ ...td, minWidth: 160 }}>
+                                        <InlineTextCell
+                                            value={task.productLink}
+                                            editable={isEditable(task)}
+                                            label="link sản phẩm"
+                                            placeholder="Dán link sản phẩm…"
+                                            maxLength={1000}
+                                            validate={validateProductLink}
+                                            onSave={(v) => save(task, { productLink: v === '' ? null : v })}
+                                            renderView={(v) => {
+                                                const url = safeHttpUrl(v); // chỉ hiện dạng link khi hợp lệ
+                                                return url ? (
+                                                    <a href={url} target="_blank" rel="noopener noreferrer" title={url} style={{ textDecoration: 'underline' }}>
+                                                        {linkLabel(url)}
+                                                    </a>
+                                                ) : (
+                                                    <span style={{ wordBreak: 'break-all' }}>{v}</span> // link cũ không hợp lệ: hiện chữ thường (không href) để người dùng sửa
+                                                );
+                                            }}
+                                        />
                                     </td>
-                                    <td style={{ ...td, minWidth: 140 }}>{task.note ? <LinkifiedText text={task.note} /> : null}</td>
+                                    <td style={{ ...td, minWidth: 160 }}>
+                                        <InlineTextCell
+                                            value={task.note}
+                                            editable={isEditable(task)}
+                                            label="ghi chú"
+                                            placeholder="Thêm ghi chú…"
+                                            multiline
+                                            onSave={(v) => save(task, { note: v })}
+                                            renderView={(v) => <LinkifiedText text={v} />}
+                                        />
+                                    </td>
                                     {!dayColumn && (
                                         <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>
-                                            <div>{dayjs(task.periodStartDate).format('DD/MM/YYYY')}</div>
+                                            <InlineDateCell
+                                                value={task.periodStartDate}
+                                                editable={isEditable(task)}
+                                                label="ngày thực hiện"
+                                                onSave={(v) => saveStartDate(task, v)}
+                                            />
                                             <TaskTimeLog task={task} />
                                         </td>
                                     )}
                                     <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>
-                                            <div>{dayjs(task.periodEndDate).format('DD/MM/YYYY')}</div>
-                                            <Tag
-                                                color="red"
-                                                variant="filled"
-                                                style={{ marginInlineEnd: 0, fontWeight: 600 }}
-                                            >
-                                                {task.periodEndTime ? task.periodEndTime.slice(0, 5) : '23:59'}
-                                            </Tag>
-                                        </td>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
+                                            <InlineDateCell
+                                                value={task.periodEndDate}
+                                                editable={isEditable(task)}
+                                                label="ngày deadline"
+                                                disabledDate={(d) => d.isBefore(dayjs(task.periodStartDate), 'day')}
+                                                onSave={(v) => save(task, { periodEndDate: v })}
+                                            />
+                                            <InlineTimeCell
+                                                value={task.periodEndTime ? task.periodEndTime.slice(0, 5) : '23:59'}
+                                                editable={isEditable(task)}
+                                                label="giờ deadline"
+                                                onSave={(v) => save(task, { periodEndTime: v })}
+                                                renderView={(v) => (
+                                                    <Tag color="red" variant="filled" style={{ marginInlineEnd: 0, fontWeight: 600 }}>
+                                                        {v}
+                                                    </Tag>
+                                                )}
+                                            />
+                                        </div>
+                                    </td>
                                     <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}><TaskState task={task} /></td>
                                     <td style={{ ...td, minWidth: 120 }}>
                                         <TaskActionsBar

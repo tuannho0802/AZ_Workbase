@@ -45,6 +45,7 @@ import { usePeriodicTaskAssignScope } from '@/lib/hooks/usePeriodicTaskAssignSco
 import { useUsersList } from '@/lib/hooks/useUsers';
 import { usePeriodicTaskStatuses } from '@/lib/hooks/usePeriodicTaskStatuses';
 import { useGuardedUpdatePeriodicTask } from '@/lib/hooks/useGuardedUpdatePeriodicTask';
+import { useInlineTaskSave } from '@/lib/hooks/useInlineTaskSave';
 import { useCustomers } from '@/lib/hooks/useCustomers';
 import { useCustomerStatuses } from '@/lib/hooks/useCustomerStatuses';
 import { useAddTaskCustomers, useRemoveTaskCustomer } from '@/lib/hooks/usePeriodicTaskCustomers';
@@ -515,6 +516,8 @@ function PeriodicTasksPageContent() {
     const createMutation = useCreatePeriodicTask();
     // Guard checklist: đổi status trong form Sửa cũng được BE hỏi xác nhận (409) -> hook hiện hộp thoại rồi mới lưu.
     const updateMutation = useGuardedUpdatePeriodicTask();
+    // Sửa nhanh từng ô ở bảng "Xem theo Ngày" (không qua Modal Sửa).
+    const inlineSave = useInlineTaskSave();
     const deleteMutation = useDeletePeriodicTask();
 
     // Reset về trang 1 khi đổi filter (trừ chính page) để tránh trang trống.
@@ -1521,6 +1524,8 @@ function PeriodicTasksPageContent() {
                     chains={chains}
                     edges={linksData?.edges ?? []}
                     resolveChainTask={resolveChainTask}
+                    onInlineSave={inlineSave}
+                    statuses={statuses}
                     canEdit={canEdit}
                     canEditLocked={canEditLocked}
                     canApprove={canApprove}

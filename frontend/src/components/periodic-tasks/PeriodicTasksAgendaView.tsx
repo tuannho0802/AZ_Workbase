@@ -8,6 +8,8 @@ import { PeriodicTask } from '@/lib/api/periodic-tasks.api';
 import { TaskActionsBarProps } from './TaskActionsBar';
 import { PeriodicTaskSheetTable } from './PeriodicTaskSheetTable';
 import { TaskChainInfo, TaskLinkEdge } from '@/lib/utils/taskLinkChains';
+import type { PeriodicTaskStatus } from '@/lib/api/periodic-task-statuses.api';
+import type { InlineTaskSave } from '@/lib/hooks/useInlineTaskSave';
 
 dayjs.locale('vi');
 
@@ -48,6 +50,9 @@ export interface PeriodicTasksAgendaViewProps extends ActionHandlers {
      * cạnh cha-con thật, xem JSDoc `TaskChainGroupedList`). */
     edges?: TaskLinkEdge[];
     resolveChainTask?: (taskId: number) => Pick<PeriodicTask, 'title' | 'periodStartDate'> | undefined;
+    /** Sửa nhanh ngay trên bảng (xem `PeriodicTaskSheetTable`). Thiếu = bảng chỉ đọc như cũ. */
+    onInlineSave?: InlineTaskSave;
+    statuses?: PeriodicTaskStatus[];
 }
 
 /**
@@ -65,7 +70,7 @@ export interface PeriodicTasksAgendaViewProps extends ActionHandlers {
  * filter từ trang cha (`cong-viec-dinh-ky/page.tsx`), mirror đúng nguyên tắc
  * "FE chỉ việc gọi bình thường" ở JSDoc đầu file đó.
  */
-export function PeriodicTasksAgendaView({ tasks, loading, chains, resolveChainTask, iconActions = true, dayColumn = false, ...actions }: PeriodicTasksAgendaViewProps) {
+export function PeriodicTasksAgendaView({ tasks, loading, chains, resolveChainTask, iconActions = true, dayColumn = false, onInlineSave, statuses, ...actions }: PeriodicTasksAgendaViewProps) {
     const groups = useMemo(() => {
         const map = new Map<string, PeriodicTask[]>();
         for (const t of tasks) {
@@ -133,6 +138,8 @@ export function PeriodicTasksAgendaView({ tasks, loading, chains, resolveChainTa
                 onUnlock={actions.onUnlock}
                 onDelete={actions.onDelete}
                 isUnlocking={actions.isUnlocking}
+                onInlineSave={onInlineSave}
+                statuses={statuses}
             />
         );
     }
@@ -181,6 +188,8 @@ export function PeriodicTasksAgendaView({ tasks, loading, chains, resolveChainTa
                             onUnlock={actions.onUnlock}
                             onDelete={actions.onDelete}
                             isUnlocking={actions.isUnlocking}
+                            onInlineSave={onInlineSave}
+                            statuses={statuses}
                         />
                     ),
                 };
