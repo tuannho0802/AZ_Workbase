@@ -1,5 +1,6 @@
 'use client';
 
+import { ChainAssigneeText, type ChainTaskRef } from './TaskTitlePill';
 import { TaskAssignees } from './TaskAssignees';
 import { useMemo } from 'react';
 import { Calendar, Tag, Tooltip, Badge, Typography } from 'antd';
@@ -25,7 +26,7 @@ export interface PeriodicTasksCalendarViewProps {
      * ngày KHÔNG phải khối dọc liên tục nên không vẽ được đường nối như
      * Agenda - chỉ tô viền màu chuỗi lên Tag + liệt kê trong Tooltip. */
     chains?: Map<number, TaskChainInfo>;
-    resolveChainTask?: (taskId: number) => Pick<PeriodicTask, 'title' | 'periodStartDate'> | undefined;
+    resolveChainTask?: (taskId: number) => ChainTaskRef | undefined;
     /** Người dùng chuyển tháng/năm trên lịch - trang cha đổi khoảng ngày tải dữ liệu
      * sang đúng tháng đang xem (BE không bao giờ tải toàn bộ, chỉ tải khoảng đang lọc). */
     onPanelChange?: (date: Dayjs) => void;
@@ -116,6 +117,7 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                                                     <div key={id} style={{ opacity: id === task.id ? 1 : 0.8 }}>
                                                         {id === task.id ? '➤ ' : '• '}
                                                         {t ? `${t.title} (${dayjs(t.periodStartDate).format('DD/MM')})` : `Công việc #${id}`}
+                                                        {t && <ChainAssigneeText task={t} />}
                                                     </div>
                                                 );
                                             })}

@@ -345,23 +345,26 @@ export class PeriodicTasksController {
   @Get(':id/children')
   @RequirePermission('periodic_tasks.view')
   @ApiOperation({ summary: 'Danh sách Công việc con TRỰC TIẾP' })
-  getChildren(
+  async getChildren(
     @Param('id', ParseIntPipe) id: number,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.periodicTaskLinksService.getChildren(id, user.id, user.role, scope);
+    const rows = await this.periodicTaskLinksService.getChildren(id, user.id, user.role, scope);
+    // Đính `secondaryAssignees` ({id,name}[], 1 query gom nhóm) để Modal Liên kết hiện Phụ trách chính/phụ của từng Task con.
+    return this.periodicTaskSecondaryAssigneesService.attachSecondaryAssigneesToList(rows);
   }
 
   @Get(':id/parents')
   @RequirePermission('periodic_tasks.view')
   @ApiOperation({ summary: 'Danh sách Công việc cha TRỰC TIẾP (multi-parent)' })
-  getParents(
+  async getParents(
     @Param('id', ParseIntPipe) id: number,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.periodicTaskLinksService.getParents(id, user.id, user.role, scope);
+    const rows = await this.periodicTaskLinksService.getParents(id, user.id, user.role, scope);
+    return this.periodicTaskSecondaryAssigneesService.attachSecondaryAssigneesToList(rows);
   }
 
   @Get(':id/rollup')

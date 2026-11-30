@@ -28,6 +28,7 @@ import { Customer } from '@/lib/types/customer.types';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { SimpleList } from '@/components/common/SimpleList';
 import { PeriodTypeTag } from './PeriodTypeTag';
+import { TaskAssignees } from './TaskAssignees';
 import { TaskTitlePill } from './TaskTitlePill';
 import { TaskPeriodFilterButton } from './TaskPeriodFilterButton';
 
@@ -502,10 +503,14 @@ export function TaskLinksModal({ open, onClose, task }: Props) {
                         renderMeta={(p) => ({
                             title: p.title,
                             description: (
-                                <Space size={4}>
-                                    <PeriodTypeTag type={p.periodType} />
-                                    {p.status && <Tag color={p.status.color}>{p.status.name}</Tag>}
-                                </Space>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                    <Space size={4}>
+                                        <PeriodTypeTag type={p.periodType} />
+                                        {p.status && <Tag color={p.status.color}>{p.status.name}</Tag>}
+                                    </Space>
+                                    {/* Phụ trách chính + phụ của Task cha/con (BE đính `secondaryAssignees` ở /children, /parents). */}
+                                    <TaskAssignees task={p} />
+                                </div>
                             ),
                         })}
                         renderActions={(p) =>
@@ -576,10 +581,14 @@ export function TaskLinksModal({ open, onClose, task }: Props) {
                         renderMeta={(c) => ({
                             title: c.title,
                             description: (
-                                <Space size={4}>
-                                    <PeriodTypeTag type={c.periodType} />
-                                    {c.status && <Tag color={c.status.color}>{c.status.name}</Tag>}
-                                </Space>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                    <Space size={4}>
+                                        <PeriodTypeTag type={c.periodType} />
+                                        {c.status && <Tag color={c.status.color}>{c.status.name}</Tag>}
+                                    </Space>
+                                    {/* Phụ trách chính + phụ của Task cha/con (BE đính `secondaryAssignees` ở /children, /parents). */}
+                                    <TaskAssignees task={c} />
+                                </div>
                             ),
                         })}
                         renderActions={(c) =>

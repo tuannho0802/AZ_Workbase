@@ -67,6 +67,22 @@ export function TaskTitlePill({ title, color, style, maxLength }: TaskTitlePillP
     );
 }
 
+/** Thành viên chuỗi đã tra được: tiêu đề/ngày + (nếu có) Phụ trách chính/phụ. */
+export type ChainTaskRef = Pick<PeriodicTask, 'title' | 'periodStartDate'> & Partial<Pick<PeriodicTask, 'primaryAssignee' | 'secondaryAssignees'>>;
+
+/** "Chính: A · Phụ: B, C" - chữ thuần cho Tooltip nền tối (Chuỗi liên kết ở mọi view). Trả null khi chưa biết người phụ trách. */
+export function ChainAssigneeText({ task }: { task: Partial<Pick<PeriodicTask, 'primaryAssignee' | 'secondaryAssignees'>> }) {
+    const primary = task.primaryAssignee?.name;
+    const secondary = task.secondaryAssignees ?? [];
+    if (!primary && secondary.length === 0) return null;
+    return (
+        <span style={{ opacity: 0.8 }}>
+            {' · '}Chính: {primary ?? '—'}
+            {secondary.length > 0 && <> · Phụ: {secondary.map((u) => u.name).join(', ')}</>}
+        </span>
+    );
+}
+
 export interface TaskChainBadgeProps {
     chain: TaskChainInfo;
     /** ID của chính Task đang hiển thị badge này - dùng để loại trừ khỏi
@@ -76,7 +92,7 @@ export interface TaskChainBadgeProps {
      * liệu cho thành viên đang nằm trong `tasks` đã tải của View hiện tại
      * (thành viên khác trang/khác bộ lọc sẽ hiện "Task #id" trơn, KHÔNG ẩn
      * hẳn khỏi danh sách vì vẫn muốn người dùng biết chuỗi có bao nhiêu Task). */
-    resolveTask: (taskId: number) => Pick<PeriodicTask, 'title' | 'periodStartDate'> | undefined;
+    resolveTask: (taskId: number) => ChainTaskRef | undefined;
 }
 
 /** TaskChainBadge - chấm nhỏ + icon 🔗, hover hiện Tooltip liệt kê CẢ chuỗi
@@ -102,6 +118,7 @@ export function TaskChainBadge({ chain, currentTaskId, resolveTask }: TaskChainB
                                 {t && (
                                     <span style={{ opacity: 0.7 }}> · {dayjs(t.periodStartDate).format('DD/MM')}</span>
                                 )}
+                                {t && <ChainAssigneeText task={t} />}
                                 {isCurrent && ' (đang xem)'}
                             </div>
                         );

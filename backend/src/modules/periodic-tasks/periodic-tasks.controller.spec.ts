@@ -112,3 +112,34 @@ describe('PeriodicTasksController.getAuditLogs (cổng gác nhẹ)', () => {
     expect(audit.getLogsForTask).not.toHaveBeenCalled();
   });
 });
+
+/** Modal Liên kết hiện Phụ trách chính/phụ của Task cha/con -> /children và /parents phải đính `secondaryAssignees`. */
+describe('PeriodicTasksController.getChildren / getParents (đính secondaryAssignees)', () => {
+  const user = { id: 1, role: 'employee' };
+  const build = () => {
+    const links = {
+      getChildren: jest.fn().mockResolvedValue([{ id: 5, title: 'Con' }]),
+      getParents: jest.fn().mockResolvedValue([{ id: 7, title: 'Cha' }]),
+    };
+    const secondary = {
+      attachSecondaryAssigneesToList: jest.fn(async (t: any[]) => t.map((x) => ({ ...x, secondaryAssignees: [{ id: 9, name: 'Phụ' }] }))),
+    };
+    const controller = new PeriodicTasksController({} as any, links as any, {} as any, secondary as any, {} as any, {} as any, {} as any);
+    return { controller, links, secondary };
+  };
+
+  it('getChildren: gọi service đúng tham số rồi đính phụ trách phụ cho từng Task con', async () => {
+    const { controller, links, secondary } = build();
+    const res = await controller.getChildren(3, user, 'own');
+    expect(links.getChildren).toHaveBeenCalledWith(3, 1, 'employee', 'own');
+    expect(secondary.attachSecondaryAssigneesToList).toHaveBeenCalledWith([{ id: 5, title: 'Con' }]);
+    expect(res).toEqual([{ id: 5, title: 'Con', secondaryAssignees: [{ id: 9, name: 'Phụ' }] }]);
+  });
+
+  it('getParents: tương tự cho Task cha', async () => {
+    const { controller, links } = build();
+    const res = await controller.getParents(3, user, 'own');
+    expect(links.getParents).toHaveBeenCalledWith(3, 1, 'employee', 'own');
+    expect(res).toEqual([{ id: 7, title: 'Cha', secondaryAssignees: [{ id: 9, name: 'Phụ' }] }]);
+  });
+});

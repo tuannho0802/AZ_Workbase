@@ -8599,3 +8599,17 @@ Now [deploy]
 > - Chỉ FE, không BE/migration. Tháng sau tối đa 31 ngày nên không vượt giới hạn 93 ngày của BE. Nối tiếp patch "sửa nhanh trên ô".
 
 ---
+
+## [2026-11-30 13:00] | Hiện Phụ trách chính/phụ ở Modal Liên kết & tooltip Chuỗi liên kết | [Status: Success (tsc FE+BE sạch ngoài logo.png có sẵn, vitest periodic-tasks pass, jest controller+links 35 pass; chưa thử trên trình duyệt)]
+
+**Actor:** Agent
+**Files Changed:**
+- `backend/.../periodic-tasks.controller.ts` — `GET :id/children` và `GET :id/parents` đính `secondaryAssignees` ({id,name}[]) qua `attachSecondaryAssigneesToList` (1 query gom nhóm); +2 test ở `periodic-tasks.controller.spec.ts`
+- `frontend/.../TaskLinksModal.tsx` — dòng Công việc cha/con hiện `TaskAssignees` (chính + phụ)
+- `frontend/.../TaskTitlePill.tsx` — `ChainAssigneeText` + kiểu `ChainTaskRef`; tooltip `TaskChainBadge` hiện "Chính: A · Phụ: B, C"; `PeriodicTasksCalendarView.tsx` dùng chung
+- `TaskChainBadge.test.tsx` (MỚI)
+
+**Notes:**
+> - Không đổi quyền/migration. Thành viên chuỗi KHÔNG nằm trong dữ liệu đang tải của view vẫn hiện "Công việc #id" (chưa biết người phụ trách).
+
+---
