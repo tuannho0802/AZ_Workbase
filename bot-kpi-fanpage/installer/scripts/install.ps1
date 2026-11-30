@@ -27,7 +27,8 @@ $data = Join-Path $env:ProgramData 'AZBotKpiFanpage'
 $envFile = Join-Path $data 'bot.env'
 New-Item -ItemType Directory -Force -Path $data, (Join-Path $data 'logs') | Out-Null
 # Chi SYSTEM (S-1-5-18) va Administrators (S-1-5-32-544): thu muc nay co cookie dang nhap Facebook.
-& icacls.exe $data /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /C /Q | Out-Null
+# Khong dung /T: tep con (ke ca tep dang mo nhu install.log) tu nhan quyen ke thua tu thu muc.
+& icacls.exe $data /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /C /Q | Out-Null
 
 # ---- bot.env ----
 $utf8 = New-Object System.Text.UTF8Encoding($false)

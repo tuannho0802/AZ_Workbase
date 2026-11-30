@@ -58,7 +58,7 @@ if (config.apiUrl && config.secret) {
       bad(e.message);
     }
     try {
-      await api.heartbeat({ status: 'idle', host: HOST, version: VERSION, pollSeconds: config.pollSeconds, message: 'Đang chạy npm run check', claim: false });
+      await api.heartbeat({ status: 'idle', host: HOST, version: VERSION, pollSeconds: config.pollSeconds, message: 'Đang kiểm tra kết nối', claim: false });
       ok('Gửi heartbeat được -> trang Báo cáo KPI Fanpage sẽ hiện bot Online (nút "Quét ngay" dùng được khi chạy agent)');
     } catch (e) {
       if (e.status === 404) warn('Backend chưa có API heartbeat (bản cũ) -> chưa dùng được nút "Quét ngay" trên web. Deploy backend mới nhất.');

@@ -57,7 +57,7 @@ Type: filesandordirs; Name: "{app}\browsers"
 Type: filesandordirs; Name: "{app}\browsers-legacy"
 
 [Files]
-Source: "{#Pkg}\*"; Excludes: "\browsers\*,\browsers-legacy\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Pkg}\*"; Excludes: "\browsers,\browsers-legacy"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Pkg}\browsers\*"; DestDir: "{app}\browsers"; Check: IsModernWindows; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Pkg}\browsers-legacy\*"; DestDir: "{app}\browsers-legacy"; Check: IsLegacyWindows; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Dung ban dang chay TRUOC khi chep de (PrepareToInstall).

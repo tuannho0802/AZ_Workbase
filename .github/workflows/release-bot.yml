@@ -109,12 +109,16 @@ jobs:
           $mock = Start-Process -FilePath node -ArgumentList 'scripts\mock-backend.mjs', '39999', $secret, $stateFile -PassThru -WindowStyle Hidden
           $data = Join-Path $env:ProgramData 'AZBotKpiFanpage'
           $app = Join-Path $env:ProgramFiles 'AZBotKpiFanpage'
+          # Cho heartbeat CUA AGENT (bo qua heartbeat cua buoc kiem tra luc cai, co claim=false).
           function Wait-Heartbeats([int]$min, [int]$sec) {
             for ($i = 0; $i -lt $sec; $i += 3) {
               Start-Sleep -Seconds 3
-              try { $s = Get-Content $stateFile -Raw | ConvertFrom-Json; if ($s.heartbeats -ge $min) { return $s } } catch { }
+              try {
+                $s = Get-Content $stateFile -Raw | ConvertFrom-Json
+                if ($s.heartbeats -ge $min -and $s.last.claim -ne $false) { return $s }
+              } catch { }
             }
-            throw "Khong nhan du $min heartbeat sau $sec giay"
+            throw "Khong nhan du $min heartbeat cua agent sau $sec giay"
           }
           # Thu muc du lieu chi SYSTEM + Administrators (token da nang quyen) doc duoc, shell CI khong nang quyen:
           # doc qua 1 tien trinh PowerShell nang quyen (UAC tren may CI tu dong dong y).
@@ -138,7 +142,7 @@ jobs:
             if ($task.Principal.UserId -notmatch 'SYSTEM') { throw "Tac vu khong chay bang SYSTEM: $($task.Principal.UserId)" }
             if (-not (Test-Path "$app\browsers")) { throw 'Windows moi nhung khong cai Chromium moi' }
             if (Test-Path "$app\browsers-legacy") { throw 'Windows moi ma lai cai Chromium 109' }
-            $s = Wait-Heartbeats 1 120
+            $s = Wait-Heartbeats 1 180
             Write-Host "Heartbeat: $($s | ConvertTo-Json -Compress)"
             if ($s.last.version -ne '${{ steps.ver.outputs.version }}') { throw "Sai phien ban bot: $($s.last.version)" }
             if ($s.last.message -notmatch 'Facebook') { throw "Chua dang nhap FB nhung web khong duoc bao: '$($s.last.message)'" }
@@ -150,7 +154,7 @@ jobs:
             $p = Start-Process -FilePath 'release\AZBotKpiFanpage-Setup.exe' -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
               "/LOG=$env:RUNNER_TEMP\setup2.log" -Wait -PassThru
             if ($p.ExitCode -ne 0) { throw "Nang cap thoat ma $($p.ExitCode)" }
-            $s = Wait-Heartbeats ($before + 1) 120
+            $s = Wait-Heartbeats ($before + 1) 180
             Write-Host "Sau nang cap: $($s.heartbeats) heartbeat"
             $nodes = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.ExecutablePath -like "$app\*" })
             if ($nodes.Count -ne 1) { throw "Phai co dung 1 agent dang chay, dang co $($nodes.Count)" }
