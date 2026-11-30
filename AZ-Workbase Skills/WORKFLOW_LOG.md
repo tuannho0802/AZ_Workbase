@@ -8613,3 +8613,18 @@ Now [deploy]
 > - Không đổi quyền/migration. Thành viên chuỗi KHÔNG nằm trong dữ liệu đang tải của view vẫn hiện "Công việc #id" (chưa biết người phụ trách).
 
 ---
+
+## [2026-11-30 14:00] | Hiện giờ hoàn thành dưới nhãn "Đã xong" + ghi/backfill `completed_at` (Công việc định kỳ) | [Status: Success (BE tsc sạch, jest periodic-tasks 307 pass; FE tsc chỉ còn lỗi logo.png có sẵn, vitest periodic-tasks 40 pass; chưa thử trên trình duyệt, chưa chạy migration)]
+
+**Actor:** Agent
+**Files Changed:**
+- `backend/.../periodic-tasks.service.ts` — `update()`: đổi sang status `isDoneState` thì ghi `completedAt = now`, mở lại thì xoá, đổi giữa 2 status xong thì giữ mốc đầu; `create()` vào thẳng status xong thì ghi luôn. +3 test.
+- `backend/src/database/migrations/1786399000000-BackfillPeriodicTaskCompletedAt.ts` (MỚI) — chỉ backfill dữ liệu (không đổi schema): Task đang xong mà `completed_at` NULL lấy `MAX(created_at)` của `periodic_task_audit_logs` action `status_changed`.
+- `frontend/.../PeriodicTaskSheetTable.tsx` — `TaskState` hiện giờ hoàn thành dưới tag "Đã xong" (hôm nay: HH:mm, ngày khác: HH:mm DD/MM, tooltip đủ ngày giờ); +1 test.
+
+**Notes:**
+> - Cột `completed_at` đã có từ lâu nhưng trước đây KHÔNG ai ghi. `periodic-task-performance.service` cố ý không dùng nó - không đổi.
+> - Task không có dòng audit `status_changed` (tạo thẳng ở trạng thái xong từ trước) giữ NULL -> FE chỉ hiện nhãn.
+> - `down()` no-op có chủ đích.
+
+---

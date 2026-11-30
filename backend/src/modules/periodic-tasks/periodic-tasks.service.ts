@@ -422,6 +422,8 @@ export class PeriodicTasksService {
       // Bỏ trống giờ -> mặc định 23:59 (đã chốt). `created_at` tự lấy giờ tạo (CreateDateColumn).
       periodEndTime: `${dto.periodEndTime ?? '23:59'}:00`,
       statusId: status.id,
+      // Tạo thẳng vào trạng thái "đã xong" -> mốc hoàn thành = lúc tạo.
+      completedAt: status.isDoneState ? new Date() : null,
       primaryAssigneeId: dto.primaryAssigneeId,
       departmentId,
       createdById: userId,
@@ -973,6 +975,12 @@ export class PeriodicTasksService {
       // Kanban refetch) vẫn thấy Task ở trạng thái cũ. Tương tự trên: entity
       // đầy đủ nằm ở `newStatus`, `task.status` vẫn chỉ gán `{ id }`.
       task.status = { id: dto.statusId } as PeriodicTaskStatus;
+      // Mốc hoàn thành (`completed_at`): chuyển SANG trạng thái "đã xong" từ trạng thái chưa xong -> ghi giờ hiện tại;
+      // chuyển sang trạng thái chưa xong (mở lại) -> xoá. Đổi giữa 2 trạng thái đã xong -> giữ mốc đầu (không ghi đè).
+      if (dto.statusId !== beforeStatusId) {
+        if (!newStatus?.isDoneState) task.completedAt = null;
+        else if (!beforeStatus?.isDoneState || !task.completedAt) task.completedAt = new Date();
+      }
     }
 
     if (dto.title !== undefined) task.title = dto.title;

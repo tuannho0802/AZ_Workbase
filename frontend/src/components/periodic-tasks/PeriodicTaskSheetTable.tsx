@@ -51,7 +51,19 @@ function formatDayLabel(dateKey: string): { weekday: string; date: string } {
 
 /** Ô "Tình trạng": Đã xong / Quá hạn N ngày / Quá deadline / Trong hạn (cùng ngưỡng với cờ quá hạn ở TaskMiniCard). */
 function TaskState({ task }: { task: PeriodicTask }) {
-    if (task.status?.isDoneState) return <Tag color="success" style={{ margin: 0 }}>Đã xong</Tag>;
+    if (task.status?.isDoneState) {
+        const done = task.completedAt ? dayjs(task.completedAt) : null;
+        return (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                <Tag color="success" style={{ margin: 0 }}>Đã xong</Tag>
+                {done?.isValid() && (
+                    <span style={{ fontSize: 11, color: 'rgba(0,0,0,0.45)' }} title={`Hoàn thành lúc ${done.format('HH:mm DD/MM/YYYY')}`}>
+                        {done.isSame(dayjs(), 'day') ? done.format('HH:mm') : done.format('HH:mm DD/MM')}
+                    </span>
+                )}
+            </div>
+        );
+    }
     if (isTaskOverdue(task) || isManualOverdueActive(task)) {
         return <Tag color="error" style={{ margin: 0 }}>Quá hạn {getOverdueDays(task)} ngày</Tag>;
     }

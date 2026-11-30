@@ -53,6 +53,13 @@ describe('PeriodicTaskSheetTable', () => {
         expect(screen.getByText('Đã xong')).toBeInTheDocument();
     });
 
+    it('Đã xong có completedAt -> hiện giờ hoàn thành; không có -> chỉ nhãn', () => {
+        const done = { id: 9, code: 'done', name: 'Hoàn thành', color: '#0050b3', isDoneState: true } as PeriodicTask['status'];
+        render(<PeriodicTaskSheetTable {...props} tasks={[mk(1, 1, 'A', { status: done, completedAt: '2020-11-30T10:59:00' }), mk(2, 2, 'B', { status: done, completedAt: null })]} />);
+        expect(screen.getAllByText('Đã xong')).toHaveLength(2);
+        expect(screen.getByText('10:59 30/11')).toBeInTheDocument();
+    });
+
     describe('dayColumn (bảng chung có cột NGÀY)', () => {
         const tasks = [
             mk(1, 1, 'A', { periodStartDate: '2026-11-26' }),

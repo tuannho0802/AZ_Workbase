@@ -652,6 +652,32 @@ describe('PeriodicTasksService', () => {
       );
     });
 
+    describe('completed_at (mốc hoàn thành khi đổi status)', () => {
+      const admin = { id: 9, role: Role.ADMIN };
+      const run = async (task: any, target: any) => {
+        mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder({ getOne: task }));
+        mockTaskRepo.save.mockImplementation((t) => Promise.resolve(t));
+        mockStatusRepo.findOne.mockResolvedValue(target);
+        mockChecklistQb.getRawOne.mockResolvedValue({ total: 0, done: 0 });
+        return service.update(1, { statusId: target.id }, admin, 'all');
+      };
+      const base = (over: any = {}) => ({ id: 1, statusId: 1, status: { id: 1, code: 'doing', isDoneState: false }, completedAt: null, periodStartDate: '2026-09-14', periodEndDate: '2026-09-14', ...over });
+
+      it('chưa xong -> đã xong: ghi completedAt = bây giờ', async () => {
+        const r = await run(base(), { id: 4, code: 'done', isDoneState: true });
+        expect(r.completedAt).toBeInstanceOf(Date);
+      });
+      it('đã xong -> chưa xong (mở lại): xoá completedAt', async () => {
+        const r = await run(base({ statusId: 4, status: { id: 4, code: 'done', isDoneState: true }, completedAt: new Date('2026-09-14T03:00:00') }), { id: 1, code: 'doing', isDoneState: false });
+        expect(r.completedAt).toBeNull();
+      });
+      it('đã xong -> đã xong khác: giữ mốc đầu, không ghi đè', async () => {
+        const at = new Date('2026-09-14T03:00:00');
+        const r = await run(base({ statusId: 4, status: { id: 4, code: 'done', isDoneState: true }, completedAt: at }), { id: 5, code: 'done2', isDoneState: true });
+        expect(r.completedAt).toBe(at);
+      });
+    });
+
     describe('Guard đổi status <-> checklist', () => {
       const admin = { id: 9, role: Role.ADMIN };
       const makeTask = (code: string) => ({
