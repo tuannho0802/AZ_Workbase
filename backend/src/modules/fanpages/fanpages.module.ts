@@ -19,6 +19,8 @@ import { UiVisibilityModule } from '../ui-visibility/ui-visibility.module';
 import { Setting } from '../../database/entities/setting.entity';
 import { AuditLog } from '../../database/entities/audit-log.entity';
 import { User } from '../../database/entities/user.entity';
+import { FanpageActivityLog } from '../../database/entities/fanpage-activity-log.entity';
+import { FanpageActivityService } from './fanpage-activity.service';
 import { FanpageAccessService } from './fanpage-access.service';
 import { FanpagesService } from './fanpages.service';
 import { FanpagePostsService } from './fanpage-posts.service';
@@ -56,7 +58,7 @@ import {
 // PermissionsModule (@Global) và AuditModule cung cấp PermissionsService/AuditService như ở UtmsModule.
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Fanpage, FanpagePlatform, FanpagePost, FanpageNote, FanpageHealthStatus, FanpagePostType, FanpageMetricSnapshot, FanpageTarget, FanpageUtm, Customer, Deposit, MediaSource, Setting, AuditLog, User]),
+    TypeOrmModule.forFeature([Fanpage, FanpagePlatform, FanpagePost, FanpageNote, FanpageHealthStatus, FanpagePostType, FanpageMetricSnapshot, FanpageTarget, FanpageUtm, Customer, Deposit, MediaSource, Setting, AuditLog, User, FanpageActivityLog]),
     UtmsModule, // UtmsService.usabilityFor + UtmCustomersService (không vòng: UtmsService chỉ import HÀM thuần của fanpages/helpers)
     UiVisibilityModule,
     CustomersModule, // GĐ5b: tạo Lead qua CustomersService.create (không nhân đôi luật tạo khách)
@@ -97,8 +99,9 @@ import {
     FanpagePostTypesService,
     FanpageRankingsService,
     FanpageExportService,
+    FanpageActivityService,
   ],
   // SidebarBadgesService đếm badge "cần đăng bài" bằng đúng nguồn của tab Hôm nay (X2/X16).
-  exports: [FanpageTodayService],
+  exports: [FanpageTodayService, FanpageActivityService],
 })
 export class FanpagesModule {}

@@ -17,6 +17,7 @@ import {
   parseKpiConfig,
 } from './fanpage-kpi-evaluate';
 import { kpiDateOf, kpiWindow, previousDate } from './fanpage-kpi-window';
+import { applyKpiSync, KpiSyncResult } from './fanpage-kpi-sync';
 
 export const KPI_SETTINGS_KEY = 'fanpage_kpi.config';
 
@@ -85,6 +86,8 @@ export class FanpageKpiService {
       fanpageId: number;
       clips: number;
       skippedOutsideWindow: number;
+      /** Đã đồng bộ sang module Fanpage (bài đăng + follower + nhật ký). */
+      sync: KpiSyncResult;
     }[] = [];
 
     await this.dataSource.transaction(async (em) => {
@@ -148,10 +151,20 @@ export class FanpageKpiService {
             })),
           );
         }
+        // Liên kết sang Fanpage: clip -> bài đăng (bỏ qua bài đã nhập tay), follower -> Số liệu, ghi Nhật ký cập nhật (nguồn: bot).
+        const sync = await applyKpiSync(em, {
+          fanpageId: page.fanpageId,
+          reportDate: dto.date,
+          isFinal,
+          clips,
+          followers,
+          scannedAt: now,
+        });
         result.push({
           fanpageId: page.fanpageId,
           clips: clips.length,
           skippedOutsideWindow: page.clips.length - clips.length,
+          sync,
         });
       }
     });
@@ -314,5 +327,36 @@ export class FanpageKpiService {
       },
       rows,
     };
+  }
+
+  /**
+   * Lần bot quét gần nhất của từng Page (cho trang Fanpage: cột "Bot quét", chi tiết Page). Chỉ người có `fanpage_kpi.view`.
+   * Lấy dòng `fanpage_kpi_daily` có `scanned_at` mới nhất mỗi Page.
+   */
+  async lastScans() {
+    const rows = await this.dailyRepo
+      .createQueryBuilder('d')
+      .innerJoin(
+        (qb) => qb.select('x.fanpage_id', 'fid').addSelect('MAX(x.scanned_at)', 'mx').from(FanpageKpiDaily, 'x').groupBy('x.fanpage_id'),
+        'm',
+        'm.fid = d.fanpage_id AND m.mx = d.scanned_at',
+      )
+      .getMany();
+    const seen = new Set<number>();
+    const pages = [];
+    for (const d of rows.sort((a, b) => b.id - a.id)) {
+      if (seen.has(d.fanpageId)) continue;
+      seen.add(d.fanpageId);
+      pages.push({
+        fanpageId: d.fanpageId,
+        reportDate: d.reportDate,
+        scannedAt: d.scannedAt,
+        isFinal: d.isFinal,
+        clipCount: d.clipCount,
+        totalViews: d.totalViews,
+        followers: d.followers,
+      });
+    }
+    return { pages };
   }
 }

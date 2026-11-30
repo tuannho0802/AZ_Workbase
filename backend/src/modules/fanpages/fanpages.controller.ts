@@ -18,6 +18,7 @@ import { FanpagePlatformsService } from './fanpage-platforms.service';
 import { FanpageHealthStatusesService } from './fanpage-health-statuses.service';
 import { FanpageOverviewService } from './fanpage-overview.service';
 import { FanpageHistoryService } from './fanpage-history.service';
+import { FanpageActivityService } from './fanpage-activity.service';
 import { FanpageTodayService } from './fanpage-today.service';
 import { CreateFanpageDto, UpdateFanpageDto, FanpageQueryDto } from './dto/fanpage.dto';
 import { BulkCreateFanpagePostsDto, CreateFanpagePostDto, UpdateFanpagePostDto, FanpageNoteDto, FanpageLeadDto, FanpageLeadsQueryDto } from './dto/fanpage-post.dto';
@@ -56,6 +57,7 @@ export class FanpagesController {
     private readonly service: FanpagesService,
     private readonly overviewService: FanpageOverviewService,
     private readonly historyService: FanpageHistoryService,
+    private readonly activityService: FanpageActivityService,
     private readonly todayService: FanpageTodayService,
     private readonly utmLinks: FanpageUtmsService,
     private readonly exportService: FanpageExportService,
@@ -120,6 +122,18 @@ export class FanpagesController {
   @ApiOperation({ summary: 'Lịch sử đổi người phụ trách / tình trạng / theo dõi / lưu trữ của Page' })
   history(@Param('id', ParseIntPipe) id: number, @GetUser() user: FanpageCaller) {
     return this.historyService.list(id, user);
+  }
+
+  @Get(':id/activity')
+  @RequirePermission('fanpages.view')
+  @ApiOperation({ summary: 'Nhật ký cập nhật Page: thao tác tay (Page, bài đăng, số liệu) + bot đồng bộ từ Báo cáo KPI Fanpage. ?source=manual|bot&before=<id>' })
+  activity(
+    @Param('id', ParseIntPipe) id: number,
+    @GetUser() user: FanpageCaller,
+    @Query('source') source?: string,
+    @Query('before') before?: string,
+  ) {
+    return this.activityService.list(id, user, { source, before: before ? Number(before) : undefined });
   }
 
   @Patch(':id/archive')

@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, ForbiddenException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Fanpage } from '../../database/entities/fanpage.entity';
@@ -14,6 +14,7 @@ import { FanpageInsightsService, PageInsights } from './fanpage-insights.service
 import { FanpageUtmChip, FanpageUtmsService } from './fanpage-utms.service';
 import { FanpageMetricsService } from './fanpage-metrics.service';
 import { LatestMetric } from './helpers/fanpage-metrics.helper';
+import { changedFields, FanpageActivityService } from './fanpage-activity.service';
 
 export interface OwnerOption {
     id: number;
@@ -54,6 +55,18 @@ const snapshot = (p: Fanpage) => ({
     isArchived: p.archivedAt != null,
 });
 
+/** Tên tiếng Việt của các trường Page cho câu nhật ký "Sửa thông tin Page: ...". */
+const FANPAGE_FIELD_LABELS: Record<string, string> = {
+    name: 'Tên',
+    url: 'Link Page',
+    platformId: 'Nền tảng',
+    ownerIds: 'Người phụ trách',
+    ownerId: 'Người phụ trách chính',
+    healthStatusId: 'Tình trạng',
+    healthNote: 'Ghi chú tình trạng',
+    targetPostsPerWeek: 'Mục tiêu bài/tuần',
+};
+
 @Injectable()
 export class FanpagesService {
     constructor(
@@ -71,6 +84,8 @@ export class FanpagesService {
         private readonly insights: FanpageInsightsService,
         private readonly metrics: FanpageMetricsService,
         private readonly utmLinks: FanpageUtmsService,
+        // Nhật ký cập nhật theo Page (tab "Nhật ký cập nhật"). @Optional để test cũ (new FanpagesService(...)) không phải sửa.
+        @Optional() private readonly activity?: FanpageActivityService,
     ) { }
 
     // ───────────── Danh sách / chi tiết ─────────────
@@ -169,6 +184,7 @@ export class FanpagesService {
         }
         const fresh = await this.access.loadPage(saved.id);
         this.auditService.logActionAsync(user.id, 'CREATE_FANPAGE', 'fanpage', saved.id, null, snapshot(fresh));
+        this.activity?.log({ fanpageId: saved.id, source: 'manual', action: 'CREATE_FANPAGE', userId: user.id, summary: `Tạo Page "${fresh.name}"`, data: { after: snapshot(fresh) } });
 
         // Trả kèm cờ quyền, KHÔNG đòi người tạo có fanpages.view (đã có fanpages.create là đủ để nhận kết quả).
         return this.presentOne(fresh, user, await this.access.resolveScopes(user));
@@ -261,6 +277,15 @@ export class FanpagesService {
         }
         const fresh = await this.access.loadPage(id);
         this.auditService.logActionAsync(user.id, 'UPDATE_FANPAGE', 'fanpage', id, before, snapshot(fresh));
+        const fields = changedFields(before as Record<string, unknown>, snapshot(fresh) as Record<string, unknown>, FANPAGE_FIELD_LABELS);
+        this.activity?.log({
+            fanpageId: id,
+            source: 'manual',
+            action: 'UPDATE_FANPAGE',
+            userId: user.id,
+            summary: `Sửa thông tin Page${fields.length ? `: ${fields.join(', ')}` : ''}`,
+            data: { fields, before, after: snapshot(fresh) },
+        });
         return this.presentOne(fresh, user, scopes);
     }
 
@@ -277,6 +302,7 @@ export class FanpagesService {
         await this.repo.update(id, { archivedAt: new Date() });
         const fresh = await this.access.loadPage(id);
         this.auditService.logActionAsync(user.id, 'ARCHIVE_FANPAGE', 'fanpage', id, before, snapshot(fresh));
+        this.activity?.log({ fanpageId: id, source: 'manual', action: 'ARCHIVE_FANPAGE', userId: user.id, summary: 'Lưu trữ Page' });
         return this.presentOne(fresh, user, await this.access.resolveScopes(user));
     }
 
@@ -288,6 +314,7 @@ export class FanpagesService {
         await this.repo.update(id, { archivedAt: null });
         const fresh = await this.access.loadPage(id);
         this.auditService.logActionAsync(user.id, 'UNARCHIVE_FANPAGE', 'fanpage', id, before, snapshot(fresh));
+        this.activity?.log({ fanpageId: id, source: 'manual', action: 'UNARCHIVE_FANPAGE', userId: user.id, summary: 'Bỏ lưu trữ Page' });
         return this.presentOne(fresh, user, await this.access.resolveScopes(user));
     }
 

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { FanpageMetricSnapshot } from '../../database/entities/fanpage-metric-snapshot.entity';
@@ -7,6 +7,7 @@ import { Fanpage } from '../../database/entities/fanpage.entity';
 import { isValidDateStr } from '../utms/helpers/utm-stats.helper';
 import { todayVnStr } from '../../common/utils/date-vn.util';
 import { AuditService } from '../audit/audit.service';
+import { FanpageActivityService, vnDate } from './fanpage-activity.service';
 import { BulkSnapshotDto, MetricValuesDto, SetTargetDto, SnapshotListQueryDto, UpsertSnapshotDto } from './dto/fanpage-metrics.dto';
 import { FanpageAccessService, FanpageCaller } from './fanpage-access.service';
 import { FANPAGE_BATCH_SIZE } from './fanpage-insights.service';
@@ -103,6 +104,8 @@ export class FanpageMetricsService {
         private readonly access: FanpageAccessService,
         private readonly scoped: FanpageScopedQuery,
         private readonly auditService: AuditService,
+        // Nhật ký cập nhật theo Page. @Optional để test cũ không phải sửa.
+        @Optional() private readonly activity?: FanpageActivityService,
     ) { }
 
     // ───────────── Đọc (dùng chung cho list / overview / stats) ─────────────
@@ -220,6 +223,7 @@ export class FanpageMetricsService {
         const snap = this.auditShape(row);
         await this.repo.delete(row.id);
         this.auditService.logActionAsync(user.id, 'DELETE_FANPAGE_SNAPSHOT', 'fanpage_snapshot', row.id, snap, null);
+        this.activity?.log({ fanpageId, source: 'manual', action: 'DELETE_SNAPSHOT', userId: user.id, summary: `Xoá số liệu ngày ${vnDate(date)}`, data: { before: snap } });
         return { deleted: true };
     }
 
@@ -488,10 +492,30 @@ export class FanpageMetricsService {
         try {
             const saved = await this.repo.save(
                 existing
-                    ? Object.assign(existing, { ...merged, periodStart: period.periodStart, note, updatedById: user.id })
+                    ? Object.assign(existing, {
+                          ...merged,
+                          periodStart: period.periodStart,
+                          note,
+                          updatedById: user.id,
+                          // Dòng follower do bot ghi mà người dùng sửa tay -> thành "thủ công", bot không ghi đè nữa.
+                          ...(existing.source === 'bot' ? { source: 'manual' as const } : {}),
+                      })
                     : this.repo.create({ fanpageId, snapshotDate: date, ...merged, periodStart: period.periodStart, note, createdById: user.id, updatedById: user.id }),
             );
             this.auditService.logActionAsync(user.id, 'UPSERT_FANPAGE_SNAPSHOT', 'fanpage_snapshot', saved.id, before, this.auditShape(saved));
+            const f = (v: number | null | undefined) => (v == null ? 'trống' : v.toLocaleString('vi-VN'));
+            const parts: string[] = [];
+            if ((before?.followers ?? null) !== (saved.followers ?? null)) parts.push(`follower ${before ? `${f(before.followers)} → ` : ''}${f(saved.followers)}`);
+            if ((before?.views ?? null) !== (saved.views ?? null)) parts.push(`lượt xem kênh ${before ? `${f(before.views)} → ` : ''}${f(saved.views)}`);
+            if ((before?.note ?? null) !== (saved.note ?? null)) parts.push('ghi chú');
+            this.activity?.log({
+                fanpageId,
+                source: 'manual',
+                action: before ? 'UPDATE_SNAPSHOT' : 'CREATE_SNAPSHOT',
+                userId: user.id,
+                summary: `${before ? 'Sửa' : 'Nhập'} số liệu ngày ${vnDate(date)}${parts.length ? `: ${parts.join(', ')}` : ''}`,
+                data: { before, after: this.auditShape(saved) },
+            });
             return { ok: true, id: saved.id, updatedAt: saved.updatedAt };
         } catch (err) {
             // 2 người tạo cùng (Page, ngày) cùng lúc: UNIQUE chặn người sau -> thử lại 1 lần theo nhánh cập nhật (không nhân đôi dòng).

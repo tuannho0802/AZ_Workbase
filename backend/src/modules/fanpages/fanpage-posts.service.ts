@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { FanpagePost } from '../../database/entities/fanpage-post.entity';
@@ -9,6 +9,7 @@ import { FanpageAccessService, FanpageCaller } from './fanpage-access.service';
 import { normalizeFanpageUrl } from './fanpages.service';
 import { BulkPlanSkipped, planBulkPosts } from './helpers/fanpage-bulk-posts.helper';
 import { postUrlKey } from './helpers/fanpage-url.helper';
+import { FanpageActivityService, postLabel, vnDate } from './fanpage-activity.service';
 
 const blankToNull = (v: string | null | undefined): string | null => (v == null || v.trim() === '' ? null : v.trim());
 
@@ -34,6 +35,8 @@ export class FanpagePostsService {
         private readonly auditService: AuditService,
         @InjectRepository(FanpagePostType)
         private readonly typeRepo: Repository<FanpagePostType>,
+        // Nhật ký cập nhật theo Page. @Optional để test cũ không phải sửa.
+        @Optional() private readonly activity?: FanpageActivityService,
     ) { }
 
     private withUsers(id?: number) {
@@ -85,6 +88,14 @@ export class FanpagePostsService {
             postTypeId: saved.postTypeId ?? null,
             ...metrics,
         });
+        this.activity?.log({
+            fanpageId,
+            source: 'manual',
+            action: 'CREATE_POST',
+            userId: user.id,
+            summary: `Thêm bài đăng ${postLabel(saved)} (ngày ${vnDate(saved.postedDate)})${metrics.views != null ? `, ${metrics.views.toLocaleString('vi-VN')} lượt xem` : ''}`,
+            data: { postId: saved.id, url: saved.url, postedDate: saved.postedDate, ...metrics },
+        });
         return this.withUsers(saved.id).getOneOrFail();
     }
 
@@ -119,8 +130,28 @@ export class FanpagePostsService {
         if (Object.keys(metrics).length > 0) Object.assign(patch, metrics, { metricsUpdatedAt: new Date() });
 
         if (Object.keys(patch).length > 0) {
-            await this.repo.update(postId, { ...patch, updatedById: user.id });
+            // Bài do bot tạo mà người dùng sửa tay -> thành bài "thủ công", bot không ghi đè lượt xem/tiêu đề nữa.
+            const takeOver = post.source === 'bot' ? { source: 'manual' as const } : {};
+            await this.repo.update(postId, { ...patch, ...takeOver, updatedById: user.id });
             this.auditService.logActionAsync(user.id, 'UPDATE_FANPAGE_POST', 'fanpage_post', postId, before, patch);
+            const parts: string[] = [];
+            if (patch.url !== undefined) parts.push('link');
+            if (patch.title !== undefined) parts.push('tiêu đề');
+            if (patch.postedDate !== undefined) parts.push(`ngày đăng ${vnDate(before.postedDate)} → ${vnDate(patch.postedDate)}`);
+            if (patch.postTypeId !== undefined) parts.push('loại bài');
+            if (patch.note !== undefined) parts.push('ghi chú');
+            if (patch.views !== undefined) {
+                const f = (v: number | null | undefined) => (v == null ? 'trống' : v.toLocaleString('vi-VN'));
+                parts.push(`lượt xem ${f(before.views)} → ${f(patch.views)}`);
+            }
+            this.activity?.log({
+                fanpageId,
+                source: 'manual',
+                action: 'UPDATE_POST',
+                userId: user.id,
+                summary: `Sửa bài đăng ${postLabel({ title: patch.title ?? post.title, url: patch.url ?? post.url })}: ${parts.join(', ')}`,
+                data: { postId, before, after: patch },
+            });
         }
         return this.withUsers(postId).getOneOrFail();
     }
@@ -159,6 +190,14 @@ export class FanpagePostsService {
                 postTypeId: dto.postTypeId ?? null,
                 postIds: created.map((c) => c.id),
             });
+            this.activity?.log({
+                fanpageId,
+                source: 'manual',
+                action: 'BULK_CREATE_POSTS',
+                userId: user.id,
+                summary: `Thêm ${created.length} bài đăng (ngày ${vnDate(dto.postedDate ?? null)})${plan.skipped.length ? `, bỏ qua ${plan.skipped.length} link trùng/sai` : ''}`,
+                data: { postIds: created.map((c) => c.id), skipped: plan.skipped.length },
+            });
         }
         return { requested: dto.urls.length, created, skipped: plan.skipped as BulkPlanSkipped[] };
     }
@@ -169,6 +208,14 @@ export class FanpagePostsService {
         const snap = { id: post.id, fanpageId, url: post.url, title: post.title, postedDate: post.postedDate, note: post.note };
         await this.repo.delete(postId);
         this.auditService.logActionAsync(user.id, 'DELETE_FANPAGE_POST', 'fanpage_post', postId, snap, null);
+        this.activity?.log({
+            fanpageId,
+            source: 'manual',
+            action: 'DELETE_POST',
+            userId: user.id,
+            summary: `Xoá bài đăng ${postLabel(post)} (ngày ${vnDate(post.postedDate)})`,
+            data: { before: snap },
+        });
         return { deleted: true };
     }
 
