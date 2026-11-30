@@ -343,7 +343,15 @@ export class FanpageKpiService {
       )
       .getMany();
     const seen = new Set<number>();
-    const pages = [];
+    const pages: Array<{
+      fanpageId: number;
+      reportDate: string;
+      scannedAt: Date;
+      isFinal: boolean;
+      clipCount: number;
+      totalViews: number;
+      followers: number | null;
+    }> = [];
     for (const d of rows.sort((a, b) => b.id - a.id)) {
       if (seen.has(d.fanpageId)) continue;
       seen.add(d.fanpageId);

@@ -8691,3 +8691,21 @@ Now [deploy]
 - Thiếu cấu hình: agent không thoát nữa, vẫn mở giao diện để nhập.
 - Bộ cài: trang Chế độ (Production = SYSTEM lúc khởi động máy / Local test = tài khoản đang dùng, chạy khi đăng nhập Windows, hiện trình duyệt), trang Kết nối (địa chỉ API, secret có nút Hiện, Thử kết nối bằng node.exe giải nén tạm, toggle tự chạy mặc định bật, cổng giao diện). Cài im lặng thêm /MODE /AUTOSTART /PORT.
 - CI: workflow chỉ chạy khi commit có `[release]` (hoặc chạy tay); test thêm cổng 47890 bị chiếm -> 47891, giao diện trả trạng thái/thử kết nối, chặn POST thiếu header, bật/tắt tự chạy, nâng cấp giữ cổng + toggle.
+
+## [2026-11-30 19:00] | Hoàn thiện liên kết Báo cáo KPI Fanpage <-> Fanpage (sửa WIP không compile + FE còn thiếu) | [Status: Success (BE tsc sạch, jest fanpage-kpi+fanpages+roles+permissions 642 pass; FE tsc chỉ còn logo.png có sẵn, vitest fanpage+app 114 pass; chưa thử trên trình duyệt, chưa chạy migration, chưa chạy thử SQL `lastScans` trên MySQL thật)]
+
+**Actor:** Agent. Tiếp nối commit WIP `52faa3cf` (BE gần xong, FE chưa).
+
+**Sửa WIP:** BE có 4 lỗi tsc (`insert` JSON null, mảng `pages` kiểu never) -> đổi `insert` thành `save`, khai kiểu `pages`; FE `nav-config` thiếu `roles: null`.
+
+**FE mới/sửa:**
+- MỚI `components/fanpage/FanpageActivityTab.tsx` (tab "Nhật ký cập nhật", lọc Tất cả/Thủ công/Bot, Xem thêm theo `nextBefore`), `FanpageBotScan.tsx` (ô lần quét gần nhất + link `/bao-cao-kpi-fanpage?date=&page=`), test `FanpageActivityTab.test.tsx`.
+- `FanpageDetailDrawer.tsx` (+tab), `fanpage/page.tsx` (+cột "Bot quét" chỉ khi `fanpage_kpi.view`), `FanpagePostsTab.tsx` + `FanpageSnapshotsTab.tsx` (nhãn **Bot**), `useFanpages.ts` (+`useFanpageActivity`, `useFanpageKpiLastScans`), `fanpages.api.ts` (`FanpageSnapshot.source`).
+- `bao-cao-kpi-fanpage/page.tsx`: bỏ `role === 'admin'` -> `can('fanpage_kpi.view')` (đợi tải quyền rồi mới redirect), Cài đặt KPI + BotPanel Quét ngay/Huỷ chỉ khi `fanpage_kpi.manage`, đọc `?date=&page=` (mở đúng ngày, bung dòng Page), link "Chi tiết Page trong Fanpage" (`/fanpage?id=`).
+- BE: MỚI `fanpage-activity.service.spec.ts`. Docs: `PERMISSIONS.md`, `guides-content/{bao-cao-kpi-fanpage,fanpage}.md`.
+
+**Cần làm khi deploy:** chạy migration `1786510000000-SeedFanpageKpiPermissions` + `1786511000000-AddFanpageActivityLogsAndBotSync`. Role khác admin muốn xem phải được cấp `fanpage_kpi.view` ở trang Phân quyền.
+
+**Chưa làm / lưu ý:** bài/số liệu đã có từ trước không được gắn `external_id` cho tới khi bot gặp lại clip đó (khớp theo reel id trong link rồi theo link chuẩn hoá). Nhật ký chỉ ghi từ lúc có migration (không backfill từ `audit_logs`).
+
+---

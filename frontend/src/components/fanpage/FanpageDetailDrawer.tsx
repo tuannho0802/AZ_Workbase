@@ -13,6 +13,7 @@ import { PlatformTag } from './PlatformTag';
 import { FanpagePostsTab } from './FanpagePostsTab';
 import { FanpageNotesTab } from './FanpageNotesTab';
 import { FanpageOverviewTab } from './FanpageOverviewTab';
+import { FanpageActivityTab } from './FanpageActivityTab';
 import { FanpageHistoryTab } from './FanpageHistoryTab';
 import { FanpageSnapshotsTab } from './FanpageSnapshotsTab';
 import { HealthTag } from './HealthTag';
@@ -176,6 +177,7 @@ export function FanpageDetailDrawer({ fanpageId, onClose, onEdit }: Props) {
                             ),
                         },
                         { key: 'history', label: 'Lịch sử', children: <FanpageHistoryTab fanpageId={fanpage.id} /> },
+                        { key: 'activity', label: 'Nhật ký cập nhật', children: <FanpageActivityTab fanpageId={fanpage.id} /> },
                     ]}
                 />
                 </>

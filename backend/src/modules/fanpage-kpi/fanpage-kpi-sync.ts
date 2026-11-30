@@ -88,7 +88,7 @@ export async function applyKpiSync(
   if (plan.skipped.length) parts.push(`bỏ qua ${plan.skipped.length} bài đã nhập tay`);
   if (followers === 'saved') parts.push(`follower ${followerBefore != null && followerBefore !== args.followers ? `${n(followerBefore)} → ` : ''}${n(args.followers!)}`);
   if (followers === 'skipped_manual') parts.push('follower ngày này đã nhập tay nên giữ nguyên');
-  await em.getRepository(FanpageActivityLog).insert({
+  await em.getRepository(FanpageActivityLog).save({
     fanpageId: args.fanpageId,
     source: 'bot',
     action: 'BOT_SYNC',

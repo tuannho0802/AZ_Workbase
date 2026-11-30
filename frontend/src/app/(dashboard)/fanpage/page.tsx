@@ -16,6 +16,7 @@ import {
     useFanpageOverview,
     useFanpageOwnerOptions,
     useFanpagePlatforms,
+    useFanpageKpiLastScans,
     useFanpages,
 } from '@/lib/hooks/useFanpages';
 import type { Fanpage, FanpageFilters } from '@/lib/api/fanpages.api';
@@ -30,6 +31,7 @@ import { FanpageTodayTab } from '@/components/fanpage/FanpageTodayTab';
 import { FanpageMetricsGridTab } from '@/components/fanpage/FanpageMetricsGridTab';
 import { FanpageStatsTab } from '@/components/fanpage/FanpageStatsTab';
 import { FanpageFormModal } from '@/components/fanpage/FanpageFormModal';
+import { FanpageBotScan } from '@/components/fanpage/FanpageBotScan';
 import { FanpageDetailDrawer } from '@/components/fanpage/FanpageDetailDrawer';
 import { FanpagePlatformsModal } from '@/components/fanpage/FanpagePlatformsModal';
 import { FanpageHealthModal } from '@/components/fanpage/FanpageHealthModal';
@@ -65,6 +67,8 @@ function FanpagePageContent() {
 
     // Khớp nav-config (`fanpages.view`) - không cho mở bằng URL trực tiếp khi thiếu quyền.
     const canView = can('fanpages.view');
+    const canKpi = can('fanpage_kpi.view');
+    const { byPage: botScans } = useFanpageKpiLastScans(canKpi);
     useEffect(() => {
         // [AGENT] OLD CODE (giữ để rollback): message.warning('Bạn không có quyền truy cập trang này');
         // NEW: redirect IM LẶNG (mục menu đã ẩn theo quyền).
@@ -306,6 +310,10 @@ function FanpagePageContent() {
         { title: 'Tình trạng', key: 'health', width: 140, render: (_: unknown, p) => <HealthTag health={p.health} note={p.healthNote} /> },
         { title: 'Follower', key: 'followers', width: 150, render: (_: unknown, p) => <FanpageFollowerCell fanpage={p} /> },
         { title: 'Nhịp đăng', key: 'cadence', width: 170, render: (_: unknown, p) => renderCadence(p) },
+        // Cột "Bot quét" chỉ cho người có fanpage_kpi.view (BE /fanpage-kpi/pages/last-scans cũng chặn 403 người khác).
+        ...(canKpi
+            ? [{ title: 'Bot quét', key: 'botScan', width: 170, render: (_: unknown, p: Fanpage) => <FanpageBotScan scan={botScans.get(p.id)} /> }]
+            : []),
         { title: 'Thao tác', key: 'actions', width: 120, fixed: 'right', render: (_: unknown, p) => renderActions(p) },
     ];
 

@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Empty, Row, Select, Space, Statistic, Table, Tag, Typography } from 'antd';
 import { ReloadOutlined, SettingOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
-import { useAuthStore } from '@/lib/stores/auth.store';
+import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { fanpageKpiApi, type FanpageKpiClip, type FanpageKpiRow } from '@/lib/api/fanpage-kpi.api';
 import KpiSettingsModal from './KpiSettingsModal';
 import BotPanel from './BotPanel';
@@ -42,17 +43,26 @@ const clipColumns: ColumnsType<FanpageKpiClip> = [
   },
 ];
 
-export default function FanpageKpiReportPage() {
+function FanpageKpiReportPageContent() {
   const router = useRouter();
-  const user = useAuthStore((s) => s.user);
-  const allowed = user?.role === 'admin';
-  const [date, setDate] = useState<string | undefined>();
+  const searchParams = useSearchParams();
+  const { can, isLoading: permissionsLoading } = useMyPermissions();
+  // Khớp BE: @RequirePermission('fanpage_kpi.view') xem; 'fanpage_kpi.manage' lưu Cài đặt + Quét ngay (mặc định chỉ Admin, cấp thêm ở trang Phân quyền).
+  const allowed = can('fanpage_kpi.view');
+  const canManage = can('fanpage_kpi.manage');
+  const canOpenFanpage = can('fanpages.view');
+  // Link từ trang Fanpage: ?date=YYYY-MM-DD&page=<fanpageId> -> mở đúng ngày + bung dòng của Page đó.
+  const dateParam = searchParams.get('date');
+  const pageParam = Number(searchParams.get('page'));
+  const focusPageId = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : null;
+  const [date, setDate] = useState<string | undefined>(dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [expandedKeys, setExpandedKeys] = useState<number[]>(focusPageId ? [focusPageId] : []);
 
-  // Chỉ là lớp ẩn UI - chặn thật ở BE (AdminRoleGuard trên /fanpage-kpi/*).
+  // Chỉ là lớp ẩn UI - chặn thật ở BE (PermissionGuard trên /fanpage-kpi/*). Đợi tải xong quyền rồi mới đẩy ra, tránh đá nhầm khi vừa mở trang.
   useEffect(() => {
-    if (user && !allowed) router.replace('/');
-  }, [user, allowed, router]);
+    if (!permissionsLoading && !allowed) router.replace('/');
+  }, [permissionsLoading, allowed, router]);
 
   const datesQuery = useQuery({ queryKey: ['fanpage-kpi', 'dates'], queryFn: fanpageKpiApi.getDates, enabled: allowed });
   // Mặc định mở ngày ĐÃ CHỐT gần nhất (số tạm tính chỉ để xem thêm).
@@ -81,7 +91,16 @@ export default function FanpageKpiReportPage() {
       title: 'Link Page',
       dataIndex: 'pageName',
       width: 150,
-      render: (name: string, r) => <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>{name}</a>,
+      render: (name: string, r) => (
+        <Space orientation="vertical" size={0}>
+          <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>{name}</a>
+          {canOpenFanpage && (
+            <Link href={`/fanpage?id=${r.fanpageId}`} onClick={(e) => e.stopPropagation()} style={{ fontSize: 12 }}>
+              Chi tiết Page trong Fanpage
+            </Link>
+          )}
+        </Space>
+      ),
     },
     { title: 'Số lượng clip', dataIndex: 'clipCount', align: 'right', width: 96, render: fmt },
     { title: 'Lượt xem', dataIndex: 'totalViews', align: 'right', width: 96, render: fmt },
@@ -138,14 +157,16 @@ export default function FanpageKpiReportPage() {
             <Button icon={<ReloadOutlined />} onClick={() => { void datesQuery.refetch(); void reportQuery.refetch(); }} loading={reportQuery.isFetching}>
               Làm mới
             </Button>
-            <Button type="primary" icon={<SettingOutlined />} onClick={() => setSettingsOpen(true)}>
-              Cài đặt KPI
-            </Button>
+            {canManage && (
+              <Button type="primary" icon={<SettingOutlined />} onClick={() => setSettingsOpen(true)}>
+                Cài đặt KPI
+              </Button>
+            )}
           </Space>
         </Col>
       </Row>
 
-      <BotPanel />
+      <BotPanel canManage={canManage} />
 
       {reportQuery.isError && <Alert type="error" showIcon title="Không tải được báo cáo" style={{ marginBottom: 16 }} />}
 
@@ -168,7 +189,10 @@ export default function FanpageKpiReportPage() {
           pagination={false}
           scroll={{ x: 1080 }}
           locale={{ emptyText: <Empty description="Chưa có Page Facebook nào trong module Fanpage" /> }}
+          rowClassName={(r) => (focusPageId === r.fanpageId ? 'ant-table-row-selected' : '')}
           expandable={{
+            expandedRowKeys: expandedKeys,
+            onExpandedRowsChange: (keys) => setExpandedKeys(keys as number[]),
             expandRowByClick: true,
             rowExpandable: (r) => r.clips.length > 0,
             expandedRowRender: (r) => (
@@ -186,5 +210,14 @@ export default function FanpageKpiReportPage() {
 
       <KpiSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
+  );
+}
+
+// useSearchParams() bắt buộc bọc Suspense ở App Router (cùng cách fanpage/page.tsx).
+export default function FanpageKpiReportPage() {
+  return (
+    <Suspense fallback={null}>
+      <FanpageKpiReportPageContent />
+    </Suspense>
   );
 }

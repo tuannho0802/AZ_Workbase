@@ -312,6 +312,7 @@ export const NAV_ITEMS: NavItem[] = [
     icon: <LineChartOutlined />,
     path: '/bao-cao-kpi-fanpage',
     // Khớp @RequirePermission('fanpage_kpi.view') ở /fanpage-kpi/* (BE). Mặc định chỉ Admin, cấp thêm ở trang Phân quyền.
+    roles: null,
     permission: 'fanpage_kpi.view',
   },
   {

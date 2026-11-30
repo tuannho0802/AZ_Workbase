@@ -49,7 +49,8 @@ const runColumns: ColumnsType<BotRun> = [
  * Thẻ "Bot quét Facebook": bot chạy ở máy văn phòng (không chạy được trên Vercel) và gửi heartbeat lên backend.
  * Admin thấy Online/Offline, bấm "Quét ngay" (bot nhận ở heartbeat kế tiếp), xem lịch sử chạy.
  */
-export default function BotPanel() {
+/** `canManage` = quyền fanpage_kpi.manage: có mới hiện Quét ngay / Huỷ yêu cầu (BE cũng chặn 403). Chỉ có view thì xem trạng thái bot. */
+export default function BotPanel({ canManage = false }: { canManage?: boolean }) {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<BotScanMode>('catchup');
@@ -126,6 +127,7 @@ export default function BotPanel() {
         </Space>
       }
       extra={
+        canManage ? (
         <Space wrap>
           <Segmented<BotScanMode>
             size="small"
@@ -158,6 +160,7 @@ export default function BotPanel() {
             Quét ngay
           </Button>
         </Space>
+        ) : undefined
       }
     >
       {neverConnected && (
@@ -189,9 +192,11 @@ export default function BotPanel() {
           title={`Đang chờ bot nhận: ${modeLabel(bot.request.mode, bot.request.date)}`}
           description={`Yêu cầu lúc ${vn(bot.request.requestedAt)}${bot.request.requestedBy ? ` bởi ${bot.request.requestedBy.name}` : ''}.`}
           action={
-            <Popconfirm title="Huỷ yêu cầu quét này?" onConfirm={() => cancel.mutate()} okText="Huỷ yêu cầu" cancelText="Không">
-              <Button size="small" loading={cancel.isPending}>Huỷ</Button>
-            </Popconfirm>
+            canManage ? (
+              <Popconfirm title="Huỷ yêu cầu quét này?" onConfirm={() => cancel.mutate()} okText="Huỷ yêu cầu" cancelText="Không">
+                <Button size="small" loading={cancel.isPending}>Huỷ</Button>
+              </Popconfirm>
+            ) : undefined
           }
         />
       )}

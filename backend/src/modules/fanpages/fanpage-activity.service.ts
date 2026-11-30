@@ -49,7 +49,7 @@ export class FanpageActivityService {
 
   log(entry: FanpageActivityEntry): void {
     this.repo
-      .insert({
+      .save({
         fanpageId: entry.fanpageId,
         source: entry.source,
         action: entry.action.slice(0, 50),

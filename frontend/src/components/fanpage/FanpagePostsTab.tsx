@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, App, Button, DatePicker, Empty, Form, Input, InputNumber, Modal, Popconfirm, Popover, Select, Space, Table, Tooltip, Typography } from 'antd';
-import { DeleteOutlined, EditOutlined, LinkOutlined, PlusOutlined, UnorderedListOutlined } from '@ant-design/icons';
+import { Alert, App, Button, DatePicker, Empty, Form, Input, InputNumber, Modal, Popconfirm, Popover, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { DeleteOutlined, EditOutlined, LinkOutlined, PlusOutlined, RobotOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
@@ -159,7 +159,16 @@ export function FanpagePostsTab({ fanpageId, flags, dateFilter, onClearDateFilte
             key: 'post',
             render: (_: unknown, p) => (
                 <Space orientation="vertical" size={0}>
-                    {p.title && <Text strong>{p.title}</Text>}
+                    {(p.title || p.source === 'bot') && (
+                        <span>
+                            {p.title && <Text strong>{p.title}</Text>}
+                            {p.source === 'bot' && (
+                                <Tooltip title="Bài do bot quét Facebook tạo (Báo cáo KPI Fanpage). Bot cập nhật lượt xem; bạn sửa tay thì bot không ghi đè nữa.">
+                                    <Tag color="purple" icon={<RobotOutlined />} style={{ marginInlineStart: p.title ? 6 : 0 }}>Bot</Tag>
+                                </Tooltip>
+                            )}
+                        </span>
+                    )}
                     <a href={p.url} target="_blank" rel="noopener noreferrer">
                         <LinkOutlined /> Mở bài đăng
                     </a>

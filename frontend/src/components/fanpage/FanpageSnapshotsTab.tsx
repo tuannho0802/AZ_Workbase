@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { App, Button, Card, DatePicker, Empty, Form, Input, InputNumber, Modal, Popconfirm, Progress, Radio, Space, Table, Typography } from 'antd';
-import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
+import { App, Button, Card, DatePicker, Empty, Form, Input, InputNumber, Modal, Popconfirm, Progress, Radio, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { DeleteOutlined, EditOutlined, PlusOutlined, RobotOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
@@ -151,7 +151,15 @@ export function FanpageSnapshotsTab({ fanpageId, flags, archived }: Props) {
         { title: 'Kỳ / Ngày', key: 'period', width: 150, render: (_: unknown, s) => formatPeriod(s.snapshotDate, s.periodStart) },
         ...METRIC_KEYS.map((k: MetricKey) => ({ title: METRIC_LABELS[k], dataIndex: k, align: 'right' as const, render: fmtNum })),
         { title: 'Ghi chú', dataIndex: 'note', ellipsis: true, render: (n: string | null) => n ?? '—' },
-        { title: 'Người nhập', key: 'by', width: 130, render: (_: unknown, s) => (s.updatedBy ?? s.createdBy)?.name ?? '—' },
+        { title: 'Người nhập', key: 'by', width: 130, render: (_: unknown, s) =>
+                s.source === 'bot' ? (
+                    <Tooltip title="Follower do bot quét Facebook ghi (Báo cáo KPI Fanpage). Bạn sửa tay thì bot không ghi đè nữa.">
+                        <Tag color="purple" icon={<RobotOutlined />}>Bot</Tag>
+                    </Tooltip>
+                ) : (
+                    (s.updatedBy ?? s.createdBy)?.name ?? '—'
+                ),
+        },
         {
             title: '',
             key: 'actions',

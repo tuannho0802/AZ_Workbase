@@ -381,6 +381,8 @@ export interface FanpageSnapshot {
     followers: number | null;
     views: number | null;
     note: string | null;
+    /** 'bot' = follower do bot quét ghi (Báo cáo KPI Fanpage); người dùng sửa tay thì thành 'manual'. Thiếu = 'manual'. */
+    source?: 'manual' | 'bot';
     createdBy: FanpageUserRef | null;
     updatedBy: FanpageUserRef | null;
     createdAt: string;

@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { fanpageKpiApi } from '../api/fanpage-kpi.api';
 import { SIDEBAR_BADGES_QUERY_KEY } from './useSidebarBadgeCounts';
 import {
     fanpagesApi,
@@ -123,6 +124,38 @@ export const useFanpageHistory = (fanpageId: number | null) => {
         staleTime: 30 * 1000,
     });
     return { events: data ?? EMPTY_HISTORY, isLoading };
+};
+
+/** Nhật ký cập nhật của Page (thao tác tay + bot đồng bộ từ Báo cáo KPI Fanpage), tải dần theo `nextBefore`. */
+export const useFanpageActivity = (fanpageId: number | null, source: 'all' | 'manual' | 'bot') => {
+    const query = useInfiniteQuery({
+        queryKey: fanpageKeys.activity(fanpageId, source),
+        queryFn: ({ pageParam }) =>
+            fanpagesApi.activity(fanpageId as number, { source: source === 'all' ? undefined : source, before: pageParam ?? undefined }),
+        initialPageParam: null as number | null,
+        getNextPageParam: (last) => last.nextBefore,
+        enabled: fanpageId != null,
+        staleTime: 30 * 1000,
+    });
+    return {
+        items: query.data?.pages.flatMap((p) => p.items) ?? [],
+        isLoading: query.isLoading,
+        hasMore: !!query.hasNextPage,
+        loadMore: () => void query.fetchNextPage(),
+        loadingMore: query.isFetchingNextPage,
+    };
+};
+
+/** Lần bot quét gần nhất theo Page (id -> lần quét). Chỉ gọi khi `enabled` (người có `fanpage_kpi.view`) - BE trả 403 với người khác. */
+export const useFanpageKpiLastScans = (enabled: boolean) => {
+    const { data, isLoading } = useQuery({
+        queryKey: ['fanpage-kpi', 'last-scans'],
+        queryFn: fanpageKpiApi.getLastScans,
+        enabled,
+        staleTime: 60 * 1000,
+    });
+    const byPage = new Map((data?.pages ?? []).map((x) => [x.fanpageId, x]));
+    return { byPage, isLoading };
 };
 
 export const useFanpageHealthStatuses = (activeOnly = false, enabled = true) => {

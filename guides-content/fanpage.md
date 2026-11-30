@@ -185,6 +185,10 @@ Mỗi bài có thể gán một **Loại bài** (ví dụ Tin tức, Review, Vid
 - **Gỡ UTM khỏi Page chính** khi UTM còn Page khác sẽ bị chặn: hãy chọn Page chính mới trước.
 - UTM hạn chế mà bạn không có quyền dùng hiện tên *"UTM hạn chế"* và bị khoá, không gỡ được.
 
+### Tab Nhật ký cập nhật
+
+Ghi lại ai đã đổi gì ở Page này: sửa thông tin Page, lưu trữ, thêm/sửa/xoá bài đăng, nhập/xoá số liệu, và các lần **bot** quét Facebook đồng bộ sang (bài đăng mới, lượt xem, follower). Lọc nhanh Tất cả / Thủ công / Bot. Người có quyền xem Báo cáo KPI Fanpage còn thấy lần bot quét gần nhất và link sang báo cáo. Bài đăng và dòng số liệu do bot tạo có nhãn **Bot**; bạn sửa tay thì thành thủ công và bot không ghi đè nữa.
+
 ## Data khách hàng của Page (Lead)
 
 Mở một Page → tab **Data khách hàng** (chỉ hiện khi bạn có quyền xem Khách hàng).
