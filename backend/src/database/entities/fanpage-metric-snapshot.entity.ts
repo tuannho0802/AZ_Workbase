@@ -39,6 +39,10 @@ export class FanpageMetricSnapshot {
     @Column({ type: 'varchar', length: 255, nullable: true, default: null })
     note: string | null;
 
+    /** 'bot' = follower do bot quét Facebook ghi; người dùng nhập/sửa tay thì thành 'manual' và bot không ghi đè nữa. */
+    @Column({ type: 'varchar', length: 10, default: 'manual' })
+    source: 'manual' | 'bot';
+
     @Column({ name: 'created_by_id', type: 'int', nullable: true, default: null })
     createdById: number | null;
 

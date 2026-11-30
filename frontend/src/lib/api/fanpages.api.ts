@@ -170,6 +170,22 @@ export interface FanpageHistoryEvent {
     after: unknown;
 }
 
+/** 1 dòng "Nhật ký cập nhật" của Page: thao tác tay hoặc bot đồng bộ từ Báo cáo KPI Fanpage. */
+export interface FanpageActivityItem {
+    id: number;
+    source: 'manual' | 'bot';
+    action: string;
+    summary: string;
+    data: Record<string, unknown> | null;
+    actor: { id: number; name: string } | null;
+    createdAt: string;
+}
+export interface FanpageActivityPage {
+    items: FanpageActivityItem[];
+    /** Truyền vào `before` để tải trang kế; null = hết. */
+    nextBefore: number | null;
+}
+
 export interface FanpageListResponse {
     data: Fanpage[];
     capabilities: { canCreate: boolean; canAssignOwner: boolean };
@@ -221,6 +237,9 @@ export interface FanpagePost {
     postedDate: string | null;
     note: string | null;
     views: number | null;
+    /** 'bot' = do bot quét Facebook (Báo cáo KPI Fanpage) tạo; người dùng sửa tay thì thành 'manual'. Thiếu = 'manual' (BE cũ). */
+    source?: 'manual' | 'bot';
+    externalId?: string | null;
     createdBy: FanpageUserRef | null;
     updatedBy: FanpageUserRef | null;
     createdAt: string;
@@ -589,6 +608,9 @@ export const fanpagesApi = {
 
     history: async (id: number): Promise<FanpageHistoryEvent[]> =>
         (await axiosInstance.get<FanpageHistoryEvent[]>(`/fanpages/${id}/history`)).data,
+
+    activity: async (id: number, params: { source?: 'manual' | 'bot'; before?: number } = {}): Promise<FanpageActivityPage> =>
+        (await axiosInstance.get<FanpageActivityPage>(`/fanpages/${id}/activity`, { params })).data,
 
     archive: async (id: number): Promise<Fanpage> => (await axiosInstance.patch<Fanpage>(`/fanpages/${id}/archive`)).data,
 

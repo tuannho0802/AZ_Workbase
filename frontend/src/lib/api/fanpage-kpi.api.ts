@@ -115,6 +115,17 @@ export interface FanpageKpiBotStatus {
   serverTime: string;
 }
 
+/** Lần bot quét gần nhất của 1 Page (trang Fanpage, chỉ người có fanpage_kpi.view). */
+export interface FanpageKpiLastScan {
+  fanpageId: number;
+  reportDate: string;
+  scannedAt: string;
+  isFinal: boolean;
+  clipCount: number;
+  totalViews: number;
+  followers: number | null;
+}
+
 export const fanpageKpiApi = {
   getReport: async (date?: string): Promise<FanpageKpiReport> => {
     const response = await axiosInstance.get<FanpageKpiReport>('/fanpage-kpi/report', { params: date ? { date } : undefined });
@@ -130,6 +141,10 @@ export const fanpageKpiApi = {
   },
   updateSettings: async (payload: UpdateFanpageKpiSettingsPayload): Promise<FanpageKpiSettings> => {
     const response = await axiosInstance.put<FanpageKpiSettings>('/fanpage-kpi/settings', payload);
+    return response.data;
+  },
+  getLastScans: async (): Promise<{ pages: FanpageKpiLastScan[] }> => {
+    const response = await axiosInstance.get<{ pages: FanpageKpiLastScan[] }>('/fanpage-kpi/pages/last-scans');
     return response.data;
   },
   getBotStatus: async (): Promise<FanpageKpiBotStatus> => {

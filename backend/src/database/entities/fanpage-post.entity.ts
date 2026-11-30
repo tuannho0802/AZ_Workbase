@@ -15,6 +15,7 @@ import { FanpagePostType } from './fanpage-post-type.entity';
 /** Bài đăng của 1 Page - nhân viên tự ghi tay (title tuỳ chọn, URL bài đăng bắt buộc, note tuỳ chọn). */
 @Entity('fanpage_posts')
 @Index('IDX_fanpage_posts_page_date', ['fanpageId', 'postedDate'])
+@Index('IDX_fanpage_posts_page_external', ['fanpageId', 'externalId'])
 export class FanpagePost {
     @PrimaryGeneratedColumn()
     id: number;
@@ -54,6 +55,14 @@ export class FanpagePost {
     @ManyToOne(() => FanpagePostType, (t) => t.posts, { nullable: true, onDelete: 'SET NULL' })
     @JoinColumn({ name: 'post_type_id' })
     postType: FanpagePostType | null;
+
+    /** 'bot' = do bot quét Facebook (Báo cáo KPI Fanpage) tạo; bot chỉ cập nhật lượt xem bài CỦA BOT, bài nhập tay thì bỏ qua. */
+    @Column({ type: 'varchar', length: 10, default: 'manual' })
+    source: 'manual' | 'bot';
+
+    /** ID bài trên nền tảng (vd reel id Facebook) - bot dùng để nhận ra bài đã có. NULL với bài nhập tay. */
+    @Column({ name: 'external_id', type: 'varchar', length: 64, nullable: true, default: null })
+    externalId: string | null;
 
     @Column({ name: 'created_by_id', type: 'int', nullable: true, default: null })
     createdById: number | null;

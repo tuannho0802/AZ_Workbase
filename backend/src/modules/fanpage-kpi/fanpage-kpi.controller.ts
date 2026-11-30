@@ -12,8 +12,9 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { PermissionGuard } from '../../common/guards/permission.guard';
+import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { GetUser } from '../../common/decorators/get-user.decorator';
-import { AdminRoleGuard } from './admin-role.guard';
 import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
 import { FanpageKpiService } from './fanpage-kpi.service';
 import {
@@ -22,17 +23,22 @@ import {
   UpdateFanpageKpiSettingsDto,
 } from './dto/fanpage-kpi.dto';
 
-/** Trang Báo cáo KPI Fanpage - CHỈ Admin. */
-@ApiTags('Fanpage KPI (Admin)')
+/**
+ * Trang Báo cáo KPI Fanpage. Quyền qua bảng Phân quyền (migration SeedFanpageKpiPermissions, mặc định CHỈ role admin):
+ *   fanpage_kpi.view   xem báo cáo, ngày, cài đặt, trạng thái bot, lần quét cuối từng Page
+ *   fanpage_kpi.manage lưu Cài đặt KPI, Quét ngay / huỷ yêu cầu quét
+ */
+@ApiTags('Fanpage KPI')
 @ApiBearerAuth()
 @Controller('fanpage-kpi')
-@UseGuards(JwtAuthGuard, AdminRoleGuard)
+@UseGuards(JwtAuthGuard, PermissionGuard)
 export class FanpageKpiController {
   constructor(
     private readonly service: FanpageKpiService,
     private readonly botControl: FanpageKpiBotControlService,
   ) {}
 
+  @RequirePermission('fanpage_kpi.view')
   @Get('report')
   @ApiOperation({
     summary:
@@ -42,12 +48,14 @@ export class FanpageKpiController {
     return this.service.getReport(query.date);
   }
 
+  @RequirePermission('fanpage_kpi.view')
   @Get('dates')
   @ApiOperation({ summary: 'Các ngày KPI đã có dữ liệu (mới nhất trước).' })
   dates() {
     return this.service.listDates();
   }
 
+  @RequirePermission('fanpage_kpi.view')
   @Get('settings')
   @ApiOperation({
     summary: 'Cài đặt KPI hiện tại + danh sách người phụ trách Page Facebook.',
@@ -56,6 +64,7 @@ export class FanpageKpiController {
     return this.service.getSettings();
   }
 
+  @RequirePermission('fanpage_kpi.manage')
   @Put('settings')
   @ApiOperation({
     summary: 'Lưu Cài đặt KPI (chung cho tất cả hoặc riêng từng người).',
@@ -64,6 +73,14 @@ export class FanpageKpiController {
     return this.service.updateSettings(dto);
   }
 
+  @RequirePermission('fanpage_kpi.view')
+  @Get('pages/last-scans')
+  @ApiOperation({ summary: 'Lần bot quét gần nhất của từng Page (trang Fanpage hiện cột "Bot quét").' })
+  lastScans() {
+    return this.service.lastScans();
+  }
+
+  @RequirePermission('fanpage_kpi.view')
   @Get('bot')
   @ApiOperation({
     summary:
@@ -73,6 +90,7 @@ export class FanpageKpiController {
     return this.botControl.getStatus();
   }
 
+  @RequirePermission('fanpage_kpi.manage')
   @Post('bot/scan')
   @HttpCode(200)
   @ApiOperation({
@@ -91,6 +109,7 @@ export class FanpageKpiController {
     );
   }
 
+  @RequirePermission('fanpage_kpi.manage')
   @Delete('bot/scan')
   @ApiOperation({ summary: 'Huỷ yêu cầu "Quét ngay" đang chờ (bot chưa nhận).' })
   cancelScan() {
