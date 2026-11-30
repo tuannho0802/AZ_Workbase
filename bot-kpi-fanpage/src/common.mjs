@@ -3,10 +3,11 @@ import dotenv from 'dotenv';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ROOT } from './browser.mjs';
+import { DATA_DIR, ENV_FILE, ROOT } from './paths.mjs';
 
-// Đọc .env cạnh package.json (không phụ thuộc thư mục đang đứng khi chạy - Task Scheduler/shortcut).
-dotenv.config({ path: path.join(ROOT, '.env'), quiet: true });
+// Chạy tay: .env cạnh package.json. Bộ cài: C:\ProgramData\AZBotKpiFanpage\bot.env (AZ_BOT_ENV_FILE).
+// Không phụ thuộc thư mục đang đứng khi chạy (Task Scheduler/shortcut).
+dotenv.config({ path: ENV_FILE, quiet: true });
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 export const VERSION = pkg.version;
@@ -18,7 +19,6 @@ export const config = {
   startHour: Number(process.env.KPI_START_HOUR || 9),
   maxCatchup: Number(process.env.MAX_CATCHUP_DAYS || 7),
   sendProvisional: process.env.SEND_PROVISIONAL === 'true',
-  headless: process.env.HEADLESS === 'true',
   /** Chu kỳ heartbeat trong giờ làm việc (T2-T6 08:45-18:45 VN) và ngoài giờ. */
   pollSeconds: Math.max(15, Number(process.env.POLL_SECONDS || 60)),
   pollSecondsOffHours: Math.max(60, Number(process.env.POLL_SECONDS_OFFHOURS || 900)),
@@ -26,7 +26,7 @@ export const config = {
   scheduleEnabled: process.env.SCHEDULE_ENABLED !== 'false',
 };
 
-export const DATA_DIR = path.join(ROOT, 'data');
+export { DATA_DIR, ENV_FILE };
 export const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const LOCK_FILE = path.join(DATA_DIR, 'running.lock');
 fs.mkdirSync(path.join(DATA_DIR, 'logs'), { recursive: true });
@@ -74,5 +74,5 @@ export function assertConfig() {
   const missing = [];
   if (!config.apiUrl) missing.push('AZ_API_URL');
   if (!config.secret) missing.push('FANPAGE_KPI_BOT_SECRET');
-  if (missing.length) throw new Error(`Thiếu ${missing.join(' và ')} trong file .env (mở bot-kpi-fanpage/.env để điền).`);
+  if (missing.length) throw new Error(`Thiếu ${missing.join(' và ')} trong file cấu hình ${ENV_FILE}.`);
 }

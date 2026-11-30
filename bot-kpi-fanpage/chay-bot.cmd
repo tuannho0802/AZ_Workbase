@@ -36,7 +36,7 @@ if not exist .env (
   notepad .env
 )
 
-if not exist profile (
+if not exist data\fb-session.json if not exist profile (
   echo.
   echo === Lan dau: dang nhap tai khoan Facebook theo doi cac Page trong cua so vua mo, xong thi DONG cua so do ===
   call npm run login

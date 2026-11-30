@@ -2,11 +2,10 @@
 //   1) File .env đủ biến   2) Gọi được backend + đúng secret   3) Lấy được danh sách Page (DB đã migrate)
 //   4) Đã tải Chromium     5) (tuỳ chọn --fb) Facebook còn đăng nhập trong trình duyệt của bot
 // Mỗi bước sai đều in ra CÁCH SỬA cụ thể. Thoát mã 1 nếu có bước lỗi.
-import fs from 'node:fs';
-import { chromium } from 'playwright';
 import { createApi, normalizeApiUrl } from './api.mjs';
-import { openBrowser, PROFILE_DIR } from './browser.mjs';
-import { config, HOST, VERSION } from './common.mjs';
+import { browserInfo, hasSession, openBrowser, SESSION_FILE } from './browser.mjs';
+import { config, ENV_FILE, HOST, VERSION } from './common.mjs';
+import { HOW_TO_EDIT_CONFIG, HOW_TO_LOGIN, IS_INSTALLED, IS_LEGACY_WINDOWS } from './paths.mjs';
 
 const args = new Set(process.argv.slice(2));
 let failed = 0;
@@ -20,12 +19,12 @@ const bad = (m) => {
 console.log(`\nKiểm tra bot KPI Fanpage v${VERSION} trên máy ${HOST}\n`);
 
 // 1) .env
-console.log('1. Cấu hình (.env)');
+console.log(`1. Cấu hình (${ENV_FILE})`);
 const { base, warning } = normalizeApiUrl(config.apiUrl);
-if (!config.apiUrl) bad('Thiếu AZ_API_URL. Mở file .env, điền địa chỉ BACKEND + /api.');
+if (!config.apiUrl) bad(`Thiếu AZ_API_URL (địa chỉ BACKEND + /api). Sửa: ${HOW_TO_EDIT_CONFIG}.`);
 else ok(`AZ_API_URL = ${base}`);
 if (warning) warn(warning);
-if (!config.secret) bad('Thiếu FANPAGE_KPI_BOT_SECRET. Điền GIỐNG HỆT giá trị đặt ở backend.');
+if (!config.secret) bad(`Thiếu FANPAGE_KPI_BOT_SECRET (giống hệt giá trị đặt ở backend). Sửa: ${HOW_TO_EDIT_CONFIG}.`);
 else if (config.secret.length < 20) warn('FANPAGE_KPI_BOT_SECRET ngắn hơn 20 ký tự, nên đổi chuỗi dài, ngẫu nhiên hơn.');
 else ok('FANPAGE_KPI_BOT_SECRET đã có');
 if (/localhost|127\.0\.0\.1/.test(base)) warn('Đang trỏ vào backend LOCAL. Chạy thật với web Vercel thì đổi sang domain backend production.');
@@ -68,34 +67,36 @@ if (config.apiUrl && config.secret) {
   }
 }
 
-// 4) Chromium
-console.log('\n4. Trình duyệt của bot');
-if (process.env.BROWSER_PATH) {
-  if (fs.existsSync(process.env.BROWSER_PATH)) ok(`Dùng trình duyệt ở BROWSER_PATH: ${process.env.BROWSER_PATH}`);
-  else bad(`BROWSER_PATH không tồn tại: ${process.env.BROWSER_PATH}`);
-} else if (fs.existsSync(chromium.executablePath())) ok('Đã tải Chromium của Playwright');
-else bad('Chưa tải Chromium. Chạy: npm run setup');
+// 4) Trình duyệt
+console.log(`\n4. Trình duyệt của bot${IS_LEGACY_WINDOWS ? ' (Windows cũ: dùng Chromium 109)' : ''}`);
+try {
+  const b = await browserInfo();
+  if (b.installed) ok(`Có trình duyệt: ${b.executable}`);
+  else bad(`Chưa có trình duyệt (${b.executable || 'không tìm thấy'}). ${IS_INSTALLED ? 'Cài lại bằng bộ cài.' : 'Chạy: npm run setup'}`);
+} catch (e) {
+  bad(String(e.message).split('\n')[0]);
+}
 
 // 5) Facebook
 console.log('\n5. Đăng nhập Facebook');
-if (!fs.existsSync(PROFILE_DIR)) bad('Chưa đăng nhập lần nào. Chạy: npm run login (đăng nhập tài khoản FB theo dõi các Page, xong đóng cửa sổ).');
-else if (!args.has('--fb')) ok('Đã có hồ sơ đăng nhập (thêm --fb để mở Facebook kiểm tra phiên còn sống)');
+if (!hasSession()) bad(`Chưa đăng nhập Facebook trên máy này. Làm: ${HOW_TO_LOGIN}.`);
+else if (!args.has('--fb')) ok(`Đã có phiên đăng nhập (${SESSION_FILE}). Thêm --fb để mở Facebook kiểm tra phiên còn sống.`);
 else {
   try {
-    const { ctx, page } = await openBrowser({ headless: true });
+    const { page, close } = await openBrowser({ headless: true });
     try {
       await page.goto('https://www.facebook.com/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-      await page.waitForTimeout(3000);
+      await page.waitForTimeout(4000);
       const loginForm = await page.$('input[name="pass"]');
-      if (loginForm || page.url().includes('/login')) bad('Facebook đã đăng xuất. Chạy: npm run login');
+      if (loginForm || /login|checkpoint/.test(page.url())) bad(`Facebook đã đăng xuất hoặc đang bắt xác minh. Làm: ${HOW_TO_LOGIN}.`);
       else ok('Facebook vẫn đăng nhập');
     } finally {
-      await ctx.close();
+      await close();
     }
   } catch (e) {
     bad(`Không mở được trình duyệt: ${String(e.message).split('\n')[0]}`);
   }
 }
 
-console.log(failed ? `\n=> Có ${failed} lỗi cần sửa (xem cách sửa ở trên).\n` : '\n=> Tất cả OK. Chạy bot: npm run agent (hoặc bấm đúp chay-bot.cmd).\n');
+console.log(failed ? `\n=> Có ${failed} lỗi cần sửa (xem cách sửa ở trên).\n` : IS_INSTALLED ? '\n=> Tất cả OK. Bot đang chạy nền (tác vụ "AZ Bot KPI Fanpage").\n' : '\n=> Tất cả OK. Chạy bot: npm run agent (hoặc bấm đúp chay-bot.cmd).\n');
 process.exit(failed ? 1 : 0);

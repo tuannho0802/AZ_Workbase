@@ -6,7 +6,9 @@
 // Chạy:  npm run agent   (hoặc bấm đúp chay-bot.cmd trên Windows)
 import { ApiError, createApi } from './api.mjs';
 import { acquireLock, assertConfig, config, HOST, isVnWorkingHours, log, releaseLock, VERSION } from './common.mjs';
+import { hasSession } from './browser.mjs';
 import { NotLoggedInError } from './facebook.mjs';
+import { HOW_TO_LOGIN, IS_SERVICE } from './paths.mjs';
 import { addDays, kpiDateOf, kpiWindow } from './kpi-time.mjs';
 import { planDates, runScan } from './run.mjs';
 
@@ -68,7 +70,7 @@ async function execute({ mode, date, source, runId }) {
   } catch (e) {
     const message = e instanceof NotLoggedInError ? e.message : String(e.message).slice(0, 900);
     log(`LỖI: ${message}`);
-    if (e instanceof NotLoggedInError) stickyError = 'Facebook đã đăng xuất trên máy chạy bot. Cần chạy "npm run login" (hoặc chay-bot.cmd) để đăng nhập lại.';
+    if (e instanceof NotLoggedInError) stickyError = `Facebook đã đăng xuất trên máy chạy bot. Đăng nhập lại: ${HOW_TO_LOGIN}.`;
     if (runId) await api.finishRun(runId, { status: 'failed', message }).catch(() => {});
     return { status: 'failed', message };
   } finally {
@@ -86,12 +88,16 @@ function logErrorOnce(e) {
 }
 
 async function loop() {
-  log(`Agent bot KPI Fanpage v${VERSION} trên máy ${HOST} -> ${api.base}`);
+  log(`Agent bot KPI Fanpage v${VERSION} trên máy ${HOST} -> ${api.base}${IS_SERVICE ? ' (chạy nền bằng tác vụ Windows)' : ''}`);
   log(
     `Heartbeat mỗi ${config.pollSeconds}s (giờ làm việc) / ${config.pollSecondsOffHours}s (ngoài giờ). ` +
       `Tự quét theo lịch: ${config.scheduleEnabled ? `BẬT (sau ${config.startHour}:00 mỗi ngày)` : 'TẮT (chỉ quét khi bấm trên web)'}. Ctrl+C để dừng.`,
   );
   for (;;) {
+    // Chưa đăng nhập Facebook trên máy này -> báo lên web (thẻ Bot hiện dòng này), không tự quét theo lịch cho tới khi đăng nhập.
+    const loggedIn = hasSession();
+    if (!loggedIn) stickyError = `Chưa đăng nhập Facebook trên máy chạy bot. Làm: ${HOW_TO_LOGIN}.`;
+    else if (stickyError.startsWith('Chưa đăng nhập Facebook')) stickyError = '';
     try {
       const { job } = await beat('idle');
       if (lastLoggedError) log('Đã kết nối lại được web.');
@@ -106,6 +112,7 @@ async function loop() {
 
     if (
       config.scheduleEnabled &&
+      loggedIn &&
       Date.now() - lastScheduleFailAt > RETRY_AFTER_FAIL_MS &&
       planDates({ mode: 'catchup' }).finals.length
     ) {

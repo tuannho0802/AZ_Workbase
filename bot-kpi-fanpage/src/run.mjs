@@ -55,7 +55,7 @@ export async function runScan({ api, mode = 'catchup', date, dryRun = false, log
   const byDate = Object.fromEntries(allDates.map((d) => [d, []]));
   const failed = [];
 
-  const { ctx, page } = await openBrowser({ headless: config.headless });
+  const { page, close } = await openBrowser();
   try {
     for (const [i, p] of pages.entries()) {
       log(`Quét "${p.name}"...`);
@@ -80,7 +80,7 @@ export async function runScan({ api, mode = 'catchup', date, dryRun = false, log
       }
     }
   } finally {
-    await ctx.close();
+    await close();
   }
 
   const sent = [];
