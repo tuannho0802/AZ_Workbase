@@ -2,7 +2,7 @@
 //   npm run scan-page -- "<link Page>"            -> quét ngày KPI hôm qua (9:00 hôm qua -> 9:00 hôm nay, khung đã chốt gần nhất)
 //   npm run scan-page -- "<link Page>" 2026-11-29 -> quét đúng ngày KPI 29/11 (9:00 29/11 -> 9:00 30/11)
 //   npm run scan-page -- "<link Page>" today      -> quét ngày KPI hiện tại (từ 9:00 hôm nay tới bây giờ, tạm tính)
-import 'dotenv/config';
+import './common.mjs';
 import { openBrowser } from './browser.mjs';
 import { scanPage } from './facebook.mjs';
 import { addDays, kpiDateOf, kpiWindow } from './kpi-time.mjs';
@@ -24,7 +24,7 @@ const to = end > now ? now : end;
 const fmt = (d) => d.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 console.log(`Quét: ${pageUrl}\nNgày KPI ${date}: ${fmt(start)} -> ${fmt(to)}${end > now ? ' (tạm tính)' : ''}\n`);
 
-const { ctx, page } = await openBrowser({ headless: process.env.HEADLESS === 'true' });
+const { page, close } = await openBrowser();
 try {
   const { clips, followers } = await scanPage(page, pageUrl, start, to, { log: console.log });
   const sum = (k) => clips.reduce((a, c) => a + c[k], 0);
@@ -40,5 +40,5 @@ try {
     console.log(`  ${c.url}`);
   }
 } finally {
-  await ctx.close();
+  await close();
 }

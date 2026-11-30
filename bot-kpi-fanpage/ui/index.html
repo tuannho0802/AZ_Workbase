@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AZ Bot KPI Fanpage</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --text: #1d2330; --muted: #677085; --line: #e3e7ee;
+    --brand: #2563eb; --brand-ink: #ffffff; --ok: #16a34a; --warn: #d97706; --err: #dc2626; --soft: #eef3ff;
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1218; --card: #171b23; --text: #e6e9ef; --muted: #98a1b3; --line: #262c38; --soft: #1b2435; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--soft); color: var(--brand); }
+  .badge.prod { background: #dcfce7; color: #15803d; } .badge.local { background: #fef3c7; color: #b45309; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 18px 24px 40px; display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+  .full { grid-column: 1 / -1; }
+  .banner { grid-column: 1 / -1; padding: 10px 14px; border-radius: 8px; border: 1px solid; display: none; }
+  .banner.warn { display: block; background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+  .banner.err { display: block; background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  @media (prefers-color-scheme: dark) { .banner.warn { background: #2a2110; } .banner.err { background: #2a1414; } }
+  .rows { display: grid; grid-template-columns: 170px 1fr; gap: 8px 12px; }
+  .rows > div:nth-child(odd) { color: var(--muted); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.err { background: var(--err); } .dot.warn { background: var(--warn); } .dot.run { background: var(--brand); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  label.field { display: block; margin: 10px 0 4px; font-weight: 600; }
+  input[type=text], input[type=password], input[type=date] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+  input:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+  .pw { position: relative; } .pw button { position: absolute; right: 4px; top: 4px; padding: 4px 8px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+  button { font: inherit; padding: 7px 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--brand); }
+  button.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg label { padding: 6px 12px; cursor: pointer; border-right: 1px solid var(--line); }
+  .seg label:last-child { border-right: 0; }
+  .seg input { display: none; } .seg input:checked + span { color: var(--brand); font-weight: 600; }
+  .toggle { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .toggle:first-of-type { border-top: 0; }
+  .switch { position: relative; flex: 0 0 40px; height: 22px; margin-top: 2px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: #c3c9d4; border-radius: 22px; transition: .15s; cursor: pointer; }
+  .switch span::before { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .15s; }
+  .switch input:checked + span { background: var(--brand); } .switch input:checked + span::before { transform: translateX(18px); }
+  .switch input:disabled + span { opacity: .45; cursor: not-allowed; }
+  .result { margin-top: 10px; padding: 0; list-style: none; }
+  .result li { padding: 4px 0; } .result .ok { color: var(--ok); } .result .bad { color: var(--err); }
+  pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; font: 12px/1.55 var(--mono); max-height: 380px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  .toast { position: fixed; right: 18px; bottom: 18px; padding: 10px 14px; border-radius: 8px; background: #1d2330; color: #fff; display: none; max-width: 420px; box-shadow: 0 6px 24px #0003; }
+  .toast.err { background: var(--err); }
+  code { font-family: var(--mono); font-size: 12px; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AZ Bot KPI Fanpage</h1>
+  <span id="mode" class="badge">…</span>
+  <span class="muted small" id="meta"></span>
+</header>
+<main>
+  <div id="banner" class="banner"></div>
+
+  <section class="card">
+    <h2>Trạng thái</h2>
+    <div class="rows">
+      <div>Kết nối web</div><div id="s-web">…</div>
+      <div>Facebook</div><div id="s-fb">…</div>
+      <div>Bot</div><div id="s-bot">…</div>
+      <div>Tự quét kế tiếp</div><div id="s-next">…</div>
+      <div>Đã gửi đủ tới ngày</div><div id="s-sent">…</div>
+      <div>Lần quét gần nhất</div><div id="s-last">…</div>
+    </div>
+    <div class="actions">
+      <div class="seg" id="scan-mode">
+        <label><input type="radio" name="sm" value="catchup" checked><span>Ngày còn thiếu</span></label>
+        <label><input type="radio" name="sm" value="today"><span>Tạm tính hôm nay</span></label>
+        <label><input type="radio" name="sm" value="date"><span>1 ngày</span></label>
+      </div>
+      <input type="date" id="scan-date" style="width:auto;display:none">
+      <button class="primary" id="btn-scan">Quét ngay</button>
+    </div>
+    <div class="actions">
+      <button id="btn-login">Đăng nhập Facebook</button>
+      <button id="btn-check">Kiểm tra toàn bộ</button>
+      <label class="small muted"><input type="checkbox" id="check-fb"> mở thử Facebook</label>
+    </div>
+    <p class="small muted" id="login-hint"></p>
+  </section>
+
+  <section class="card">
+    <h2>Kết nối web AZWorkbase</h2>
+    <label class="field" for="api-url">Địa chỉ API backend</label>
+    <input type="text" id="api-url" placeholder="https://<domain-backend>/api" autocomplete="off" spellcheck="false">
+    <div class="small muted">Domain của project <b>backend</b> trên Vercel + <code>/api</code>, không phải domain trang web. Thử local: <code>http://localhost:3001/api</code></div>
+    <label class="field" for="secret">Mã bí mật bot (FANPAGE_KPI_BOT_SECRET)</label>
+    <div class="pw">
+      <input type="password" id="secret" autocomplete="new-password" spellcheck="false">
+      <button type="button" id="btn-eye" title="Hiện / ẩn">Hiện</button>
+    </div>
+    <div class="small muted" id="secret-hint"></div>
+    <div class="actions">
+      <button id="btn-test">Thử kết nối</button>
+      <button class="primary" id="btn-save">Lưu cấu hình</button>
+    </div>
+    <ul class="result" id="test-result"></ul>
+
+    <h2 style="margin-top:18px">Tuỳ chọn</h2>
+    <div class="toggle">
+      <label class="switch"><input type="checkbox" id="t-autostart"><span></span></label>
+      <div><b>Tự chạy lại khi máy khởi động / bật lại</b><div class="small muted" id="t-autostart-note">Khuyên bật cho VPS: máy reset hay tắt/bật thì bot tự chạy, không cần ai đăng nhập.</div></div>
+    </div>
+    <div class="toggle">
+      <label class="switch"><input type="checkbox" id="t-schedule"><span></span></label>
+      <div><b>Tự quét theo lịch</b><div class="small muted" id="t-schedule-note">Sau 9:00 mỗi ngày tự quét các ngày KPI đã chốt còn thiếu.</div></div>
+    </div>
+    <div class="toggle">
+      <label class="switch"><input type="checkbox" id="t-provisional"><span></span></label>
+      <div><b>Gửi thêm số tạm tính hôm nay</b><div class="small muted">Mỗi lượt quét theo lịch gửi cả số liệu từ 9:00 hôm nay tới lúc quét.</div></div>
+    </div>
+    <div class="toggle">
+      <label class="switch"><input type="checkbox" id="t-show"><span></span></label>
+      <div><b>Hiện cửa sổ trình duyệt khi quét</b><div class="small muted" id="t-show-note">Để xem bot làm gì khi thử trên máy local.</div></div>
+    </div>
+  </section>
+
+  <section class="card full" id="check-card" style="display:none">
+    <h2>Kết quả kiểm tra</h2>
+    <pre id="check-out"></pre>
+  </section>
+
+  <section class="card full">
+    <h2 style="display:flex;justify-content:space-between;align-items:center">Nhật ký <span class="small muted">tự làm mới · <span id="log-path"></span></span></h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const vn = (iso) => iso ? new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '—';
+const ago = (iso) => { if (!iso) return ''; const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000)); return s < 60 ? `${s} giây trước` : s < 3600 ? `${Math.round(s / 60)} phút trước` : `${Math.round(s / 3600)} giờ trước`; };
+const MODE = { prod: ['Production · VPS', 'prod'], local: ['Local test', 'local'], dev: ['Chạy tay (dev)', ''] };
+const SRC = { web: 'bấm trên web', schedule: 'theo lịch', manual: 'bấm ở đây' };
+const MODES = { catchup: 'ngày còn thiếu', today: 'tạm tính hôm nay', date: 'quét lại 1 ngày' };
+
+async function call(path, body) {
+  const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', 'x-az-bot': '1' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || `Lỗi ${res.status}`);
+  return data;
+}
+let toastTimer;
+function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.display = 'none'), err ? 8000 : 3500); }
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; } }
+
+let S = null, formLoaded = false;
+function render(s) {
+  S = s;
+  const [label, cls] = MODE[s.mode] || MODE.dev;
+  $('mode').textContent = label; $('mode').className = 'badge ' + cls;
+  $('meta').textContent = `v${s.version} · máy ${s.host}${s.legacyWindows ? ' · Windows cũ (Chromium 109)' : ''} · cấu hình: ${s.envFile}`;
+  const b = $('banner');
+  if (s.missing.length) { b.className = 'banner warn'; b.textContent = 'Chưa cấu hình: nhập Địa chỉ API backend và Mã bí mật bot ở khung bên phải rồi bấm Lưu.'; }
+  else if (s.stickyError) { b.className = 'banner warn'; b.textContent = s.stickyError; }
+  else b.className = 'banner';
+
+  const h = s.heartbeat;
+  $('s-web').innerHTML = s.missing.length ? '<span class="dot warn"></span>Chưa cấu hình'
+    : h.ok === null ? '<span class="dot"></span>Đang kết nối…'
+    : h.ok ? `<span class="dot ok"></span>Đã kết nối · ${esc(ago(h.at))}`
+    : `<span class="dot err"></span>Lỗi · ${esc(ago(h.at))}<div class="small muted">${esc(h.error)}</div>`;
+  const fb = s.facebook;
+  $('s-fb').innerHTML = fb.loginRunning ? '<span class="dot run"></span>Cửa sổ đăng nhập đang mở…'
+    : fb.loggedIn ? `<span class="dot ok"></span>Đã đăng nhập <span class="small muted">(lưu ${esc(vn(fb.savedAt))})</span>`
+    : '<span class="dot err"></span>Chưa đăng nhập';
+  $('s-bot').innerHTML = s.busy ? `<span class="dot run"></span>${esc(s.progress || 'Đang quét')}` : s.pendingLocal ? '<span class="dot run"></span>Sắp quét…' : '<span class="dot ok"></span>Rảnh';
+  $('s-next').textContent = s.config.scheduleEnabled ? (s.nextScheduledAt ? vn(s.nextScheduledAt) : (fb.loggedIn ? '—' : 'chờ đăng nhập Facebook')) : 'Tắt (chỉ quét khi bấm)';
+  $('s-sent').textContent = s.lastSentFinal || '—';
+  const r = s.lastResult;
+  $('s-last').innerHTML = r ? `<span class="dot ${r.status === 'success' ? 'ok' : 'err'}"></span>${esc(vn(r.startedAt))} · ${esc(MODES[r.mode] || r.mode)} · ${esc(SRC[r.source] || r.source)}<div class="small muted">${esc(r.message || '')}</div>` : '—';
+  $('btn-scan').disabled = s.busy || s.pendingLocal || !!s.missing.length || !fb.loggedIn;
+  $('btn-login').disabled = fb.loginRunning;
+  $('login-hint').textContent = fb.canLoginHere ? '' : `Bot chạy nền bằng tài khoản hệ thống nên đăng nhập Facebook qua: ${fb.howTo}.`;
+
+  if (!formLoaded) {
+    formLoaded = true;
+    $('api-url').value = s.config.apiUrl;
+    $('t-schedule').checked = s.config.scheduleEnabled;
+    $('t-provisional').checked = s.config.sendProvisional;
+    $('t-show').checked = s.config.headless === '' ? !s.service : s.config.headless === 'false';
+  }
+  $('secret').placeholder = s.config.secretSet ? `Đã lưu (${s.config.secretHint}) · để trống nếu không đổi` : 'Dán mã bí mật bot';
+  $('secret-hint').textContent = 'Giống hệt biến FANPAGE_KPI_BOT_SECRET trên Vercel (project backend).';
+  if (s.service) { $('t-show').disabled = true; $('t-show-note').textContent = 'Bản VPS chạy nền không có màn hình nên trình duyệt luôn chạy ẩn.'; }
+}
+
+async function refresh() { try { render(await call('/api/status')); } catch { $('s-web').innerHTML = '<span class="dot err"></span>Không gọi được bot (agent đã dừng?)'; } }
+async function refreshLog() {
+  try { const { text } = await call('/api/logs?lines=300'); const el = $('log'); const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 30; el.textContent = text || '(chưa có nhật ký)'; if (atEnd) el.scrollTop = el.scrollHeight; } catch {}
+}
+async function refreshAutostart() {
+  const a = await call('/api/autostart').catch(() => ({ supported: false, state: 'unknown' }));
+  const t = $('t-autostart');
+  t.disabled = !a.supported || a.state === 'unknown' || a.state === 'none';
+  t.checked = a.state === 'on';
+  if (!a.supported) $('t-autostart-note').textContent = 'Chỉ có khi cài bằng bộ cài (đang chạy tay: tự bật bằng cai-dat-tu-chay.ps1).';
+  else if (a.state === 'unknown') $('t-autostart-note').textContent = 'Không đọc được tác vụ Windows "AZ Bot KPI Fanpage".';
+  else $('t-autostart-note').textContent = S?.mode === 'local'
+    ? 'Bật: bot tự chạy mỗi khi bạn đăng nhập Windows. Đổi sẽ hỏi quyền Administrator.'
+    : 'Khuyên bật cho VPS: máy reset hay tắt/bật thì bot tự chạy, không cần ai đăng nhập.';
+}
+
+function showTest(t) {
+  $('test-result').innerHTML = !t ? '' : t.steps.map((x) => `<li class="${x.ok ? 'ok' : 'bad'}">${x.ok ? '✓' : '✗'} <b>${esc(x.name)}</b>: ${esc(x.detail)}</li>`).join('');
+}
+const formValues = () => ({ apiUrl: $('api-url').value.trim(), secret: $('secret').value.trim() });
+
+$('btn-eye').onclick = () => { const i = $('secret'); i.type = i.type === 'password' ? 'text' : 'password'; $('btn-eye').textContent = i.type === 'password' ? 'Hiện' : 'Ẩn'; };
+$('btn-test').onclick = () => busy($('btn-test'), async () => { showTest({ steps: [{ ok: true, name: 'Đang thử', detail: '…' }] }); showTest(await call('/api/test', formValues())); });
+$('btn-save').onclick = () => busy($('btn-save'), async () => {
+  const r = await call('/api/config', formValues()); $('secret').value = ''; showTest(r.test);
+  toast(r.test && !r.test.ok ? 'Đã lưu, nhưng kết nối còn lỗi (xem bên dưới)' : 'Đã lưu cấu hình', r.test && !r.test.ok); refresh();
+});
+const saveToggle = (el, key, val) => busy(el, async () => { await call('/api/config', { [key]: val() }); toast('Đã lưu'); refresh(); });
+$('t-schedule').onchange = (e) => saveToggle(e.target, 'scheduleEnabled', () => e.target.checked);
+$('t-provisional').onchange = (e) => saveToggle(e.target, 'sendProvisional', () => e.target.checked);
+$('t-show').onchange = (e) => saveToggle(e.target, 'headless', () => (e.target.checked ? 'false' : 'true'));
+$('t-autostart').onchange = (e) => busy(e.target, async () => {
+  const want = e.target.checked;
+  try { const r = await call('/api/autostart', { enabled: want }); toast(r.state === 'on' ? 'Đã bật tự chạy khi khởi động' : 'Đã tắt tự chạy khi khởi động'); }
+  finally { refreshAutostart(); }
+});
+document.querySelectorAll('input[name=sm]').forEach((r) => (r.onchange = () => ($('scan-date').style.display = r.value === 'date' && r.checked ? '' : 'none')));
+$('btn-scan').onclick = () => busy($('btn-scan'), async () => {
+  const mode = document.querySelector('input[name=sm]:checked').value;
+  await call('/api/scan', { mode, date: $('scan-date').value }); toast('Đã bắt đầu quét'); refresh();
+});
+$('btn-login').onclick = () => busy($('btn-login'), async () => { await call('/api/login', {}); toast('Đã mở cửa sổ đăng nhập Facebook'); refresh(); });
+$('btn-check').onclick = () => busy($('btn-check'), async () => {
+  $('check-card').style.display = ''; $('check-out').textContent = 'Đang kiểm tra (tối đa 1-2 phút)…';
+  const r = await call('/api/check', { facebook: $('check-fb').checked }); $('check-out').textContent = r.output;
+});
+
+refresh().then(refreshAutostart); refreshLog();
+setInterval(refresh, 3000); setInterval(refreshLog, 6000);
+</script>
+</body>
+</html>

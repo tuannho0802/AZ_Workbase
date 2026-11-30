@@ -4,6 +4,7 @@
 //  - Trang /reel/<id>/: giờ đăng chính xác (publish_time trong script của trang), like và bình luận (aria-label).
 //  - Danh sách video KHÔNG chắc theo thứ tự thời gian (Page có thể ghim video cũ lên đầu) -> mở từng video để lấy giờ đăng.
 import { parseCount, videoIdFromUrl, videosTabUrl } from './kpi-time.mjs';
+import { HOW_TO_LOGIN } from './paths.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const humanPause = () => sleep(1500 + Math.random() * 2500);
@@ -13,7 +14,7 @@ export class NotLoggedInError extends Error {}
 async function assertLoggedIn(page) {
   const loginForm = await page.$('form[action*="login"] input[name="email"], input[name="pass"]');
   if (loginForm || page.url().includes('/login')) {
-    throw new NotLoggedInError('Facebook chưa đăng nhập trong trình duyệt của bot. Chạy "npm run login" để đăng nhập tài khoản FB A.');
+    throw new NotLoggedInError(`Facebook chưa đăng nhập trong trình duyệt của bot. Đăng nhập: ${HOW_TO_LOGIN}.`);
   }
 }
 

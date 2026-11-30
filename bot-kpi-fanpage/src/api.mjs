@@ -77,7 +77,8 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
         },
       });
     } catch (e) {
-      const code = e?.cause?.code || e?.name || '';
+      const c = e?.cause;
+      const code = c?.code || c?.errors?.[0]?.code || c?.cause?.code || (e?.name === 'TimeoutError' ? 'Timeout' : '') || e?.name || '';
       const hint = /ENOTFOUND|EAI_AGAIN/.test(code)
         ? `Không tìm thấy domain trong AZ_API_URL (${base}). Kiểm tra lại chính tả / mạng Internet.`
         : /ECONNREFUSED/.test(code)

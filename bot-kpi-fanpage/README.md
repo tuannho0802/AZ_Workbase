@@ -19,7 +19,56 @@ Máy văn phòng (Windows, Chromium đã đăng nhập FB A)
 FRONTEND Vercel: trang Báo cáo KPI Fanpage ───────┘  (thẻ "Bot quét Facebook": Online/Offline, Quét ngay, lịch sử)
 ```
 
-## Chạy 1 click (Windows)
+## Bộ cài .exe (VPS chạy 24/7, hoặc Local để thử trước) — khuyên dùng
+
+Một file **`AZBotKpiFanpage-Setup.exe`** (GitHub Releases tag `bot-v<phiên bản>`, hoặc Artifacts của workflow *Bot KPI Fanpage - bo cai Windows*).
+Chạy được trên **Windows Server 2012 R2 trở lên** (và Windows 8.1/10/11). Không cần cài Node.js, Git hay Chrome.
+
+### Các bước trong bộ cài
+1. **Chế độ**
+   - **Local test**: cài trên máy của bạn để thử trước. Bot chạy khi bạn đăng nhập Windows và **hiện cửa sổ trình duyệt** để xem bot làm gì. Địa chỉ API tự điền `http://localhost:3001/api` (backend chạy local).
+   - **Production**: cài lên VPS. Bot chạy bằng tài khoản hệ thống (SYSTEM) lúc khởi động máy, không cần ai đăng nhập RDP, trình duyệt chạy ẩn.
+2. **Kết nối**
+   - Nhập **địa chỉ API backend** và **mã bí mật bot** (giống `FANPAGE_KPI_BOT_SECRET` trên Vercel), có nút **Thử kết nối** báo đúng/sai ngay.
+   - Toggle **Tự chạy lại khi máy khởi động / bật lại** (mặc định **bật**).
+   - **Cổng giao diện** mặc định 47890. Nếu cổng này đã có chương trình khác dùng, bot tự lấy cổng rảnh kế tiếp (47891, 47892…).
+3. Trang cuối có 2 ô đã tick sẵn: **Mở giao diện quản lý** và **Đăng nhập Facebook ngay**. Bấm Finish rồi đăng nhập tài khoản theo dõi các Page; bot tự lưu phiên và đóng cửa sổ.
+
+Thử Local OK thì gỡ cài đặt trên máy mình (hoặc cứ để), rồi cài bản **Production** lên VPS bằng địa chỉ backend production.
+
+### Giao diện quản lý (sau khi cài)
+Desktop / Start Menu > **AZ Bot KPI Fanpage** mở `http://127.0.0.1:<cổng>` (chỉ mở được trên chính máy đó):
+- **Trạng thái**: kết nối web, Facebook đã đăng nhập chưa, bot đang rảnh hay đang quét, lịch tự quét kế tiếp, lần quét gần nhất.
+- **Quét ngay**: chọn ngày còn thiếu / tạm tính hôm nay / quét lại 1 ngày. Có thêm nút **Đăng nhập Facebook** và **Kiểm tra toàn bộ**.
+- **Kết nối**: sửa địa chỉ API và mã bí mật, bấm **Thử kết nối** rồi **Lưu**. Bot dùng cấu hình mới ngay, không phải khởi động lại.
+- **Tùy chọn**:
+  - Tự chạy lại khi máy khởi động. Ở chế độ Local, đổi toggle này sẽ hỏi quyền Administrator.
+  - Tự quét theo lịch 9:00.
+  - Gửi số tạm tính.
+  - Hiện cửa sổ trình duyệt (chỉ chế độ Local).
+- **Nhật ký**: tự làm mới.
+
+Ở chế độ Production, bot chạy bằng tài khoản hệ thống nên không mở được cửa sổ đăng nhập từ giao diện. Khi cần đăng nhập lại Facebook, dùng Start Menu > *Dang nhap Facebook* (qua RDP).
+
+### Ghi chú
+- Dữ liệu ở `C:\ProgramData\AZBotKpiFanpage`: `bot.env` (cấu hình), `fb-session.json` (phiên đăng nhập Facebook), `logs\`. Thư mục này chỉ SYSTEM + Administrators đọc được; chế độ Local thêm quyền cho người dùng đang cài. Nâng cấp hay gỡ cài đặt **không** xóa thư mục này.
+- Windows 8.1 / Server 2012 R2 tự nhận **Chromium 109** (bản cuối chạy được). Windows mới dùng Chromium mới.
+- Nâng cấp: chạy bộ cài bản mới đè lên. Chế độ, cấu hình, cổng, toggle tự chạy và phiên đăng nhập đều được giữ nguyên.
+- Cài im lặng: `AZBotKpiFanpage-Setup.exe /VERYSILENT /MODE=prod /APIURL=https://<backend>/api /SECRET=<mã> [/AUTOSTART=1|0] [/PORT=47890]`.
+- Nên đăng nhập Facebook **ngay trên VPS** (qua RDP) để Facebook thấy đúng IP sẽ dùng khi quét.
+
+### Phát hành bản mới
+1. Tăng `version` trong `bot-kpi-fanpage/package.json`.
+2. Commit có chữ **`[release]`**, ví dụ `git commit -m "Update: build new installer version [release]"`, rồi push.
+3. Workflow build bộ cài theo version đó, **cài thử thật trên Windows**. Các bước kiểm tra:
+   - bot chạy bằng SYSTEM và gửi heartbeat lên web;
+   - giao diện tự chuyển cổng khi cổng mặc định đã bị chiếm;
+   - bật/tắt được tự chạy khi khởi động;
+   - nâng cấp giữ nguyên cấu hình;
+   - gỡ cài đặt sạch.
+4. Push lên `main` thì tạo thêm GitHub Release `bot-v<version>`. Push nhánh khác thì file `.exe` nằm ở Artifacts. Commit không có `[release]` thì không build.
+
+## Chạy tay trên máy cá nhân (Windows)
 
 1. Cài [Node.js](https://nodejs.org) bản LTS (20 trở lên).
 2. Bấm đúp **`chay-bot.cmd`**. Lần đầu nó tự làm hết:

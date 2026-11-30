@@ -1,36 +1,71 @@
-// AGENT chạy nền - cầu nối 2 chiều giữa máy chạy bot và web AZWorkbase (Vercel):
+// AGENT chạy nền - cầu nối 2 chiều giữa máy chạy bot và web AZWorkbase (Vercel) + giao diện quản lý cục bộ:
 //   1) Cứ POLL_SECONDS giây (mặc định 60s trong giờ làm việc, 15 phút ngoài giờ) gửi heartbeat -> web hiện "Bot: Online".
-//   2) Admin bấm "Quét ngay" trên trang Báo cáo KPI Fanpage -> heartbeat kế tiếp nhận lệnh -> bot quét và gửi số liệu.
-//   3) Tự quét theo lịch: còn ngày KPI đã chốt chưa gửi (mỗi ngày sau 9:00, hoặc máy tắt mấy hôm) -> tự chạy bù.
-//      Lỗi thì 60 phút sau thử lại.
-// Chạy:  npm run agent   (hoặc bấm đúp chay-bot.cmd trên Windows)
-import { ApiError, createApi } from './api.mjs';
-import { acquireLock, assertConfig, config, HOST, isVnWorkingHours, log, releaseLock, VERSION } from './common.mjs';
+//   2) Admin bấm "Quét ngay" trên web -> heartbeat kế tiếp nhận lệnh -> bot quét và gửi số liệu.
+//   3) Tự quét theo lịch: còn ngày KPI đã chốt chưa gửi (mỗi ngày sau 9:00, hoặc máy tắt mấy hôm) -> tự chạy bù. Lỗi thì 60 phút sau thử lại.
+//   4) Giao diện http://127.0.0.1:47890 (trùng cổng thì cổng kế tiếp): trạng thái, nhập địa chỉ API + secret, thử kết nối,
+//      bật/tắt tự chạy khi khởi động máy, quét ngay, đăng nhập Facebook, xem nhật ký.
+// Chưa cấu hình (thiếu địa chỉ API/secret) agent vẫn chạy để mở giao diện cho bạn nhập.
+// Chạy:  npm run agent   (hoặc bấm đúp chay-bot.cmd; bộ cài thì tác vụ Windows tự chạy)
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ApiError, createApi, normalizeApiUrl } from './api.mjs';
+import { autostartSupported, getAutostart, setAutostart } from './autostart.mjs';
+import { hasSession, SESSION_FILE } from './browser.mjs';
+import {
+  acquireLock,
+  config,
+  ENV_FILE,
+  HOST,
+  isVnWorkingHours,
+  log,
+  missingConfig,
+  readState,
+  releaseLock,
+  todayLogFile,
+  updateEnvFile,
+  VERSION,
+} from './common.mjs';
 import { NotLoggedInError } from './facebook.mjs';
 import { addDays, kpiDateOf, kpiWindow } from './kpi-time.mjs';
+import { HOW_TO_LOGIN, IS_LEGACY_WINDOWS, IS_SERVICE, MODE, ROOT } from './paths.mjs';
 import { planDates, runScan } from './run.mjs';
+import { startUiServer, UiError } from './ui-server.mjs';
 
 const RETRY_AFTER_FAIL_MS = 60 * 60 * 1000;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-assertConfig();
-const api = createApi(config.apiUrl, config.secret, { userAgent: `az-bot-kpi-fanpage/${VERSION} (${HOST})` });
+const makeApi = () => createApi(config.apiUrl, config.secret, { userAgent: `az-bot-kpi-fanpage/${VERSION} (${HOST})` });
+let api = makeApi();
 
 let progress = '';
 let stickyError = '';
 let lastScheduleFailAt = 0;
 let lastLoggedError = '';
 let holdingLock = false;
+let busy = false;
+let pendingLocal = null; // lệnh "Quét ngay" bấm từ giao diện cục bộ
+let lastHeartbeat = { at: null, ok: null, error: '' };
+let lastResult = null;
+let loginProc = null;
+let uiPort = null;
+
+// Ngủ có thể bị đánh thức (lưu cấu hình / bấm Quét ngay ở giao diện thì chạy ngay, không chờ hết chu kỳ).
+let wakeUp = () => {};
+const sleep = (ms) =>
+  new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    wakeUp = () => {
+      clearTimeout(t);
+      resolve();
+    };
+  });
 
 const pollSeconds = () => (isVnWorkingHours() ? config.pollSeconds : config.pollSecondsOffHours);
-
-/** 9:00 (giờ VN) kế tiếp = lúc bắt đầu ngày KPI sau ngày KPI hiện tại (luôn ở tương lai). */
 const nextStart = (now = new Date()) => kpiWindow(addDays(kpiDateOf(now, config.startHour), 1), config.startHour).start;
 const msUntilNextStart = (now = new Date()) => nextStart(now).getTime() - now.getTime();
 
 /** Mốc lịch kế tiếp: còn ngày chưa gửi -> ngay bây giờ, ngược lại 9:00 sắp tới. */
 function nextScheduledAt(now = new Date()) {
-  if (!config.scheduleEnabled) return undefined;
+  if (!config.scheduleEnabled || !hasSession()) return undefined;
   if (planDates({ mode: 'catchup' }, now).finals.length) return now.toISOString();
   return nextStart(now).toISOString();
 }
@@ -38,15 +73,24 @@ function nextScheduledAt(now = new Date()) {
 async function beat(status) {
   const msg = (progress || stickyError).slice(0, 300);
   const next = nextScheduledAt();
-  return api.heartbeat({
-    status,
-    host: HOST,
-    version: VERSION,
-    pollSeconds: pollSeconds(),
-    ...(msg ? { message: msg } : {}),
-    ...(next ? { nextScheduledAt: next } : {}),
-  });
+  try {
+    const r = await api.heartbeat({
+      status,
+      host: HOST,
+      version: VERSION,
+      pollSeconds: pollSeconds(),
+      ...(msg ? { message: msg } : {}),
+      ...(next ? { nextScheduledAt: next } : {}),
+    });
+    lastHeartbeat = { at: new Date().toISOString(), ok: true, error: '' };
+    return r;
+  } catch (e) {
+    lastHeartbeat = { at: new Date().toISOString(), ok: false, error: String(e.message) };
+    throw e;
+  }
 }
+
+const SOURCE_LABEL = { web: 'Admin bấm "Quét ngay" trên web', schedule: 'theo lịch', manual: 'bấm "Quét ngay" ở giao diện trên máy bot' };
 
 async function execute({ mode, date, source, runId }) {
   if (!(holdingLock = acquireLock())) {
@@ -55,62 +99,81 @@ async function execute({ mode, date, source, runId }) {
     if (runId) await api.finishRun(runId, { status: 'failed', message }).catch(() => {});
     return { status: 'failed', message };
   }
+  busy = true;
   const label = mode === 'date' ? `quét lại ngày ${date}` : mode === 'today' ? 'quét tạm tính hôm nay' : 'quét các ngày đã chốt còn thiếu';
-  log(`== Bắt đầu ${label} (${source === 'web' ? 'Admin bấm "Quét ngay" trên web' : 'theo lịch'}) ==`);
+  log(`== Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) ==`);
   progress = 'Đang chuẩn bị quét';
   const timer = setInterval(() => beat('running').catch(() => {}), pollSeconds() * 1000);
+  const startedAt = new Date().toISOString();
+  let result;
   try {
-    if (!runId) runId = await api.startRun({ source, mode, ...(date ? { date } : {}) }).catch(() => null);
-    const result = await runScan({ api, mode, date, log, onProgress: (m) => (progress = m) });
+    if (!runId) runId = await api.startRun({ source: source === 'schedule' ? 'schedule' : 'manual', mode, ...(date ? { date } : {}) }).catch(() => null);
+    result = await runScan({ api, mode, date, log, onProgress: (m) => (progress = m) });
     stickyError = '';
     if (runId) await api.finishRun(runId, result).catch((e) => log(`  ! Không báo được kết quả lên web: ${e.message}`));
-    return result;
   } catch (e) {
     const message = e instanceof NotLoggedInError ? e.message : String(e.message).slice(0, 900);
     log(`LỖI: ${message}`);
-    if (e instanceof NotLoggedInError) stickyError = 'Facebook đã đăng xuất trên máy chạy bot. Cần chạy "npm run login" (hoặc chay-bot.cmd) để đăng nhập lại.';
+    if (e instanceof NotLoggedInError) stickyError = `Facebook đã đăng xuất trên máy chạy bot. Đăng nhập lại: ${HOW_TO_LOGIN}.`;
     if (runId) await api.finishRun(runId, { status: 'failed', message }).catch(() => {});
-    return { status: 'failed', message };
+    result = { status: 'failed', message };
   } finally {
     clearInterval(timer);
     progress = '';
     releaseLock();
     holdingLock = false;
+    busy = false;
   }
+  lastResult = { startedAt, finishedAt: new Date().toISOString(), source, mode, date, ...result };
+  return result;
 }
 
-function logErrorOnce(e) {
-  const msg = e instanceof ApiError ? e.message : `Lỗi heartbeat: ${e.message}`;
+function logErrorOnce(msg) {
   if (msg !== lastLoggedError) log(msg);
   lastLoggedError = msg;
 }
 
 async function loop() {
-  log(`Agent bot KPI Fanpage v${VERSION} trên máy ${HOST} -> ${api.base}`);
+  log(`Agent bot KPI Fanpage v${VERSION} trên máy ${HOST} -> ${api.base || '(chưa cấu hình)'}${IS_SERVICE ? ' (chạy nền bằng tác vụ Windows)' : ''}`);
   log(
     `Heartbeat mỗi ${config.pollSeconds}s (giờ làm việc) / ${config.pollSecondsOffHours}s (ngoài giờ). ` +
-      `Tự quét theo lịch: ${config.scheduleEnabled ? `BẬT (sau ${config.startHour}:00 mỗi ngày)` : 'TẮT (chỉ quét khi bấm trên web)'}. Ctrl+C để dừng.`,
+      `Tự quét theo lịch: ${config.scheduleEnabled ? `BẬT (sau ${config.startHour}:00 mỗi ngày)` : 'TẮT (chỉ quét khi bấm Quét ngay)'}.`,
   );
   for (;;) {
+    const missing = missingConfig();
+    if (missing.length) {
+      stickyError = `Chưa cấu hình ${missing.join(' + ')}. Mở giao diện bot để nhập.`;
+      logErrorOnce(`${stickyError} (${uiPort ? `http://127.0.0.1:${uiPort}` : ENV_FILE})`);
+      await sleep(60_000);
+      continue;
+    }
+    // Chưa đăng nhập Facebook -> báo lên web, không tự quét theo lịch cho tới khi đăng nhập.
+    const loggedIn = hasSession();
+    if (!loggedIn) stickyError = `Chưa đăng nhập Facebook trên máy chạy bot. Làm: ${HOW_TO_LOGIN}.`;
+    else if (/^Chưa (đăng nhập Facebook|cấu hình)/.test(stickyError)) stickyError = '';
+
+    if (pendingLocal) {
+      const job = pendingLocal;
+      pendingLocal = null;
+      await execute({ ...job, source: 'manual' });
+      continue;
+    }
+
     try {
       const { job } = await beat('idle');
       if (lastLoggedError) log('Đã kết nối lại được web.');
       lastLoggedError = '';
       if (job) {
         await execute({ mode: job.mode, date: job.date, source: 'web', runId: job.id });
-        continue; // báo "rảnh" ngay để web cập nhật + nhận yêu cầu tiếp theo nếu có
+        continue;
       }
     } catch (e) {
-      logErrorOnce(e);
+      logErrorOnce(e instanceof ApiError ? e.message : `Lỗi heartbeat: ${e.message}`);
     }
 
-    if (
-      config.scheduleEnabled &&
-      Date.now() - lastScheduleFailAt > RETRY_AFTER_FAIL_MS &&
-      planDates({ mode: 'catchup' }).finals.length
-    ) {
+    if (config.scheduleEnabled && loggedIn && Date.now() - lastScheduleFailAt > RETRY_AFTER_FAIL_MS && planDates({ mode: 'catchup' }).finals.length) {
       const r = await execute({ mode: 'catchup', source: 'schedule' });
-      // Còn ngày chưa gửi được (Page lỗi, backend chưa chốt...) -> cũng chờ 60 phút, tránh quét Facebook liên tục.
+      // Còn ngày chưa gửi được (Page lỗi, backend chưa chốt...) -> chờ 60 phút, tránh quét Facebook liên tục.
       const done = r.status === 'success' && !planDates({ mode: 'catchup' }).finals.length;
       lastScheduleFailAt = done ? 0 : Date.now();
       if (!done) log('Lượt quét theo lịch chưa gửi đủ (xem lỗi ở trên), 60 phút nữa sẽ thử lại.');
@@ -122,6 +185,168 @@ async function loop() {
   }
 }
 
+// ===================== Giao diện cục bộ =====================
+
+const secretHint = (s) => (s ? `••••${s.slice(-4)}` : '');
+const fileTime = (f) => {
+  try {
+    return fs.statSync(f).mtime.toISOString();
+  } catch {
+    return null;
+  }
+};
+
+/** Thử kết nối với cấu hình đưa vào (chưa lưu) hoặc cấu hình hiện tại. */
+async function testConnection({ apiUrl, secret } = {}) {
+  const url = String(apiUrl ?? config.apiUrl).trim();
+  const sec = String(secret || config.secret).trim();
+  const steps = [];
+  if (!url) return { ok: false, steps: [{ name: 'Địa chỉ API', ok: false, detail: 'Chưa nhập' }] };
+  if (!sec) return { ok: false, steps: [{ name: 'Mã bí mật', ok: false, detail: 'Chưa nhập' }] };
+  const { base, warning } = normalizeApiUrl(url);
+  if (warning) steps.push({ name: 'Địa chỉ API', ok: true, detail: warning });
+  const t = createApi(url, sec);
+  try {
+    await t.ping();
+    steps.push({ name: 'Kết nối backend + mã bí mật', ok: true, detail: base });
+  } catch (e) {
+    if (e.status !== 404) {
+      steps.push({ name: 'Kết nối backend + mã bí mật', ok: false, detail: e.message });
+      return { ok: false, steps };
+    }
+    steps.push({ name: 'Kết nối backend', ok: true, detail: 'Backend bản cũ (chưa có /ping), thử tiếp...' });
+  }
+  try {
+    const pages = await t.listPages();
+    steps.push({
+      name: 'Danh sách Page',
+      ok: true,
+      detail: pages.length
+        ? `${pages.length} Page: ${pages.slice(0, 4).map((p) => p.name).join(', ')}${pages.length > 4 ? '...' : ''}`
+        : 'Chưa có Page Facebook nào trong module Fanpage',
+    });
+  } catch (e) {
+    steps.push({ name: 'Danh sách Page', ok: false, detail: e.message });
+  }
+  return { ok: steps.every((s) => s.ok), steps };
+}
+
+function tailLog(lines = 250) {
+  const out = [];
+  for (const back of [1, 0]) {
+    const d = new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
+    try {
+      out.push(...fs.readFileSync(path.join(path.dirname(todayLogFile()), `${d}.log`), 'utf8').split('\n'));
+    } catch {}
+  }
+  return out.filter(Boolean).slice(-lines).join('\n');
+}
+
+function runCheck(fb) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [path.join(ROOT, 'src', 'check.mjs'), ...(fb ? ['--fb'] : [])], { env: process.env, windowsHide: true });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    const t = setTimeout(() => child.kill(), 120000);
+    child.on('close', (code) => {
+      clearTimeout(t);
+      resolve({ ok: code === 0, output: out.replace(/\x1b\[[0-9;]*m/g, '') });
+    });
+  });
+}
+
+const routes = {
+  'GET /api/status': async () => ({
+    version: VERSION,
+    host: HOST,
+    mode: MODE,
+    service: IS_SERVICE,
+    legacyWindows: IS_LEGACY_WINDOWS,
+    envFile: ENV_FILE,
+    uiPort,
+    config: {
+      apiUrl: config.apiUrl,
+      secretSet: !!config.secret,
+      secretHint: secretHint(config.secret),
+      scheduleEnabled: config.scheduleEnabled,
+      sendProvisional: config.sendProvisional,
+      headless: config.headless,
+      startHour: config.startHour,
+    },
+    missing: missingConfig(),
+    heartbeat: lastHeartbeat,
+    busy,
+    progress,
+    stickyError,
+    pendingLocal: !!pendingLocal,
+    lastResult,
+    lastSentFinal: readState().lastSentFinal ?? null,
+    nextScheduledAt: nextScheduledAt() ?? null,
+    facebook: { loggedIn: hasSession(), savedAt: fileTime(SESSION_FILE), loginRunning: !!loginProc, canLoginHere: !IS_SERVICE, howTo: HOW_TO_LOGIN },
+    autostart: { supported: autostartSupported() },
+  }),
+
+  // Đọc trạng thái tác vụ Windows chậm (~1 giây) nên tách riêng, giao diện chỉ gọi khi mở trang / sau khi đổi.
+  'GET /api/autostart': async () => ({ supported: autostartSupported(), state: autostartSupported() ? await getAutostart() : 'unknown' }),
+
+  'GET /api/logs': async (_b, q) => ({ text: tailLog(Math.min(1000, Number(q.lines) || 250)) }),
+
+  'POST /api/test': async (b) => testConnection({ apiUrl: b.apiUrl, secret: b.secret }),
+
+  'POST /api/config': async (b) => {
+    const patch = {};
+    if (b.apiUrl !== undefined) {
+      const u = String(b.apiUrl).trim();
+      if (u && !/^https?:\/\//i.test(u)) throw new UiError(400, 'Địa chỉ API phải bắt đầu bằng https:// (hoặc http:// khi thử local)');
+      patch.AZ_API_URL = u;
+    }
+    if (b.secret) {
+      const s = String(b.secret).trim();
+      if (s.length < 8) throw new UiError(400, 'Mã bí mật quá ngắn');
+      patch.FANPAGE_KPI_BOT_SECRET = s;
+    }
+    if (typeof b.scheduleEnabled === 'boolean') patch.SCHEDULE_ENABLED = String(b.scheduleEnabled);
+    if (typeof b.sendProvisional === 'boolean') patch.SEND_PROVISIONAL = String(b.sendProvisional);
+    if (['', 'true', 'false'].includes(b.headless)) patch.HEADLESS = b.headless;
+    updateEnvFile(patch);
+    api = makeApi();
+    lastLoggedError = '';
+    log(`Đã lưu cấu hình từ giao diện (${Object.keys(patch).join(', ') || 'không đổi gì'}).`);
+    const test = missingConfig().length ? null : await testConnection();
+    wakeUp();
+    return { ok: true, test };
+  },
+
+  'POST /api/scan': async (b) => {
+    const mode = ['catchup', 'today', 'date'].includes(b.mode) ? b.mode : 'catchup';
+    if (mode === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '')) throw new UiError(400, 'Chọn ngày KPI');
+    if (missingConfig().length) throw new UiError(400, 'Chưa cấu hình địa chỉ API + mã bí mật');
+    if (!hasSession()) throw new UiError(400, `Chưa đăng nhập Facebook. ${HOW_TO_LOGIN}`);
+    if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét, chờ lượt này xong');
+    pendingLocal = { mode, ...(mode === 'date' ? { date: b.date } : {}) };
+    wakeUp();
+    return { queued: true };
+  },
+
+  'POST /api/autostart': async (b) => ({ state: await setAutostart(!!b.enabled) }),
+
+  'POST /api/login': async () => {
+    if (IS_SERVICE)
+      throw new UiError(400, `Bot đang chạy nền bằng tài khoản hệ thống nên không mở được cửa sổ đăng nhập từ đây. Làm: ${HOW_TO_LOGIN}.`);
+    if (loginProc) throw new UiError(409, 'Cửa sổ đăng nhập đang mở');
+    loginProc = spawn(process.execPath, [path.join(ROOT, 'src', 'login.mjs')], { env: process.env, windowsHide: false });
+    loginProc.stdout.on('data', (d) => log(`[đăng nhập] ${String(d).trim()}`));
+    loginProc.on('close', () => {
+      loginProc = null;
+      wakeUp();
+    });
+    return { started: true };
+  },
+
+  'POST /api/check': async (b) => runCheck(!!b.facebook),
+};
+
 const stop = () => {
   log('Dừng agent.');
   if (holdingLock) releaseLock();
@@ -129,6 +354,14 @@ const stop = () => {
 };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
+
+try {
+  const ui = await startUiServer({ preferredPort: config.uiPort, routes, log });
+  uiPort = ui.port;
+  log(`Giao diện quản lý: http://127.0.0.1:${uiPort}`);
+} catch (e) {
+  log(`  ! Không mở được giao diện: ${e.message}`);
+}
 
 loop().catch((e) => {
   log(`LỖI nghiêm trọng: ${e.message}`);

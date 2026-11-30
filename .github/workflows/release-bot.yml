@@ -1,0 +1,245 @@
+name: Bot KPI Fanpage - bo cai Windows
+
+# CHỈ build bộ cài khi commit mới nhất của lần push có chữ [release] trong message, ví dụ:
+#   git commit -m "Update: build new installer version [release]"
+# Phiên bản lấy từ bot-kpi-fanpage/package.json ("version") -> PHẢI tăng version trước khi release.
+#   - Push lên main có [release]: build, cài thử thật trên Windows, rồi tạo GitHub Release "bot-v<version>"
+#     (release đó đã có thì dừng, không ghi đè bộ cài đã phát hành).
+#   - Push nhánh khác có [release]: build + cài thử, file .exe nằm ở Artifacts của lượt chạy (không tạo Release).
+#   - Chạy tay (Actions > workflow này > Run workflow): build + cài thử, đưa file vào Artifacts.
+# Không có [release] thì workflow bị bỏ qua, không tốn phút build Windows.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-bot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: bot-kpi-fanpage
+    env:
+      RELEASE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: bot-kpi-fanpage/package-lock.json
+
+      - name: Cài thư viện + test
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+      - name: Xác định phiên bản
+        id: ver
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Version khong hop le: '$v'" }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Phien ban: $v (release: $env:RELEASE)"
+
+      - name: Dừng nếu release này đã có
+        if: env.RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "bot-v${{ steps.ver.outputs.version }}" *> $null
+          $exists = ($LASTEXITCODE -eq 0); $global:LASTEXITCODE = 0
+          if ($exists) { throw "Release bot-v${{ steps.ver.outputs.version }} da ton tai. Tang version trong bot-kpi-fanpage/package.json roi commit lai voi [release]." }
+
+      - name: Đóng gói (node.exe + thư viện + Chromium mới + Chromium 109)
+        run: node scripts/pack.mjs
+
+      - name: Kiểm tra gói
+        run: |
+          $p = 'release\az-bot-kpi-fanpage'
+          foreach ($f in 'node.exe', 'src\agent.mjs', 'src\login.mjs', 'src\ui-server.mjs', 'ui\index.html', 'run-agent.cmd', 'run-hidden.vbs',
+                         'mo-giao-dien.cmd', 'dang-nhap-facebook.cmd', 'bot.env.example', 'scripts\set-autostart.ps1', 'scripts\test-connection.mjs',
+                         'scripts\install.ps1', 'scripts\stop.ps1', 'scripts\uninstall.ps1', 'node_modules\playwright\cli.js',
+                         'node_modules\playwright-legacy\cli.js', 'node_modules\dotenv\package.json') {
+            if (-not (Test-Path "$p\$f")) { throw "Goi thieu $f" }
+          }
+          if (-not (Get-ChildItem "$p\browsers" -Recurse -Filter chrome.exe)) { throw 'Thieu Chromium moi' }
+          if (-not (Get-ChildItem "$p\browsers-legacy" -Recurse -Filter chrome.exe)) { throw 'Thieu Chromium 109' }
+          # PowerShell 4 (Server 2012 R2) doc .ps1 khong BOM theo ANSI -> script chi duoc chua ASCII.
+          foreach ($f in Get-ChildItem "$p\scripts\*.ps1", "$p\*.cmd", "$p\*.vbs") {
+            if ([IO.File]::ReadAllBytes($f.FullName) | Where-Object { $_ -gt 127 }) { throw "$($f.Name) co ky tu khong phai ASCII" }
+          }
+
+      - name: Thử trình duyệt trong gói (Chromium mới + Chromium 109, chạy ẩn như dịch vụ)
+        working-directory: bot-kpi-fanpage/release/az-bot-kpi-fanpage
+        env:
+          NODE_SKIP_PLATFORM_CHECK: '1'
+          AZ_BOT_SERVICE: '1'
+        run: |
+          .\node.exe scripts\smoke-browser.mjs --facebook
+          if ($LASTEXITCODE -ne 0) { throw 'Chromium moi khong chay' }
+          $env:AZ_BOT_FORCE_LEGACY = '1'
+          .\node.exe scripts\smoke-browser.mjs --facebook
+          if ($LASTEXITCODE -ne 0) { throw 'Chromium 109 (nhanh Server 2012 R2) khong chay' }
+
+      - name: Build bộ cài (Inno Setup)
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ steps.ver.outputs.version }}" installer\az-bot-kpi.iss
+          if ($LASTEXITCODE -ne 0) { throw 'ISCC loi' }
+          Get-Item release\AZBotKpiFanpage-Setup.exe | Format-List Name, Length
+
+      - name: Cài thật + kiểm tra tác vụ SYSTEM gửi heartbeat + nâng cấp + gỡ
+        run: |
+          $failed = $false
+          $secret = 'ci-secret-0123456789abcdef'
+          $stateFile = Join-Path $env:RUNNER_TEMP 'mock-state.json'
+          $mock = Start-Process -FilePath node -ArgumentList 'scripts\mock-backend.mjs', '39999', $secret, $stateFile -PassThru -WindowStyle Hidden
+          $data = Join-Path $env:ProgramData 'AZBotKpiFanpage'
+          $app = Join-Path $env:ProgramFiles 'AZBotKpiFanpage'
+          # Cho heartbeat CUA AGENT (bo qua heartbeat cua buoc kiem tra luc cai, co claim=false).
+          function Wait-Heartbeats([int]$min, [int]$sec) {
+            for ($i = 0; $i -lt $sec; $i += 3) {
+              Start-Sleep -Seconds 3
+              try {
+                $s = Get-Content $stateFile -Raw | ConvertFrom-Json
+                if ($s.heartbeats -ge $min -and $s.last.claim -ne $false) { return $s }
+              } catch { }
+            }
+            throw "Khong nhan du $min heartbeat cua agent sau $sec giay"
+          }
+          # Thu muc du lieu chi SYSTEM + Administrators (token da nang quyen) doc duoc, shell CI khong nang quyen:
+          # doc qua 1 tien trinh PowerShell nang quyen (UAC tren may CI tu dong dong y).
+          function Read-Elevated([string]$cmd) {
+            $out = Join-Path $env:RUNNER_TEMP ("elev-" + [guid]::NewGuid() + '.txt')
+            Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "& { $cmd } *> '$out'"
+            if (Test-Path $out) { Get-Content $out -Raw } else { '' }
+          }
+          function Show-Logs {
+            Write-Host '==== mock-state.json'; Get-Content $stateFile -Raw -ErrorAction SilentlyContinue
+            Write-Host (Read-Elevated "icacls '$data'; Get-ChildItem '$data\logs' | ForEach-Object { '==== ' + `$_.Name; Get-Content `$_.FullName -Tail 40 }")
+          }
+          # Gia lap chuong trinh khac dang chiem cong 47890 -> bot phai tu dung 47891.
+          $blocker = Start-Job { $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 47890); $l.Start(); Start-Sleep -Seconds 1200 }
+          Start-Sleep -Seconds 3
+          $pub = Join-Path $env:ProgramData 'AZBotKpiFanpage-ui'
+          function Ui([string]$path, $body) {
+            $port = (Get-Content "$pub\ui-port.txt" -TotalCount 1).Trim()
+            if ($null -eq $body) { return Invoke-RestMethod "http://127.0.0.1:$port$path" -TimeoutSec 60 }
+            return Invoke-RestMethod "http://127.0.0.1:$port$path" -Method Post -Headers @{ 'x-az-bot' = '1' } -ContentType 'application/json' -Body ($body | ConvertTo-Json -Compress) -TimeoutSec 120
+          }
+          try {
+            # 1) Cai moi, im lang
+            $p = Start-Process -FilePath 'release\AZBotKpiFanpage-Setup.exe' -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
+              '/MODE=prod', '/APIURL=http://127.0.0.1:39999/api', "/SECRET=$secret", "/LOG=$env:RUNNER_TEMP\setup1.log" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Bo cai thoat ma $($p.ExitCode)" }
+            schtasks /Query /TN "AZ Bot KPI Fanpage" /V /FO LIST
+            if ($LASTEXITCODE -ne 0) { throw 'Khong co tac vu AZ Bot KPI Fanpage' }
+            $task = Get-ScheduledTask -TaskName 'AZ Bot KPI Fanpage'
+            if ($task.Principal.UserId -notmatch 'SYSTEM') { throw "Tac vu khong chay bang SYSTEM: $($task.Principal.UserId)" }
+            if (-not (Test-Path "$app\browsers")) { throw 'Windows moi nhung khong cai Chromium moi' }
+            if (Test-Path "$app\browsers-legacy") { throw 'Windows moi ma lai cai Chromium 109' }
+            $s = Wait-Heartbeats 1 180
+            Write-Host "Heartbeat: $($s | ConvertTo-Json -Compress)"
+            if ($s.last.version -ne '${{ steps.ver.outputs.version }}') { throw "Sai phien ban bot: $($s.last.version)" }
+            if ($s.last.message -notmatch 'Facebook') { throw "Chua dang nhap FB nhung web khong duoc bao: '$($s.last.message)'" }
+            $envText = Read-Elevated "Get-Content '$data\bot.env' -Raw"
+            if ($envText -notmatch 'AZ_API_URL=http://127.0.0.1:39999/api') { throw 'bot.env khong co AZ_API_URL' }
+            if ($envText -notmatch 'UI_PORT=47891') { throw "Cong 47890 bi chiem nhung bot.env khong chuyen sang 47891:`n$envText" }
+
+            # Giao dien quan ly: chay o cong ranh ke tiep, tra trang thai, thu ket noi, bat/tat tu chay khi khoi dong
+            $port = (Get-Content "$pub\ui-port.txt" -TotalCount 1).Trim()
+            if ($port -ne '47891') { throw "Giao dien phai o cong 47891 (47890 bi chiem), dang o $port" }
+            $html = (Invoke-WebRequest "http://127.0.0.1:$port/" -UseBasicParsing).Content
+            if ($html -notmatch 'AZ Bot KPI Fanpage') { throw 'Giao dien khong tra trang HTML' }
+            $st = Ui '/api/status'
+            Write-Host "UI status: mode=$($st.mode) service=$($st.service) heartbeatOk=$($st.heartbeat.ok) fb=$($st.facebook.loggedIn)"
+            if ($st.mode -ne 'prod' -or -not $st.service) { throw 'Sai che do (phai prod, chay nen)' }
+            if ($st.heartbeat.ok -ne $true) { throw "Giao dien bao chua ket noi web: $($st.heartbeat | ConvertTo-Json -Compress)" }
+            $t = Ui '/api/test' @{}
+            if (-not $t.ok) { throw "Thu ket noi qua giao dien loi: $($t | ConvertTo-Json -Compress -Depth 4)" }
+            $bad = try { Invoke-WebRequest "http://127.0.0.1:$port/api/config" -Method Post -Body '{}' -ContentType 'application/json' -UseBasicParsing; 'khong chan' } catch { 'chan' }
+            if ($bad -ne 'chan') { throw 'POST khong co header x-az-bot phai bi chan' }
+            if ((Ui '/api/autostart').state -ne 'on') { throw 'Mac dinh phai bat tu chay khi khoi dong' }
+            if ((Ui '/api/autostart' @{ enabled = $false }).state -ne 'off') { throw 'Tat tu chay that bai' }
+            if (@((Get-ScheduledTask -TaskName 'AZ Bot KPI Fanpage').Triggers | Where-Object { $_.Enabled }).Count) { throw 'Trigger van bat sau khi tat' }
+            if ((Ui '/api/autostart' @{ enabled = $true }).state -ne 'on') { throw 'Bat lai tu chay that bai' }
+            Write-Host 'OK: giao dien (cong 47891), thu ket noi, chan CSRF, bat/tat tu chay'
+
+            # 2) Nang cap tai cho (khong truyen tham so): giu cau hinh cu, bot chay tiep
+            $before = $s.heartbeats
+            $p = Start-Process -FilePath 'release\AZBotKpiFanpage-Setup.exe' -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
+              "/LOG=$env:RUNNER_TEMP\setup2.log" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Nang cap thoat ma $($p.ExitCode)" }
+            $s = Wait-Heartbeats ($before + 1) 180
+            Write-Host "Sau nang cap: $($s.heartbeats) heartbeat"
+            if ((Ui '/api/autostart').state -ne 'on') { throw 'Nang cap lam mat lua chon tu chay khi khoi dong' }
+            if ((Get-Content "$pub\ui-port.txt" -TotalCount 1).Trim() -ne '47891') { throw 'Nang cap lam doi cong giao dien' }
+            $nodes = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.ExecutablePath -like "$app\*" })
+            if ($nodes.Count -ne 1) { throw "Phai co dung 1 agent dang chay, dang co $($nodes.Count)" }
+
+            # 3) Go cai dat: het tac vu, het tien trinh, GIU du lieu
+            $p = Start-Process -FilePath "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+            Start-Sleep -Seconds 5
+            schtasks /Query /TN "AZ Bot KPI Fanpage" *> $null
+            if ($LASTEXITCODE -eq 0) { throw 'Go cai dat nhung tac vu van con' }
+            $global:LASTEXITCODE = 0
+            if (@(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.ExecutablePath -like "$app\*" }).Count) { throw 'Go cai dat nhung agent van chay' }
+            if ((Read-Elevated "Test-Path '$data\bot.env'") -notmatch 'True') { throw 'Go cai dat da xoa bot.env (phai giu)' }
+            Write-Host 'OK: cai moi -> heartbeat -> giao dien -> nang cap -> go cai dat'
+          } catch {
+            Write-Host "LOI: $($_.Exception.Message)`n$($_.ScriptStackTrace)"
+            $failed = $true
+          } finally {
+            Stop-Job $blocker -ErrorAction SilentlyContinue
+            Show-Logs
+            Get-Content "$env:RUNNER_TEMP\setup1.log" -Tail 30 -ErrorAction SilentlyContinue
+            Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue
+          }
+          if ($failed) { exit 1 }
+
+      - name: Nén bản portable + SHA256
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          Compress-Archive -Path release\az-bot-kpi-fanpage\* -DestinationPath "release\AZBotKpiFanpage-$v-portable.zip" -Force
+          Push-Location release
+          Get-ChildItem AZBotKpiFanpage-Setup.exe, "AZBotKpiFanpage-$v-portable.zip" | ForEach-Object {
+            "$((Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Out-File SHA256SUMS.txt -Encoding ascii
+          Pop-Location
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AZBotKpiFanpage-${{ steps.ver.outputs.version }}
+          path: |
+            bot-kpi-fanpage/release/AZBotKpiFanpage-Setup.exe
+            bot-kpi-fanpage/release/SHA256SUMS.txt
+          retention-days: 30
+
+      - name: Tạo GitHub Release
+        if: env.RELEASE == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bot-v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: AZ Bot KPI Fanpage v${{ steps.ver.outputs.version }}
+          body: |
+            Bộ cài bot quét Page Facebook cho Báo cáo KPI Fanpage (VPS Windows Server 2012 R2 trở lên).
+            Cài: chạy AZBotKpiFanpage-Setup.exe, nhập địa chỉ API backend + mã bí mật bot, đăng nhập Facebook 1 lần.
+            Hướng dẫn: DEPLOY_BOT_KPI_FANPAGE.md
+          files: |
+            bot-kpi-fanpage/release/AZBotKpiFanpage-Setup.exe
+            bot-kpi-fanpage/release/AZBotKpiFanpage-${{ steps.ver.outputs.version }}-portable.zip
+            bot-kpi-fanpage/release/SHA256SUMS.txt

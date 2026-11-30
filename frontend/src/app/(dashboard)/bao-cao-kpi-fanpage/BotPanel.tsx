@@ -166,7 +166,7 @@ export default function BotPanel() {
           showIcon
           style={{ marginBottom: 12 }}
           title="Chưa có bot nào kết nối"
-          description="Trên máy văn phòng: mở thư mục bot-kpi-fanpage, bấm đúp chay-bot.cmd (điền AZ_API_URL = domain backend + /api và FANPAGE_KPI_BOT_SECRET giống trên Vercel). Khi bot chạy, chỗ này hiện Online."
+          description="Cài bot lên VPS Windows bằng AZBotKpiFanpage-Setup.exe (GitHub Releases, tag bot-v...): nhập địa chỉ API backend + mã bí mật bot (FANPAGE_KPI_BOT_SECRET), rồi đăng nhập Facebook 1 lần. Bot chạy nền 24/7, chỗ này sẽ hiện Online."
         />
       )}
       {bot && hb && !bot.online && (
@@ -175,7 +175,7 @@ export default function BotPanel() {
           showIcon
           style={{ marginBottom: 12 }}
           title={`Bot mất liên lạc từ ${vn(hb.at)}`}
-          description="Máy chạy bot đang tắt, ngủ, mất mạng hoặc cửa sổ bot đã bị đóng. Bật máy và chạy lại chay-bot.cmd. Yêu cầu Quét ngay vẫn được giữ tối đa 24 giờ."
+          description="VPS chạy bot đang tắt, mất mạng hoặc bot bị gỡ. Bot cài bằng bộ cài tự chạy lại khi VPS khởi động; kiểm tra trên VPS: Start Menu > AZ Bot KPI Fanpage > Kiem tra ket noi. Yêu cầu Quét ngay vẫn được giữ tối đa 24 giờ."
         />
       )}
       {bot?.online && hb?.message && (

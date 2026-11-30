@@ -1,4 +1,5 @@
-﻿# Đăng ký bot tự chạy trên Windows: mỗi khi bạn đăng nhập máy sẽ bật AGENT chạy nền (npm run agent).
+﻿# KHUYÊN DÙNG BỘ CÀI AZBotKpiFanpage-Setup.exe cho VPS (chạy bằng SYSTEM, không cần đăng nhập, Server 2012 R2 vẫn chạy). File này chỉ cho máy cá nhân.
+# Đăng ký bot tự chạy trên Windows: mỗi khi bạn đăng nhập máy sẽ bật AGENT chạy nền (npm run agent).
 # Agent: báo "Online" lên web, nhận lệnh "Quét ngay" từ trang Báo cáo KPI Fanpage, tự quét bù các ngày KPI còn thiếu sau 9:00.
 # Agent tự biết ngày nào đã gửi nên không bao giờ gửi trùng. Bị lỗi/tắt ngang thì Windows tự bật lại (tối đa 3 lần).
 # Cách chạy: chuột phải file này > "Run with PowerShell".  Gỡ: Unregister-ScheduledTask -TaskName "AZ Bot KPI Fanpage"

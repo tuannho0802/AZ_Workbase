@@ -8670,3 +8670,24 @@ Now [deploy]
 - Gốc: `demo-prod-local.cmd`, `DEPLOY_BOT_KPI_FANPAGE.md`, `README.md`, `guides-content/bao-cao-kpi-fanpage.md`.
 
 **Cần làm khi deploy:** đặt `FANPAGE_KPI_BOT_SECRET` trên Vercel (backend) + Redeploy; đảm bảo DB prod đã chạy migration `1786500000000-CreateFanpageKpiTables`; bot dùng domain PRODUCTION của backend.
+
+## [2026-11-30 16:55] | Bot KPI Fanpage: bộ cài .exe chạy nền 24/7 trên VPS Windows (Server 2012 R2 trở lên) | [Status: Success (CI release-bot.yml trên windows-latest: đóng gói, Chromium mới 141 + Chromium 109 đều mở được facebook.com chạy ẩn, cài im lặng -> tác vụ SYSTEM gửi heartbeat tới backend giả -> nâng cấp giữ bot.env -> gỡ sạch; CHƯA thử trên máy Server 2012 R2 thật và chưa quét Facebook thật bằng tài khoản thật)]
+
+**Vấn đề:** phải bấm chay-bot.cmd trên 1 máy có người đăng nhập thì "Quét ngay" mới chạy.
+
+**Giải pháp (theo mẫu OceanRelay / AZ Sentinel):** bộ cài Inno Setup `AZBotKpiFanpage-Setup.exe` (~210 MB) kèm node.exe + bot + Chromium. Tác vụ "AZ Bot KPI Fanpage" chạy bằng SYSTEM lúc khởi động máy (không cần RDP), vòng lặp run-agent.cmd tự bật lại.
+- Server 2012 R2 / 8.1: Chrome 109 là bản cuối -> `playwright-legacy` (= playwright-core 1.29.2, Chromium 109, tải từ cdn.playwright.dev) + `--headless=new`; Inno chỉ cài thư mục browsers-legacy khi Windows < 10.
+- Đăng nhập Facebook chuyển sang storageState (`C:\ProgramData\AZBotKpiFanpage\fb-session.json`, ACL SYSTEM + Administrators) vì cookie trong hồ sơ Chrome bị DPAPI khoá theo user (Administrator đăng nhập, SYSTEM không đọc được). Tự chuyển từ profile/ cũ. Chạy ẩn thì thay user-agent HeadlessChrome.
+- Chưa đăng nhập FB: agent vẫn heartbeat + báo trên web, không tự quét theo lịch.
+
+**Files:** MỚI `bot-kpi-fanpage/src/paths.mjs`, `installer/az-bot-kpi.iss`, `installer/bot.env.example`, `installer/files/*.cmd`, `installer/scripts/{install,stop,uninstall}.ps1` (chỉ ASCII cho PowerShell 4), `scripts/{pack,smoke-browser,mock-backend}.mjs`, `.github/workflows/release-bot.yml`. SỬA `src/{browser,login,check,agent,common,run,facebook,scan-page}.mjs`, `package.json` (1.2.0), README, `DEPLOY_BOT_KPI_FANPAGE.md`, `BotPanel.tsx` (hướng dẫn bộ cài).
+
+**Phát hành:** tăng version trong bot-kpi-fanpage/package.json + commit lên main có `[release-bot]` -> Release `bot-v<version>`.
+
+## [2026-11-30 17:45] | Bot KPI Fanpage 1.3.0: giao diện quản lý sau khi cài, bộ cài có chế độ Local/Production + nhập secret + thử kết nối + toggle tự chạy, cổng tự đổi khi trùng, chỉ build khi commit có [release] | [Status: chờ CI release-bot.yml]
+
+- Agent mở giao diện `http://127.0.0.1:47890` (`src/ui-server.mjs` + `ui/index.html`): trùng cổng thì tự lấy cổng kế tiếp, ghi số cổng ra `C:\ProgramData\AZBotKpiFanpage-ui\ui-port.txt` cho shortcut. Chỉ nghe 127.0.0.1, kiểm Host, POST bắt buộc header `x-az-bot: 1`.
+- Giao diện: trạng thái (web/Facebook/bot/lịch/lần quét), Quét ngay, Đăng nhập Facebook (Local), Kiểm tra toàn bộ, sửa địa chỉ API + secret (nạp lại cấu hình ngay, không restart), toggle tự chạy khi khởi động (bật/tắt trigger tác vụ Windows; Local xin UAC), lịch 9:00, số tạm tính, hiện trình duyệt, nhật ký.
+- Thiếu cấu hình: agent không thoát nữa, vẫn mở giao diện để nhập.
+- Bộ cài: trang Chế độ (Production = SYSTEM lúc khởi động máy / Local test = tài khoản đang dùng, chạy khi đăng nhập Windows, hiện trình duyệt), trang Kết nối (địa chỉ API, secret có nút Hiện, Thử kết nối bằng node.exe giải nén tạm, toggle tự chạy mặc định bật, cổng giao diện). Cài im lặng thêm /MODE /AUTOSTART /PORT.
+- CI: workflow chỉ chạy khi commit có `[release]` (hoặc chạy tay); test thêm cổng 47890 bị chiếm -> 47891, giao diện trả trạng thái/thử kết nối, chặn POST thiếu header, bật/tắt tự chạy, nâng cấp giữ cổng + toggle.
