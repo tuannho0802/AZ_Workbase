@@ -8587,3 +8587,15 @@ Now [deploy]
 > - Quyền: chỉ sửa được khi `canEdit` và (Task không khoá hoặc có `edit_locked`) - cùng điều kiện nút Sửa; BE vẫn kiểm scope. Không BE, không migration. Dời Ngày thực hiện quá Deadline -> tự dời Deadline giữ nguyên độ dài kỳ.
 
 ---
+
+## [2026-11-30 12:30] | Lọc nhanh "Tuần sau" / "Tháng sau" (Công việc định kỳ) | [Status: Success (tsc sạch ngoài lỗi logo.png có sẵn, vitest periodicTaskRange 17 pass; chưa thử trên trình duyệt)]
+
+**Actor:** Agent
+**Files Changed:**
+- `frontend/src/lib/utils/periodicTaskRange.ts` — thêm `getNextWeekRange`, `getNextMonthRange` (+2 test ở `periodicTaskRange.test.ts`)
+- `frontend/src/app/(dashboard)/cong-viec-dinh-ky/page.tsx` — `QUICK_RANGES` thêm `nextWeek`/`nextMonth` đứng TRƯỚC "Hôm nay"
+
+**Notes:**
+> - Chỉ FE, không BE/migration. Tháng sau tối đa 31 ngày nên không vượt giới hạn 93 ngày của BE. Nối tiếp patch "sửa nhanh trên ô".
+
+---

@@ -5,6 +5,8 @@ import {
   clampRange,
   getLastMonthRange,
   getLastWeekRange,
+  getNextWeekRange,
+  getNextMonthRange,
   getPerformanceQuickRange,
   getMonthRange,
   getThisWeekRange,
@@ -92,5 +94,17 @@ describe('getLastWeekRange / getLastMonthRange / preset lastWeek', () => {
   it('getPerformanceQuickRange("lastWeek") dùng chung util', () => {
     const [a] = getPerformanceQuickRange('lastWeek', dayjs('2026-09-28'));
     expect(f(a)).toBe('2026-09-21');
+  });
+});
+
+describe('getNextWeekRange / getNextMonthRange', () => {
+  const f = (r: [dayjs.Dayjs, dayjs.Dayjs]) => r.map((d) => d.format('YYYY-MM-DD'));
+  it('Tuần sau: Thứ 2 -> Chủ nhật của tuần liền sau (kể cả khi hôm nay là Chủ nhật)', () => {
+    expect(f(getNextWeekRange(dayjs('2026-11-30')))).toEqual(['2026-12-07', '2026-12-13']); // Thứ Hai
+    expect(f(getNextWeekRange(dayjs('2026-11-29')))).toEqual(['2026-11-30', '2026-12-06']); // Chủ nhật
+  });
+  it('Tháng sau: cả tháng liền sau, đúng ở ngày 31 và qua năm mới', () => {
+    expect(f(getNextMonthRange(dayjs('2026-01-31')))).toEqual(['2026-02-01', '2026-02-28']);
+    expect(f(getNextMonthRange(dayjs('2026-12-15')))).toEqual(['2027-01-01', '2027-01-31']);
   });
 });

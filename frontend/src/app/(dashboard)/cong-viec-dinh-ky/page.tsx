@@ -86,6 +86,8 @@ import {
     getMonthRange,
     getThisWeekRange,
     getLastWeekRange,
+    getNextMonthRange,
+    getNextWeekRange,
     type DateRangeTuple,
 } from '@/lib/utils/periodicTaskRange';
 import { PeriodicTasksAgendaView } from '@/components/periodic-tasks/PeriodicTasksAgendaView';
@@ -110,8 +112,10 @@ const { RangePicker } = DatePicker;
  * không phụ thuộc locale dayjs. Kết quả set thẳng vào `dateRange`, BE lọc theo
  * kiểu giao khoảng (periodEndDate >= dateFrom && periodStartDate <= dateTo).
  */
-type QuickRangeKey = 'today' | 'thisWeek' | 'lastWeek' | 'thisMonth' | 'lastMonth';
+type QuickRangeKey = 'nextWeek' | 'nextMonth' | 'today' | 'thisWeek' | 'lastWeek' | 'thisMonth' | 'lastMonth';
 const QUICK_RANGES: { key: QuickRangeKey; label: string }[] = [
+    { key: 'nextWeek', label: 'Tuần sau' },
+    { key: 'nextMonth', label: 'Tháng sau' },
     { key: 'today', label: 'Hôm nay' },
     { key: 'thisWeek', label: 'Tuần này' },
     { key: 'lastWeek', label: 'Tuần trước' },
@@ -121,6 +125,10 @@ const QUICK_RANGES: { key: QuickRangeKey; label: string }[] = [
 const getQuickRange = (key: QuickRangeKey): [Dayjs, Dayjs] => {
     const now = dayjs();
     switch (key) {
+        case 'nextWeek':
+            return getNextWeekRange(now);
+        case 'nextMonth':
+            return getNextMonthRange(now);
         case 'today':
             return [now.startOf('day'), now.endOf('day')];
         case 'thisWeek': {

@@ -20,6 +20,11 @@ export function getLastWeekRange(now: Dayjs = dayjs()): DateRangeTuple {
   return getThisWeekRange(now.subtract(7, 'day'));
 }
 
+/** Tuần sau: Thứ 2 -> Chủ nhật của tuần liền sau tuần chứa `now` (xem Task tương lai). */
+export function getNextWeekRange(now: Dayjs = dayjs()): DateRangeTuple {
+  return getThisWeekRange(now.add(7, 'day'));
+}
+
 /** Hôm nay: 00:00 -> 23:59:59.999 cùng ngày. */
 export function getTodayRange(now: Dayjs = dayjs()): DateRangeTuple {
   return [now.startOf('day'), now.endOf('day')];
@@ -33,6 +38,11 @@ export function getMonthRange(date: Dayjs): DateRangeTuple {
 /** Tháng trước - cả tháng liền trước tháng chứa `now` (subtract theo tháng, không lỗi ở ngày 31). */
 export function getLastMonthRange(now: Dayjs = dayjs()): DateRangeTuple {
   return getMonthRange(now.startOf('month').subtract(1, 'month'));
+}
+
+/** Tháng sau - cả tháng liền sau tháng chứa `now` (add theo tháng từ đầu tháng, không lỗi ở ngày 31). */
+export function getNextMonthRange(now: Dayjs = dayjs()): DateRangeTuple {
+  return getMonthRange(now.startOf('month').add(1, 'month'));
 }
 
 /** Tháng này - tiện dùng làm preset nút bấm (mirror `getThisWeekRange`),
