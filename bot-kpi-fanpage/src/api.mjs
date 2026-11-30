@@ -1,23 +1,143 @@
 // Gọi API của web AZWorkbase (module fanpage-kpi). Xác thực bằng header x-bot-secret.
-export function createApi(baseUrl, secret) {
-  const base = baseUrl.replace(/\/+$/, '');
-  async function call(path, init = {}) {
-    const res = await fetch(base + path, {
-      ...init,
-      headers: { 'content-type': 'application/json', 'x-bot-secret': secret, ...(init.headers || {}) },
-    });
+// Có: timeout, tự thử lại khi backend Vercel đang "ngủ" (cold start / 502-504), và thông báo lỗi DỄ HIỂU
+// cho các lỗi cấu hình hay gặp (trỏ nhầm domain frontend, sai secret, chưa đặt secret trên Vercel...).
+
+const TIMEOUT_MS = 90_000;
+const RETRIES = 3;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export class ApiError extends Error {
+  constructor(message, { status, hint, retryable = false } = {}) {
+    super(hint ? `${message}\n  -> ${hint}` : message);
+    this.status = status;
+    this.hint = hint;
+    this.retryable = retryable;
+  }
+}
+
+/**
+ * Chuẩn hoá AZ_API_URL: bỏ "/" cuối, tự thêm "/api" nếu người dùng chỉ dán domain.
+ * Trả về { base, warning }.
+ */
+export function normalizeApiUrl(raw) {
+  if (!raw) return { base: '', warning: null };
+  let u;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return { base: raw.trim().replace(/\/+$/, ''), warning: `AZ_API_URL không phải URL hợp lệ: ${raw}` };
+  }
+  let path = u.pathname.replace(/\/+$/, '');
+  let warning = null;
+  if (path === '') {
+    path = '/api';
+    warning = `AZ_API_URL thiếu "/api" ở cuối, bot tự dùng ${u.origin}/api`;
+  }
+  return { base: `${u.origin}${path}`, warning };
+}
+
+function explain(status, body, contentType, url) {
+  const text = typeof body === 'string' ? body : JSON.stringify(body ?? {});
+  const isHtml = /text\/html/i.test(contentType || '') || /^\s*<(!doctype|html)/i.test(text);
+  if (isHtml) {
+    if (status === 401 || /vercel authentication|_vercel_sso|sso-api/i.test(text))
+      return 'Vercel đang bật "Deployment Protection" cho domain này nên bot bị chặn. Dùng domain PRODUCTION của backend (không dùng link preview), hoặc tắt Vercel Authentication cho project backend.';
+    return `Địa chỉ ${url} trả về trang HTML chứ không phải API. Có thể AZ_API_URL đang trỏ vào domain FRONTEND. Phải dùng domain của BACKEND + /api (ví dụ https://<backend>.vercel.app/api).`;
+  }
+  const msg = String(body?.message ?? text);
+  if (status === 503 && /FANPAGE_KPI_BOT_SECRET/.test(msg))
+    return 'Backend chưa có biến môi trường FANPAGE_KPI_BOT_SECRET. Vào Vercel > project backend > Settings > Environment Variables, thêm biến này (giống hệt trong .env của bot) rồi Redeploy.';
+  if (status === 401)
+    return 'FANPAGE_KPI_BOT_SECRET trong .env của bot KHÁC với giá trị trên backend. Sao chép lại cho giống hệt (không dấu cách thừa).';
+  if (status === 404 && /Cannot (GET|POST)/i.test(msg))
+    return 'Backend đang chạy bản CŨ chưa có API này. Deploy lại backend bản mới nhất (nhánh main).';
+  if (status >= 500 && /ER_NO_SUCH_TABLE|doesn't exist|fanpage_kpi/i.test(msg))
+    return 'Database chưa có bảng của Báo cáo KPI Fanpage. Chạy migration trên DB production: cd backend && npm run migration:run (với biến DB_* của production).';
+  if (status === 500)
+    return 'Backend lỗi 500. Xem Vercel > project backend > Logs. Hay gặp nhất: database production chưa chạy migration bảng KPI (cd backend && npm run migration:run với biến DB_* production).';
+  if (status === 400) return `Dữ liệu bị từ chối: ${msg.slice(0, 300)}`;
+  return null;
+}
+
+export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } = {}) {
+  const { base } = normalizeApiUrl(baseUrl);
+
+  async function once(path, init) {
+    const url = base + path;
+    let res;
+    try {
+      res = await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: {
+          'content-type': 'application/json',
+          'x-bot-secret': secret,
+          'user-agent': userAgent,
+          ...(init.headers || {}),
+        },
+      });
+    } catch (e) {
+      const code = e?.cause?.code || e?.name || '';
+      const hint = /ENOTFOUND|EAI_AGAIN/.test(code)
+        ? `Không tìm thấy domain trong AZ_API_URL (${base}). Kiểm tra lại chính tả / mạng Internet.`
+        : /ECONNREFUSED/.test(code)
+          ? `Không kết nối được ${base}. Nếu chạy local: backend đã bật chưa (cd backend && npm run start:dev / start:prod)?`
+          : /Timeout|AbortError/i.test(code)
+            ? 'Backend phản hồi quá chậm (quá 90 giây).'
+            : null;
+      throw new ApiError(`${init.method || 'GET'} ${path}: không gọi được API (${code || e.message})`, { hint, retryable: true });
+    }
+    const contentType = res.headers.get('content-type') || '';
     const text = await res.text();
     let body;
     try {
       body = text ? JSON.parse(text) : {};
     } catch {
-      body = { raw: text.slice(0, 300) };
+      body = text;
     }
-    if (!res.ok) throw new Error(`${init.method || 'GET'} ${path} lỗi ${res.status}: ${JSON.stringify(body).slice(0, 300)}`);
+    if (!res.ok || typeof body === 'string') {
+      const hint = explain(res.status, body, contentType, url);
+      const brief = typeof body === 'string' ? body.replace(/\s+/g, ' ').slice(0, 160) : JSON.stringify(body).slice(0, 300);
+      const secretMissing = res.status === 503 && /FANPAGE_KPI_BOT_SECRET/.test(brief);
+      throw new ApiError(`${init.method || 'GET'} ${path} lỗi ${res.status}: ${brief}`, {
+        status: res.status,
+        hint,
+        retryable: [502, 503, 504].includes(res.status) && !secretMissing,
+      });
+    }
     return body;
   }
+
+  async function call(path, init = {}) {
+    let lastErr;
+    for (let i = 0; i < RETRIES; i++) {
+      try {
+        return await once(path, init);
+      } catch (e) {
+        lastErr = e;
+        if (!(e instanceof ApiError) || !e.retryable || i === RETRIES - 1) throw e;
+        await sleep(3000 * (i + 1));
+      }
+    }
+    throw lastErr;
+  }
+
+  const post = (path, body) => call(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
+
   return {
+    base,
+    ping: () => call('/fanpage-kpi-bot/ping'),
     listPages: () => call('/fanpage-kpi-bot/pages').then((b) => b.pages),
-    ingest: (payload) => call('/fanpage-kpi-bot/ingest', { method: 'POST', body: JSON.stringify(payload) }),
+    ingest: (payload) => post('/fanpage-kpi-bot/ingest', payload),
+    heartbeat: (hb) => post('/fanpage-kpi-bot/heartbeat', hb),
+    startRun: (input) => post('/fanpage-kpi-bot/runs', input).then((b) => b.id),
+    finishRun: (id, r) =>
+      post(`/fanpage-kpi-bot/runs/${encodeURIComponent(id)}/finish`, {
+        status: r.status === 'success' ? 'success' : 'failed',
+        ...(r.message ? { message: String(r.message).slice(0, 1000) } : {}),
+        ...(Array.isArray(r.dates) ? { dates: r.dates.slice(0, 31) } : {}),
+        ...(Number.isInteger(r.pagesOk) ? { pagesOk: r.pagesOk } : {}),
+        ...(Array.isArray(r.pagesFailed) ? { pagesFailed: r.pagesFailed.slice(0, 500).map((n) => String(n).slice(0, 200)) } : {}),
+      }),
   };
 }

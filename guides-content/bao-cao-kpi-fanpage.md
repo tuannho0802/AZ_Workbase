@@ -32,6 +32,16 @@ Chỉ **Admin**. Các vai trò khác không thấy mục menu, và gõ thẳng �
 - **Follower mới**: so với số follower của ngày KPI trước. Ngày đầu tiên sẽ hiện "—".
 - **KPI**: Page **Đạt** khi có đủ số clip tối thiểu và mỗi clip được tính đạt mức view tối thiểu. Dòng chữ nhỏ bên dưới nói rõ lý do.
 
+## Bot quét Facebook & nút Quét ngay
+
+Thẻ **Bot quét Facebook** ở đầu trang cho biết bot đang **Online**, **Đang quét** hay **Offline** (máy chạy bot tắt hoặc mất mạng).
+
+1. Chọn loại quét: **Ngày đã chốt còn thiếu**, **Tạm tính hôm nay** hoặc **Quét lại 1 ngày** (chọn ngày).
+2. Bấm **Quét ngay**. Bot nhận yêu cầu trong khoảng 1 phút và hiện tiến độ ngay trên thẻ.
+3. Xong thì bảng tự làm mới. Bấm **Lịch sử chạy** để xem các lần quét gần đây và lý do nếu bị lỗi.
+
+Bot Offline thì yêu cầu vẫn được giữ tối đa 24 giờ, bot bật lại sẽ tự chạy. Có thể bấm **Huỷ** khi yêu cầu còn đang chờ.
+
 ## Cài đặt KPI
 
 - **KPI chung cho tất cả**: một mức áp cho mọi Page.
@@ -39,5 +49,5 @@ Chỉ **Admin**. Các vai trò khác không thấy mục menu, và gõ thẳng �
 
 ## Câu hỏi thường gặp
 
-- **Vì sao Page hiện "Chưa quét"?** Bot chưa gửi số liệu ngày đó cho Page này (ví dụ máy chạy bot chưa bật).
+- **Vì sao Page hiện "Chưa quét"?** Bot chưa gửi số liệu ngày đó cho Page này (ví dụ máy chạy bot chưa bật). Xem thẻ Bot quét Facebook, rồi bấm **Quét lại 1 ngày** nếu cần.
 - **Page mới thêm có tự vào báo cáo không?** Có. Mọi Page Facebook chưa lưu trữ trong module Fanpage đều được bot quét.

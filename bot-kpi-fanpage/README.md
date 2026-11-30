@@ -1,51 +1,87 @@
 # Bot Báo cáo KPI Fanpage
 
-Bot chạy trên máy văn phòng, dùng trình duyệt đã đăng nhập **tài khoản FB A** (tài khoản theo dõi các Page) để đọc mỗi Page Facebook trong module Fanpage của AZWorkbase: số clip, lượt xem, lượt thích, bình luận, follower, theo khung **9:00 hôm trước đến 9:00 hôm sau** (giờ VN). Sau đó gửi lên trang **Báo cáo KPI Fanpage** qua API `POST /fanpage-kpi-bot/ingest`.
+Bot chạy trên **1 máy Windows có giao diện** (máy văn phòng), dùng trình duyệt đã đăng nhập **tài khoản FB A** (tài khoản theo dõi các Page) để đọc mỗi Page Facebook trong module Fanpage của AZWorkbase: số clip, lượt xem, lượt thích, bình luận, follower, theo khung **9:00 hôm trước đến 9:00 hôm sau** (giờ VN). Số liệu gửi lên trang **Báo cáo KPI Fanpage** qua API của backend.
 
 - Không cần Claude API, không tốn phí.
 - Bot không biết mật khẩu Facebook: bạn tự đăng nhập 1 lần, bot giữ phiên trong thư mục `profile/`.
-- Mỗi ngày chỉ gửi 1 lần. Máy tắt mấy ngày thì lần chạy sau tự quét bù (tối đa `MAX_CATCHUP_DAYS` ngày).
+- Gửi lại cùng ngày sẽ ghi đè, không nhân đôi. Máy tắt mấy ngày thì lần chạy sau tự quét bù (tối đa `MAX_CATCHUP_DAYS` ngày).
 
-## Cài đặt (1 lần)
+## Vì sao bot KHÔNG chạy trên Vercel
 
-Cần Node.js 20 trở lên.
+Backend và frontend chạy trên Vercel (serverless). Vercel không giữ được trình duyệt đã đăng nhập Facebook, mỗi lần gọi bị giới hạn vài phút, và Facebook chặn đăng nhập từ IP máy chủ. Vì vậy bot chạy ở máy văn phòng và **chủ động gọi ra** backend:
 
-```bash
-cd bot-kpi-fanpage
-npm install
-npm run setup          # tải trình duyệt Chromium cho bot
-copy .env.example .env # Mac/Linux: cp .env.example .env
+```
+Máy văn phòng (Windows, Chromium đã đăng nhập FB A)
+   agent  ──heartbeat mỗi 60s──────────────▶  BACKEND Vercel  /api/fanpage-kpi-bot/*   (header x-bot-secret)
+   agent  ◀──trả lệnh "Quét ngay" (nếu có)──  BACKEND
+   agent  ──số liệu từng ngày KPI (ingest)──▶  BACKEND ──▶ MySQL
+                                                  ▲
+FRONTEND Vercel: trang Báo cáo KPI Fanpage ───────┘  (thẻ "Bot quét Facebook": Online/Offline, Quét ngay, lịch sử)
 ```
 
-Mở `.env`, điền `AZ_API_URL` và `FANPAGE_KPI_BOT_SECRET` (giống hệt mã đặt ở backend).
+## Chạy 1 click (Windows)
+
+1. Cài [Node.js](https://nodejs.org) bản LTS (20 trở lên).
+2. Bấm đúp **`chay-bot.cmd`**. Lần đầu nó tự làm hết:
+   - cài thư viện, tải Chromium cho bot;
+   - mở Notepad để bạn điền `.env` (xem bảng dưới), lưu rồi đóng Notepad;
+   - mở trình duyệt của bot để bạn đăng nhập **FB A**, xong thì đóng cửa sổ đó;
+   - kiểm tra kết nối tới backend (`npm run check`), sai chỗ nào sẽ in **cách sửa**;
+   - bật **agent**. Trên web, trang Báo cáo KPI Fanpage hiện **Bot: Online**.
+3. Muốn tự bật mỗi khi mở máy (không cần bấm lại): chuột phải **`cai-dat-tu-chay.ps1`** > **Run with PowerShell**.
+
+| Biến trong `.env` | Production (web thật trên Vercel) | Demo local |
+|---|---|---|
+| `AZ_API_URL` | `https://<domain-backend>/api` — domain **project backend** trên Vercel, KHÔNG phải domain trang web | `http://localhost:3001/api` |
+| `FANPAGE_KPI_BOT_SECRET` | giống hệt biến cùng tên trên Vercel (project backend) | giống hệt trong `backend/.env.development` |
+
+## Các lệnh
 
 ```bash
-npm run login          # mở trình duyệt của bot -> tự đăng nhập FB A -> đóng cửa sổ
+npm run check          # kiểm tra .env, kết nối backend, secret, danh sách Page, Chromium, đăng nhập
+npm run check:fb       # như trên + mở Facebook (ẩn) xem phiên đăng nhập còn sống không
+npm run agent          # chạy nền: Online trên web, nhận "Quét ngay", tự quét bù sau 9:00
+npm run login          # đăng nhập lại FB A (khi web báo "Facebook đã đăng xuất")
+
+npm run now            # quét 1 lần ngay (các ngày đã chốt còn thiếu) rồi thoát
+npm run today          # quét 1 lần số TẠM TÍNH hôm nay (9:00 tới giờ)
+npm run now -- --date 2026-11-29   # quét lại đúng 1 ngày KPI
 npm run dry-run        # quét thử, chỉ in kết quả, KHÔNG gửi lên web
-npm run now            # quét và gửi ngay
+npm run scan-page -- "https://www.facebook.com/profile.php?id=..." [YYYY-MM-DD|today]  # thử 1 Page, không cần web
 ```
 
-Quét thử 1 Page mà không cần web (chỉ in kết quả):
+## Nút "Quét ngay" trên web hoạt động thế nào
 
-```bash
-npm run scan-page -- "https://www.facebook.com/profile.php?id=..."             # ngày KPI hôm qua
-npm run scan-page -- "https://www.facebook.com/profile.php?id=..." 2026-11-29  # đúng 1 ngày KPI
-npm run scan-page -- "https://www.facebook.com/profile.php?id=..." today       # từ 9:00 hôm nay tới giờ
-```
+1. Admin mở **Báo cáo KPI Fanpage** > thẻ **Bot quét Facebook** > chọn *Ngày đã chốt còn thiếu* / *Tạm tính hôm nay* / *Quét lại 1 ngày* > **Quét ngay**.
+2. Backend lưu yêu cầu (bảng `settings`, không cần migration).
+3. Lần heartbeat kế tiếp của agent (tối đa 60 giây trong giờ làm việc, 15 phút ngoài giờ) nhận yêu cầu và quét. Trong lúc quét web hiện "Đang quét Page X (3/12)".
+4. Xong thì lịch sử ghi Thành công / Lỗi kèm lý do, bảng báo cáo tự làm mới.
 
-Cho bot tự chạy khi mở máy và lúc 9:00: chuột phải `cai-dat-tu-chay.ps1` > **Run with PowerShell**.
+Agent không bật (máy tắt) thì yêu cầu nằm chờ, tối đa 24 giờ.
 
 ## Bot đọc số liệu thế nào
 
 1. Lấy danh sách Page Facebook (chưa lưu trữ) từ web: `GET /fanpage-kpi-bot/pages`.
 2. Mở tab Video của từng Page: lấy link video, số view (Facebook làm tròn, vd "1,8K") và số follower.
 3. Mở từng video: lấy giờ đăng chính xác tới giây, lượt thích, bình luận. Dừng khi gặp 3 video liên tiếp cũ hơn khung cần quét.
-4. Chia clip theo ngày KPI và gửi lên web. Gửi lại cùng ngày sẽ ghi đè, không bị nhân đôi.
+4. Chia clip theo ngày KPI và gửi lên web (`POST /fanpage-kpi-bot/ingest`).
 
 Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 
+## Lỗi hay gặp (npm run check sẽ chỉ ra)
+
+| Thông báo | Cách sửa |
+|---|---|
+| "trả về trang HTML" / "domain FRONTEND" | `AZ_API_URL` đang trỏ vào trang web. Đổi sang domain **backend** + `/api`. |
+| "Deployment Protection" | Đang dùng link preview của Vercel. Dùng domain production của backend, hoặc tắt Vercel Authentication cho project backend. |
+| 503 "chưa có biến môi trường FANPAGE_KPI_BOT_SECRET" | Vercel > project backend > Settings > Environment Variables > thêm biến > **Redeploy**. |
+| 401 "KHÁC với giá trị trên backend" | Secret 2 bên không giống nhau. Copy lại, không thừa dấu cách. |
+| 404 "Backend đang chạy bản CŨ" | Deploy lại backend bản mới nhất. |
+| 500 "Database chưa có bảng" | Chạy `npm run migration:run` trong `backend/` với biến `DB_*` của production. |
+| "Facebook chưa đăng nhập" | `npm run login` trên máy chạy bot. |
+
 ## Lưu ý
 
-- Bot mở trình duyệt có cửa sổ (HEADLESS=false) và nghỉ vài giây giữa các trang cho giống người dùng thật.
-- Nếu Facebook đăng xuất tài khoản, nhật ký sẽ báo "chưa đăng nhập": chạy lại `npm run login`.
+- Bot mở trình duyệt có cửa sổ (`HEADLESS=false`) và nghỉ vài giây giữa các trang cho giống người dùng thật.
 - Nếu Facebook đổi giao diện làm bot đọc sai, xem `src/facebook.mjs`.
+- Chỉ chạy **1** agent cho cả công ty (1 máy). Hai máy cùng chạy vẫn không gửi trùng số liệu, nhưng sẽ tranh nhau nhận lệnh "Quét ngay".
