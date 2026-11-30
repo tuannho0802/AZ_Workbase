@@ -22,7 +22,7 @@ export const TaskStatusLogsList: React.FC<{ taskId: number }> = ({ taskId }) => 
   return (
     <Timeline
       items={data.map((log) => ({
-        children: (
+        content: (
           <div>
             <Text strong>{dayjs(log.changedAt).format('HH:mm DD/MM/YYYY')}</Text>
             <div>
