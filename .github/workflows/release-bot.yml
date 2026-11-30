@@ -103,6 +103,7 @@ jobs:
 
       - name: Cài thật + kiểm tra tác vụ SYSTEM gửi heartbeat + nâng cấp + gỡ
         run: |
+          $failed = $false
           $secret = 'ci-secret-0123456789abcdef'
           $stateFile = Join-Path $env:RUNNER_TEMP 'mock-state.json'
           $mock = Start-Process -FilePath node -ArgumentList 'scripts\mock-backend.mjs', '39999', $secret, $stateFile -PassThru -WindowStyle Hidden
@@ -115,8 +116,16 @@ jobs:
             }
             throw "Khong nhan du $min heartbeat sau $sec giay"
           }
+          # Thu muc du lieu chi SYSTEM + Administrators (token da nang quyen) doc duoc, shell CI khong nang quyen:
+          # doc qua 1 tien trinh PowerShell nang quyen (UAC tren may CI tu dong dong y).
+          function Read-Elevated([string]$cmd) {
+            $out = Join-Path $env:RUNNER_TEMP ("elev-" + [guid]::NewGuid() + '.txt')
+            Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "& { $cmd } *> '$out'"
+            if (Test-Path $out) { Get-Content $out -Raw } else { '' }
+          }
           function Show-Logs {
-            Get-ChildItem "$data\logs" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "==== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+            Write-Host '==== mock-state.json'; Get-Content $stateFile -Raw -ErrorAction SilentlyContinue
+            Write-Host (Read-Elevated "icacls '$data'; Get-ChildItem '$data\logs' | ForEach-Object { '==== ' + `$_.Name; Get-Content `$_.FullName -Tail 40 }")
           }
           try {
             # 1) Cai moi, im lang
@@ -133,7 +142,7 @@ jobs:
             Write-Host "Heartbeat: $($s | ConvertTo-Json -Compress)"
             if ($s.last.version -ne '${{ steps.ver.outputs.version }}') { throw "Sai phien ban bot: $($s.last.version)" }
             if ($s.last.message -notmatch 'Facebook') { throw "Chua dang nhap FB nhung web khong duoc bao: '$($s.last.message)'" }
-            $envText = Get-Content "$data\bot.env" -Raw
+            $envText = Read-Elevated "Get-Content '$data\bot.env' -Raw"
             if ($envText -notmatch 'AZ_API_URL=http://127.0.0.1:39999/api') { throw 'bot.env khong co AZ_API_URL' }
 
             # 2) Nang cap tai cho (khong truyen tham so): giu cau hinh cu, bot chay tiep
@@ -153,13 +162,17 @@ jobs:
             if ($LASTEXITCODE -eq 0) { throw 'Go cai dat nhung tac vu van con' }
             $global:LASTEXITCODE = 0
             if (@(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.ExecutablePath -like "$app\*" }).Count) { throw 'Go cai dat nhung agent van chay' }
-            if (-not (Test-Path "$data\bot.env")) { throw 'Go cai dat da xoa bot.env (phai giu)' }
+            if ((Read-Elevated "Test-Path '$data\bot.env'") -notmatch 'True') { throw 'Go cai dat da xoa bot.env (phai giu)' }
             Write-Host 'OK: cai moi -> heartbeat -> nang cap -> go cai dat'
+          } catch {
+            Write-Host "LOI: $($_.Exception.Message)`n$($_.ScriptStackTrace)"
+            $failed = $true
           } finally {
             Show-Logs
             Get-Content "$env:RUNNER_TEMP\setup1.log" -Tail 30 -ErrorAction SilentlyContinue
             Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue
           }
+          if ($failed) { exit 1 }
 
       - name: Nén bản portable + SHA256
         run: |

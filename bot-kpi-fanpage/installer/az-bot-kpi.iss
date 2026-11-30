@@ -79,6 +79,7 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Fil
 [Code]
 var
   ConfigPage: TInputQueryWizardPage;
+  InstallFailed: Boolean;
 
 { Windows truoc 10 (8.1 / Server 2012 R2): Chromium moi khong chay -> cai Chromium 109. }
 function IsLegacyWindows: Boolean;
@@ -221,9 +222,16 @@ begin
   Exec(ExpandConstant('{cmd}'), '/S /C ""powershell.exe" ' + Args + ' > "' + LogFile + '" 2>&1"', ExpandConstant('{app}'),
     SW_HIDE, ewWaitUntilTerminated, RC);
   DeleteFile(EnvIn);
+  InstallFailed := RC <> 0;
   if RC <> 0 then
     SuppressibleMsgBox('Cai khong thanh cong (ma ' + IntToStr(RC) + '). Xem chi tiet: ' + LogFile + #13#10#13#10 + LogTail(LogFile),
       mbError, MB_OK, IDOK);
+end;
+
+{ Cai im lang (CI/script): buoc dang ky tac vu loi thi bo cai thoat ma 1 de ben goi biet. }
+function GetCustomSetupExitCode: Integer;
+begin
+  if InstallFailed then Result := 1 else Result := 0;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
