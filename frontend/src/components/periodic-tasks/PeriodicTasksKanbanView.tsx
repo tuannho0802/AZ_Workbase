@@ -11,6 +11,7 @@ import {
     DragStartEvent,
     KeyboardSensor,
     PointerSensor,
+    TouchSensor,
     pointerWithin,
     rectIntersection,
     useDroppable,
@@ -24,6 +25,7 @@ import { PeriodicTaskStatus } from '@/lib/api/periodic-task-statuses.api';
 import { useGuardedUpdatePeriodicTask } from '@/lib/hooks/useGuardedUpdatePeriodicTask';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { TaskCardDensity, TaskMiniCard } from './TaskMiniCard';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { getChecklistProgress } from '@/lib/utils/checklistProgress';
 import { TaskActionsBar, TaskActionsBarProps } from './TaskActionsBar';
 import { TaskChainInfo } from '@/lib/utils/taskLinkChains';
@@ -146,8 +148,13 @@ export function PeriodicTasksKanbanView({ tasks, statuses, loading, chains, reso
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tasks, columns, pendingOverride]);
 
+    // Mobile: PointerSensor kéo ngay khi chạm sẽ tranh với thao tác VUỐT CUỘN ngang giữa các cột -> dùng TouchSensor
+    // chỉ bắt đầu kéo sau khi GIỮ ~250ms (vuốt nhanh vẫn cuộn bình thường). Desktop giữ nguyên PointerSensor.
+    const isMobile = useIsMobile();
     const sensors = useSensors(
-        useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+        useSensor(isMobile ? TouchSensor : PointerSensor, {
+            activationConstraint: isMobile ? { delay: 250, tolerance: 8 } : { distance: 5 },
+        }),
         useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
     );
 
@@ -253,7 +260,7 @@ export function PeriodicTasksKanbanView({ tasks, statuses, loading, chains, reso
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
         >
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 12, maxWidth: '100%', overflowX: isMobile ? 'auto' : undefined }}>
                 <Tooltip title="Tự động: Checklist 100% thu gọn; từ 50% gọn vừa; dưới 50% hiển thị đầy đủ">
                     <Segmented
                         size="small"
@@ -261,13 +268,13 @@ export function PeriodicTasksKanbanView({ tasks, statuses, loading, chains, reso
                         onChange={(v) => changeDensityMode(v as KanbanDensityMode)}
                         options={[
                             { label: 'Tự động', value: 'auto' },
-                            { label: 'Mở rộng tất cả', value: 'expanded' },
-                            { label: 'Thu gọn tất cả', value: 'collapsed' },
+                            { label: isMobile ? 'Mở rộng' : 'Mở rộng tất cả', value: 'expanded' },
+                            { label: isMobile ? 'Thu gọn' : 'Thu gọn tất cả', value: 'collapsed' },
                         ]}
                     />
                 </Tooltip>
             </div>
-            <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 12 }}>
+            <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 12, scrollSnapType: isMobile ? 'x proximity' : undefined, WebkitOverflowScrolling: 'touch' }}>
                 {columns.map((status) => {
                     const columnTasks = tasksByStatus.get(status.id) ?? [];
                     return (
@@ -318,11 +325,14 @@ function KanbanColumn({
     children: React.ReactNode;
 }) {
     const { setNodeRef, isOver } = useDroppable({ id: `${COLUMN_PREFIX}${status.id}` });
+    const isMobile = useIsMobile();
     return (
         <div
             ref={setNodeRef}
             style={{
-                width: 300,
+                // Mobile: cột rộng ~85% màn hình để thấy 1 cột + lấp ló cột kế (gợi ý vuốt ngang), snap theo cột.
+                width: isMobile ? 'min(85vw, 320px)' : 300,
+                scrollSnapAlign: isMobile ? 'start' : undefined,
                 flexShrink: 0,
                 background: isOver ? '#e6f4ff' : '#fafafa',
                 borderRadius: 8,
@@ -377,6 +387,9 @@ function KanbanCard({
                 transition: transition ?? undefined,
                 opacity: isDragging ? 0.4 : 1,
                 cursor: disabled ? 'default' : 'grab',
+                // Giữ-để-kéo trên mobile: tắt menu/callout chọn chữ của trình duyệt khi nhấn giữ.
+                WebkitTouchCallout: 'none',
+                touchAction: 'manipulation',
             }}
             {...(disabled ? {} : { ...attributes, ...listeners })}
         >

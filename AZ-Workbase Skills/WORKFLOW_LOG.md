@@ -8628,3 +8628,19 @@ Now [deploy]
 > - `down()` no-op có chủ đích.
 
 ---
+
+## [2026-11-30 15:00] | Cải tiến giao diện Mobile cho trang Công việc định kỳ | [Status: Success (FE tsc chỉ còn lỗi logo.png có sẵn, vitest periodic-tasks 44 pass; chưa thử trên thiết bị thật, chưa chạy next build)]
+
+**Actor:** Agent
+**Files Changed:**
+- `frontend/src/components/periodic-tasks/PeriodicTaskMobileList.tsx` (MỚI) — danh sách THẺ cho mobile (< 992px, `useIsMobile`): tên/mô tả -> tiến độ (ô màu) -> ngày thực hiện + deadline -> link/ghi chú (chỉ hiện khi có hoặc sửa được) -> thao tác (icon, size middle). Dùng lại Inline* + TaskActionsBar nên quyền/sửa nhanh giữ nguyên. `PeriodicTaskMobileList.test.tsx` (MỚI, 4 test).
+- `PeriodicTasksAgendaView.tsx` — mobile: panel ngày -> thẻ gom theo người phụ trách; bỏ chế độ "Cột ngày" trên mobile.
+- `cong-viec-dinh-ky/page.tsx` — mobile: padding 12, ẩn mô tả dài, nút header full-width, bộ lọc thu gọn sau nút Filter (kèm số bộ lọc đang bật), thanh chuyển view full-width nhãn ngắn, ẩn 2 switch chỉ dành cho desktop, view "Bảng" = thẻ + phân trang đơn giản; form Tạo/Sửa Col `xs={24}`.
+- `PeriodicTasksKanbanView.tsx` — mobile: cột ~85vw có snap, TouchSensor giữ 250ms mới kéo (vuốt vẫn cuộn ngang), desktop giữ PointerSensor.
+- `PeriodicTasksCalendarView.tsx` — mobile: lịch mini (chấm = có Task) + danh sách Task của ngày đang chọn.
+
+**Notes:**
+> - Desktop (>= 992px) không đổi. Không đổi BE/quyền/migration.
+> - Chưa đụng: TaskLinksModal / TaskChecklistModal / TaskCustomersModal / TaskAuditLogsModal, tab Thùng rác, trang Hiệu suất.
+
+---

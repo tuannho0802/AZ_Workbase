@@ -7,6 +7,8 @@ import 'dayjs/locale/vi';
 import { PeriodicTask } from '@/lib/api/periodic-tasks.api';
 import { TaskActionsBarProps } from './TaskActionsBar';
 import { PeriodicTaskSheetTable } from './PeriodicTaskSheetTable';
+import { PeriodicTaskMobileList } from './PeriodicTaskMobileList';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { TaskChainInfo, TaskLinkEdge } from '@/lib/utils/taskLinkChains';
 import type { PeriodicTaskStatus } from '@/lib/api/periodic-task-statuses.api';
 import type { InlineTaskSave } from '@/lib/hooks/useInlineTaskSave';
@@ -70,7 +72,10 @@ export interface PeriodicTasksAgendaViewProps extends ActionHandlers {
  * filter từ trang cha (`cong-viec-dinh-ky/page.tsx`), mirror đúng nguyên tắc
  * "FE chỉ việc gọi bình thường" ở JSDoc đầu file đó.
  */
-export function PeriodicTasksAgendaView({ tasks, loading, chains, resolveChainTask, iconActions = true, dayColumn = false, onInlineSave, statuses, ...actions }: PeriodicTasksAgendaViewProps) {
+export function PeriodicTasksAgendaView({ tasks, loading, chains, resolveChainTask, iconActions = true, dayColumn: dayColumnProp = false, onInlineSave, statuses, ...actions }: PeriodicTasksAgendaViewProps) {
+    // Mobile: bỏ bảng sheet (cuộn ngang) -> thẻ dọc; chế độ "Cột ngày" là bảng nên không áp dụng trên mobile.
+    const isMobile = useIsMobile();
+    const dayColumn = dayColumnProp && !isMobile;
     const groups = useMemo(() => {
         const map = new Map<string, PeriodicTask[]>();
         for (const t of tasks) {
@@ -148,6 +153,7 @@ export function PeriodicTasksAgendaView({ tasks, loading, chains, resolveChainTa
 
     return (
         <Collapse
+            size={isMobile ? 'small' : undefined}
             activeKey={activeKeys}
             onChange={(keys) => setActiveKeys(Array.isArray(keys) ? keys : [keys])}
             items={groups.map(([dateKey, groupTasks]) => {
@@ -169,7 +175,29 @@ export function PeriodicTasksAgendaView({ tasks, loading, chains, resolveChainTa
                     ),
                     // [AGENT] OLD CODE (giữ để rollback): <TaskChainGroupedList ... renderTask={(task) => <TaskMiniCard ... footer={<TaskActionsBar .../>} />} />
                     // NEW (2026-11-26): bảng kiểu sheet gom theo Người phụ trách (xem PeriodicTaskSheetTable).
-                    children: (
+                    children: isMobile ? (
+                        <PeriodicTaskMobileList
+                            tasks={groupTasks}
+                            groupByAssignee
+                            chains={chains}
+                            resolveChainTask={resolveChainTask}
+                            canEdit={actions.canEdit}
+                            canEditLocked={actions.canEditLocked}
+                            canApprove={actions.canApprove}
+                            canDelete={actions.canDelete}
+                            onLink={actions.onLink}
+                            onChecklist={actions.onChecklist}
+                            onCustomers={actions.onCustomers}
+                            onAudit={actions.onAudit}
+                            onEdit={actions.onEdit}
+                            onLock={actions.onLock}
+                            onUnlock={actions.onUnlock}
+                            onDelete={actions.onDelete}
+                            isUnlocking={actions.isUnlocking}
+                            onInlineSave={onInlineSave}
+                            statuses={statuses}
+                        />
+                    ) : (
                         <PeriodicTaskSheetTable
                             tasks={groupTasks}
                             chains={chains}

@@ -2,7 +2,7 @@
 
 import { ChainAssigneeText, type ChainTaskRef } from './TaskTitlePill';
 import { TaskAssignees } from './TaskAssignees';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Calendar, Tag, Tooltip, Badge, Typography } from 'antd';
 import { FlagFilled, LinkOutlined } from '@ant-design/icons';
 import type { Dayjs } from 'dayjs';
@@ -12,6 +12,7 @@ import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { getOverdueDays, isOverdueFlagged } from '@/lib/utils/periodicTaskOverdue';
 import { TaskChainInfo } from '@/lib/utils/taskLinkChains';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 
 const { Text } = Typography;
 
@@ -45,6 +46,9 @@ export interface PeriodicTasksCalendarViewProps {
  * (mirror Agenda/Kanban, xem `page.tsx` phần chọn `viewLimit`).
  */
 export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolveChainTask, onPanelChange }: PeriodicTasksCalendarViewProps) {
+    // Mobile: lưới tháng đầy đủ không đọc được ở 360px -> dùng lịch mini (chấm = có Task) + danh sách Task của NGÀY ĐANG CHỌN bên dưới.
+    const isMobile = useIsMobile();
+    const [selectedDay, setSelectedDay] = useState<Dayjs>(() => dayjs());
     // Index theo NGÀY (YYYY-MM-DD) -> danh sách Task phủ ngày đó. Tính 1 lần
     // cho toàn bộ `tasks` hiện có (quy mô dự án hiện tại nhỏ - vài chục Task
     // - lặp qua từng ngày trong khoảng của mỗi Task là đủ rẻ, không cần tối
@@ -163,6 +167,80 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
             </div>
         );
     };
+
+    if (isMobile) {
+        const dayTasks = tasksByDate.get(selectedDay.format('YYYY-MM-DD')) ?? [];
+        return (
+            <div>
+                <Calendar
+                    fullscreen={false}
+                    value={selectedDay}
+                    onSelect={(d) => setSelectedDay(d)}
+                    onPanelChange={(d) => onPanelChange?.(d)}
+                    cellRender={(date, info) =>
+                        info.type === 'date' && tasksByDate.has(date.format('YYYY-MM-DD')) ? (
+                            <div style={{ position: 'relative' }}>
+                                {info.originNode}
+                                <span
+                                    style={{
+                                        position: 'absolute',
+                                        left: '50%',
+                                        bottom: -2,
+                                        width: 5,
+                                        height: 5,
+                                        marginLeft: -2.5,
+                                        borderRadius: '50%',
+                                        background: '#1677ff',
+                                    }}
+                                />
+                            </div>
+                        ) : (
+                            info.originNode
+                        )
+                    }
+                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '12px 0 8px' }}>
+                    <Text strong>{selectedDay.format('DD/MM/YYYY')}</Text>
+                    <Badge count={dayTasks.length} showZero color="#1890ff" />
+                </div>
+                {dayTasks.length === 0 ? (
+                    <Text type="secondary">Không có Công việc nào trong ngày này.</Text>
+                ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {dayTasks.map((task) => {
+                            const overdue = isOverdueFlagged(task);
+                            return (
+                                <div
+                                    key={task.id}
+                                    role={onSelectTask ? 'button' : undefined}
+                                    onClick={() => onSelectTask?.(task)}
+                                    style={{
+                                        border: '1px solid #f0f0f0',
+                                        borderLeft: `4px solid ${resolveEntityColor(task.status?.color ?? task.color)}`,
+                                        borderRadius: 8,
+                                        padding: '8px 10px',
+                                        background: '#fff',
+                                        cursor: onSelectTask ? 'pointer' : 'default',
+                                    }}
+                                >
+                                    <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                                        <Text strong style={{ wordBreak: 'break-word' }}>
+                                            {overdue && <FlagFilled style={{ marginRight: 4, color: '#ff4d4f' }} />}
+                                            {task.title}
+                                        </Text>
+                                        {task.status && <Tag color={resolveEntityColor(task.status.color)} style={{ margin: 0, flex: 'none' }}>{task.status.name}</Tag>}
+                                    </div>
+                                    <div style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)', marginTop: 2 }}>
+                                        {task.primaryAssignee?.name ?? `#${task.primaryAssigneeId}`} · {PERIOD_TYPE_LABELS[task.periodType]} · {dayjs(task.periodStartDate).format('DD/MM')} → {dayjs(task.periodEndDate).format('DD/MM')}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+        );
+    }
 
     return (
         <div>

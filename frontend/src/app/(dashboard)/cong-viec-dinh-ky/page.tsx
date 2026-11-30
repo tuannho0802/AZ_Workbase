@@ -23,6 +23,10 @@ import {
     Avatar,
     Segmented,
     Switch,
+    Badge,
+    Empty,
+    Pagination,
+    Spin,
 } from 'antd';
 import {
     PlusOutlined,
@@ -35,6 +39,7 @@ import {
     UnorderedListOutlined,
     AppstoreOutlined,
     CalendarOutlined,
+    FilterOutlined,
 } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useAuthStore } from '@/lib/stores/auth.store';
@@ -90,6 +95,8 @@ import {
     getNextWeekRange,
     type DateRangeTuple,
 } from '@/lib/utils/periodicTaskRange';
+import { PeriodicTaskMobileList } from '@/components/periodic-tasks/PeriodicTaskMobileList';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { PeriodicTasksAgendaView } from '@/components/periodic-tasks/PeriodicTasksAgendaView';
 import { PeriodicTasksKanbanView } from '@/components/periodic-tasks/PeriodicTasksKanbanView';
 import { PeriodicTasksCalendarView } from '@/components/periodic-tasks/PeriodicTasksCalendarView';
@@ -393,6 +400,9 @@ function PeriodicTasksPageContent() {
     const [iconActions, setIconActions] = useState(true);
     // Chỉ cho view 'agenda' (Xem theo Ngày): bật = 1 bảng chung có cột NGÀY thay vì panel gập theo ngày.
     const [agendaDayColumn, setAgendaDayColumn] = useState(false);
+    // Mobile (< 992px): thẻ dọc thay bảng cuộn ngang, bộ lọc thu gọn, bỏ các switch chỉ có nghĩa ở desktop.
+    const isMobile = useIsMobile();
+    const [filtersOpen, setFiltersOpen] = useState(false);
 
     const { data, isLoading, isFetching } = usePeriodicTasks(filters, view === 'table');
     const tasks = data?.data ?? [];
@@ -1270,8 +1280,13 @@ function PeriodicTasksPageContent() {
         },
     ];
 
+    const filterColStyle: React.CSSProperties | undefined = isMobile && !filtersOpen ? { display: 'none' } : undefined;
+    const mobileActiveFilterCount =
+        [periodType, statusId, assigneeId, primaryAssigneeId, secondaryAssigneeId, departmentId].filter((v) => v !== undefined && v !== null).length +
+        (overdueOnly ? 1 : 0);
+
     return (
-        <div style={{ padding: 24 }}>
+        <div style={{ padding: isMobile ? 12 : 24 }}>
             <div
                 style={{
                     display: 'flex',
@@ -1286,36 +1301,49 @@ function PeriodicTasksPageContent() {
                     <Title level={4} style={{ margin: 0 }}>
                         Công việc định kỳ
                     </Title>
-                    <Text type="secondary">
+                    <Text type="secondary" style={isMobile ? { display: 'none' } : undefined}>
                         Công việc lặp lại theo Ngày/Tuần/Tháng/Năm, tạo thủ công từng kỳ (không có cơ chế tự sinh
                         lặp lại). Bạn chỉ thấy Task trong phạm vi quyền của mình (xem/sửa theo own/phòng ban/tất cả).
                     </Text>
                 </div>
-                <Space>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: isMobile ? '100%' : undefined }}>
                     {canManageStatuses && (
-                        <Button icon={<SettingOutlined />} onClick={() => router.push('/quan-ly-trang-thai-cong-viec')}>
+                        <Button style={isMobile ? { flex: 1 } : undefined} icon={<SettingOutlined />} onClick={() => router.push('/quan-ly-trang-thai-cong-viec')}>
                             Quản lý Trạng thái
                         </Button>
                     )}
                     {canCreate && (
-                        <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+                        <Button style={isMobile ? { flex: 1 } : undefined} type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
                             Tạo Công việc mới
                         </Button>
                     )}
-                </Space>
+                </div>
             </div>
 
-            <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+            <Row gutter={[isMobile ? 8 : 12, isMobile ? 8 : 12]} style={{ marginBottom: isMobile ? 8 : 16 }}>
                 <Col xs={24} sm={12} md={6}>
-                    <Input
-                        allowClear
-                        placeholder="Tìm theo tiêu đề..."
-                        prefix={<SearchOutlined />}
-                        value={searchInput}
-                        onChange={(e) => setSearchInput(e.target.value)}
-                    />
+                    <div style={{ display: 'flex', gap: 8 }}>
+                        <Input
+                            allowClear
+                            placeholder="Tìm theo tiêu đề..."
+                            prefix={<SearchOutlined />}
+                            value={searchInput}
+                            onChange={(e) => setSearchInput(e.target.value)}
+                        />
+                        {isMobile && (
+                            <Badge count={mobileActiveFilterCount} size="small" offset={[-4, 4]}>
+                                <Button
+                                    icon={<FilterOutlined />}
+                                    type={filtersOpen ? 'primary' : 'default'}
+                                    aria-label="Bộ lọc"
+                                    aria-expanded={filtersOpen}
+                                    onClick={() => setFiltersOpen((v) => !v)}
+                                />
+                            </Badge>
+                        )}
+                    </div>
                 </Col>
-                <Col xs={12} sm={6} md={4}>
+                <Col xs={12} sm={6} md={4} style={filterColStyle}>
                     <Select
                         allowClear
                         placeholder="Loại kỳ"
@@ -1328,7 +1356,7 @@ function PeriodicTasksPageContent() {
                         }))}
                     />
                 </Col>
-                <Col xs={12} sm={6} md={4}>
+                <Col xs={12} sm={6} md={4} style={filterColStyle}>
                     <Select
                         allowClear
                         placeholder="Trạng thái"
@@ -1341,7 +1369,7 @@ function PeriodicTasksPageContent() {
                         }))}
                     />
                 </Col>
-                <Col xs={12} sm={6} md={4}>
+                <Col xs={12} sm={6} md={4} style={filterColStyle}>
                     <Tooltip title="Công việc mình phụ trách (chính hoặc phụ). Chọn Phụ trách chính/phụ ở bên cạnh sẽ tắt chế độ này.">
                         <Button
                             block
@@ -1361,7 +1389,7 @@ function PeriodicTasksPageContent() {
                         </Button>
                     </Tooltip>
                 </Col>
-                <Col xs={12} sm={6} md={4}>
+                <Col xs={12} sm={6} md={4} style={filterColStyle}>
                     <Select
                         allowClear
                         showSearch={{ optionFilterProp: 'label' }}
@@ -1378,7 +1406,7 @@ function PeriodicTasksPageContent() {
                         options={filterUsersView.map((u: any) => ({ value: u.id, label: u.name, user: u }))}
                     />
                 </Col>
-                <Col xs={12} sm={6} md={4}>
+                <Col xs={12} sm={6} md={4} style={filterColStyle}>
                     <Select
                         allowClear
                         showSearch={{ optionFilterProp: 'label' }}
@@ -1395,7 +1423,7 @@ function PeriodicTasksPageContent() {
                         options={filterUsersView.map((u: any) => ({ value: u.id, label: u.name, user: u }))}
                     />
                 </Col>
-                <Col xs={12} sm={6} md={4}>
+                <Col xs={12} sm={6} md={4} style={filterColStyle}>
                     <Select
                         allowClear
                         placeholder="Phòng ban"
@@ -1408,7 +1436,7 @@ function PeriodicTasksPageContent() {
                         }))}
                     />
                 </Col>
-                <Col xs={12} sm={6} md={4}>
+                <Col xs={12} sm={6} md={4} style={filterColStyle}>
                     <Tooltip title="Chỉ hiện Công việc chưa hoàn thành đã quá hạn kỳ từ 3 ngày trở lên (hoặc đã có dấu quá hạn). Áp dụng cho mọi chế độ xem.">
                         <Button
                             block
@@ -1422,7 +1450,7 @@ function PeriodicTasksPageContent() {
                         </Button>
                     </Tooltip>
                 </Col>
-                <Col xs={24} sm={12} md={6}>
+                <Col xs={24} sm={12} md={6} style={filterColStyle}>
                     <RangePicker
                         style={{ width: '100%' }}
                         format="DD/MM/YYYY"
@@ -1433,8 +1461,8 @@ function PeriodicTasksPageContent() {
                     />
                 </Col>
                 <Col span={24}>
-                    <Space size={8} wrap>
-                        <span style={{ color: 'rgba(0,0,0,0.45)', fontSize: 13 }}>Lọc nhanh:</span>
+                    <Space size={8} wrap={!isMobile} style={isMobile ? { overflowX: 'auto', maxWidth: '100%', paddingBottom: 4 } : undefined}>
+                        <span style={{ color: 'rgba(0,0,0,0.45)', fontSize: 13, whiteSpace: 'nowrap' }}>Lọc nhanh:</span>
                         {QUICK_RANGES.map(({ key, label }) => (
                             <Button
                                 key={key}
@@ -1452,8 +1480,10 @@ function PeriodicTasksPageContent() {
             {/* Phase 8 (PLAN mục Phase 8) - View switcher. 'agenda' mặc định
                 (giải quyết đúng phản ánh "khó kiểm tra ngày giờ" ở bảng gốc),
                 người dùng tự đổi sang 'table' nếu muốn giao diện quen thuộc. */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: isMobile ? 8 : 12, marginBottom: isMobile ? 12 : 16 }}>
+            <div style={isMobile ? { width: '100%', overflowX: 'auto' } : undefined}>
             <Segmented
+                block={isMobile}
                 value={view}
                 onChange={(v) => {
                     const next = v as typeof view;
@@ -1471,19 +1501,20 @@ function PeriodicTasksPageContent() {
                 }}
                 options={[
                     { label: 'Bảng', value: 'table', icon: <TableOutlined /> },
-                    { label: 'Xem theo Ngày', value: 'agenda', icon: <UnorderedListOutlined /> },
+                    { label: isMobile ? 'Ngày' : 'Xem theo Ngày', value: 'agenda', icon: <UnorderedListOutlined /> },
                     { label: 'Kanban', value: 'kanban', icon: <AppstoreOutlined /> },
-                    { label: 'Lịch tháng', value: 'calendar', icon: <CalendarOutlined /> },
-                    ...(canTrash ? [{ label: 'Thùng rác', value: 'trash', icon: <DeleteOutlined /> }] : []),
+                    { label: isMobile ? 'Lịch' : 'Lịch tháng', value: 'calendar', icon: <CalendarOutlined /> },
+                    ...(canTrash ? [{ label: isMobile ? 'Rác' : 'Thùng rác', value: 'trash', icon: <DeleteOutlined /> }] : []),
                 ]}
             />
-            {(view === 'table' || view === 'agenda' || view === 'kanban') && (
+            </div>
+            {!isMobile && (view === 'table' || view === 'agenda' || view === 'kanban') && (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     <Switch size="small" checked={iconActions} onChange={setIconActions} />
                     <Text type="secondary" style={{ fontSize: 12 }}>Nút thao tác gọn (chỉ icon)</Text>
                 </span>
             )}
-            {view === 'agenda' && (
+            {!isMobile && view === 'agenda' && (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     <Switch size="small" checked={agendaDayColumn} onChange={setAgendaDayColumn} />
                     <Text type="secondary" style={{ fontSize: 12 }}>Hiện dạng cột Ngày</Text>
@@ -1491,7 +1522,53 @@ function PeriodicTasksPageContent() {
             )}
             </div>
 
-            {view === 'table' && (
+            {view === 'table' && isMobile && (
+                <Spin spinning={isLoading || isFetching}>
+                    {tableTasksSorted.length === 0 && !(isLoading || isFetching) ? (
+                        <Empty description="Không có Công việc nào khớp bộ lọc" style={{ padding: 32 }} />
+                    ) : (
+                        <PeriodicTaskMobileList
+                            tasks={tableTasksSorted}
+                            chains={chains}
+                            resolveChainTask={resolveChainTask}
+                            onInlineSave={inlineSave}
+                            statuses={statuses}
+                            focusedTaskId={focusPhase ? focusedTaskId : null}
+                            canEdit={canEdit}
+                            canEditLocked={canEditLocked}
+                            canApprove={canApprove}
+                            canDelete={canDelete}
+                            onLink={setLinkingTask}
+                            onChecklist={setChecklistingTask}
+                            onCustomers={canViewCustomers ? setCustomersTask : undefined}
+                            onAudit={setAuditingTask}
+                            onEdit={openEditModal}
+                            onLock={setLockingTask}
+                            onUnlock={handleUnlock}
+                            onDelete={setDeletingTask}
+                            isUnlocking={(id) => unlockMutation.isPending && unlockMutation.variables === id}
+                        />
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
+                        <Pagination
+                            simple
+                            current={page}
+                            pageSize={limit}
+                            total={data?.total ?? 0}
+                            showSizeChanger={false}
+                            onChange={(p) => {
+                                setPage(p);
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                        />
+                    </div>
+                    <div style={{ textAlign: 'center', marginTop: 4 }}>
+                        <Text type="secondary" style={{ fontSize: 12 }}>Tổng cộng {data?.total ?? 0} Công việc</Text>
+                    </div>
+                </Spin>
+            )}
+
+            {view === 'table' && !isMobile && (
                 <Table
                     rowKey="id"
                     loading={isLoading || isFetching}
@@ -1622,7 +1699,7 @@ function PeriodicTasksPageContent() {
                         <Input.TextArea rows={2} placeholder="Không bắt buộc" />
                     </Form.Item>
                     <Row gutter={12}>
-                        <Col span={10}>
+                        <Col xs={24} md={10}>
                             <Form.Item
                                 name="periodType"
                                 label="Loại kỳ"
@@ -1636,7 +1713,7 @@ function PeriodicTasksPageContent() {
                                 />
                             </Form.Item>
                         </Col>
-                        <Col span={14}>
+                        <Col xs={24} md={14}>
                             <Form.Item
                                 name="periodRange"
                                 label="Khoảng thời gian của kỳ"
@@ -1648,7 +1725,7 @@ function PeriodicTasksPageContent() {
                         </Col>
                     </Row>
                     <Row gutter={12}>
-                        <Col span={10}>
+                        <Col xs={24} md={10}>
                             <Form.Item
                                 name="periodEndTime"
                                 label="Giờ Deadline"
@@ -1666,7 +1743,7 @@ function PeriodicTasksPageContent() {
                         )}
                     </Row>
                     <Row gutter={12}>
-                        <Col span={12}>
+                        <Col xs={24} md={12}>
                             <Form.Item
                                 name="primaryAssigneeId"
                                 label="Người phụ trách chính"
@@ -1682,7 +1759,7 @@ function PeriodicTasksPageContent() {
                                 />
                             </Form.Item>
                         </Col>
-                        <Col span={12}>
+                        <Col xs={24} md={12}>
                             <Form.Item
                                 name="departmentId"
                                 label="Phòng ban"
@@ -1704,7 +1781,7 @@ function PeriodicTasksPageContent() {
                         </Col>
                     </Row>
                     <Row gutter={12}>
-                        <Col span={12}>
+                        <Col xs={24} md={12}>
                             <Form.Item name="statusId" label="Trạng thái" tooltip="Bỏ trống dùng mặc định 'Chưa hoàn thành'">
                                 <Select
                                     allowClear
@@ -1716,7 +1793,7 @@ function PeriodicTasksPageContent() {
                                 />
                             </Form.Item>
                         </Col>
-                        <Col span={12}>
+                        <Col xs={24} md={12}>
                             <Form.Item
                                 name="color"
                                 label="Màu Task"
