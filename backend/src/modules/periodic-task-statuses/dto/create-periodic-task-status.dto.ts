@@ -56,4 +56,12 @@ export class CreatePeriodicTaskStatusDto {
   @IsOptional()
   @IsBoolean({ message: 'isExcludedFromRollup phải là boolean' })
   isExcludedFromRollup?: boolean;
+
+  @ApiPropertyOptional({
+    example: false,
+    description: 'Bật = ghi log ngày/giờ/phút mỗi lần Task chuyển SANG trạng thái này - mặc định false',
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'isTimeTracked phải là boolean' })
+  isTimeTracked?: boolean;
 }

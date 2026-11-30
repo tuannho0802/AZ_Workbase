@@ -116,6 +116,7 @@ describe('PeriodicTaskStatusesService', () => {
         sortOrder: 0,
         isDoneState: false,
         isExcludedFromRollup: false,
+        isTimeTracked: false,
       });
       expect(result).toEqual({ id: 4, code: 'in_review', name: 'Đang xem xét' });
     });

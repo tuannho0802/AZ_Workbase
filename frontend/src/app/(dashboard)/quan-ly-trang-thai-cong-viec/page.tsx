@@ -96,7 +96,7 @@ export default function PeriodicTaskStatusesPage() {
     const openCreateModal = () => {
         setEditingStatus(null);
         form.resetFields();
-        form.setFieldsValue({ color: '#1890ff', sortOrder: 0, isDoneState: false, isExcludedFromRollup: false });
+        form.setFieldsValue({ color: '#1890ff', sortOrder: 0, isDoneState: false, isExcludedFromRollup: false, isTimeTracked: false });
         setModalOpen(true);
     };
 
@@ -110,6 +110,7 @@ export default function PeriodicTaskStatusesPage() {
             sortOrder: status.sortOrder,
             isDoneState: status.isDoneState,
             isExcludedFromRollup: status.isExcludedFromRollup,
+            isTimeTracked: status.isTimeTracked,
         });
         setModalOpen(true);
     };
@@ -243,6 +244,13 @@ export default function PeriodicTaskStatusesPage() {
             key: 'isDoneState',
             width: 150,
             render: (v: boolean) => (v ? <Tag color="success">Hoàn thành</Tag> : <Tag>Chưa tính</Tag>),
+        },
+        {
+            title: 'Ghi log giờ',
+            dataIndex: 'isTimeTracked',
+            key: 'isTimeTracked',
+            width: 110,
+            render: (v: boolean) => (v ? <Tag color="geekblue">Bật</Tag> : <Text type="secondary">Tắt</Text>),
         },
         {
             title: 'Đang dùng',
@@ -419,6 +427,14 @@ export default function PeriodicTaskStatusesPage() {
                         label="Loại khỏi % rollup"
                         valuePropName="checked"
                         tooltip="Bật nếu Task ở trạng thái này KHÔNG được tính vào cả tử số lẫn mẫu số % rollup (vd trạng thái 'Đã huỷ')"
+                    >
+                        <Switch />
+                    </Form.Item>
+                    <Form.Item
+                        name="isTimeTracked"
+                        label="Ghi log thời gian (giờ/phút)"
+                        valuePropName="checked"
+                        tooltip="Bật = mỗi lần Task chuyển SANG trạng thái này, hệ thống ghi lại ngày + giờ + phút + người đổi (vd trạng thái 'Đang làm' = lúc User nhận và bắt đầu làm)"
                     >
                         <Switch />
                     </Form.Item>

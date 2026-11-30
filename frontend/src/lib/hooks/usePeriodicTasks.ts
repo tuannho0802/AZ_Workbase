@@ -72,6 +72,14 @@ export const usePeriodicTask = (id: number | null) => {
   });
 };
 
+export const usePeriodicTaskStatusLogs = (id: number | null) => {
+  return useQuery({
+    queryKey: [LIST_KEY, 'status-logs', id],
+    queryFn: () => periodicTasksApi.getStatusLogs(id as number),
+    enabled: id != null,
+  });
+};
+
 function useInvalidatePeriodicTasks() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: [LIST_KEY] });

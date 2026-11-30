@@ -59,6 +59,10 @@ export class PeriodicTaskStatus {
   @Column({ name: 'is_excluded_from_rollup', default: false })
   isExcludedFromRollup: boolean;
 
+  // Bật = mỗi lần Task CHUYỂN SANG trạng thái này sẽ ghi log ngày/giờ/phút (bảng periodic_task_status_logs).
+  @Column({ name: 'is_time_tracked', default: false })
+  isTimeTracked: boolean;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

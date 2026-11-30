@@ -8,6 +8,7 @@ import { PeriodicTaskCustomer } from '../../database/entities/periodic-task-cust
 import { PeriodicTaskSecondaryAssignee } from '../../database/entities/periodic-task-secondary-assignee.entity';
 import { PeriodicTaskChecklistItem } from '../../database/entities/periodic-task-checklist-item.entity';
 import { PeriodicTaskAuditLog } from '../../database/entities/periodic-task-audit-log.entity';
+import { PeriodicTaskStatusLog } from '../../database/entities/periodic-task-status-log.entity';
 import { Customer } from '../../database/entities/customer.entity';
 import { User } from '../../database/entities/user.entity';
 import { Department } from '../../database/entities/department.entity';
@@ -40,6 +41,7 @@ import { PeriodicTaskRemindersCronController } from './periodic-task-reminders-c
       PeriodicTaskSecondaryAssignee,
       PeriodicTaskChecklistItem,
       PeriodicTaskAuditLog,
+      PeriodicTaskStatusLog,
       Customer,
       User,
       Department,

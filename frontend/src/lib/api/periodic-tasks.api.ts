@@ -54,6 +54,8 @@ export interface PeriodicTask {
   periodType: PeriodType;
   periodStartDate: string;
   periodEndDate: string;
+  /** 'HH:mm:ss' - giờ Deadline trong ngày periodEndDate (mặc định 23:59:00). */
+  periodEndTime?: string | null;
   statusId: number;
   status: {
     id: number;
@@ -230,6 +232,8 @@ export interface CreatePeriodicTaskPayload {
    * tháng/năm (xem JSDoc entity ở BE). */
   periodStartDate: string;
   periodEndDate: string;
+  /** 'HH:mm' - bỏ trống khi tạo sẽ mặc định 23:59. */
+  periodEndTime?: string;
   statusId?: number;
   primaryAssigneeId: number;
   /** Bỏ trống sẽ auto-fill theo phòng ban của primaryAssigneeId lúc tạo. */
@@ -267,7 +271,21 @@ export interface PeriodicTaskFilterParams {
   overdueOnly?: boolean;
 }
 
+export interface PeriodicTaskStatusLog {
+  id: number;
+  changedAt: string;
+  fromStatus: { id: number; name: string; color: string } | null;
+  toStatus: { id: number; name: string; color: string };
+  changedBy: { id: number; name: string } | null;
+}
+
 export const periodicTasksApi = {
+  /** Lịch sử chuyển trạng thái (chỉ các status bật is_time_tracked), mới nhất trước. */
+  getStatusLogs: async (id: number): Promise<PeriodicTaskStatusLog[]> => {
+    const response = await axiosInstance.get<PeriodicTaskStatusLog[]>(`/periodic-tasks/${id}/status-logs`);
+    return response.data;
+  },
+
   /** Id phòng ban người gọi đang quản lý - dùng lọc dropdown Người/Phòng ban khi scope = department. */
   getManagedDepartmentIds: async (): Promise<number[]> => {
     const response = await axiosInstance.get<{ departmentIds: number[] }>('/periodic-tasks/managed-departments');

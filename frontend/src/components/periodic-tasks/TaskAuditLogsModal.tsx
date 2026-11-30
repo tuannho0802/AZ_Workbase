@@ -36,6 +36,7 @@ export const PERIODIC_TASK_FIELD_LABELS: Record<string, string> = {
   periodType: 'Loại kỳ',
   periodStartDate: 'Ngày bắt đầu kỳ',
   periodEndDate: 'Ngày kết thúc kỳ',
+  periodEndTime: 'Giờ kết thúc kỳ (Deadline)',
   statusId: 'Trạng thái',
   status: 'Trạng thái',
   primaryAssigneeId: 'Phụ trách chính',

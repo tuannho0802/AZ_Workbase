@@ -11,6 +11,7 @@ import { Repository, SelectQueryBuilder } from 'typeorm';
 import { waitUntil } from '@vercel/functions';
 import { PeriodicTask } from '../../database/entities/periodic-task.entity';
 import { PeriodicTaskStatus } from '../../database/entities/periodic-task-status.entity';
+import { PeriodicTaskStatusLog } from '../../database/entities/periodic-task-status-log.entity';
 import { PeriodicTaskSecondaryAssignee } from '../../database/entities/periodic-task-secondary-assignee.entity';
 import { PeriodicTaskChecklistItem } from '../../database/entities/periodic-task-checklist-item.entity';
 import { User } from '../../database/entities/user.entity';
@@ -248,6 +249,7 @@ export class PeriodicTasksService {
       periodType: task.periodType,
       periodStartDate: task.periodStartDate,
       periodEndDate: task.periodEndDate,
+      periodEndTime: task.periodEndTime ? String(task.periodEndTime).slice(0, 5) : null,
       status: status ? { id: status.id, code: status.code, name: status.name, color: status.color } : null,
       primaryAssignee: primaryAssignee ? { id: primaryAssignee.id, name: primaryAssignee.name } : null,
       department: department ? { id: department.id, name: department.name } : null,
@@ -298,6 +300,55 @@ export class PeriodicTasksService {
     }
   }
 
+  /**
+   * Ghi 1 dòng `periodic_task_status_logs` nếu status ĐÍCH có `isTimeTracked`. Dùng `manager.getRepository` để không
+   * đổi constructor. Lỗi ghi log chỉ cảnh báo, KHÔNG làm hỏng việc đổi status (log là phụ trợ).
+   */
+  private async logTimeTrackedStatusChange(
+    taskId: number,
+    fromStatusId: number | null,
+    toStatus: PeriodicTaskStatus,
+    userId: number,
+  ): Promise<void> {
+    if (!toStatus?.isTimeTracked) return;
+    try {
+      const repo = this.taskRepo.manager.getRepository(PeriodicTaskStatusLog);
+      await repo.save(
+        repo.create({ taskId, fromStatusId, toStatusId: toStatus.id, changedById: userId, changedAt: new Date() }),
+      );
+    } catch (err) {
+      this.logger.error(`Không ghi được log trạng thái cho Task #${taskId}`, err instanceof Error ? err.stack : String(err));
+    }
+  }
+
+  /** Lịch sử chuyển trạng thái (chỉ các status `is_time_tracked`) của 1 Task, mới nhất trước. Quyền xem = quyền xem Task. */
+  async getStatusLogs(id: number, userId: number, userRole: string, scope?: string | null) {
+    await this.assertCanView(id, userId, userRole, scope);
+    const rows = await this.taskRepo.manager
+      .getRepository(PeriodicTaskStatusLog)
+      .createQueryBuilder('log')
+      .leftJoin('log.fromStatus', 'fromStatus')
+      .leftJoin('log.toStatus', 'toStatus')
+      .leftJoin('log.changedBy', 'changedBy')
+      .select([
+        'log.id',
+        'log.changedAt',
+        'fromStatus.id',
+        'fromStatus.name',
+        'fromStatus.color',
+        'toStatus.id',
+        'toStatus.name',
+        'toStatus.color',
+        'changedBy.id',
+        'changedBy.name',
+      ])
+      .where('log.taskId = :id', { id })
+      .orderBy('log.changedAt', 'DESC')
+      .addOrderBy('log.id', 'DESC')
+      .getMany();
+    return rows;
+  }
+
   async create(
     dto: CreatePeriodicTaskDto,
     userId: number,
@@ -330,6 +381,8 @@ export class PeriodicTasksService {
       periodType: dto.periodType,
       periodStartDate: dto.periodStartDate,
       periodEndDate: dto.periodEndDate,
+      // Bỏ trống giờ -> mặc định 23:59 (đã chốt). `created_at` tự lấy giờ tạo (CreateDateColumn).
+      periodEndTime: `${dto.periodEndTime ?? '23:59'}:00`,
       statusId: status.id,
       primaryAssigneeId: dto.primaryAssigneeId,
       departmentId,
@@ -340,6 +393,9 @@ export class PeriodicTasksService {
     });
 
     const saved = await this.taskRepo.save(task);
+
+    // Tạo thẳng vào status có `is_time_tracked` -> ghi mốc đầu tiên (from = null).
+    await this.logTimeTrackedStatusChange(saved.id, null, status, userId);
 
     // Phase 7 (PLAN mục 2.6): audit log `created`, gọi SAU khi có `saved.id`
     // thật (fire-and-forget, không chặn response - xem JSDoc `logActionAsync`).
@@ -884,6 +940,7 @@ export class PeriodicTasksService {
     if (dto.description !== undefined) task.description = dto.description ?? null;
     if (dto.periodType !== undefined) task.periodType = dto.periodType;
     if (dto.periodStartDate !== undefined) task.periodStartDate = dto.periodStartDate;
+    if (dto.periodEndTime !== undefined) task.periodEndTime = `${dto.periodEndTime}:00`;
     if (dto.periodEndDate !== undefined) {
       task.periodEndDate = dto.periodEndDate;
       // Kéo dài kỳ tới hôm nay/tương lai -> dấu "Quá hạn" thủ công không còn ý nghĩa, tự gỡ.
@@ -920,6 +977,11 @@ export class PeriodicTasksService {
     task.updatedBy = { id: user.id } as User;
 
     const saved = await this.taskRepo.save(task);
+
+    // Ghi log giờ/phút khi Task CHUYỂN SANG status có `is_time_tracked` (không ghi nếu status không đổi).
+    if (dto.statusId !== undefined && beforeStatusId !== saved.statusId && newStatus) {
+      await this.logTimeTrackedStatusChange(saved.id, beforeStatusId, newStatus, user.id);
+    }
 
     // ⚠️ CẢI TIẾN AUDIT LOG (xem JSDoc `buildAuditSnapshot`): dùng snapshot
     // ĐỌC ĐƯỢC (entity đầy đủ đã resolve ở trên qua `newStatus`/

@@ -71,6 +71,7 @@ export class PeriodicTaskStatusesService {
       sortOrder: dto.sortOrder ?? 0,
       isDoneState: dto.isDoneState ?? false,
       isExcludedFromRollup: dto.isExcludedFromRollup ?? false,
+      isTimeTracked: dto.isTimeTracked ?? false,
     });
     const saved = await this.statusRepo.save(status);
     if (callerId) {
@@ -89,6 +90,7 @@ export class PeriodicTaskStatusesService {
     if (dto.sortOrder !== undefined) status.sortOrder = dto.sortOrder;
     if (dto.isDoneState !== undefined) status.isDoneState = dto.isDoneState;
     if (dto.isExcludedFromRollup !== undefined) status.isExcludedFromRollup = dto.isExcludedFromRollup;
+    if (dto.isTimeTracked !== undefined) status.isTimeTracked = dto.isTimeTracked;
 
     const saved = await this.statusRepo.save(status);
     if (callerId) {

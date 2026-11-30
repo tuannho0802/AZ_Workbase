@@ -19,6 +19,8 @@ export interface PeriodicTaskStatus {
   isDoneState: boolean;
   /** Có bị loại khỏi CẢ tử số lẫn mẫu số % rollup không. */
   isExcludedFromRollup: boolean;
+  /** Bật = ghi log ngày/giờ/phút mỗi lần Task chuyển SANG trạng thái này. */
+  isTimeTracked: boolean;
   /** Số Công việc định kỳ đang dùng trạng thái này - tính động ở BE (GROUP
    * BY periodic_tasks.status_id), dùng để quyết định có bắt buộc chọn
    * fallback trước khi xoá hay không. */
@@ -35,6 +37,7 @@ export interface CreatePeriodicTaskStatusPayload {
   sortOrder?: number;
   isDoneState?: boolean;
   isExcludedFromRollup?: boolean;
+  isTimeTracked?: boolean;
 }
 
 export type UpdatePeriodicTaskStatusPayload = Partial<

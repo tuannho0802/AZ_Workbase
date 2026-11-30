@@ -281,6 +281,17 @@ export class PeriodicTasksController {
     return withSecondary;
   }
 
+  @Get(':id/status-logs')
+  @RequirePermission('periodic_tasks.view')
+  @ApiOperation({ summary: 'Lịch sử chuyển trạng thái (ngày/giờ/phút) của Task - chỉ các status bật is_time_tracked' })
+  statusLogs(
+    @Param('id', ParseIntPipe) id: number,
+    @GetUser() user: any,
+    @GetPermissionScope() scope: string | null | undefined,
+  ) {
+    return this.periodicTasksService.getStatusLogs(id, user.id, user.role, scope);
+  }
+
   @Patch(':id')
   @RequirePermission('periodic_tasks.edit')
   @ApiOperation({ summary: 'Sửa Công việc định kỳ (đổi tiêu đề/kỳ hạn/trạng thái/người phụ trách chính/phòng ban)' })

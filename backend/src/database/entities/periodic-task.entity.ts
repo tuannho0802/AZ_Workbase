@@ -64,6 +64,10 @@ export class PeriodicTask {
   @Column({ name: 'period_end_date', type: 'date' })
   periodEndDate: string;
 
+  // Giờ Deadline trong ngày `periodEndDate` ('HH:mm:ss'). Mặc định 23:59 khi tạo mà không nhập.
+  @Column({ name: 'period_end_time', type: 'time', nullable: true })
+  periodEndTime: string | null;
+
   @Column({ name: 'status_id' })
   statusId: number;
 

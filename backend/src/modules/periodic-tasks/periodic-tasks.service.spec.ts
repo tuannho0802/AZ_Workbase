@@ -888,6 +888,7 @@ describe('PeriodicTasksService', () => {
           periodType: undefined,
           periodStartDate: undefined,
           periodEndDate: undefined,
+          periodEndTime: null,
           status: null,
           primaryAssignee: null,
           department: null,

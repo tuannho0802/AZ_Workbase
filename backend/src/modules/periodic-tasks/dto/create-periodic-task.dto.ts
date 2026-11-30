@@ -44,6 +44,14 @@ export class CreatePeriodicTaskDto {
   periodEndDate: string;
 
   @ApiPropertyOptional({
+    example: '17:30',
+    description: 'Giờ Deadline trong ngày periodEndDate (HH:mm, 24h) - bỏ trống khi tạo sẽ mặc định 23:59',
+  })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'periodEndTime phải đúng định dạng HH:mm (00:00 - 23:59)' })
+  periodEndTime?: string;
+
+  @ApiPropertyOptional({
     example: 2,
     description: 'ID trạng thái (periodic_task_statuses.id) - bỏ trống sẽ dùng trạng thái mặc định "Chưa hoàn thành"',
   })

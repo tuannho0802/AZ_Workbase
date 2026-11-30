@@ -12,6 +12,7 @@ import {
     Input,
     Select,
     DatePicker,
+    TimePicker,
     App,
     Typography,
     Tooltip,
@@ -75,6 +76,7 @@ import { TaskCustomersModal } from '@/components/periodic-tasks/TaskCustomersMod
 import { TaskAssignees } from '@/components/periodic-tasks/TaskAssignees';
 import { TaskChecklistModal } from '@/components/periodic-tasks/TaskChecklistModal';
 import { TaskAuditLogsModal } from '@/components/periodic-tasks/TaskAuditLogsModal';
+import { TaskStatusLogsList } from '@/components/periodic-tasks/TaskStatusLogsList';
 import { TaskActionsBar } from '@/components/periodic-tasks/TaskActionsBar';
 import { TaskTrashTab } from '@/components/periodic-tasks/TaskTrashTab';
 import {
@@ -712,6 +714,7 @@ function PeriodicTasksPageContent() {
             description: task.description ?? undefined,
             periodType: task.periodType,
             periodRange: [dayjs(task.periodStartDate), dayjs(task.periodEndDate)],
+            periodEndTime: task.periodEndTime ? dayjs(`2000-01-01T${task.periodEndTime}`) : undefined,
             statusId: task.statusId,
             primaryAssigneeId: task.primaryAssigneeId,
             departmentId: task.departmentId ?? undefined,
@@ -736,9 +739,11 @@ function PeriodicTasksPageContent() {
     const handleSubmit = async () => {
         try {
             const values = await form.validateFields();
-            const { periodRange, ...rest } = values;
+            const { periodRange, periodEndTime, ...rest } = values;
             const payload: CreatePeriodicTaskPayload = {
                 ...rest,
+                // Bỏ trống giờ -> không gửi, BE mặc định 23:59 khi tạo (khi sửa thì giữ nguyên giờ cũ).
+                periodEndTime: periodEndTime ? periodEndTime.format('HH:mm') : undefined,
                 periodStartDate: periodRange[0].format('YYYY-MM-DD'),
                 periodEndDate: periodRange[1].format('YYYY-MM-DD'),
             };
@@ -1167,7 +1172,7 @@ function PeriodicTasksPageContent() {
                         <Tooltip
                             title={
                                 <>
-                                    <div>Hạn kỳ: {dayjs(record.periodEndDate).format('DD/MM/YYYY')}</div>
+                                    <div>Hạn kỳ: {dayjs(record.periodEndDate).format('DD/MM/YYYY')}{record.periodEndTime ? ` ${record.periodEndTime.slice(0, 5)}` : ''}</div>
                                     <div>Đã quá hạn {getOverdueDays(record)} ngày, chưa hoàn thành</div>
                                     {isManualOverdueActive(record) && (
                                         <div>
@@ -1628,6 +1633,24 @@ function PeriodicTasksPageContent() {
                                 <RangePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
                             </Form.Item>
                         </Col>
+                    </Row>
+                    <Row gutter={12}>
+                        <Col span={10}>
+                            <Form.Item
+                                name="periodEndTime"
+                                label="Giờ Deadline"
+                                tooltip="Giờ hết hạn trong ngày kết thúc kỳ. Bỏ trống = 23:59"
+                            >
+                                <TimePicker style={{ width: '100%' }} format="HH:mm" placeholder="23:59" needConfirm={false} />
+                            </Form.Item>
+                        </Col>
+                        {editingTask && (
+                            <Col span={24}>
+                                <Form.Item label="Lịch sử chuyển trạng thái (giờ/phút)">
+                                    <TaskStatusLogsList taskId={editingTask.id} />
+                                </Form.Item>
+                            </Col>
+                        )}
                     </Row>
                     <Row gutter={12}>
                         <Col span={12}>
