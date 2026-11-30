@@ -8,6 +8,7 @@ import { User } from '../../database/entities/user.entity';
 import { FanpageKpiController } from './fanpage-kpi.controller';
 import { FanpageKpiBotController } from './fanpage-kpi-bot.controller';
 import { FanpageKpiService } from './fanpage-kpi.service';
+import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
 
 /** Báo cáo KPI Fanpage (module MỚI, độc lập - không sửa module Fanpage cũ). */
 @Module({
@@ -21,6 +22,6 @@ import { FanpageKpiService } from './fanpage-kpi.service';
     ]),
   ],
   controllers: [FanpageKpiController, FanpageKpiBotController],
-  providers: [FanpageKpiService],
+  providers: [FanpageKpiService, FanpageKpiBotControlService],
 })
 export class FanpageKpiModule {}

@@ -6,12 +6,19 @@ import {
   HttpCode,
   HttpException,
   HttpStatus,
+  Param,
   Post,
 } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { timingSafeEqual } from 'crypto';
 import { FanpageKpiService } from './fanpage-kpi.service';
-import { IngestFanpageKpiDto } from './dto/fanpage-kpi.dto';
+import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
+import {
+  BotFinishRunDto,
+  BotHeartbeatDto,
+  BotStartRunDto,
+  IngestFanpageKpiDto,
+} from './dto/fanpage-kpi.dto';
 
 /**
  * ⚠️ CONTROLLER RIÊNG cho bot quét Facebook - xác thực bằng secret tĩnh `FANPAGE_KPI_BOT_SECRET` (header `x-bot-secret`),
@@ -25,10 +32,14 @@ import { IngestFanpageKpiDto } from './dto/fanpage-kpi.dto';
 })
 @Controller('fanpage-kpi-bot')
 export class FanpageKpiBotController {
-  constructor(private readonly service: FanpageKpiService) {}
+  constructor(
+    private readonly service: FanpageKpiService,
+    private readonly control: FanpageKpiBotControlService,
+  ) {}
 
   private assertSecret(provided?: string): void {
-    const expected = process.env.FANPAGE_KPI_BOT_SECRET;
+    // trim(): giá trị dán vào Vercel hay dính dấu cách/xuống dòng ở cuối -> bot luôn bị 401 dù "nhìn giống hệt".
+    const expected = process.env.FANPAGE_KPI_BOT_SECRET?.trim();
     if (!expected) {
       throw new HttpException(
         'FANPAGE_KPI_BOT_SECRET chưa được cấu hình trên server.',
@@ -63,5 +74,55 @@ export class FanpageKpiBotController {
   ) {
     this.assertSecret(secret);
     return this.service.ingest(dto);
+  }
+
+  @Get('ping')
+  @ApiOperation({
+    summary:
+      'Bot kiểm tra kết nối + secret (không chạm DB). Dùng cho `npm run check` của bot.',
+  })
+  ping(@Headers('x-bot-secret') secret?: string) {
+    this.assertSecret(secret);
+    return { ok: true, serverTime: new Date().toISOString() };
+  }
+
+  @Post('heartbeat')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Bot báo còn sống (Online). Nếu bot rảnh và Admin đã bấm "Quét ngay" -> trả về `job` để bot chạy.',
+  })
+  heartbeat(
+    @Headers('x-bot-secret') secret: string | undefined,
+    @Body() dto: BotHeartbeatDto,
+  ) {
+    this.assertSecret(secret);
+    return this.control.heartbeat(dto);
+  }
+
+  @Post('runs')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Bot tự bắt đầu 1 lượt quét (lịch 9:00 / chạy tay) -> ghi lịch sử để web thấy. Trả `id` để báo kết thúc.',
+  })
+  startRun(
+    @Headers('x-bot-secret') secret: string | undefined,
+    @Body() dto: BotStartRunDto,
+  ) {
+    this.assertSecret(secret);
+    return this.control.startRun(dto);
+  }
+
+  @Post('runs/:id/finish')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Bot báo kết thúc 1 lượt quét (thành công / lỗi).' })
+  finishRun(
+    @Headers('x-bot-secret') secret: string | undefined,
+    @Param('id') id: string,
+    @Body() dto: BotFinishRunDto,
+  ) {
+    this.assertSecret(secret);
+    return this.control.finishRun(id, dto);
   }
 }

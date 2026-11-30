@@ -90,6 +90,10 @@ npm run migration:revert  # Hoàn tác migration gần nhất
 npm run b2:test-presign   # Test presigned PUT/GET URL lên B2 (đọc riêng .env.development, không qua ConfigModule)
 ```
 
+### Bot KPI Fanpage + vận hành Production
+Bot quét Facebook (`bot-kpi-fanpage/`) chạy trên 1 máy Windows và nối với backend Vercel bằng heartbeat; Admin bấm **Quét ngay** trên trang Báo cáo KPI Fanpage.
+Xem **[DEPLOY_BOT_KPI_FANPAGE.md](DEPLOY_BOT_KPI_FANPAGE.md)** (cài Production, demo prod local 1 click bằng `demo-prod-local.cmd`).
+
 ### 2. Frontend (Next.js)
 ```bash
 cd frontend

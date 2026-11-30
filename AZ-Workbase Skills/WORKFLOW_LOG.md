@@ -8652,3 +8652,21 @@ Now [deploy]
 - `frontend/src/app/(dashboard)/page.tsx` — `useIsMobile`: banner chào mừng gọn (padding 14, avatar 44, tiêu đề cỡ 4, chip tên cắt "…" khi dài, nút Reset hệ thống xuống hàng riêng); lưới thẻ chức năng gutter 10, padding thẻ 12, mô tả tối đa 2 dòng. Desktop không đổi.
 
 ---
+
+## [2026-11-30 15:40] | Bot KPI Fanpage: cầu nối bot <-> backend (heartbeat, "Quét ngay" từ web) + vận hành Vercel Prod / demo prod local 1 click | [Status: Success (bot: node --test 10 pass + chạy agent/check/now với backend giả lập dùng đúng logic state thật; BE: logic state chạy test 9 ca bằng tsc+shim; CHƯA chạy nest build/jest/next build vì máy agent không cài được dependency; chưa chạy với Facebook thật)]
+
+**Vấn đề:** bot chỉ chạy tay/Task Scheduler ở local, web không biết bot sống hay chết, không có cách bấm quét từ web Prod (Vercel không chạy được Chromium đã đăng nhập FB).
+
+**Giải pháp:** bot chạy ở 1 máy Windows dưới dạng AGENT, tự gọi ra backend (không cần mở port):
+- Heartbeat 60s (giờ làm việc) / 15 phút (ngoài giờ) -> web hiện Online/Đang quét/Offline.
+- Admin bấm "Quét ngay" (catchup / today / date) -> lưu yêu cầu -> heartbeat kế tiếp trả `job` -> bot quét, báo tiến độ + kết quả.
+- Agent tự quét bù các ngày đã chốt còn thiếu (thay 2 lịch Task Scheduler); lỗi / chưa gửi đủ -> chờ 60 phút mới thử lại.
+- Trạng thái lưu ở `settings` key `fanpage_kpi.bot_state` (JSON, khoá dòng FOR UPDATE) -> KHÔNG cần migration.
+
+**Files:**
+- BE MỚI: `modules/fanpage-kpi/fanpage-kpi-bot-state.ts` (+spec), `fanpage-kpi-bot-control.service.ts`. SỬA: `fanpage-kpi-bot.controller.ts` (+ping, heartbeat, runs, runs/:id/finish; trim secret), `fanpage-kpi.controller.ts` (+GET bot, POST/DELETE bot/scan), `fanpage-kpi.module.ts`, `dto/fanpage-kpi.dto.ts`.
+- FE MỚI: `bao-cao-kpi-fanpage/BotPanel.tsx`. SỬA: `page.tsx`, `lib/api/fanpage-kpi.api.ts`.
+- Bot (v1.1.0): MỚI `src/agent.mjs`, `src/run.mjs`, `src/common.mjs`, `src/check.mjs`, `src/api.test.mjs`, `chay-bot.cmd`; SỬA `src/api.mjs` (timeout, retry cold start, gợi ý sửa lỗi cấu hình), `src/index.mjs`, `cai-dat-tu-chay.ps1` (chạy agent khi đăng nhập), `package.json`, `.env.example`, `README.md`.
+- Gốc: `demo-prod-local.cmd`, `DEPLOY_BOT_KPI_FANPAGE.md`, `README.md`, `guides-content/bao-cao-kpi-fanpage.md`.
+
+**Cần làm khi deploy:** đặt `FANPAGE_KPI_BOT_SECRET` trên Vercel (backend) + Redeploy; đảm bảo DB prod đã chạy migration `1786500000000-CreateFanpageKpiTables`; bot dùng domain PRODUCTION của backend.

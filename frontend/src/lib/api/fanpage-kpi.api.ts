@@ -74,6 +74,47 @@ export interface UpdateFanpageKpiSettingsPayload {
   perUser: { userId: number; minClips?: number; minViews?: number }[];
 }
 
+// ===== Bot quét Facebook (agent chạy trên máy văn phòng, gọi ra backend bằng heartbeat) =====
+export type BotScanMode = 'catchup' | 'today' | 'date';
+export interface BotUserRef { id: number; name: string }
+export interface BotScanRequest {
+  id: string;
+  mode: BotScanMode;
+  date?: string;
+  requestedAt: string;
+  requestedBy: BotUserRef | null;
+}
+export interface BotRun {
+  id: string;
+  source: 'web' | 'schedule' | 'manual';
+  mode: BotScanMode;
+  date?: string;
+  requestedBy?: BotUserRef | null;
+  startedAt: string;
+  finishedAt?: string;
+  status: 'running' | 'success' | 'failed';
+  dates?: string[];
+  pagesOk?: number;
+  pagesFailed?: string[];
+  message?: string;
+}
+export interface FanpageKpiBotStatus {
+  online: boolean;
+  status: 'offline' | 'idle' | 'running';
+  heartbeat: {
+    at: string;
+    status: 'idle' | 'running';
+    host?: string;
+    version?: string;
+    message?: string;
+    pollSeconds?: number;
+    nextScheduledAt?: string;
+  } | null;
+  request: BotScanRequest | null;
+  runs: BotRun[];
+  serverTime: string;
+}
+
 export const fanpageKpiApi = {
   getReport: async (date?: string): Promise<FanpageKpiReport> => {
     const response = await axiosInstance.get<FanpageKpiReport>('/fanpage-kpi/report', { params: date ? { date } : undefined });
@@ -89,6 +130,18 @@ export const fanpageKpiApi = {
   },
   updateSettings: async (payload: UpdateFanpageKpiSettingsPayload): Promise<FanpageKpiSettings> => {
     const response = await axiosInstance.put<FanpageKpiSettings>('/fanpage-kpi/settings', payload);
+    return response.data;
+  },
+  getBotStatus: async (): Promise<FanpageKpiBotStatus> => {
+    const response = await axiosInstance.get<FanpageKpiBotStatus>('/fanpage-kpi/bot');
+    return response.data;
+  },
+  requestBotScan: async (payload: { mode: BotScanMode; date?: string }): Promise<{ request: BotScanRequest }> => {
+    const response = await axiosInstance.post<{ request: BotScanRequest }>('/fanpage-kpi/bot/scan', payload);
+    return response.data;
+  },
+  cancelBotScan: async (): Promise<{ cancelled: boolean }> => {
+    const response = await axiosInstance.delete<{ cancelled: boolean }>('/fanpage-kpi/bot/scan');
     return response.data;
   },
 };

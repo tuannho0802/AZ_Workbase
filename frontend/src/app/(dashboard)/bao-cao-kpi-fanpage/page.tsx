@@ -9,6 +9,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { fanpageKpiApi, type FanpageKpiClip, type FanpageKpiRow } from '@/lib/api/fanpage-kpi.api';
 import KpiSettingsModal from './KpiSettingsModal';
+import BotPanel from './BotPanel';
 
 const { Title, Text } = Typography;
 
@@ -143,6 +144,8 @@ export default function FanpageKpiReportPage() {
           </Space>
         </Col>
       </Row>
+
+      <BotPanel />
 
       {reportQuery.isError && <Alert type="error" showIcon title="Không tải được báo cáo" style={{ marginBottom: 16 }} />}
 

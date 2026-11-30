@@ -188,3 +188,117 @@ export class IngestFanpageKpiDto {
   @Type(() => IngestPageDto)
   pages: IngestPageDto[];
 }
+
+// ===== Cầu nối web <-> bot (heartbeat, Quét ngay, lịch sử chạy) =====
+
+const SCAN_MODES = ['catchup', 'today', 'date'] as const;
+
+export class RequestBotScanDto {
+  @ApiProperty({
+    enum: [...SCAN_MODES],
+    description:
+      'catchup = quét các ngày đã chốt còn thiếu (như lịch 9:00); today = số tạm tính từ 9:00 hôm nay tới giờ; date = quét lại đúng 1 ngày KPI',
+  })
+  @IsIn([...SCAN_MODES])
+  mode: 'catchup' | 'today' | 'date';
+
+  @ApiPropertyOptional({
+    example: '2026-11-29',
+    description: 'Bắt buộc khi mode = date',
+  })
+  @IsOptional()
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  date?: string;
+}
+
+export class BotHeartbeatDto {
+  @ApiProperty({ enum: ['idle', 'running'] })
+  @IsIn(['idle', 'running'])
+  status: 'idle' | 'running';
+
+  @ApiPropertyOptional({ example: 'DESKTOP-OFFICE' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  host?: string;
+
+  @ApiPropertyOptional({ example: '1.1.0' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  version?: string;
+
+  @ApiPropertyOptional({ example: 'Đang quét GIÁ VÀNG (3/12)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  message?: string;
+
+  @ApiPropertyOptional({ example: 60, description: 'Chu kỳ heartbeat hiện tại (giây)' })
+  @IsOptional()
+  @IsInt()
+  @Min(5)
+  pollSeconds?: number;
+
+  @ApiPropertyOptional({ example: '2026-12-01T02:00:00.000Z' })
+  @IsOptional()
+  @IsDateString()
+  nextScheduledAt?: string;
+
+  @ApiPropertyOptional({
+    example: true,
+    description:
+      'false = chỉ báo Online, KHÔNG nhận yêu cầu "Quét ngay" (dùng cho npm run check). Mặc định true.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  claim?: boolean;
+}
+
+export class BotStartRunDto {
+  @ApiProperty({ enum: ['schedule', 'manual'] })
+  @IsIn(['schedule', 'manual'])
+  source: 'schedule' | 'manual';
+
+  @ApiProperty({ enum: [...SCAN_MODES] })
+  @IsIn([...SCAN_MODES])
+  mode: 'catchup' | 'today' | 'date';
+
+  @ApiPropertyOptional({ example: '2026-11-29' })
+  @IsOptional()
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  date?: string;
+}
+
+export class BotFinishRunDto {
+  @ApiProperty({ enum: ['success', 'failed'] })
+  @IsIn(['success', 'failed'])
+  status: 'success' | 'failed';
+
+  @ApiPropertyOptional({ example: 'Đã gửi ngày 2026-11-29 (12 Page)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  message?: string;
+
+  @ApiPropertyOptional({ type: [String], example: ['2026-11-29'] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(31)
+  @Matches(DATE_RE, { each: true, message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  dates?: string[];
+
+  @ApiPropertyOptional({ example: 12 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  pagesOk?: number;
+
+  @ApiPropertyOptional({ type: [String], example: ['GIÁ VÀNG'] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  pagesFailed?: string[];
+}
