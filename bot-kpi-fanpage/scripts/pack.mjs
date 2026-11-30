@@ -34,6 +34,8 @@ copy('installer/bot.env.example', 'bot.env.example');
 for (const f of fs.readdirSync(path.join(BOT, 'installer', 'files'))) copy(`installer/files/${f}`, f);
 for (const f of fs.readdirSync(path.join(BOT, 'installer', 'scripts'))) copy(`installer/scripts/${f}`, `scripts/${f}`);
 copy('scripts/smoke-browser.mjs', 'scripts/smoke-browser.mjs');
+copy('scripts/test-connection.mjs', 'scripts/test-connection.mjs');
+copy('ui', 'ui');
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 run(`${npm} ci --omit=dev --no-audit --no-fund`);

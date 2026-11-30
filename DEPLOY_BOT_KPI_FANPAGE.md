@@ -41,20 +41,27 @@ agent ──── số liệu ngày KPI (ingest) ──▶ backend ──▶ My
 ### 2.2 Frontend (Vercel, project frontend)
 Không cần biến mới. `NEXT_PUBLIC_API_URL` vẫn là domain backend + `/api`. Sau khi deploy, trang Báo cáo KPI Fanpage có thêm thẻ **Bot quét Facebook**.
 
-### 2.3 VPS chạy bot 24/7 (bộ cài .exe)
-1. Tải `AZBotKpiFanpage-Setup.exe` ở GitHub Releases (tag `bot-v...`) hoặc Artifacts của workflow **Bot KPI Fanpage - bo cai Windows**.
-2. RDP vào VPS (Windows Server 2012 R2 trở lên), chạy bộ cài, nhập:
-   - Địa chỉ API: `https://<domain-backend-production>/api`
-   - Mã bí mật bot: giống hệt `FANPAGE_KPI_BOT_SECRET` trên Vercel
-3. Trang cuối để nguyên ô **Đăng nhập Facebook ngay**, đăng nhập tài khoản theo dõi các Page trong cửa sổ hiện ra.
-4. Web hiện **Bot: Online** là xong. Đăng xuất RDP, khởi động lại VPS đều không ảnh hưởng: tác vụ SYSTEM tự chạy lại.
+### 2.3 Bot: thử Local trước, rồi cài lên VPS 24/7 (bộ cài .exe)
+1. **Thử trên máy mình (Local test)**
+   - Chạy backend và frontend local (`demo-prod-local.cmd` hoặc `npm run start:dev`).
+   - Chạy `AZBotKpiFanpage-Setup.exe`, chọn **Local test**. Địa chỉ API tự điền `http://localhost:3001/api`; mã bí mật lấy từ `backend/.env.development`.
+   - Bấm **Thử kết nối**, cài xong thì đăng nhập Facebook.
+   - Trên web local bấm **Quét ngay** để xem cửa sổ trình duyệt của bot chạy. Giao diện quản lý của bot hiện trạng thái và nhật ký.
+2. **Lên VPS (Production)**
+   - RDP vào VPS (Windows Server 2012 R2 trở lên), chạy cùng bộ cài, chọn **Production**.
+   - Nhập `https://<domain-backend-production>/api` và mã bí mật giống `FANPAGE_KPI_BOT_SECRET` trên Vercel. Để nguyên ô **Tự chạy lại khi máy khởi động / bật lại**.
+   - Đăng nhập Facebook ở trang cuối của bộ cài.
+3. Web hiện **Bot: Online** là xong. Bạn có thể đăng xuất RDP; VPS reset hay tắt/bật thì bot tự chạy lại.
 
 Ghi chú:
-- **Windows Server 2012 R2 / 8.1**: bộ cài tự cài Chromium 109 (Chrome 110 trở đi không chạy trên hệ điều hành này) và Node 22 chạy với `NODE_SKIP_PLATFORM_CHECK=1` (giống OceanRelay / AZ Sentinel). Server 2016 trở lên dùng Chromium mới. Chromium 109 không còn được vá bảo mật: VPS chỉ nên dùng để chạy bot, nếu được thì chọn Server 2016+.
-- Đăng nhập Facebook lưu ở `C:\ProgramData\AZBotKpiFanpage\fb-session.json` (chỉ SYSTEM + Administrators đọc được). Facebook đăng xuất thì thẻ Bot trên web báo, vào VPS chạy lại *Dang nhap Facebook*.
-- Phát hành bản mới: tăng `version` trong `bot-kpi-fanpage/package.json`, commit lên `main` có `[release-bot]`. Workflow **Bot KPI Fanpage - bo cai Windows** build, chạy thử cả 2 bản Chromium, **cài thật** trên Windows (tác vụ SYSTEM phải gửi heartbeat, nâng cấp giữ cấu hình, gỡ sạch tác vụ) rồi mới tạo Release `bot-v<version>`.
+- Giao diện quản lý trên VPS: Desktop / Start Menu > **AZ Bot KPI Fanpage** (`http://127.0.0.1:47890`; nếu cổng này đã có chương trình khác dùng thì bot tự lấy cổng kế tiếp). Ở đây đổi được địa chỉ API, mã bí mật, toggle tự chạy, lịch quét, và bấm Quét ngay hay xem nhật ký.
+- **Windows Server 2012 R2 / 8.1**:
+  - Bộ cài tự cài Chromium 109, vì Chrome 110 trở đi không chạy trên hệ điều hành này.
+  - Node 22 chạy với `NODE_SKIP_PLATFORM_CHECK=1` (giống OceanRelay / AZ Sentinel).
+  - Chromium 109 không còn được vá bảo mật, nên nếu chọn được thì dùng VPS Server 2016 trở lên.
+- **Phát hành bản mới**: tăng `version` trong `bot-kpi-fanpage/package.json`, commit có **`[release]`** rồi push. Lên `main` thì tạo thêm GitHub Release `bot-v<version>`.
 
-Chi tiết: `bot-kpi-fanpage/README.md` mục "Cài lên VPS chạy 24/7". Chạy tay trên máy cá nhân (`chay-bot.cmd`) vẫn dùng được để thử.
+Chi tiết: `bot-kpi-fanpage/README.md`.
 
 ## 3. Demo prod trên máy local (1 click)
 

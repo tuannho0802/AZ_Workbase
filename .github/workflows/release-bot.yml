@@ -1,17 +1,15 @@
 name: Bot KPI Fanpage - bo cai Windows
 
-# Build bộ cài AZBotKpiFanpage-Setup.exe (node.exe + bot + Chromium mới + Chromium 109 cho Server 2012 R2) và
-# CÀI THẬT trên máy Windows của GitHub: cài im lặng -> tác vụ SYSTEM chạy -> bot gửi heartbeat tới backend giả -> nâng cấp -> gỡ.
-#   - PR / push có sửa bot-kpi-fanpage/**: build + test, file .exe nằm ở Artifacts của lượt chạy.
-#   - Push lên main mà commit mới nhất có [release-bot] trong message: tạo thêm GitHub Release "bot-v<version>"
-#     (version lấy từ bot-kpi-fanpage/package.json, PHẢI tăng trước khi release; release đã có thì dừng, không ghi đè).
-#   - Chạy tay (workflow_dispatch): build + test, đưa file vào Artifacts.
+# CHỈ build bộ cài khi commit mới nhất của lần push có chữ [release] trong message, ví dụ:
+#   git commit -m "Update: build new installer version [release]"
+# Phiên bản lấy từ bot-kpi-fanpage/package.json ("version") -> PHẢI tăng version trước khi release.
+#   - Push lên main có [release]: build, cài thử thật trên Windows, rồi tạo GitHub Release "bot-v<version>"
+#     (release đó đã có thì dừng, không ghi đè bộ cài đã phát hành).
+#   - Push nhánh khác có [release]: build + cài thử, file .exe nằm ở Artifacts của lượt chạy (không tạo Release).
+#   - Chạy tay (Actions > workflow này > Run workflow): build + cài thử, đưa file vào Artifacts.
+# Không có [release] thì workflow bị bỏ qua, không tốn phút build Windows.
 on:
   push:
-    branches: [main]
-    paths: ['bot-kpi-fanpage/**', '.github/workflows/release-bot.yml']
-  pull_request:
-    paths: ['bot-kpi-fanpage/**', '.github/workflows/release-bot.yml']
   workflow_dispatch:
 
 permissions:
@@ -23,6 +21,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -30,7 +29,7 @@ jobs:
         shell: pwsh
         working-directory: bot-kpi-fanpage
     env:
-      RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[release-bot]') }}
+      RELEASE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -62,7 +61,7 @@ jobs:
         run: |
           gh release view "bot-v${{ steps.ver.outputs.version }}" *> $null
           $exists = ($LASTEXITCODE -eq 0); $global:LASTEXITCODE = 0
-          if ($exists) { throw "Release bot-v${{ steps.ver.outputs.version }} da ton tai. Tang version trong bot-kpi-fanpage/package.json." }
+          if ($exists) { throw "Release bot-v${{ steps.ver.outputs.version }} da ton tai. Tang version trong bot-kpi-fanpage/package.json roi commit lai voi [release]." }
 
       - name: Đóng gói (node.exe + thư viện + Chromium mới + Chromium 109)
         run: node scripts/pack.mjs
@@ -70,7 +69,8 @@ jobs:
       - name: Kiểm tra gói
         run: |
           $p = 'release\az-bot-kpi-fanpage'
-          foreach ($f in 'node.exe', 'src\agent.mjs', 'src\login.mjs', 'run-agent.cmd', 'dang-nhap-facebook.cmd', 'bot.env.example',
+          foreach ($f in 'node.exe', 'src\agent.mjs', 'src\login.mjs', 'src\ui-server.mjs', 'ui\index.html', 'run-agent.cmd', 'run-hidden.vbs',
+                         'mo-giao-dien.cmd', 'dang-nhap-facebook.cmd', 'bot.env.example', 'scripts\set-autostart.ps1', 'scripts\test-connection.mjs',
                          'scripts\install.ps1', 'scripts\stop.ps1', 'scripts\uninstall.ps1', 'node_modules\playwright\cli.js',
                          'node_modules\playwright-legacy\cli.js', 'node_modules\dotenv\package.json') {
             if (-not (Test-Path "$p\$f")) { throw "Goi thieu $f" }
@@ -78,7 +78,7 @@ jobs:
           if (-not (Get-ChildItem "$p\browsers" -Recurse -Filter chrome.exe)) { throw 'Thieu Chromium moi' }
           if (-not (Get-ChildItem "$p\browsers-legacy" -Recurse -Filter chrome.exe)) { throw 'Thieu Chromium 109' }
           # PowerShell 4 (Server 2012 R2) doc .ps1 khong BOM theo ANSI -> script chi duoc chua ASCII.
-          foreach ($f in Get-ChildItem "$p\scripts\*.ps1", "$p\*.cmd") {
+          foreach ($f in Get-ChildItem "$p\scripts\*.ps1", "$p\*.cmd", "$p\*.vbs") {
             if ([IO.File]::ReadAllBytes($f.FullName) | Where-Object { $_ -gt 127 }) { throw "$($f.Name) co ky tu khong phai ASCII" }
           }
 
@@ -131,10 +131,19 @@ jobs:
             Write-Host '==== mock-state.json'; Get-Content $stateFile -Raw -ErrorAction SilentlyContinue
             Write-Host (Read-Elevated "icacls '$data'; Get-ChildItem '$data\logs' | ForEach-Object { '==== ' + `$_.Name; Get-Content `$_.FullName -Tail 40 }")
           }
+          # Gia lap chuong trinh khac dang chiem cong 47890 -> bot phai tu dung 47891.
+          $blocker = Start-Job { $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 47890); $l.Start(); Start-Sleep -Seconds 1200 }
+          Start-Sleep -Seconds 3
+          $pub = Join-Path $env:ProgramData 'AZBotKpiFanpage-ui'
+          function Ui([string]$path, $body) {
+            $port = (Get-Content "$pub\ui-port.txt" -TotalCount 1).Trim()
+            if ($null -eq $body) { return Invoke-RestMethod "http://127.0.0.1:$port$path" -TimeoutSec 60 }
+            return Invoke-RestMethod "http://127.0.0.1:$port$path" -Method Post -Headers @{ 'x-az-bot' = '1' } -ContentType 'application/json' -Body ($body | ConvertTo-Json -Compress) -TimeoutSec 120
+          }
           try {
             # 1) Cai moi, im lang
             $p = Start-Process -FilePath 'release\AZBotKpiFanpage-Setup.exe' -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
-              '/APIURL=http://127.0.0.1:39999/api', "/SECRET=$secret", "/LOG=$env:RUNNER_TEMP\setup1.log" -Wait -PassThru
+              '/MODE=prod', '/APIURL=http://127.0.0.1:39999/api', "/SECRET=$secret", "/LOG=$env:RUNNER_TEMP\setup1.log" -Wait -PassThru
             if ($p.ExitCode -ne 0) { throw "Bo cai thoat ma $($p.ExitCode)" }
             schtasks /Query /TN "AZ Bot KPI Fanpage" /V /FO LIST
             if ($LASTEXITCODE -ne 0) { throw 'Khong co tac vu AZ Bot KPI Fanpage' }
@@ -148,6 +157,26 @@ jobs:
             if ($s.last.message -notmatch 'Facebook') { throw "Chua dang nhap FB nhung web khong duoc bao: '$($s.last.message)'" }
             $envText = Read-Elevated "Get-Content '$data\bot.env' -Raw"
             if ($envText -notmatch 'AZ_API_URL=http://127.0.0.1:39999/api') { throw 'bot.env khong co AZ_API_URL' }
+            if ($envText -notmatch 'UI_PORT=47891') { throw "Cong 47890 bi chiem nhung bot.env khong chuyen sang 47891:`n$envText" }
+
+            # Giao dien quan ly: chay o cong ranh ke tiep, tra trang thai, thu ket noi, bat/tat tu chay khi khoi dong
+            $port = (Get-Content "$pub\ui-port.txt" -TotalCount 1).Trim()
+            if ($port -ne '47891') { throw "Giao dien phai o cong 47891 (47890 bi chiem), dang o $port" }
+            $html = (Invoke-WebRequest "http://127.0.0.1:$port/" -UseBasicParsing).Content
+            if ($html -notmatch 'AZ Bot KPI Fanpage') { throw 'Giao dien khong tra trang HTML' }
+            $st = Ui '/api/status'
+            Write-Host "UI status: mode=$($st.mode) service=$($st.service) heartbeatOk=$($st.heartbeat.ok) fb=$($st.facebook.loggedIn)"
+            if ($st.mode -ne 'prod' -or -not $st.service) { throw 'Sai che do (phai prod, chay nen)' }
+            if ($st.heartbeat.ok -ne $true) { throw "Giao dien bao chua ket noi web: $($st.heartbeat | ConvertTo-Json -Compress)" }
+            $t = Ui '/api/test' @{}
+            if (-not $t.ok) { throw "Thu ket noi qua giao dien loi: $($t | ConvertTo-Json -Compress -Depth 4)" }
+            $bad = try { Invoke-WebRequest "http://127.0.0.1:$port/api/config" -Method Post -Body '{}' -ContentType 'application/json' -UseBasicParsing; 'khong chan' } catch { 'chan' }
+            if ($bad -ne 'chan') { throw 'POST khong co header x-az-bot phai bi chan' }
+            if ((Ui '/api/autostart').state -ne 'on') { throw 'Mac dinh phai bat tu chay khi khoi dong' }
+            if ((Ui '/api/autostart' @{ enabled = $false }).state -ne 'off') { throw 'Tat tu chay that bai' }
+            if (@((Get-ScheduledTask -TaskName 'AZ Bot KPI Fanpage').Triggers | Where-Object { $_.Enabled }).Count) { throw 'Trigger van bat sau khi tat' }
+            if ((Ui '/api/autostart' @{ enabled = $true }).state -ne 'on') { throw 'Bat lai tu chay that bai' }
+            Write-Host 'OK: giao dien (cong 47891), thu ket noi, chan CSRF, bat/tat tu chay'
 
             # 2) Nang cap tai cho (khong truyen tham so): giu cau hinh cu, bot chay tiep
             $before = $s.heartbeats
@@ -156,6 +185,8 @@ jobs:
             if ($p.ExitCode -ne 0) { throw "Nang cap thoat ma $($p.ExitCode)" }
             $s = Wait-Heartbeats ($before + 1) 180
             Write-Host "Sau nang cap: $($s.heartbeats) heartbeat"
+            if ((Ui '/api/autostart').state -ne 'on') { throw 'Nang cap lam mat lua chon tu chay khi khoi dong' }
+            if ((Get-Content "$pub\ui-port.txt" -TotalCount 1).Trim() -ne '47891') { throw 'Nang cap lam doi cong giao dien' }
             $nodes = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.ExecutablePath -like "$app\*" })
             if ($nodes.Count -ne 1) { throw "Phai co dung 1 agent dang chay, dang co $($nodes.Count)" }
 
@@ -167,11 +198,12 @@ jobs:
             $global:LASTEXITCODE = 0
             if (@(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.ExecutablePath -like "$app\*" }).Count) { throw 'Go cai dat nhung agent van chay' }
             if ((Read-Elevated "Test-Path '$data\bot.env'") -notmatch 'True') { throw 'Go cai dat da xoa bot.env (phai giu)' }
-            Write-Host 'OK: cai moi -> heartbeat -> nang cap -> go cai dat'
+            Write-Host 'OK: cai moi -> heartbeat -> giao dien -> nang cap -> go cai dat'
           } catch {
             Write-Host "LOI: $($_.Exception.Message)`n$($_.ScriptStackTrace)"
             $failed = $true
           } finally {
+            Stop-Job $blocker -ErrorAction SilentlyContinue
             Show-Logs
             Get-Content "$env:RUNNER_TEMP\setup1.log" -Tail 30 -ErrorAction SilentlyContinue
             Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue

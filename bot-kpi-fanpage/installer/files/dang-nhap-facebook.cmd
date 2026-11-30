@@ -10,6 +10,7 @@ title Dang nhap Facebook - AZ Bot KPI Fanpage
 set "NODE_SKIP_PLATFORM_CHECK=1"
 set "AZ_BOT_DATA=%ProgramData%\AZBotKpiFanpage"
 set "AZ_BOT_ENV_FILE=%ProgramData%\AZBotKpiFanpage\bot.env"
+set "AZ_BOT_PUBLIC=%ProgramData%\AZBotKpiFanpage-ui"
 cd /d "%~dp0"
 "%~dp0node.exe" "%~dp0src\login.mjs"
 echo.

@@ -1,9 +1,9 @@
-// Dùng chung cho index.mjs (chạy 1 lần), agent.mjs (chạy nền, nhận lệnh "Quét ngay" từ web) và check.mjs.
+// Dùng chung cho index.mjs (chạy 1 lần), agent.mjs (chạy nền + giao diện), check.mjs.
 import dotenv from 'dotenv';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DATA_DIR, ENV_FILE, ROOT } from './paths.mjs';
+import { DATA_DIR, DEFAULT_UI_PORT, ENV_FILE, ROOT } from './paths.mjs';
 
 // Chạy tay: .env cạnh package.json. Bộ cài: C:\ProgramData\AZBotKpiFanpage\bot.env (AZ_BOT_ENV_FILE).
 // Không phụ thuộc thư mục đang đứng khi chạy (Task Scheduler/shortcut).
@@ -13,30 +13,74 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 export const VERSION = pkg.version;
 export const HOST = os.hostname().slice(0, 100);
 
-export const config = {
-  apiUrl: process.env.AZ_API_URL || '',
-  secret: (process.env.FANPAGE_KPI_BOT_SECRET || '').trim(),
-  startHour: Number(process.env.KPI_START_HOUR || 9),
-  maxCatchup: Number(process.env.MAX_CATCHUP_DAYS || 7),
-  sendProvisional: process.env.SEND_PROVISIONAL === 'true',
-  /** Chu kỳ heartbeat trong giờ làm việc (T2-T6 08:45-18:45 VN) và ngoài giờ. */
-  pollSeconds: Math.max(15, Number(process.env.POLL_SECONDS || 60)),
-  pollSecondsOffHours: Math.max(60, Number(process.env.POLL_SECONDS_OFFHOURS || 900)),
-  /** false = agent KHÔNG tự quét theo lịch, chỉ chạy khi Admin bấm "Quét ngay" trên web. */
-  scheduleEnabled: process.env.SCHEDULE_ENABLED !== 'false',
-};
+const num = (v, def) => (Number.isFinite(Number(v)) && String(v).trim() !== '' ? Number(v) : def);
+
+function buildConfig(env) {
+  return {
+    apiUrl: (env.AZ_API_URL || '').trim(),
+    secret: (env.FANPAGE_KPI_BOT_SECRET || '').trim(),
+    startHour: num(env.KPI_START_HOUR, 9),
+    maxCatchup: num(env.MAX_CATCHUP_DAYS, 7),
+    sendProvisional: env.SEND_PROVISIONAL === 'true',
+    /** Chu kỳ heartbeat trong giờ làm việc (T2-T6 08:45-18:45 VN) và ngoài giờ. */
+    pollSeconds: Math.max(15, num(env.POLL_SECONDS, 60)),
+    pollSecondsOffHours: Math.max(60, num(env.POLL_SECONDS_OFFHOURS, 900)),
+    /** false = agent KHÔNG tự quét theo lịch, chỉ chạy khi bấm "Quét ngay" (web hoặc giao diện). */
+    scheduleEnabled: env.SCHEDULE_ENABLED !== 'false',
+    /** Cổng giao diện quản lý cục bộ (127.0.0.1). Trùng cổng thì agent tự lấy cổng rảnh kế tiếp. */
+    uiPort: Math.min(65535, Math.max(1024, num(env.UI_PORT, DEFAULT_UI_PORT))),
+    /** Chế độ trình duyệt: '' = tự chọn (ẩn khi chạy nền, hiện khi chạy tay/local), 'true' ẩn, 'false' hiện. */
+    headless: env.HEADLESS ?? '',
+  };
+}
+
+/** Cấu hình hiện tại. Là 1 object dùng chung: reloadConfig() sửa tại chỗ nên mọi nơi thấy giá trị mới ngay. */
+export const config = buildConfig(process.env);
+
+/** Đọc lại file cấu hình (sau khi sửa ở giao diện) - ghi đè biến môi trường cũ. */
+export function reloadConfig() {
+  let parsed = {};
+  try {
+    parsed = dotenv.parse(fs.readFileSync(ENV_FILE, 'utf8').replace(/^\uFEFF/, ''));
+  } catch {}
+  for (const [k, v] of Object.entries(parsed)) process.env[k] = v;
+  Object.assign(config, buildConfig(process.env));
+  return config;
+}
+
+/** Ghi các khoá vào file cấu hình (giữ nguyên dòng khác + chú thích), UTF-8 không BOM, rồi nạp lại. */
+export function updateEnvFile(patch) {
+  let lines = [];
+  try {
+    lines = fs.readFileSync(ENV_FILE, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
+  } catch {}
+  for (const [k, raw] of Object.entries(patch)) {
+    if (raw === undefined) continue;
+    const v = String(raw).replace(/[\r\n]/g, '').trim();
+    const i = lines.findIndex((l) => new RegExp(`^\\s*${k}\\s*=`).test(l));
+    if (i >= 0) lines[i] = `${k}=${v}`;
+    else lines.push(`${k}=${v}`);
+  }
+  while (lines.length && lines[lines.length - 1] === '') lines.pop();
+  fs.mkdirSync(path.dirname(ENV_FILE), { recursive: true });
+  const tmp = `${ENV_FILE}.tmp`;
+  fs.writeFileSync(tmp, lines.join('\r\n') + '\r\n');
+  fs.renameSync(tmp, ENV_FILE);
+  return reloadConfig();
+}
 
 export { DATA_DIR, ENV_FILE };
 export const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const LOCK_FILE = path.join(DATA_DIR, 'running.lock');
 fs.mkdirSync(path.join(DATA_DIR, 'logs'), { recursive: true });
 
+export const todayLogFile = () => path.join(DATA_DIR, 'logs', `${new Date().toISOString().slice(0, 10)}.log`);
+
 export const log = (msg) => {
   const line = `[${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}] ${msg}`;
   console.log(line);
-  const file = path.join(DATA_DIR, 'logs', `${new Date().toISOString().slice(0, 10)}.log`);
   try {
-    fs.appendFileSync(file, line + '\n');
+    fs.appendFileSync(todayLogFile(), line + '\n');
   } catch {}
 };
 
@@ -70,9 +114,9 @@ export function isVnWorkingHours(now = new Date()) {
   return min >= 8 * 60 + 45 && min < 18 * 60 + 45;
 }
 
+export const missingConfig = () => [!config.apiUrl && 'AZ_API_URL', !config.secret && 'FANPAGE_KPI_BOT_SECRET'].filter(Boolean);
+
 export function assertConfig() {
-  const missing = [];
-  if (!config.apiUrl) missing.push('AZ_API_URL');
-  if (!config.secret) missing.push('FANPAGE_KPI_BOT_SECRET');
+  const missing = missingConfig();
   if (missing.length) throw new Error(`Thiếu ${missing.join(' và ')} trong file cấu hình ${ENV_FILE}.`);
 }

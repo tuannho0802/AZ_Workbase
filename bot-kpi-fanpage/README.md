@@ -19,27 +19,54 @@ Máy văn phòng (Windows, Chromium đã đăng nhập FB A)
 FRONTEND Vercel: trang Báo cáo KPI Fanpage ───────┘  (thẻ "Bot quét Facebook": Online/Offline, Quét ngay, lịch sử)
 ```
 
-## Cài lên VPS chạy 24/7 (bộ cài .exe) — khuyên dùng
+## Bộ cài .exe (VPS chạy 24/7, hoặc Local để thử trước) — khuyên dùng
 
-Một file **`AZBotKpiFanpage-Setup.exe`** (tải ở GitHub Releases, tag `bot-v<phiên bản>`, hoặc Artifacts của workflow *Bot KPI Fanpage - bo cai Windows*).
-Chạy được trên **Windows Server 2012 R2 trở lên** (và Windows 8.1/10/11). VPS **không cần cài Node.js, Git hay Chrome**.
+Một file **`AZBotKpiFanpage-Setup.exe`** (GitHub Releases tag `bot-v<phiên bản>`, hoặc Artifacts của workflow *Bot KPI Fanpage - bo cai Windows*).
+Chạy được trên **Windows Server 2012 R2 trở lên** (và Windows 8.1/10/11). Không cần cài Node.js, Git hay Chrome.
 
-1. RDP vào VPS, chạy `AZBotKpiFanpage-Setup.exe` (SmartScreen báo "Unknown publisher" vì chưa ký số: More info > Run anyway).
-2. Nhập **địa chỉ API backend** (`https://<backend>/api`) và **mã bí mật bot** (giống `FANPAGE_KPI_BOT_SECRET` trên Vercel).
-3. Trang cuối để nguyên ô **Đăng nhập Facebook ngay** > Finish. Cửa sổ trình duyệt mở ra, đăng nhập tài khoản theo dõi các Page; bot tự lưu và đóng cửa sổ.
-4. Mở web > Báo cáo KPI Fanpage: thẻ Bot hiện **Online**. Xong: có thể đăng xuất RDP, bot vẫn chạy.
+### Các bước trong bộ cài
+1. **Chế độ**
+   - **Local test**: cài trên máy của bạn để thử trước. Bot chạy khi bạn đăng nhập Windows và **hiện cửa sổ trình duyệt** để xem bot làm gì. Địa chỉ API tự điền `http://localhost:3001/api` (backend chạy local).
+   - **Production**: cài lên VPS. Bot chạy bằng tài khoản hệ thống (SYSTEM) lúc khởi động máy, không cần ai đăng nhập RDP, trình duyệt chạy ẩn.
+2. **Kết nối**
+   - Nhập **địa chỉ API backend** và **mã bí mật bot** (giống `FANPAGE_KPI_BOT_SECRET` trên Vercel), có nút **Thử kết nối** báo đúng/sai ngay.
+   - Toggle **Tự chạy lại khi máy khởi động / bật lại** (mặc định **bật**).
+   - **Cổng giao diện** mặc định 47890. Nếu cổng này đã có chương trình khác dùng, bot tự lấy cổng rảnh kế tiếp (47891, 47892…).
+3. Trang cuối có 2 ô đã tick sẵn: **Mở giao diện quản lý** và **Đăng nhập Facebook ngay**. Bấm Finish rồi đăng nhập tài khoản theo dõi các Page; bot tự lưu phiên và đóng cửa sổ.
 
-Bộ cài làm gì:
-- Chép bot vào `C:\Program Files\AZBotKpiFanpage` (kèm `node.exe` và Chromium). Windows 8.1 / Server 2012 R2 tự nhận **Chromium 109** (bản cuối chạy được trên hệ điều hành này), Windows mới dùng Chromium mới.
-- Tạo tác vụ **AZ Bot KPI Fanpage** chạy bằng **SYSTEM lúc khởi động máy** (không cần ai đăng nhập RDP), chạy ẩn, lỗi thì tự bật lại.
-- Dữ liệu ở `C:\ProgramData\AZBotKpiFanpage` (chỉ SYSTEM + Administrators đọc được): `bot.env` (cấu hình), `fb-session.json` (phiên đăng nhập Facebook), `logs\`. Nâng cấp / gỡ cài đặt **không** xoá thư mục này.
+Thử Local OK thì gỡ cài đặt trên máy mình (hoặc cứ để), rồi cài bản **Production** lên VPS bằng địa chỉ backend production.
 
-Start Menu > **AZ Bot KPI Fanpage**: *Dang nhap Facebook* (khi web báo Facebook đăng xuất), *Kiem tra ket noi*, *Sua cau hinh*, *Xem log*, *Go cai dat*.
-Nâng cấp: chạy bộ cài bản mới đè lên (giữ cấu hình + đăng nhập). Cài im lặng: `AZBotKpiFanpage-Setup.exe /VERYSILENT /APIURL=https://<backend>/api /SECRET=<mã>`.
+### Giao diện quản lý (sau khi cài)
+Desktop / Start Menu > **AZ Bot KPI Fanpage** mở `http://127.0.0.1:<cổng>` (chỉ mở được trên chính máy đó):
+- **Trạng thái**: kết nối web, Facebook đã đăng nhập chưa, bot đang rảnh hay đang quét, lịch tự quét kế tiếp, lần quét gần nhất.
+- **Quét ngay**: chọn ngày còn thiếu / tạm tính hôm nay / quét lại 1 ngày. Có thêm nút **Đăng nhập Facebook** và **Kiểm tra toàn bộ**.
+- **Kết nối**: sửa địa chỉ API và mã bí mật, bấm **Thử kết nối** rồi **Lưu**. Bot dùng cấu hình mới ngay, không phải khởi động lại.
+- **Tùy chọn**:
+  - Tự chạy lại khi máy khởi động. Ở chế độ Local, đổi toggle này sẽ hỏi quyền Administrator.
+  - Tự quét theo lịch 9:00.
+  - Gửi số tạm tính.
+  - Hiện cửa sổ trình duyệt (chỉ chế độ Local).
+- **Nhật ký**: tự làm mới.
 
-Phát hành bản mới: tăng `version` trong `bot-kpi-fanpage/package.json`, commit lên `main` có chữ `[release-bot]` trong message. Workflow build, **cài thử thật trên Windows** (tác vụ SYSTEM phải gửi heartbeat, nâng cấp, gỡ) rồi mới tạo Release.
+Ở chế độ Production, bot chạy bằng tài khoản hệ thống nên không mở được cửa sổ đăng nhập từ giao diện. Khi cần đăng nhập lại Facebook, dùng Start Menu > *Dang nhap Facebook* (qua RDP).
 
-> Đăng nhập Facebook nên làm **ngay trên VPS** (qua RDP) để Facebook thấy đúng IP sẽ dùng khi quét. IP VPS là IP datacenter nên Facebook có thể bắt xác minh thêm ở lần đầu; xác minh xong là dùng bình thường.
+### Ghi chú
+- Dữ liệu ở `C:\ProgramData\AZBotKpiFanpage`: `bot.env` (cấu hình), `fb-session.json` (phiên đăng nhập Facebook), `logs\`. Thư mục này chỉ SYSTEM + Administrators đọc được; chế độ Local thêm quyền cho người dùng đang cài. Nâng cấp hay gỡ cài đặt **không** xóa thư mục này.
+- Windows 8.1 / Server 2012 R2 tự nhận **Chromium 109** (bản cuối chạy được). Windows mới dùng Chromium mới.
+- Nâng cấp: chạy bộ cài bản mới đè lên. Chế độ, cấu hình, cổng, toggle tự chạy và phiên đăng nhập đều được giữ nguyên.
+- Cài im lặng: `AZBotKpiFanpage-Setup.exe /VERYSILENT /MODE=prod /APIURL=https://<backend>/api /SECRET=<mã> [/AUTOSTART=1|0] [/PORT=47890]`.
+- Nên đăng nhập Facebook **ngay trên VPS** (qua RDP) để Facebook thấy đúng IP sẽ dùng khi quét.
+
+### Phát hành bản mới
+1. Tăng `version` trong `bot-kpi-fanpage/package.json`.
+2. Commit có chữ **`[release]`**, ví dụ `git commit -m "Update: build new installer version [release]"`, rồi push.
+3. Workflow build bộ cài theo version đó, **cài thử thật trên Windows**. Các bước kiểm tra:
+   - bot chạy bằng SYSTEM và gửi heartbeat lên web;
+   - giao diện tự chuyển cổng khi cổng mặc định đã bị chiếm;
+   - bật/tắt được tự chạy khi khởi động;
+   - nâng cấp giữ nguyên cấu hình;
+   - gỡ cài đặt sạch.
+4. Push lên `main` thì tạo thêm GitHub Release `bot-v<version>`. Push nhánh khác thì file `.exe` nằm ở Artifacts. Commit không có `[release]` thì không build.
 
 ## Chạy tay trên máy cá nhân (Windows)
 

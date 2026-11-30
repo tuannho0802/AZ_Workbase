@@ -17,6 +17,16 @@ export const SESSION_FILE = path.join(DATA_DIR, 'fb-session.json');
 export const LEGACY_PROFILE_DIR = path.join(ROOT, 'profile');
 /** Chạy nền bằng tác vụ SYSTEM (không có màn hình): mặc định trình duyệt chạy ẩn. */
 export const IS_SERVICE = process.env.AZ_BOT_SERVICE === '1';
+/**
+ * Chế độ cài: 'prod' (VPS, tác vụ SYSTEM lúc khởi động máy), 'local' (máy cá nhân để thử: chạy bằng tài khoản đang đăng nhập,
+ * hiện cửa sổ trình duyệt) hoặc 'dev' (chạy tay bằng npm / chay-bot.cmd, không qua bộ cài). run-agent.cmd đặt AZ_BOT_MODE.
+ */
+export const MODE = ['prod', 'local'].includes(process.env.AZ_BOT_MODE) ? process.env.AZ_BOT_MODE : 'dev';
+export const TASK_NAME = 'AZ Bot KPI Fanpage';
+/** Thư mục MỌI người dùng trên máy đọc được (chỉ chứa số cổng giao diện) - thư mục dữ liệu chính thì chỉ SYSTEM/Admin đọc được. */
+export const PUBLIC_DIR = process.env.AZ_BOT_PUBLIC || DATA_DIR;
+export const UI_PORT_FILE = path.join(PUBLIC_DIR, 'ui-port.txt');
+export const DEFAULT_UI_PORT = 47890;
 
 /**
  * Windows 7/8/8.1, Server 2008 R2/2012/2012 R2 (os.release() = 6.x): Chromium mới (>= 110) không chạy được,
@@ -27,7 +37,9 @@ export const IS_LEGACY_WINDOWS =
 
 /** Cài bằng bộ cài (có file cấu hình riêng ở ProgramData) -> hướng dẫn trỏ tới shortcut Start Menu thay vì lệnh npm. */
 export const IS_INSTALLED = !!process.env.AZ_BOT_ENV_FILE;
-export const HOW_TO_LOGIN = IS_INSTALLED
+export const HOW_TO_LOGIN = IS_SERVICE
   ? 'Start Menu > AZ Bot KPI Fanpage > "Dang nhap Facebook" (làm qua RDP trên chính VPS)'
-  : 'npm run login';
-export const HOW_TO_EDIT_CONFIG = IS_INSTALLED ? 'Start Menu > AZ Bot KPI Fanpage > "Sua cau hinh"' : `mở file ${ENV_FILE}`;
+  : IS_INSTALLED
+    ? 'bấm "Đăng nhập Facebook" trong giao diện bot (hoặc Start Menu > AZ Bot KPI Fanpage > Dang nhap Facebook)'
+    : 'bấm "Đăng nhập Facebook" trong giao diện bot, hoặc chạy npm run login';
+export const HOW_TO_EDIT_CONFIG = IS_INSTALLED ? 'giao diện bot (Start Menu > AZ Bot KPI Fanpage > Mo giao dien quan ly)' : `giao diện bot (npm run agent) hoặc file ${ENV_FILE}`;

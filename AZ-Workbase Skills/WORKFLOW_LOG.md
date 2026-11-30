@@ -8683,3 +8683,11 @@ Now [deploy]
 **Files:** MỚI `bot-kpi-fanpage/src/paths.mjs`, `installer/az-bot-kpi.iss`, `installer/bot.env.example`, `installer/files/*.cmd`, `installer/scripts/{install,stop,uninstall}.ps1` (chỉ ASCII cho PowerShell 4), `scripts/{pack,smoke-browser,mock-backend}.mjs`, `.github/workflows/release-bot.yml`. SỬA `src/{browser,login,check,agent,common,run,facebook,scan-page}.mjs`, `package.json` (1.2.0), README, `DEPLOY_BOT_KPI_FANPAGE.md`, `BotPanel.tsx` (hướng dẫn bộ cài).
 
 **Phát hành:** tăng version trong bot-kpi-fanpage/package.json + commit lên main có `[release-bot]` -> Release `bot-v<version>`.
+
+## [2026-11-30 17:45] | Bot KPI Fanpage 1.3.0: giao diện quản lý sau khi cài, bộ cài có chế độ Local/Production + nhập secret + thử kết nối + toggle tự chạy, cổng tự đổi khi trùng, chỉ build khi commit có [release] | [Status: chờ CI release-bot.yml]
+
+- Agent mở giao diện `http://127.0.0.1:47890` (`src/ui-server.mjs` + `ui/index.html`): trùng cổng thì tự lấy cổng kế tiếp, ghi số cổng ra `C:\ProgramData\AZBotKpiFanpage-ui\ui-port.txt` cho shortcut. Chỉ nghe 127.0.0.1, kiểm Host, POST bắt buộc header `x-az-bot: 1`.
+- Giao diện: trạng thái (web/Facebook/bot/lịch/lần quét), Quét ngay, Đăng nhập Facebook (Local), Kiểm tra toàn bộ, sửa địa chỉ API + secret (nạp lại cấu hình ngay, không restart), toggle tự chạy khi khởi động (bật/tắt trigger tác vụ Windows; Local xin UAC), lịch 9:00, số tạm tính, hiện trình duyệt, nhật ký.
+- Thiếu cấu hình: agent không thoát nữa, vẫn mở giao diện để nhập.
+- Bộ cài: trang Chế độ (Production = SYSTEM lúc khởi động máy / Local test = tài khoản đang dùng, chạy khi đăng nhập Windows, hiện trình duyệt), trang Kết nối (địa chỉ API, secret có nút Hiện, Thử kết nối bằng node.exe giải nén tạm, toggle tự chạy mặc định bật, cổng giao diện). Cài im lặng thêm /MODE /AUTOSTART /PORT.
+- CI: workflow chỉ chạy khi commit có `[release]` (hoặc chạy tay); test thêm cổng 47890 bị chiếm -> 47891, giao diện trả trạng thái/thử kết nối, chặn POST thiếu header, bật/tắt tự chạy, nâng cấp giữ cổng + toggle.
