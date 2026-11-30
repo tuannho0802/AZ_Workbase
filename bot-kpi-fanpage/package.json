@@ -11,6 +11,7 @@
     "start": "node src/index.mjs",
     "now": "node src/index.mjs --no-wait",
     "dry-run": "node src/index.mjs --no-wait --dry-run",
+    "scan-page": "node src/scan-page.mjs",
     "test": "node --test src/kpi-time.test.mjs"
   },
   "dependencies": {

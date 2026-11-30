@@ -25,6 +25,14 @@ npm run dry-run        # quét thử, chỉ in kết quả, KHÔNG gửi lên we
 npm run now            # quét và gửi ngay
 ```
 
+Quét thử 1 Page mà không cần web (chỉ in kết quả):
+
+```bash
+npm run scan-page -- "https://www.facebook.com/profile.php?id=..."             # ngày KPI hôm qua
+npm run scan-page -- "https://www.facebook.com/profile.php?id=..." 2026-11-29  # đúng 1 ngày KPI
+npm run scan-page -- "https://www.facebook.com/profile.php?id=..." today       # từ 9:00 hôm nay tới giờ
+```
+
 Cho bot tự chạy khi mở máy và lúc 9:00: chuột phải `cai-dat-tu-chay.ps1` > **Run with PowerShell**.
 
 ## Bot đọc số liệu thế nào
