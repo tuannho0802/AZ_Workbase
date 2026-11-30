@@ -15,6 +15,7 @@ import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { CountBadge } from '@/components/common/CountBadge';
 import { getNavBadgeProps } from '@/lib/nav-badge';
 import { SystemResetButton } from '@/components/common/SystemResetButton';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -37,6 +38,8 @@ export default function HomePage() {
   const user = useAuthStore((s) => s.user);
   const { can } = useMyPermissions();
   const badgeCounts = useSidebarBadgeCounts();
+  // Mobile (< 992px): banner gọn + thẻ chức năng xếp dạng danh sách nhỏ; desktop giữ nguyên.
+  const isMobile = useIsMobile();
 
   // Cùng 1 danh sách + role-gate với Sidebar (lib/nav-config.tsx) - "sidebar
   // có gì thì trang chủ có đó" theo đúng yêu cầu, không định nghĩa lại.
@@ -92,9 +95,10 @@ export default function HomePage() {
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 18,
-          marginBottom: 24,
-          padding: '22px 26px',
+          flexWrap: isMobile ? 'wrap' : undefined,
+          gap: isMobile ? 12 : 18,
+          marginBottom: isMobile ? 16 : 24,
+          padding: isMobile ? '14px 14px' : '22px 26px',
           borderRadius: 14,
           background: 'linear-gradient(135deg, #f0f7ff 0%, #fafcff 100%)',
           border: '1px solid #e6f0ff',
@@ -102,10 +106,10 @@ export default function HomePage() {
         }}
       >
         <Avatar
-          size={56}
+          size={isMobile ? 44 : 56}
           style={{
             backgroundColor: roleColor,
-            fontSize: 22,
+            fontSize: isMobile ? 18 : 22,
             fontWeight: 600,
             flexShrink: 0,
             boxShadow: `0 2px 6px ${roleColor}55`,
@@ -114,15 +118,15 @@ export default function HomePage() {
           {user?.name?.[0]?.toUpperCase()}
         </Avatar>
 
-        <div style={{ minWidth: 0 }}>
+        <div style={{ minWidth: 0, flex: isMobile ? 1 : undefined }}>
           <Title
-            level={3}
+            level={isMobile ? 4 : 3}
             style={{
               margin: 0,
               display: 'flex',
               alignItems: 'center',
               flexWrap: 'wrap',
-              gap: 10,
+              gap: isMobile ? 6 : 10,
               lineHeight: 1.4,
             }}
           >
@@ -136,8 +140,12 @@ export default function HomePage() {
                 background: '#ffffff',
                 border: `1px solid ${roleColor}`,
                 fontWeight: 700,
-                fontSize: 16,
+                fontSize: isMobile ? 14 : 16,
                 color: roleColor,
+                maxWidth: '100%',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
                 boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
               }}
             >
@@ -146,7 +154,7 @@ export default function HomePage() {
             <span>!</span>
           </Title>
 
-          <div style={{ marginTop: 10 }}>
+          <div style={{ marginTop: isMobile ? 8 : 10 }}>
             {meLoading && !me ? (
               <Skeleton.Button active size="small" style={{ width: 220 }} />
             ) : (
@@ -160,7 +168,8 @@ export default function HomePage() {
                 <div
                   style={{
                     display: 'inline-block',
-                    padding: '7px 10px',
+                    maxWidth: '100%',
+                    padding: isMobile ? '5px 8px' : '7px 10px',
                     borderRadius: 10,
                     background: 'rgba(255, 255, 255, 0.85)',
                     boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
@@ -197,20 +206,20 @@ export default function HomePage() {
         </div>
 
         {/* Chỉ Root Admin (admin + isRootAdmin) - component tự ẩn với người khác. */}
-        <div style={{ marginLeft: 'auto', flexShrink: 0 }}>
+        <div style={isMobile ? { width: '100%' } : { marginLeft: 'auto', flexShrink: 0 }}>
           <SystemResetButton />
         </div>
       </div>
 
-      <Row gutter={[16, 16]}>
+      <Row gutter={isMobile ? [10, 10] : [16, 16]}>
         {items.map((item) => (
           <Col xs={24} sm={12} lg={8} xl={6} key={item.key}>
             <Card
               hoverable
               onClick={() => router.push(item.path)}
-              styles={{ body: { padding: 20 } }}
+              styles={{ body: { padding: isMobile ? 12 : 20 } }}
             >
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: isMobile ? 'center' : 'flex-start', gap: isMobile ? 10 : 12 }}>
                 <div
                   style={{
                     fontSize: 22,
@@ -229,6 +238,8 @@ export default function HomePage() {
                   </CountBadge>
                   <Paragraph
                     type="secondary"
+                    // Mobile: tối đa 2 dòng để 20+ thẻ không kéo trang quá dài.
+                    ellipsis={isMobile ? { rows: 2 } : false}
                     style={{ margin: '4px 0 0', fontSize: 13 }}
                   >
                     {item.description}

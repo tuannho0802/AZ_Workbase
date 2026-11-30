@@ -8644,3 +8644,11 @@ Now [deploy]
 > - Chưa đụng: TaskLinksModal / TaskChecklistModal / TaskCustomersModal / TaskAuditLogsModal, tab Thùng rác, trang Hiệu suất.
 
 ---
+
+## [2026-11-30 16:00] | Responsive Mobile cho Trang chủ (`/`) | [Status: Success (FE tsc chỉ còn lỗi logo.png có sẵn; chưa thử trên thiết bị thật)]
+
+**Actor:** Agent
+**Files Changed:**
+- `frontend/src/app/(dashboard)/page.tsx` — `useIsMobile`: banner chào mừng gọn (padding 14, avatar 44, tiêu đề cỡ 4, chip tên cắt "…" khi dài, nút Reset hệ thống xuống hàng riêng); lưới thẻ chức năng gutter 10, padding thẻ 12, mô tả tối đa 2 dòng. Desktop không đổi.
+
+---
