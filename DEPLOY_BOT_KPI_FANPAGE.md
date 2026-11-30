@@ -49,6 +49,11 @@ Không cần biến mới. `NEXT_PUBLIC_API_URL` vẫn là domain backend + `/ap
 3. Trang cuối để nguyên ô **Đăng nhập Facebook ngay**, đăng nhập tài khoản theo dõi các Page trong cửa sổ hiện ra.
 4. Web hiện **Bot: Online** là xong. Đăng xuất RDP, khởi động lại VPS đều không ảnh hưởng: tác vụ SYSTEM tự chạy lại.
 
+Ghi chú:
+- **Windows Server 2012 R2 / 8.1**: bộ cài tự cài Chromium 109 (Chrome 110 trở đi không chạy trên hệ điều hành này) và Node 22 chạy với `NODE_SKIP_PLATFORM_CHECK=1` (giống OceanRelay / AZ Sentinel). Server 2016 trở lên dùng Chromium mới. Chromium 109 không còn được vá bảo mật: VPS chỉ nên dùng để chạy bot, nếu được thì chọn Server 2016+.
+- Đăng nhập Facebook lưu ở `C:\ProgramData\AZBotKpiFanpage\fb-session.json` (chỉ SYSTEM + Administrators đọc được). Facebook đăng xuất thì thẻ Bot trên web báo, vào VPS chạy lại *Dang nhap Facebook*.
+- Phát hành bản mới: tăng `version` trong `bot-kpi-fanpage/package.json`, commit lên `main` có `[release-bot]`. Workflow **Bot KPI Fanpage - bo cai Windows** build, chạy thử cả 2 bản Chromium, **cài thật** trên Windows (tác vụ SYSTEM phải gửi heartbeat, nâng cấp giữ cấu hình, gỡ sạch tác vụ) rồi mới tạo Release `bot-v<version>`.
+
 Chi tiết: `bot-kpi-fanpage/README.md` mục "Cài lên VPS chạy 24/7". Chạy tay trên máy cá nhân (`chay-bot.cmd`) vẫn dùng được để thử.
 
 ## 3. Demo prod trên máy local (1 click)

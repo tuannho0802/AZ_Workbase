@@ -32,7 +32,7 @@ const msUntilNextStart = (now = new Date()) => nextStart(now).getTime() - now.ge
 
 /** Mốc lịch kế tiếp: còn ngày chưa gửi -> ngay bây giờ, ngược lại 9:00 sắp tới. */
 function nextScheduledAt(now = new Date()) {
-  if (!config.scheduleEnabled) return undefined;
+  if (!config.scheduleEnabled || !hasSession()) return undefined;
   if (planDates({ mode: 'catchup' }, now).finals.length) return now.toISOString();
   return nextStart(now).toISOString();
 }
