@@ -30,6 +30,7 @@ export const GUIDE_SLUG_BY_NAV_KEY: Readonly<Record<string, string>> = {
   'audit-logs': 'nhat-ky-he-thong',
   'security-activity': 'hoat-dong-bao-mat',
   'system-health': 'suc-khoe-he-thong',
+  'bao-cao-kpi-fanpage': 'bao-cao-kpi-fanpage',
   users: 'nhan-vien',
   'phong-ban': 'phong-ban',
   'vi-tri': 'vi-tri',

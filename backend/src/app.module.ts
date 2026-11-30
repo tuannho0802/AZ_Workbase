@@ -39,6 +39,7 @@ import { BulkOperationsModule } from './modules/bulk-operations/bulk-operations.
 import { SecurityModule } from './common/security/security.module';
 import { SidebarBadgesModule } from './modules/sidebar-badges/sidebar-badges.module';
 import { SystemModule } from './modules/system/system.module';
+import { FanpageKpiModule } from './modules/fanpage-kpi/fanpage-kpi.module';
 import { KeepAliveController } from './keep-alive/keep-alive.controller';
 @Module({ 
   imports: [
@@ -106,6 +107,7 @@ import { KeepAliveController } from './keep-alive/keep-alive.controller';
     SecurityModule,
     SidebarBadgesModule,
     SystemModule,
+    FanpageKpiModule,
     ServeStaticModule.forRoot({
       rootPath: join(process.cwd(), 'public'),
       serveRoot: '/',

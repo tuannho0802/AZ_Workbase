@@ -306,6 +306,15 @@ export const NAV_ITEMS: NavItem[] = [
     rootAdminOnly: true,
   },
   {
+    key: 'bao-cao-kpi-fanpage',
+    label: 'Báo cáo KPI Fanpage',
+    description: 'Số clip, view, like, bình luận của Page Facebook mỗi ngày và chấm Đạt/Chưa đạt KPI (chỉ Admin)',
+    icon: <LineChartOutlined />,
+    path: '/bao-cao-kpi-fanpage',
+    // Khớp AdminRoleGuard ở /fanpage-kpi/* (BE) - CHỈ role admin, không cấp qua trang Phân quyền.
+    roles: ['admin'],
+  },
+  {
     key: 'users',
     label: 'Nhân viên',
     description: 'Quản lý tài khoản, duyệt đăng ký mới',
