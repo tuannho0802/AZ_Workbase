@@ -56,6 +56,8 @@ export interface PeriodicTask {
   periodEndDate: string;
   /** 'HH:mm:ss' - giờ Deadline trong ngày periodEndDate (mặc định 23:59:00). */
   periodEndTime?: string | null;
+  /** Chỉ có ở API danh sách. */
+  timeLogSummary?: TimeLogSummary | null;
   statusId: number;
   status: {
     id: number;
@@ -269,6 +271,18 @@ export interface PeriodicTaskFilterParams {
   search?: string;
   /** true = chỉ Task QUÁ HẠN (đủ 3 ngày sau hạn kỳ, chưa xong, hoặc có dấu quá hạn). Bỏ trống/false = không lọc. */
   overdueOnly?: boolean;
+}
+
+export interface TimeLogPoint {
+  changedAt: string;
+  statusName: string;
+  statusColor: string | null;
+}
+/** Tóm tắt log giờ của Task (chỉ các status bật is_time_tracked); null = chưa có log. */
+export interface TimeLogSummary {
+  first: TimeLogPoint;
+  last: TimeLogPoint;
+  count: number;
 }
 
 export interface PeriodicTaskStatusLog {

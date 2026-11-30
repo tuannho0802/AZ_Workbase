@@ -321,6 +321,44 @@ export class PeriodicTasksService {
     }
   }
 
+  /**
+   * Gắn `timeLogSummary` {first, last, count} vào từng Task của trang hiện tại (1 truy vấn IN cho cả trang) để FE hiện
+   * giờ nhận/làm ngay trong bảng. Chỉ là phần hiển thị phụ -> lỗi chỉ cảnh báo, không làm hỏng danh sách.
+   */
+  private async attachTimeLogSummary(tasks: PeriodicTask[]): Promise<void> {
+    if (!tasks.length) return;
+    try {
+      const logs = await this.taskRepo.manager
+        .getRepository(PeriodicTaskStatusLog)
+        .createQueryBuilder('log')
+        .leftJoin('log.toStatus', 'toStatus')
+        .select(['log.id', 'log.taskId', 'log.changedAt', 'toStatus.name', 'toStatus.color'])
+        .where('log.taskId IN (:...ids)', { ids: tasks.map((t) => t.id) })
+        .orderBy('log.changedAt', 'ASC')
+        .addOrderBy('log.id', 'ASC')
+        .getMany();
+      const byTask = new Map<number, PeriodicTaskStatusLog[]>();
+      for (const l of logs) {
+        const arr = byTask.get(l.taskId) ?? [];
+        arr.push(l);
+        byTask.set(l.taskId, arr);
+      }
+      const pick = (l: PeriodicTaskStatusLog) => ({
+        changedAt: l.changedAt,
+        statusName: l.toStatus?.name ?? '',
+        statusColor: l.toStatus?.color ?? null,
+      });
+      for (const t of tasks) {
+        const arr = byTask.get(t.id);
+        (t as PeriodicTask & { timeLogSummary?: unknown }).timeLogSummary = arr?.length
+          ? { first: pick(arr[0]), last: pick(arr[arr.length - 1]), count: arr.length }
+          : null;
+      }
+    } catch (err) {
+      this.logger.warn(`Không gắn được timeLogSummary: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   /** Lịch sử chuyển trạng thái (chỉ các status `is_time_tracked`) của 1 Task, mới nhất trước. Quyền xem = quyền xem Task. */
   async getStatusLogs(id: number, userId: number, userRole: string, scope?: string | null) {
     await this.assertCanView(id, userId, userRole, scope);
@@ -601,6 +639,7 @@ export class PeriodicTasksService {
     const timing = process.env.CPU_TIMING === 'true';
     const t0 = timing ? Date.now() : 0;
     const data = await qb.getMany();
+    await this.attachTimeLogSummary(data);
     const t1 = timing ? Date.now() : 0;
     const offset = (page - 1) * limit;
     let total: number;

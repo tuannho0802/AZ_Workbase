@@ -8,6 +8,7 @@ import 'dayjs/locale/vi';
 import type { PeriodicTask } from '@/lib/api/periodic-tasks.api';
 import { TaskActionsBar, TaskActionsBarProps } from './TaskActionsBar';
 import { TaskChainBadge } from './TaskTitlePill';
+import { TaskTimeLog } from './TaskTimeLog';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { getTaskCardBackground, resolveEntityColor } from '@/lib/utils/entityColor';
 import { getOverdueDays, isPastPeriodEnd, isManualOverdueActive, isTaskOverdue } from '@/lib/utils/periodicTaskOverdue';
@@ -147,9 +148,21 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                     </td>
                                     <td style={{ ...td, minWidth: 140 }}>{task.note ? <LinkifiedText text={task.note} /> : null}</td>
                                     {!dayColumn && (
-                                        <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>{dayjs(task.periodStartDate).format('DD/MM/YYYY')}</td>
+                                        <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                                            <div>{dayjs(task.periodStartDate).format('DD/MM/YYYY')}</div>
+                                            <TaskTimeLog task={task} />
+                                        </td>
                                     )}
-                                    <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>{dayjs(task.periodEndDate).format('DD/MM/YYYY')}</td>
+                                    <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                                            <div>{dayjs(task.periodEndDate).format('DD/MM/YYYY')}</div>
+                                            <Tag
+                                                color="red"
+                                                variant="filled"
+                                                style={{ marginInlineEnd: 0, fontWeight: 600 }}
+                                            >
+                                                {task.periodEndTime ? task.periodEndTime.slice(0, 5) : '23:59'}
+                                            </Tag>
+                                        </td>
                                     <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}><TaskState task={task} /></td>
                                     <td style={{ ...td, minWidth: 120 }}>
                                         <TaskActionsBar
