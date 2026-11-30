@@ -7,7 +7,7 @@
 | `frontend/` (Next.js) | Vercel, project frontend | Trang Báo cáo KPI Fanpage, thẻ **Bot quét Facebook** |
 | `backend/` (NestJS) | Vercel, project backend (serverless) | API `/api/fanpage-kpi/*` (Admin, JWT) và `/api/fanpage-kpi-bot/*` (bot, header `x-bot-secret`) |
 | MySQL | Aiven (như hiện tại) | Bảng `fanpage_kpi_daily`, `fanpage_kpi_clips`; trạng thái bot nằm trong bảng `settings` |
-| `bot-kpi-fanpage/` | **1 máy Windows có màn hình** (máy văn phòng hoặc Windows VPS) | Cần Chromium đã đăng nhập Facebook và giữ phiên lâu dài |
+| `bot-kpi-fanpage/` | **1 VPS Windows** (Server 2012 R2 trở lên), cài bằng `AZBotKpiFanpage-Setup.exe`, chạy nền 24/7 bằng tác vụ SYSTEM | Cần Chromium đã đăng nhập Facebook và giữ phiên lâu dài |
 
 Bot **không chạy được trên Vercel**: function serverless không giữ được hồ sơ trình duyệt đã đăng nhập, bị giới hạn thời gian mỗi lần gọi, và Facebook chặn đăng nhập từ IP datacenter. Vì vậy bot chạy ở máy riêng và **tự gọi ra** backend (không cần mở port, không cần IP tĩnh):
 
@@ -41,17 +41,15 @@ agent ──── số liệu ngày KPI (ingest) ──▶ backend ──▶ My
 ### 2.2 Frontend (Vercel, project frontend)
 Không cần biến mới. `NEXT_PUBLIC_API_URL` vẫn là domain backend + `/api`. Sau khi deploy, trang Báo cáo KPI Fanpage có thêm thẻ **Bot quét Facebook**.
 
-### 2.3 Máy chạy bot (Windows)
-1. Copy thư mục `bot-kpi-fanpage/` (hoặc clone repo) vào máy.
-2. Bấm đúp `bot-kpi-fanpage\chay-bot.cmd`. Lần đầu điền `.env`:
-   ```
-   AZ_API_URL=https://<domain-backend-production>/api
-   FANPAGE_KPI_BOT_SECRET=<giống hệt trên Vercel>
-   ```
-   rồi đăng nhập Facebook tài khoản theo dõi các Page. Script tự chạy `npm run check` và chỉ ra cách sửa nếu sai.
-3. Thấy "Tất cả OK" và web hiện **Bot: Online** là xong.
-4. Cho tự chạy khi mở máy: chuột phải `cai-dat-tu-chay.ps1` > **Run with PowerShell**.
-5. Trong Windows: tắt chế độ Sleep của máy (Settings > Power) để bot không mất liên lạc giữa ngày.
+### 2.3 VPS chạy bot 24/7 (bộ cài .exe)
+1. Tải `AZBotKpiFanpage-Setup.exe` ở GitHub Releases (tag `bot-v...`) hoặc Artifacts của workflow **Bot KPI Fanpage - bo cai Windows**.
+2. RDP vào VPS (Windows Server 2012 R2 trở lên), chạy bộ cài, nhập:
+   - Địa chỉ API: `https://<domain-backend-production>/api`
+   - Mã bí mật bot: giống hệt `FANPAGE_KPI_BOT_SECRET` trên Vercel
+3. Trang cuối để nguyên ô **Đăng nhập Facebook ngay**, đăng nhập tài khoản theo dõi các Page trong cửa sổ hiện ra.
+4. Web hiện **Bot: Online** là xong. Đăng xuất RDP, khởi động lại VPS đều không ảnh hưởng: tác vụ SYSTEM tự chạy lại.
+
+Chi tiết: `bot-kpi-fanpage/README.md` mục "Cài lên VPS chạy 24/7". Chạy tay trên máy cá nhân (`chay-bot.cmd`) vẫn dùng được để thử.
 
 ## 3. Demo prod trên máy local (1 click)
 

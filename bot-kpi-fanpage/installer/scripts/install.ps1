@@ -14,7 +14,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $TaskName = 'AZ Bot KPI Fanpage'
-if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrator')) {
+if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   throw 'Hay chay bang quyen Administrator.'
 }
 $InstallDir = (Resolve-Path -LiteralPath $InstallDir).Path.TrimEnd('\')

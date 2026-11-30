@@ -12,10 +12,11 @@ const OUT = path.join(BOT, 'release', 'az-bot-kpi-fanpage');
 const args = new Set(process.argv.slice(2));
 const LEGACY_PLAYWRIGHT = 'playwright-legacy@npm:playwright-core@1.29.2'; // Chromium 109.0.5414 = bản cuối chạy được trên Server 2012 R2
 // Playwright 1.29 trỏ CDN cũ (playwright.azureedge.net, đã ngừng) -> thử các mirror hiện tại.
+// (CI 30/11/2026: chỉ https://cdn.playwright.dev còn bản build 1041 = Chromium 109.)
 const LEGACY_HOSTS = [
+  'https://cdn.playwright.dev',
   'https://cdn.playwright.dev/dbazure/download/playwright',
   'https://playwright.download.prss.microsoft.com/dbazure/download/playwright',
-  'https://cdn.playwright.dev',
 ];
 
 const run = (cmd, env = {}) => {

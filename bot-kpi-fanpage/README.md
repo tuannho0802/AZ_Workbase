@@ -19,7 +19,29 @@ Máy văn phòng (Windows, Chromium đã đăng nhập FB A)
 FRONTEND Vercel: trang Báo cáo KPI Fanpage ───────┘  (thẻ "Bot quét Facebook": Online/Offline, Quét ngay, lịch sử)
 ```
 
-## Chạy 1 click (Windows)
+## Cài lên VPS chạy 24/7 (bộ cài .exe) — khuyên dùng
+
+Một file **`AZBotKpiFanpage-Setup.exe`** (tải ở GitHub Releases, tag `bot-v<phiên bản>`, hoặc Artifacts của workflow *Bot KPI Fanpage - bo cai Windows*).
+Chạy được trên **Windows Server 2012 R2 trở lên** (và Windows 8.1/10/11). VPS **không cần cài Node.js, Git hay Chrome**.
+
+1. RDP vào VPS, chạy `AZBotKpiFanpage-Setup.exe` (SmartScreen báo "Unknown publisher" vì chưa ký số: More info > Run anyway).
+2. Nhập **địa chỉ API backend** (`https://<backend>/api`) và **mã bí mật bot** (giống `FANPAGE_KPI_BOT_SECRET` trên Vercel).
+3. Trang cuối để nguyên ô **Đăng nhập Facebook ngay** > Finish. Cửa sổ trình duyệt mở ra, đăng nhập tài khoản theo dõi các Page; bot tự lưu và đóng cửa sổ.
+4. Mở web > Báo cáo KPI Fanpage: thẻ Bot hiện **Online**. Xong: có thể đăng xuất RDP, bot vẫn chạy.
+
+Bộ cài làm gì:
+- Chép bot vào `C:\Program Files\AZBotKpiFanpage` (kèm `node.exe` và Chromium). Windows 8.1 / Server 2012 R2 tự nhận **Chromium 109** (bản cuối chạy được trên hệ điều hành này), Windows mới dùng Chromium mới.
+- Tạo tác vụ **AZ Bot KPI Fanpage** chạy bằng **SYSTEM lúc khởi động máy** (không cần ai đăng nhập RDP), chạy ẩn, lỗi thì tự bật lại.
+- Dữ liệu ở `C:\ProgramData\AZBotKpiFanpage` (chỉ SYSTEM + Administrators đọc được): `bot.env` (cấu hình), `fb-session.json` (phiên đăng nhập Facebook), `logs\`. Nâng cấp / gỡ cài đặt **không** xoá thư mục này.
+
+Start Menu > **AZ Bot KPI Fanpage**: *Dang nhap Facebook* (khi web báo Facebook đăng xuất), *Kiem tra ket noi*, *Sua cau hinh*, *Xem log*, *Go cai dat*.
+Nâng cấp: chạy bộ cài bản mới đè lên (giữ cấu hình + đăng nhập). Cài im lặng: `AZBotKpiFanpage-Setup.exe /VERYSILENT /APIURL=https://<backend>/api /SECRET=<mã>`.
+
+Phát hành bản mới: tăng `version` trong `bot-kpi-fanpage/package.json`, commit lên `main` có chữ `[release-bot]` trong message. Workflow build, **cài thử thật trên Windows** (tác vụ SYSTEM phải gửi heartbeat, nâng cấp, gỡ) rồi mới tạo Release.
+
+> Đăng nhập Facebook nên làm **ngay trên VPS** (qua RDP) để Facebook thấy đúng IP sẽ dùng khi quét. IP VPS là IP datacenter nên Facebook có thể bắt xác minh thêm ở lần đầu; xác minh xong là dùng bình thường.
+
+## Chạy tay trên máy cá nhân (Windows)
 
 1. Cài [Node.js](https://nodejs.org) bản LTS (20 trở lên).
 2. Bấm đúp **`chay-bot.cmd`**. Lần đầu nó tự làm hết:
