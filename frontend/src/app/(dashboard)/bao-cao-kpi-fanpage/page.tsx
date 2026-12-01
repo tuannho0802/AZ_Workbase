@@ -9,6 +9,7 @@ import { LineChartOutlined, ReloadOutlined, SettingOutlined, TableOutlined } fro
 import type { ColumnsType } from 'antd/es/table';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { fanpageKpiApi, type FanpageKpiClip, type FanpageKpiRow } from '@/lib/api/fanpage-kpi.api';
+import { PostTitle } from '@/components/fanpage/PostTitle';
 import KpiSettingsModal from './KpiSettingsModal';
 import BotPanel from './BotPanel';
 import GrowthSection from './GrowthSection';
@@ -31,7 +32,8 @@ const clipColumns: ColumnsType<FanpageKpiClip> = [
   {
     title: 'Tiêu đề clip',
     dataIndex: 'title',
-    render: (t: string | null, c) => (c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{t || c.externalId}</a> : t || c.externalId),
+    // Cắt ~50 ký tự + "…", rê chuột xem đầy đủ, hashtag được tô màu (dùng chung với trang Fanpage).
+    render: (t: string | null, c) => <PostTitle text={t} href={c.url} fallback={c.externalId} />,
   },
   { title: 'Lượt xem', dataIndex: 'views', align: 'right', width: 100, render: (v: number, c) => c.viewsText ?? fmt(v) },
   { title: 'Thích', dataIndex: 'likes', align: 'right', width: 80, render: fmt },

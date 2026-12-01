@@ -10,6 +10,7 @@ import { useFanpageStatsGrowth, useFanpageStatsPosts, useFanpageStatsTopPosts } 
 import { fmtNum } from '@/lib/utils/fanpageMetrics';
 import { FanpageOutcomesCard } from './FanpageOutcomesCard';
 import { FanpageRankingsCard } from './FanpageRankingsCard';
+import { PostTitle } from './PostTitle';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 
 const { Text } = Typography;
@@ -69,9 +70,7 @@ export function FanpageStatsTab({ enabled, onOpenDetail }: Props) {
             key: 'post',
             render: (_: unknown, p) => (
                 <Space orientation="vertical" size={0}>
-                    <a href={p.url} target="_blank" rel="noopener noreferrer">
-                        {p.title || 'Mở bài đăng'}
-                    </a>
+                    <PostTitle text={p.title} href={p.url} fallback="Mở bài đăng" />
                     <a onClick={() => onOpenDetail(p.fanpageId)} style={{ fontSize: 12 }}>
                         {p.fanpageName}
                     </a>
