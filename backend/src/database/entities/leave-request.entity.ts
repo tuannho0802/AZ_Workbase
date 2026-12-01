@@ -51,8 +51,33 @@ export class LeaveRequest {
   id: number;
   
   // WHO
-  @Column({ name: 'requester_id', type: 'int', comment: 'Người xin nghỉ' })
-  requesterId: number;
+  // NULL = tài khoản người gửi đã bị XOÁ CỨNG (FK ON DELETE SET NULL, xem
+  // migration PreserveLeaveRequestsOfDeletedUsers1786515000000) - đơn vẫn giữ
+  // làm lịch sử, thông tin người gửi đọc từ các cột `requester_snapshot_*`.
+  @Column({ name: 'requester_id', type: 'int', nullable: true, comment: 'Người xin nghỉ (NULL = tài khoản đã bị xoá cứng)' })
+  requesterId: number | null;
+
+  // ── SNAPSHOT người gửi / người duyệt ──────────────────────────────────────
+  // Chụp lại lúc migration (backfill) và NGAY TRƯỚC khi xoá cứng tài khoản
+  // (`UsersService.hardDeleteUser()`), để Lịch sử duyệt / Thống kê vẫn hiện
+  // đúng tên, phòng ban và phạm vi duyệt sau khi user không còn trong DB.
+  @Column({ name: 'requester_snapshot_id', type: 'int', nullable: true, comment: 'ID gốc người gửi (giữ khi xoá cứng)' })
+  requesterSnapshotId: number | null;
+
+  @Column({ name: 'requester_snapshot_name', type: 'varchar', length: 255, nullable: true })
+  requesterSnapshotName: string | null;
+
+  @Column({ name: 'requester_snapshot_email', type: 'varchar', length: 255, nullable: true })
+  requesterSnapshotEmail: string | null;
+
+  @Column({ name: 'requester_snapshot_department_id', type: 'int', nullable: true })
+  requesterSnapshotDepartmentId: number | null;
+
+  @Column({ name: 'requester_snapshot_department_name', type: 'varchar', length: 255, nullable: true })
+  requesterSnapshotDepartmentName: string | null;
+
+  @Column({ name: 'approver_snapshot_name', type: 'varchar', length: 255, nullable: true })
+  approverSnapshotName: string | null;
   
   @Column({ 
     name: 'approver_id',
@@ -232,9 +257,10 @@ export class LeaveRequest {
   cancelledAt: Date | null;
   
   // RELATIONS
-  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  // SET NULL (trước đây CASCADE - xoá cứng user là mất luôn toàn bộ đơn nghỉ phép).
+  @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'requester_id' })
-  requester: User;
+  requester: User | null;
   
   @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'approver_id' })

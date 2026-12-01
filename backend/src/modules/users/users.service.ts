@@ -1613,7 +1613,7 @@ export class UsersService {
    * 4. Các FK đã tự khai `onDelete: 'SET NULL'`/`'CASCADE'` sẵn ở tầng DB
    *    (`customer.created_by_id`/`updated_by_id`, `deposit.created_by_id`,
    *    `customer_note.updated_by`, `customer_group_membership.updated_by`,
-   *    `leave_requests.approver_id`/`requester_id`, `link_group.primary_
+   *    `leave_requests.approver_id`/`requester_id` (SET NULL, có snapshot tên ở trên), `link_group.primary_
    *    manager_id`, `link_group_secondary_manager.*`, `link_group_content_
    *    staff.*`, `users.deleted_by_id`, `utms.primary_manager_id`/`created_by_id` = SET NULL, `utm_secondary_managers.user_id` = CASCADE / `added_by_id` = SET NULL) - KHÔNG cần xử lý tay, DB tự lo khi
    *    chạy lệnh DELETE cuối cùng.
@@ -1724,6 +1724,27 @@ export class UsersService {
 
       // 4. Xoá hẳn dòng user - các FK còn lại đã có onDelete SET NULL/CASCADE
       // sẵn ở tầng DB (xem JSDoc phía trên), tự động xử lý khi DELETE chạy.
+      // Giữ LỊCH SỬ nghỉ phép: chụp lại tên/email/phòng ban người gửi + tên người duyệt
+      // vào snapshot TRƯỚC khi xoá - FK requester_id/approver_id = SET NULL nên đơn còn
+      // nguyên (migration PreserveLeaveRequestsOfDeletedUsers1786515000000).
+      await manager.query(
+        `UPDATE leave_requests l
+           JOIN users u ON u.id = l.requester_id
+           LEFT JOIN departments d ON d.id = u.department_id
+            SET l.requester_snapshot_id = u.id,
+                l.requester_snapshot_name = u.name,
+                l.requester_snapshot_email = u.email,
+                l.requester_snapshot_department_id = u.department_id,
+                l.requester_snapshot_department_name = d.name
+          WHERE l.requester_id = ?`,
+        [targetId],
+      );
+      await manager.query(
+        `UPDATE leave_requests l JOIN users u ON u.id = l.approver_id
+            SET l.approver_snapshot_name = u.name
+          WHERE l.approver_id = ?`,
+        [targetId],
+      );
       await manager.query('DELETE FROM users WHERE id = ?', [targetId]);
     });
 

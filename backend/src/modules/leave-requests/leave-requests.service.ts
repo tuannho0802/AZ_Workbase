@@ -88,6 +88,31 @@ export class LeaveRequestsService {
    *         nhưng về tổ chức vẫn phải báo cáo Manager đó.
    * - scope khác (null/own/undefined) -> không được duyệt.
    */
+  /**
+   * Người gửi có thể đã bị XOÁ CỨNG (requester_id = NULL, `requester` = null) -
+   * khi đó đọc phòng ban/tên từ snapshot (`requester_snapshot_*`). User xoá MỀM
+   * vẫn join được nhờ `withDeleted`.
+   */
+  private requesterDeptId(r: LeaveRequest): number | null {
+    return r.requester?.departmentId ?? r.requesterSnapshotDepartmentId ?? null;
+  }
+
+  private requesterName(r: LeaveRequest): string {
+    return r.requester?.name ?? r.requesterSnapshotName ?? `#${r.requesterSnapshotId ?? '?'}`;
+  }
+
+  /** Chặn thao tác cần tài khoản người gửi còn tồn tại (sửa/duyệt - có trừ/hoàn phép năm). */
+  private assertRequesterExists(
+    r: LeaveRequest,
+    action: string,
+  ): asserts r is LeaveRequest & { requesterId: number } {
+    if (r.requesterId == null) {
+      throw new BadRequestException(
+        `Tài khoản người gửi đã bị xoá vĩnh viễn - không thể ${action} đơn này (đơn chỉ còn để xem lịch sử).`,
+      );
+    }
+  }
+
   private async isEligibleApprover(
     requesterDepartmentId: number | null,
     approverId: number,
@@ -366,6 +391,7 @@ export class LeaveRequestsService {
     if (!request) {
       throw new NotFoundException('Không tìm thấy đơn nghỉ phép');
     }
+    this.assertRequesterExists(request, 'sửa');
 
     if (
       request.status !== LeaveStatus.PENDING &&
@@ -377,11 +403,11 @@ export class LeaveRequestsService {
     }
 
     const allowed = await this.isEligibleApprover(
-      request.requester.departmentId,
+      this.requesterDeptId(request),
       editorId,
       editorRole,
       scope,
-      request.requester.leaveApproverId,
+      request.requester?.leaveApproverId ?? null,
     );
     if (!allowed) {
       throw new ForbiddenException(
@@ -545,11 +571,11 @@ export class LeaveRequestsService {
       viewerRole === Role.ADMIN ||
       scope === PermissionScope.ALL ||
       (await this.isEligibleApprover(
-        request.requester.departmentId,
+        this.requesterDeptId(request),
         viewerId,
         viewerRole,
         scope,
-        request.requester.leaveApproverId,
+        request.requester?.leaveApproverId ?? null,
       ));
 
     if (!isOwner && !canApproveOrView) {
@@ -688,7 +714,8 @@ export class LeaveRequestsService {
     } else {
       query.andWhere(
         new Brackets((qb) => {
-          qb.where('requester.departmentId IN (:...deptIds)', {
+          // COALESCE: người gửi đã bị xoá cứng (requester NULL) -> dùng phòng ban snapshot.
+          qb.where('COALESCE(requester.departmentId, leave.requesterSnapshotDepartmentId) IN (:...deptIds)', {
             deptIds: managedIds,
           }).orWhere('requester.leaveApproverId = :viewerId', { viewerId });
         }),
@@ -748,6 +775,9 @@ export class LeaveRequestsService {
           new Brackets((qb) => {
             qb.where('requester.name LIKE :like', { like })
               .orWhere('requester.email LIKE :like', { like })
+              // Người gửi đã bị xoá cứng: tìm theo tên/email snapshot.
+              .orWhere('leave.requesterSnapshotName LIKE :like', { like })
+              .orWhere('leave.requesterSnapshotEmail LIKE :like', { like })
               .orWhere('leave.reason LIKE :like', { like });
           }),
         );
@@ -756,7 +786,9 @@ export class LeaveRequestsService {
       }
     }
     if (opts.includeRequester && q.departmentId) {
-      query.andWhere('requester.departmentId = :filterDeptId', { filterDeptId: q.departmentId });
+      query.andWhere('COALESCE(requester.departmentId, leave.requesterSnapshotDepartmentId) = :filterDeptId', {
+        filterDeptId: q.departmentId,
+      });
     }
     if (q.leaveType) {
       query.andWhere('leave.leaveType = :filterLeaveType', { filterLeaveType: q.leaveType });
@@ -868,8 +900,17 @@ export class LeaveRequestsService {
             department: r.department
               ? { id: r.department.id, name: r.department.name, color: r.department.color }
               : null,
+            ...(r.deletedAt ? { deletedAt: r.deletedAt } : {}),
           }
-        : null,
+        : {
+            // Tài khoản đã bị xoá cứng -> dựng lại từ snapshot.
+            id: l.requesterSnapshotId ?? 0,
+            name: this.requesterName(l),
+            department: l.requesterSnapshotDepartmentId
+              ? { id: l.requesterSnapshotDepartmentId, name: l.requesterSnapshotDepartmentName ?? '', color: null }
+              : null,
+            deletedAt: 'purged',
+          },
     };
   }
 
@@ -926,7 +967,9 @@ export class LeaveRequestsService {
       .andWhere('leave.endDate >= :calFrom', { calFrom: q.fromDate });
     await this.applyApproverScope(query, viewerId, viewerRole, scope);
     if (q.departmentId) {
-      query.andWhere('requester.departmentId = :calDeptId', { calDeptId: q.departmentId });
+      query.andWhere('COALESCE(requester.departmentId, leave.requesterSnapshotDepartmentId) = :calDeptId', {
+        calDeptId: q.departmentId,
+      });
     }
     if (q.leaveType) {
       query.andWhere('leave.leaveType = :calLeaveType', { calLeaveType: q.leaveType });
@@ -1085,13 +1128,14 @@ export class LeaveRequestsService {
     if (request.status !== LeaveStatus.PENDING) {
       throw new BadRequestException('Can only approve pending requests');
     }
+    this.assertRequesterExists(request, 'duyệt');
 
     const allowed = await this.isEligibleApprover(
-      request.requester.departmentId,
+      this.requesterDeptId(request),
       approverId,
       userRole,
       scope,
-      request.requester.leaveApproverId,
+      request.requester?.leaveApproverId ?? null,
     );
     if (!allowed) {
       throw new ForbiddenException(
@@ -1129,7 +1173,7 @@ export class LeaveRequestsService {
       { status: LeaveStatus.PENDING },
       {
         status: LeaveStatus.APPROVED,
-        requester: { id: request.requesterId, name: request.requester.name },
+        requester: { id: request.requesterId ?? request.requesterSnapshotId, name: this.requesterName(request) },
         leaveType: request.leaveType,
         totalDays: request.totalDays,
       },
@@ -1163,11 +1207,11 @@ export class LeaveRequestsService {
     }
 
     const allowed = await this.isEligibleApprover(
-      request.requester.departmentId,
+      this.requesterDeptId(request),
       approverId,
       userRole,
       scope,
-      request.requester.leaveApproverId,
+      request.requester?.leaveApproverId ?? null,
     );
     if (!allowed) {
       throw new ForbiddenException(
@@ -1195,7 +1239,7 @@ export class LeaveRequestsService {
       { status: LeaveStatus.PENDING },
       {
         status: LeaveStatus.REJECTED,
-        requester: { id: request.requesterId, name: request.requester.name },
+        requester: { id: request.requesterId ?? request.requesterSnapshotId, name: this.requesterName(request) },
         rejectionReason,
       },
     );
@@ -1291,11 +1335,11 @@ export class LeaveRequestsService {
     }
 
     const allowed = await this.isEligibleApprover(
-      request.requester.departmentId,
+      this.requesterDeptId(request),
       actorId,
       actorRole,
       scope,
-      request.requester.leaveApproverId,
+      request.requester?.leaveApproverId ?? null,
     );
     if (!allowed) {
       throw new ForbiddenException('Bạn không có quyền xoá đơn của người này');
@@ -1321,7 +1365,8 @@ export class LeaveRequestsService {
     }
 
     let refundedDays = 0;
-    if (previousStatus === LeaveStatus.APPROVED) {
+    // requesterId NULL = tài khoản đã bị xoá cứng -> không còn số dư phép để hoàn.
+    if (previousStatus === LeaveStatus.APPROVED && request.requesterId != null) {
       const leaveTypeRow = await this.leaveTypesService.getByCode(request.leaveType);
       if (leaveTypeRow?.deductsAnnualBalance) {
         await this.userRepo.increment(
@@ -1341,7 +1386,7 @@ export class LeaveRequestsService {
       { status: previousStatus, cancelledAt: null },
       {
         status: LeaveStatus.CANCELLED,
-        requester: { id: request.requesterId, name: request.requester.name },
+        requester: { id: request.requesterId ?? request.requesterSnapshotId, name: this.requesterName(request) },
         leaveType: request.leaveType,
         totalDays: request.totalDays,
         refundedDays,
@@ -1370,11 +1415,11 @@ export class LeaveRequestsService {
     }
 
     const allowed = await this.isEligibleApprover(
-      request.requester.departmentId,
+      this.requesterDeptId(request),
       actorId,
       actorRole,
       scope,
-      request.requester.leaveApproverId,
+      request.requester?.leaveApproverId ?? null,
     );
     if (!allowed) {
       throw new ForbiddenException('Bạn không có quyền xoá đơn của người này');
@@ -1411,7 +1456,7 @@ export class LeaveRequestsService {
       'leave_request',
       requestId,
       {
-        requester: { id: request.requesterId, name: request.requester.name },
+        requester: { id: request.requesterId ?? request.requesterSnapshotId, name: this.requesterName(request) },
         leaveType: request.leaveType,
         startDate: request.startDate,
         endDate: request.endDate,

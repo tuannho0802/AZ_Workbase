@@ -483,6 +483,18 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
       );
     });
 
+    it('nguoi gui da bi XOA CUNG (requesterId NULL) -> khong duyet duoc, khong dung balance', async () => {
+      mockLeaveRepo.findOne.mockResolvedValue({
+        ...pendingRequest(Role.EMPLOYEE, 1),
+        requesterId: null,
+        requester: null,
+        requesterSnapshotId: 7,
+        requesterSnapshotName: 'Nhan vien cu',
+      });
+      await expect(service.approve(1, 1, Role.ADMIN, 'all')).rejects.toThrow(/xoá vĩnh viễn/);
+      expect(mockLeaveRepo.save).not.toHaveBeenCalled();
+    });
+
     it('nguoi xin nghi la ADMIN: admin khac duyet duoc', async () => {
       mockLeaveRepo.findOne.mockResolvedValue(pendingRequest(Role.ADMIN, null));
       mockLeaveRepo.save.mockImplementation((r: any) => Promise.resolve(r));
@@ -922,7 +934,7 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
       expect(qb.where).toHaveBeenCalledWith('leave.status IN (:...statuses)', {
         statuses: [LeaveStatus.PENDING, LeaveStatus.APPROVED, LeaveStatus.REJECTED],
       });
-      expect(qb.andWhere).toHaveBeenCalledWith('requester.departmentId = :calDeptId', { calDeptId: 3 });
+      expect(qb.andWhere).toHaveBeenCalledWith('COALESCE(requester.departmentId, leave.requesterSnapshotDepartmentId) = :calDeptId', { calDeptId: 3 });
       expect(qb.andWhere).toHaveBeenCalledWith('leave.leaveType = :calLeaveType', { calLeaveType: 'sick' });
     });
 
@@ -998,7 +1010,7 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
       const qb = buildPagedQb();
       await service.findPendingPaged(1, Role.ADMIN, null, { search: 'an', departmentId: 3, leaveType: 'sick', status: 'approved' });
       const sqls = qb.andWhere.mock.calls.map((c: any[]) => (typeof c[0] === 'string' ? c[0] : 'BRACKETS'));
-      expect(sqls).toEqual(expect.arrayContaining(['BRACKETS', 'requester.departmentId = :filterDeptId', 'leave.leaveType = :filterLeaveType']));
+      expect(sqls).toEqual(expect.arrayContaining(['BRACKETS', 'COALESCE(requester.departmentId, leave.requesterSnapshotDepartmentId) = :filterDeptId', 'leave.leaveType = :filterLeaveType']));
       expect(sqls).not.toContain('leave.status = :filterStatus');
     });
 

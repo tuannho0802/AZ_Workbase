@@ -12,6 +12,7 @@ describe('LeaveRequestsStatsService', () => {
   const qbMock = (result: any[]) => {
     const qb: any = {
       innerJoin: jest.fn().mockReturnThis(),
+      withDeleted: jest.fn().mockReturnThis(),
       leftJoin: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -102,9 +103,9 @@ describe('LeaveRequestsStatsService', () => {
     leaveRepo.createQueryBuilder.mockReturnValue(lqb);
     userRepo.createQueryBuilder.mockReturnValue(uqb);
     await service.getStats({ ...query, departmentId: 3, leaveType: 'sick', requesterId: 9 }, 1, 'admin', null);
-    expect(lqb.andWhere).toHaveBeenCalledWith('requester.departmentId = :statsDeptId', { statsDeptId: 3 });
+    expect(lqb.andWhere).toHaveBeenCalledWith('COALESCE(requester.departmentId, leave.requesterSnapshotDepartmentId) = :statsDeptId', { statsDeptId: 3 });
     expect(lqb.andWhere).toHaveBeenCalledWith('leave.leaveType = :statsLeaveType', { statsLeaveType: 'sick' });
-    expect(lqb.andWhere).toHaveBeenCalledWith('leave.requesterId = :statsRequesterId', { statsRequesterId: 9 });
+    expect(lqb.andWhere).toHaveBeenCalledWith('COALESCE(leave.requesterId, leave.requesterSnapshotId) = :statsRequesterId', { statsRequesterId: 9 });
     expect(uqb.andWhere).toHaveBeenCalledWith('user.departmentId = :statsDeptId', { statsDeptId: 3 });
     expect(uqb.andWhere).toHaveBeenCalledWith('user.id = :statsRequesterId', { statsRequesterId: 9 });
   });
@@ -133,6 +134,7 @@ describe('LeaveRequestsStatsService', () => {
   describe('getRequests (Mini Table drill-down)', () => {
     const entityQb = (result: any[]) => {
       const qb: any = {
+        withDeleted: jest.fn().mockReturnThis(),
         leftJoinAndSelect: jest.fn().mockReturnThis(),
         loadRelationCountAndMap: jest.fn().mockReturnThis(),
         whereInIds: jest.fn().mockReturnThis(),
@@ -194,12 +196,29 @@ describe('LeaveRequestsStatsService', () => {
       leaveRepo.createQueryBuilder.mockReturnValue(qb);
       const r = await service.getExportRequests({ ...query, departmentId: 2 }, 5, 'manager', 'department');
       expect(leaveSvc.applyApproverScope).toHaveBeenCalledWith(qb, 5, 'manager', 'department');
-      expect(qb.andWhere).toHaveBeenCalledWith('requester.departmentId = :statsDeptId', { statsDeptId: 2 });
+      expect(qb.andWhere).toHaveBeenCalledWith('COALESCE(requester.departmentId, leave.requesterSnapshotDepartmentId) = :statsDeptId', { statsDeptId: 2 });
       expect(qb.leftJoin).toHaveBeenCalledWith('leave.approver', 'approver');
       expect(r[0]).toMatchObject({
         id: 9, requesterId: 1, requesterName: 'An', departmentName: 'Sales', approverName: 'Sếp',
         rejectionReason: 'Bận', totalDays: 2,
       });
     });
+  });
+
+  it('giữ đơn của nhân viên đã bị xoá MỀM (withDeleted) và xoá CỨNG (dùng snapshot)', async () => {
+    const qb = qbMock([
+      leave({ id: 1, requester: { id: 1, name: 'An', departmentId: 1, deletedAt: new Date(), department: { id: 1, name: 'Sales' } } }),
+      leave({
+        id: 2, requesterId: null, requester: null, requesterSnapshotId: 8, requesterSnapshotName: 'Bình',
+        requesterSnapshotDepartmentId: 4, requesterSnapshotDepartmentName: 'Kế toán',
+      }),
+    ]);
+    qb.addSelect = jest.fn().mockReturnThis();
+    leaveRepo.createQueryBuilder.mockReturnValue(qb);
+    const r = await service.getExportRequests(query, 5, 'admin', 'all');
+    expect(qb.withDeleted).toHaveBeenCalled();
+    expect(qb.innerJoin).not.toHaveBeenCalled();
+    expect(r[0]).toMatchObject({ requesterId: 1, requesterName: 'An (đã xoá)', departmentName: 'Sales' });
+    expect(r[1]).toMatchObject({ requesterId: 8, requesterName: 'Bình (đã xoá)', departmentName: 'Kế toán' });
   });
 });

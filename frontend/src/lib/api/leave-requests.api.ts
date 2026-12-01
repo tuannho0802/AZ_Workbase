@@ -20,7 +20,15 @@ export interface LeaveRequest {
   isSupplementary: boolean;
   rejectionReason: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
-  requesterId?: number;
+  /** NULL = tài khoản người gửi đã bị XOÁ CỨNG - thông tin lấy từ `requesterSnapshot*`. */
+  requesterId?: number | null;
+  requesterSnapshotId?: number | null;
+  requesterSnapshotName?: string | null;
+  requesterSnapshotEmail?: string | null;
+  requesterSnapshotDepartmentId?: number | null;
+  requesterSnapshotDepartmentName?: string | null;
+  /** Tên người duyệt chụp lại khi tài khoản người duyệt bị xoá cứng. */
+  approverSnapshotName?: string | null;
   requester: {
     id: number;
     name: string;
@@ -63,22 +71,51 @@ export const DELETED_USER_NAME = 'Tài khoản đã xoá';
  * chỗ "Tài khoản đã xoá" để MỌI màn hình đọc `requester.name/email/department` không bị crash.
  * (Lỗi thật 01/12/2026: trang Lịch sử phê duyệt trắng trang "Cannot read properties of null (reading 'email')".)
  */
-export function normalizeLeave<T extends { requester?: unknown; requesterId?: number }>(r: T): T {
-  if (!r || (r.requester && typeof r.requester === 'object')) return r;
-  return {
-    ...r,
-    requester: { id: r.requesterId ?? 0, name: DELETED_USER_NAME, email: '', department: undefined, deletedAt: 'unknown' },
-  };
+type LeaveLike = {
+  requester?: unknown;
+  requesterId?: number | null;
+  requesterSnapshotId?: number | null;
+  requesterSnapshotName?: string | null;
+  requesterSnapshotEmail?: string | null;
+  requesterSnapshotDepartmentId?: number | null;
+  requesterSnapshotDepartmentName?: string | null;
+  approver?: unknown;
+  approverId?: number | null;
+  approverSnapshotName?: string | null;
+};
+
+export function normalizeLeave<T extends LeaveLike>(r: T): T {
+  if (!r) return r;
+  let out = r;
+  if (!(r.requester && typeof r.requester === 'object')) {
+    // Tài khoản đã bị xoá cứng -> dựng lại người gửi từ snapshot (BE lưu lúc xoá).
+    const deptId = r.requesterSnapshotDepartmentId;
+    out = {
+      ...out,
+      requester: {
+        id: r.requesterSnapshotId ?? r.requesterId ?? 0,
+        name: r.requesterSnapshotName || DELETED_USER_NAME,
+        email: r.requesterSnapshotEmail ?? '',
+        department: deptId ? { id: deptId, name: r.requesterSnapshotDepartmentName ?? '' } : undefined,
+        deletedAt: 'purged',
+      },
+    };
+  }
+  if (!r.approver && r.approverSnapshotName) {
+    // Người duyệt đã bị xoá cứng -> vẫn hiện tên đã chụp lại.
+    out = { ...out, approver: { id: r.approverId ?? 0, name: r.approverSnapshotName, deletedAt: 'purged' } };
+  }
+  return out;
 }
 
 /** Người gửi đã bị xoá tài khoản? */
 export const isDeletedRequester = (r: { requester?: { deletedAt?: string | null } | null } | null | undefined): boolean =>
   !r?.requester || !!r.requester.deletedAt;
 
-const normalizeList = <T extends { requester?: unknown; requesterId?: number }>(list: unknown): T[] =>
+const normalizeList = <T extends LeaveLike>(list: unknown): T[] =>
   Array.isArray(list) ? (list as T[]).map(normalizeLeave) : [];
 
-const normalizePaged = <T extends { requester?: unknown; requesterId?: number }>(res: LeaveWeekModeResponse<T>): LeaveWeekModeResponse<T> =>
+const normalizePaged = <T extends LeaveLike>(res: LeaveWeekModeResponse<T>): LeaveWeekModeResponse<T> =>
   res && Array.isArray(res.data) ? { ...res, data: res.data.map(normalizeLeave) } : res;
 
 export interface LeaveListFilters {
@@ -177,7 +214,7 @@ export const leaveRequestsApi = {
       Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== ''),
     );
     const res = await axiosInstance.get<LeaveStatsRequestsResponse>('/leave-requests/stats/requests', { params });
-    return res.data;
+    return res.data && Array.isArray(res.data.data) ? { ...res.data, data: res.data.data.map(normalizeLeave) } : res.data;
   },
 
   async create(data: {

@@ -15,4 +15,23 @@ describe('normalizeLeave - người gửi đã bị xoá tài khoản', () => {
         expect(isDeletedRequester(ok as never)).toBe(false);
         expect(isDeletedRequester({ requester: { deletedAt: '2026-11-20T00:00:00.000Z' } })).toBe(true);
     });
+    it('người gửi bị XOÁ CỨNG (requesterId null) -> dựng lại từ snapshot; người duyệt xoá cứng -> tên snapshot', () => {
+        const r = normalizeLeave({
+            id: 3,
+            requesterId: null,
+            requester: null,
+            requesterSnapshotId: 41,
+            requesterSnapshotName: 'Bình',
+            requesterSnapshotEmail: 'binh@x.vn',
+            requesterSnapshotDepartmentId: 4,
+            requesterSnapshotDepartmentName: 'Kế toán',
+            approverId: null,
+            approver: null,
+            approverSnapshotName: 'Sếp cũ',
+        });
+        expect(r.requester).toMatchObject({ id: 41, name: 'Bình', email: 'binh@x.vn', department: { id: 4, name: 'Kế toán' } });
+        expect(r.approver).toMatchObject({ name: 'Sếp cũ' });
+        expect(isDeletedRequester(r as never)).toBe(true);
+    });
 });
+

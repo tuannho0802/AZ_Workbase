@@ -125,6 +125,7 @@ export class LeaveRequestsStatsService {
 
     const entities = await this.leaveRepo
       .createQueryBuilder('leave')
+      .withDeleted() // người gửi/người duyệt đã xoá mềm vẫn join được
       .leftJoinAndSelect('leave.requester', 'requester')
       .leftJoinAndSelect('requester.department', 'department')
       .leftJoinAndSelect('leave.approver', 'approver')
@@ -158,20 +159,21 @@ export class LeaveRequestsStatsService {
       'leave.createdAt',
       'approver.id',
       'approver.name',
+      'leave.approverSnapshotName',
     ]);
     const entities = await qb.getMany();
     return entities.map((l) => ({
       id: l.id,
-      requesterId: l.requesterId,
-      requesterName: l.requester?.name ?? `#${l.requesterId}`,
-      departmentName: l.requester?.department?.name ?? null,
+      requesterId: l.requesterId ?? l.requesterSnapshotId ?? 0,
+      requesterName: requesterNameOf(l),
+      departmentName: l.requester?.department?.name ?? (l.requester ? null : l.requesterSnapshotDepartmentName),
       leaveType: l.leaveType,
       status: l.status,
       startDate: l.startDate,
       endDate: l.endDate,
       totalDays: Number(l.totalDays) || 0,
       isSupplementary: !!l.isSupplementary,
-      approverName: l.approver?.name ?? null,
+      approverName: l.approver?.name ?? l.approverSnapshotName ?? null,
       rejectionReason: l.rejectionReason ?? null,
       createdAt: l.createdAt,
     }));
@@ -192,7 +194,10 @@ export class LeaveRequestsStatsService {
     const to = range.to.slice(0, 10);
     const qb = this.leaveRepo
       .createQueryBuilder('leave')
-      .innerJoin('leave.requester', 'requester')
+      // Gồm cả đơn của nhân viên đã bị xoá MỀM (withDeleted) và xoá CỨNG (requester NULL ->
+      // dùng snapshot) - lịch sử nghỉ phép không được biến mất khi xoá tài khoản.
+      .withDeleted()
+      .leftJoin('leave.requester', 'requester')
       .leftJoin('requester.department', 'department')
       .select([
         'leave.id',
@@ -203,9 +208,14 @@ export class LeaveRequestsStatsService {
         'leave.endDate',
         'leave.totalDays',
         'leave.isSupplementary',
+        'leave.requesterSnapshotId',
+        'leave.requesterSnapshotName',
+        'leave.requesterSnapshotDepartmentId',
+        'leave.requesterSnapshotDepartmentName',
         'requester.id',
         'requester.name',
         'requester.departmentId',
+        'requester.deletedAt',
         'department.id',
         'department.name',
       ])
@@ -218,9 +228,17 @@ export class LeaveRequestsStatsService {
       .andWhere('leave.endDate >= :statsFrom', { statsFrom: from });
 
     await this.leaveRequestsService.applyApproverScope(qb, viewerId, viewerRole, scope);
-    if (q.departmentId) qb.andWhere('requester.departmentId = :statsDeptId', { statsDeptId: q.departmentId });
+    if (q.departmentId) {
+      qb.andWhere('COALESCE(requester.departmentId, leave.requesterSnapshotDepartmentId) = :statsDeptId', {
+        statsDeptId: q.departmentId,
+      });
+    }
     if (q.leaveType) qb.andWhere('leave.leaveType = :statsLeaveType', { statsLeaveType: q.leaveType });
-    if (q.requesterId) qb.andWhere('leave.requesterId = :statsRequesterId', { statsRequesterId: q.requesterId });
+    if (q.requesterId) {
+      qb.andWhere('COALESCE(leave.requesterId, leave.requesterSnapshotId) = :statsRequesterId', {
+        statsRequesterId: q.requesterId,
+      });
+    }
     return qb;
   }
 
@@ -235,10 +253,10 @@ export class LeaveRequestsStatsService {
     const entities = await qb.getMany();
     return entities.map((l) => ({
       id: l.id,
-      requesterId: l.requesterId,
-      requesterName: l.requester?.name ?? `#${l.requesterId}`,
-      departmentId: l.requester?.departmentId ?? null,
-      departmentName: l.requester?.department?.name ?? null,
+      requesterId: l.requesterId ?? l.requesterSnapshotId ?? 0,
+      requesterName: requesterNameOf(l),
+      departmentId: l.requester ? (l.requester.departmentId ?? null) : l.requesterSnapshotDepartmentId,
+      departmentName: l.requester?.department?.name ?? (l.requester ? null : l.requesterSnapshotDepartmentName),
       leaveType: l.leaveType,
       status: l.status,
       startDate: l.startDate,
@@ -273,4 +291,10 @@ export class LeaveRequestsStatsService {
       departmentName: u.department?.name ?? null,
     }));
   }
+}
+
+/** Tên người gửi: user còn (kể cả xoá mềm, có hậu tố) -> snapshot khi đã xoá cứng. */
+function requesterNameOf(l: LeaveRequest): string {
+  if (l.requester) return l.requester.deletedAt ? `${l.requester.name} (đã xoá)` : l.requester.name;
+  return `${l.requesterSnapshotName ?? `#${l.requesterSnapshotId ?? '?'}`} (đã xoá)`;
 }
