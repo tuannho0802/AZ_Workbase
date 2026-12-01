@@ -12,7 +12,7 @@ describe('normalizeLeave - người gửi đã bị xoá tài khoản', () => {
     it('requester bình thường -> giữ nguyên; BE trả deletedAt -> nhận ra đã xoá', () => {
         const ok = { id: 2, requester: { id: 5, name: 'Lan', email: 'lan@x.vn' } };
         expect(normalizeLeave(ok)).toBe(ok);
-        expect(isDeletedRequester(ok)).toBe(false);
+        expect(isDeletedRequester(ok as never)).toBe(false);
         expect(isDeletedRequester({ requester: { deletedAt: '2026-11-20T00:00:00.000Z' } })).toBe(true);
     });
 });
