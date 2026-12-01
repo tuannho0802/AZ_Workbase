@@ -53,10 +53,15 @@ export const useCreatePeriodicTaskStatus = () => {
 
 export const useUpdatePeriodicTaskStatus = () => {
   const invalidate = useInvalidatePeriodicTaskStatuses();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: UpdatePeriodicTaskStatusPayload }) =>
       periodicTaskStatusesApi.update(id, data),
-    onSuccess: invalidate,
+    onSuccess: (saved) => {
+      invalidate();
+      // BE vừa tự điền log giờ từ lịch sử (bật "Ghi log thời gian") -> tải lại danh sách Task để cột giờ hiện ngay.
+      if ((saved?.backfilledLogs ?? 0) > 0) void queryClient.invalidateQueries({ queryKey: ['periodic-tasks'] });
+    },
   });
 };
 

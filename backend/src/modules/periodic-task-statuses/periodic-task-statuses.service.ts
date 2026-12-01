@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PeriodicTaskStatus } from '../../database/entities/periodic-task-status.entity';
@@ -6,6 +6,7 @@ import { PeriodicTask } from '../../database/entities/periodic-task.entity';
 import { CreatePeriodicTaskStatusDto } from './dto/create-periodic-task-status.dto';
 import { UpdatePeriodicTaskStatusDto } from './dto/update-periodic-task-status.dto';
 import { AuditService } from '../audit/audit.service';
+import { backfillStatusLogsFromAudit } from './status-log-backfill';
 
 /**
  * PeriodicTaskStatusesService - CRUD "Trạng thái Công việc định kỳ", mirror
@@ -22,6 +23,8 @@ import { AuditService } from '../audit/audit.service';
  */
 @Injectable()
 export class PeriodicTaskStatusesService {
+  private readonly logger = new Logger(PeriodicTaskStatusesService.name);
+
   constructor(
     @InjectRepository(PeriodicTaskStatus)
     private readonly statusRepo: Repository<PeriodicTaskStatus>,
@@ -82,9 +85,14 @@ export class PeriodicTaskStatusesService {
     return saved;
   }
 
-  async update(id: number, dto: UpdatePeriodicTaskStatusDto, callerId?: number): Promise<PeriodicTaskStatus> {
+  async update(
+    id: number,
+    dto: UpdatePeriodicTaskStatusDto,
+    callerId?: number,
+  ): Promise<PeriodicTaskStatus & { backfilledLogs?: number }> {
     const status = await this.findOne(id);
     const before = { ...status };
+    const wasLogged = !!(status.isTimeTracked || status.isDoneState);
 
     if (dto.name !== undefined) status.name = dto.name;
     if (dto.description !== undefined) status.description = dto.description ?? null;
@@ -99,6 +107,19 @@ export class PeriodicTaskStatusesService {
     const saved = await this.statusRepo.save(status);
     if (callerId) {
       this.auditService.logActionAsync(callerId, 'UPDATE_PERIODIC_TASK_STATUS', 'periodic_task_status', saved.id, before, saved);
+    }
+
+    // Vừa BẬT ghi log giờ (hoặc vừa đánh dấu "Tính là hoàn thành" - luôn ghi giờ) -> tự điền các lần Task từng
+    // chuyển sang trạng thái này TỪ LỊCH SỬ AUDIT, để cột giờ hiện đúng ngay cả với thao tác trước lúc bật.
+    if (!wasLogged && (saved.isTimeTracked || saved.isDoneState)) {
+      try {
+        const n = await backfillStatusLogsFromAudit(this.statusRepo.manager, [saved.id]);
+        if (n) this.logger.log(`[Status #${saved.id}] Bổ sung ${n} mốc giờ từ lịch sử audit`);
+        return Object.assign(saved, { backfilledLogs: n });
+      } catch (err) {
+        // Chỉ là dữ liệu bổ sung - lỗi không làm hỏng thao tác lưu trạng thái.
+        this.logger.warn(`Không tự điền được log giờ từ lịch sử: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
     return saved;
   }

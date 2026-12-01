@@ -20,6 +20,7 @@ describe('PeriodicTaskStatusesService', () => {
     create: jest.fn(),
     save: jest.fn(),
     manager: {
+      query: jest.fn(),
       transaction: jest.fn(async (cb: (manager: typeof mockTransactionManager) => Promise<void>) => {
         await cb(mockTransactionManager);
       }),
@@ -157,6 +158,34 @@ describe('PeriodicTaskStatusesService', () => {
       expect(result.color).toBe('#000000');
       expect(result.isDoneState).toBe(true);
       expect(result.code).toBe('not_started');
+    });
+
+    it('vừa BẬT ghi log giờ -> tự điền log từ lịch sử audit (status_changed + created) của đúng trạng thái đó', async () => {
+      const status: any = { id: 3, code: 'in_review', name: 'Xem xét', isTimeTracked: false, isDoneState: false };
+      mockStatusRepo.findOne.mockResolvedValue(status);
+      mockStatusRepo.save.mockImplementation((s) => Promise.resolve(s));
+      mockStatusRepo.manager.query.mockResolvedValueOnce({ affectedRows: 5 }).mockResolvedValueOnce({ affectedRows: 1 });
+
+      const r = await service.update(3, { isTimeTracked: true });
+
+      expect(mockStatusRepo.manager.query).toHaveBeenCalledTimes(2);
+      const [sql1, params1] = mockStatusRepo.manager.query.mock.calls[0];
+      expect(sql1).toContain("a.action = 'status_changed'");
+      expect(sql1).toContain('NOT EXISTS');
+      expect(params1).toEqual([[3]]);
+      expect(mockStatusRepo.manager.query.mock.calls[1][0]).toContain("a.action = 'created'");
+      expect(r.backfilledLogs).toBe(6);
+    });
+
+    it('đã bật sẵn / đổi field khác -> KHÔNG chạy lại backfill; lỗi backfill không làm hỏng việc lưu', async () => {
+      mockStatusRepo.save.mockImplementation((s) => Promise.resolve(s));
+      mockStatusRepo.findOne.mockResolvedValue({ id: 3, isTimeTracked: true, isDoneState: false });
+      await service.update(3, { name: 'Review' });
+      expect(mockStatusRepo.manager.query).not.toHaveBeenCalled();
+
+      mockStatusRepo.findOne.mockResolvedValue({ id: 4, isTimeTracked: false, isDoneState: false });
+      mockStatusRepo.manager.query.mockRejectedValueOnce(new Error('db down'));
+      await expect(service.update(4, { isTimeTracked: true })).resolves.toMatchObject({ id: 4, isTimeTracked: true });
     });
 
     it('cấu hình Tình trạng: lưu nhãn + màu; nhãn rỗng/khoảng trắng -> NULL (tự động theo deadline)', async () => {

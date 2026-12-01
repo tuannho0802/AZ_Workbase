@@ -63,8 +63,9 @@ export const periodicTaskStatusesApi = {
     return response.data;
   },
 
-  update: async (id: number, data: UpdatePeriodicTaskStatusPayload): Promise<PeriodicTaskStatus> => {
-    const response = await axiosInstance.patch<PeriodicTaskStatus>(`/periodic-task-statuses/${id}`, data);
+  /** `backfilledLogs`: số mốc giờ BE vừa tự điền từ lịch sử audit (khi vừa bật "Ghi log thời gian"). */
+  update: async (id: number, data: UpdatePeriodicTaskStatusPayload): Promise<PeriodicTaskStatus & { backfilledLogs?: number }> => {
+    const response = await axiosInstance.patch<PeriodicTaskStatus & { backfilledLogs?: number }>(`/periodic-task-statuses/${id}`, data);
     return response.data;
   },
 

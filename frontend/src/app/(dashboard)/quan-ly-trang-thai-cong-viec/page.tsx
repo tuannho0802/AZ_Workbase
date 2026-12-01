@@ -132,8 +132,13 @@ export default function PeriodicTaskStatusesPage() {
                 updateMutation.mutate(
                     { id: editingStatus.id, data: rest },
                     {
-                        onSuccess: () => {
-                            message.success('Đã cập nhật trạng thái');
+                        onSuccess: (saved) => {
+                            const n = saved?.backfilledLogs ?? 0;
+                            message.success(
+                                n > 0
+                                    ? `Đã cập nhật trạng thái - tự điền ${n} mốc giờ từ lịch sử thay đổi của Task`
+                                    : 'Đã cập nhật trạng thái',
+                            );
                             setModalOpen(false);
                         },
                         onError: (err: any) => {
