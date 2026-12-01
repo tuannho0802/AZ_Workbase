@@ -28,6 +28,7 @@ import { TaskCardDensity, TaskMiniCard } from './TaskMiniCard';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { getChecklistProgress } from '@/lib/utils/checklistProgress';
 import { TaskActionsBar, TaskActionsBarProps } from './TaskActionsBar';
+import { TaskFeedbackButton } from './TaskFeedbackButton';
 import { TaskChainInfo } from '@/lib/utils/taskLinkChains';
 
 const { Text } = Typography;
@@ -401,6 +402,9 @@ function KanbanCard({
                 chainInfo={chainInfo}
                 resolveChainTask={resolveChainTask}
                 extra={
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                    {/* Thẻ thu gọn không có thanh nút -> vẫn thấy/bấm được Feedback (chỉ khi đã có feedback). */}
+                    {density === 'mini' && (task.feedbackCount ?? 0) > 0 && <TaskFeedbackButton task={task} type="text" stopDrag />}
                     <Tooltip title={density === 'mini' ? 'Mở rộng' : 'Thu gọn'}>
                         <Button
                             type="text"
@@ -414,6 +418,7 @@ function KanbanCard({
                             }}
                         />
                     </Tooltip>
+                    </span>
                 }
                 footer={
                     density === 'mini' ? undefined : <TaskActionsBar
@@ -433,6 +438,8 @@ function KanbanCard({
                         unlockLoading={actions.isUnlocking(task.id)}
                         wrap
                         iconOnly={iconActions}
+                        showFeedback
+                        stopDrag
                     />
                 }
             />

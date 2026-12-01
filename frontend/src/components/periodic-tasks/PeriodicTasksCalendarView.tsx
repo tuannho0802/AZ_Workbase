@@ -4,7 +4,8 @@ import { ChainAssigneeText, type ChainTaskRef } from './TaskTitlePill';
 import { TaskAssignees } from './TaskAssignees';
 import { useMemo, useState } from 'react';
 import { Calendar, Tag, Tooltip, Badge, Typography } from 'antd';
-import { FlagFilled, LinkOutlined } from '@ant-design/icons';
+import { FlagFilled, LinkOutlined, MessageOutlined } from '@ant-design/icons';
+import { TaskFeedbackButton } from './TaskFeedbackButton';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import { PeriodicTask, PERIOD_TYPE_LABELS } from '@/lib/api/periodic-tasks.api';
@@ -112,6 +113,19 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                                             <strong style={{ fontSize: 13 }}>Ghi chú:</strong> <LinkifiedText text={task.note ?? ''} linkColor="#69b1ff" />
                                         </div>
                                     )}
+                                    {(task.feedbackCount ?? 0) > 0 && task.latestFeedbacks?.[0] && (
+                                        <div style={{ fontSize: 12, marginTop: 4, borderTop: '1px solid rgba(255,255,255,0.2)', paddingTop: 4, maxWidth: 240, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                            <strong style={{ fontSize: 13 }}>
+                                                <MessageOutlined /> Feedback ({task.feedbackCount}):
+                                            </strong>{' '}
+                                            <b>{task.latestFeedbacks[0].user.name}</b> · {dayjs(task.latestFeedbacks[0].createdAt).format('HH:mm DD/MM')}
+                                            <div>
+                                                {task.latestFeedbacks[0].content.length > 160
+                                                    ? `${task.latestFeedbacks[0].content.slice(0, 160)}…`
+                                                    : task.latestFeedbacks[0].content}
+                                            </div>
+                                        </div>
+                                    )}
                                     {chain && resolveChainTask && (
                                         <div style={{ fontSize: 12, marginTop: 4, borderTop: '1px solid rgba(255,255,255,0.2)', paddingTop: 4 }}>
                                             <LinkOutlined /> Chuỗi liên kết ({chain.memberIds.length} Công việc):
@@ -153,6 +167,11 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                             >
                                 {overdue && <FlagFilled style={{ marginRight: 3, fontSize: 10, color: '#ff4d4f' }} />}
                                 {chain && <LinkOutlined style={{ marginRight: 3, fontSize: 10 }} />}
+                                {(task.feedbackCount ?? 0) > 0 && (
+                                    <span style={{ marginRight: 4, fontSize: 10, fontWeight: 600 }} aria-label={`${task.feedbackCount} feedback`}>
+                                        <MessageOutlined style={{ fontSize: 10 }} /> {task.feedbackCount}
+                                    </span>
+                                )}
                                 {task.title}
                             </Tag>
                         </Tooltip>
@@ -228,7 +247,10 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                                             {overdue && <FlagFilled style={{ marginRight: 4, color: '#ff4d4f' }} />}
                                             {task.title}
                                         </Text>
-                                        {task.status && <Tag color={resolveEntityColor(task.status.color)} style={{ margin: 0, flex: 'none' }}>{task.status.name}</Tag>}
+                                        <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flex: 'none' }}>
+                                            <TaskFeedbackButton task={task} />
+                                            {task.status && <Tag color={resolveEntityColor(task.status.color)} style={{ margin: 0 }}>{task.status.name}</Tag>}
+                                        </span>
                                     </div>
                                     <div style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)', marginTop: 2 }}>
                                         {task.primaryAssignee?.name ?? `#${task.primaryAssigneeId}`} · {PERIOD_TYPE_LABELS[task.periodType]} · {dayjs(task.periodStartDate).format('DD/MM')} → {dayjs(task.periodEndDate).format('DD/MM')}

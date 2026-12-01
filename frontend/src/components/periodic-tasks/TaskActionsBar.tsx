@@ -1,5 +1,6 @@
 'use client';
 
+import { TaskFeedbackButton } from './TaskFeedbackButton';
 import { App, Button, Space, Tooltip, Popconfirm } from 'antd';
 import {
     ApartmentOutlined,
@@ -155,6 +156,10 @@ export interface TaskActionsBarProps {
      * truyền `OverdueMarkButtonView` để không gọi API. Chỉ được gọi khi `canApprove`.
      */
     renderOverdue?: (task: PeriodicTask, size: 'small' | 'middle', iconOnly: boolean) => React.ReactNode;
+    /** Hiện nút Feedback gọn (icon + số feedback) - dùng ở view KHÔNG có cột Feedback (Kanban...). */
+    showFeedback?: boolean;
+    /** Kanban: chặn kéo thẻ khi bấm nút Feedback. */
+    stopDrag?: boolean;
 }
 
 export function TaskActionsBar({
@@ -176,6 +181,8 @@ export function TaskActionsBar({
     wrap = false,
     iconOnly = false,
     renderOverdue,
+    showFeedback = false,
+    stopDrag = false,
 }: TaskActionsBarProps) {
     // Phase 5 (PLAN mục 2.9) - Task khoá mà thiếu `edit_locked` -> vẫn HIỆN
     // nút Sửa (biết mình có periodic_tasks.edit) nhưng disable kèm Tooltip,
@@ -216,6 +223,7 @@ export function TaskActionsBar({
                     </Button>,
                 )
             )}
+            {showFeedback && <TaskFeedbackButton task={task} size={size} stopDrag={stopDrag} />}
             {onCustomers && (task.customerCount ?? 0) > 0 && (
                 tip(
                     `Khách hàng (${task.customerCount})`,
