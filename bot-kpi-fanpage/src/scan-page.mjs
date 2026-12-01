@@ -4,7 +4,7 @@
 //   npm run scan-page -- "<link Page>" today      -> quét ngày KPI hiện tại (từ 9:00 hôm nay tới bây giờ, tạm tính)
 import './common.mjs';
 import { openBrowser } from './browser.mjs';
-import { scanPage } from './facebook.mjs';
+import { describeDiag, scanPage } from './facebook.mjs';
 import { addDays, kpiDateOf, kpiWindow } from './kpi-time.mjs';
 
 const [pageUrl, dateArg] = process.argv.slice(2);
@@ -26,7 +26,7 @@ console.log(`Quét: ${pageUrl}\nNgày KPI ${date}: ${fmt(start)} -> ${fmt(to)}${
 
 const { page, close } = await openBrowser();
 try {
-  const { clips, followers } = await scanPage(page, pageUrl, start, to, { log: console.log });
+  const { clips, followers, diag } = await scanPage(page, pageUrl, start, to, { log: console.log });
   const sum = (k) => clips.reduce((a, c) => a + c[k], 0);
   console.log('================ KẾT QUẢ ================');
   console.log(`Follower       : ${followers ?? 'không đọc được'}`);
@@ -34,6 +34,7 @@ try {
   console.log(`Tổng lượt xem  : ${sum('views').toLocaleString('vi-VN')}`);
   console.log(`Tổng lượt thích: ${sum('likes')}`);
   console.log(`Tổng bình luận : ${sum('comments')}`);
+  console.log(`Chẩn đoán      : ${describeDiag(diag)}`);
   console.log('=========================================');
   for (const c of clips) {
     console.log(`- ${fmt(new Date(c.publishedAt))} | ${c.viewsText ?? c.views} view | ${c.likes} thích | ${c.comments} bình luận | ${c.title ?? ''}`);

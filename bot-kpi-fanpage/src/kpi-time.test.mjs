@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { finalDatesToSend, kpiDateOf, kpiWindow, msUntilStartToday, parseCount, videoIdFromUrl, videosTabUrl } from './kpi-time.mjs';
+import { BARE_COUNT_RE, finalDatesToSend, kpiDateOf, kpiWindow, msUntilStartToday, parseCount, reelsTabUrl, videoIdFromUrl, videosTabUrl } from './kpi-time.mjs';
 
 test('khung 9:00 -> 9:00', () => {
   assert.equal(kpiWindow('2026-11-26').start.toISOString(), '2026-11-26T02:00:00.000Z');
@@ -31,4 +31,12 @@ test('id video + link tab video', () => {
   assert.equal(videoIdFromUrl('https://www.facebook.com/reel/2029329564424855/'), '2029329564424855');
   assert.equal(videosTabUrl('https://www.facebook.com/profile.php?id=61595827100074&mibextid=wwXIfr'), 'https://www.facebook.com/profile.php?id=61595827100074&sk=videos');
   assert.equal(videosTabUrl('https://www.facebook.com/giavang.vn/'), 'https://www.facebook.com/giavang.vn/videos');
+});
+test('link tab Reels (Page đăng Reels thì tab Video có thể trống) + link /people/ của Page kiểu mới', () => {
+  assert.equal(reelsTabUrl('https://www.facebook.com/profile.php?id=61595827100074&mibextid=wwXIfr'), 'https://www.facebook.com/profile.php?id=61595827100074&sk=reels_tab');
+  assert.equal(reelsTabUrl('https://www.facebook.com/giavang.vn/'), 'https://www.facebook.com/giavang.vn/reels/');
+  assert.equal(videosTabUrl('https://www.facebook.com/people/Mach-Ngam-Vang/61580000000000/'), 'https://www.facebook.com/profile.php?id=61580000000000&sk=videos');
+  assert.equal(reelsTabUrl('https://www.facebook.com/people/Mach-Ngam-Vang/61580000000000/?mibextid=x'), 'https://www.facebook.com/profile.php?id=61580000000000&sk=reels_tab');
+  assert.ok(BARE_COUNT_RE.test('1,2K') && BARE_COUNT_RE.test('806') && BARE_COUNT_RE.test('3,4 Tr'));
+  assert.ok(!BARE_COUNT_RE.test('0:15') && !BARE_COUNT_RE.test('Giá vàng hôm nay'));
 });

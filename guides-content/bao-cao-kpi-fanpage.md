@@ -54,7 +54,7 @@ Trước khi gửi, web hỏi lại ngày và khung giờ sẽ quét để trán
 
 **Lịch sử chạy** liệt kê các lượt gần đây, cột **Loại / Ngày KPI** ghi rõ ngày thật đã quét. Bấm **Chi tiết** (hoặc bấm vào dòng) để xem:
 
-- **Từng Page bot đọc được**: Page nào quét OK hay lỗi (kèm lý do), bao nhiêu clip, chia theo từng ngày KPI, follower đọc được, mất bao lâu.
+- **Từng Page bot đọc được**: Page nào quét OK hay lỗi (kèm lý do), bao nhiêu clip, chia theo từng ngày KPI, follower đọc được, mất bao lâu, và cột **Chẩn đoán** (thấy bao nhiêu video ở tab Reels / Video, bao nhiêu nằm trong khung giờ, bao nhiêu cũ hơn). Page ra 0 clip thì xem cột này để biết lý do.
 - **Số liệu đã ghi: trước → sau**: với mỗi ngày KPI bot gửi, số clip, lượt xem, thích, bình luận, follower trước và sau lượt quét, bao nhiêu clip mới hoặc không còn thấy, và phần đã đồng bộ sang trang Fanpage.
 - **Nhật ký từng bước**: từng bước bot đã làm, theo giờ.
 
@@ -79,7 +79,7 @@ Nếu trước đây đã đặt KPI riêng theo người, mỗi Page của ngư
 
 ## Liên kết với trang Fanpage
 
-Mỗi lần bot gửi số liệu một ngày KPI, hệ thống tự cập nhật sang module **Fanpage** của đúng Page đó:
+Bot quét xong Page nào là gửi số liệu Page đó ngay, hệ thống tự cập nhật sang module **Fanpage** của đúng Page đó (không đợi hết lượt quét):
 
 - **Bài đăng**: mỗi clip thành một bài đăng (gắn nhãn **Bot** ở tab Bài đăng). Lần quét sau chỉ cập nhật lượt xem, tiêu đề, ngày đăng của bài do bot tạo.
 - **Follower**: ghi vào tab **Số liệu** của ngày quét (giờ VN).

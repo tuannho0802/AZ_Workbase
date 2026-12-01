@@ -408,6 +408,15 @@ export class BotRunPageDto {
   @ValidateNested({ each: true })
   @Type(() => BotRunPageDateDto)
   perDate?: BotRunPageDateDto[];
+
+  @ApiPropertyOptional({
+    example: 'thấy: Reels 12, Video 3 · đã mở 6 · 2 trong khung giờ · 4 cũ hơn',
+    description: 'Chẩn đoán của bot (giải thích số clip, nhất là khi ra 0 clip)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  diag?: string;
 }
 
 export class BotRunLogDto {

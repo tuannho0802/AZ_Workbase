@@ -57,6 +57,17 @@ const botPageColumns: ColumnsType<RunBotPage> = [
   },
   { title: 'Follower', dataIndex: 'followers', align: 'right', width: 100, render: (v?: number | null) => (v == null ? 'không đọc được' : fmtNum(v)) },
   { title: 'Thời gian', dataIndex: 'durationMs', width: 110, render: duration },
+  {
+    title: 'Chẩn đoán',
+    dataIndex: 'diag',
+    width: 280,
+    render: (d: string | undefined, p) =>
+      d ? (
+        <Text type={p.ok && p.clipsFound === 0 ? 'warning' : 'secondary'} style={{ fontSize: 12 }}>{d}</Text>
+      ) : (
+        <Text type="secondary" style={{ fontSize: 12 }}>—</Text>
+      ),
+  },
 ];
 
 const ingestColumns: ColumnsType<RunIngestPage> = [
@@ -144,7 +155,7 @@ export default function RunDetailModal({ run, onClose }: { run: BotRun | null; o
                   key: 'pages',
                   label: `Từng Page bot đọc được${details.botPages ? ` (${details.botPages.length}${failedPages ? `, ${failedPages} lỗi` : ''})` : ''}`,
                   children: details.botPages ? (
-                    <Table<RunBotPage> size="small" rowKey="fanpageId" columns={botPageColumns} dataSource={details.botPages} pagination={false} scroll={{ x: 900 }} />
+                    <Table<RunBotPage> size="small" rowKey="fanpageId" columns={botPageColumns} dataSource={details.botPages} pagination={false} scroll={{ x: 1180 }} />
                   ) : (
                     <Empty description={r.status === 'running' ? 'Bot đang quét, sẽ có khi lượt chạy kết thúc' : 'Bot không gửi chi tiết từng Page'} />
                   ),

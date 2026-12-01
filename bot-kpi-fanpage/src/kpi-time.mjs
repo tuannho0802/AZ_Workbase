@@ -61,11 +61,33 @@ export function videoIdFromUrl(href) {
   return m ? m[1] : null;
 }
 
-/** Link tab Video của Page: profile.php?id=X -> ...&sk=videos, còn lại -> /<slug>/videos */
-export function videosTabUrl(pageUrl) {
+/**
+ * Gốc link Page để ghép tab: profile.php?id=X (kể cả link /people/<tên>/<id>/ của Page kiểu mới) hoặc /<slug>.
+ * Trả { id } hoặc { path }.
+ */
+function pageBase(pageUrl) {
   const u = new URL(pageUrl);
   const id = u.searchParams.get('id');
-  if (u.pathname.startsWith('/profile.php') && id) return `https://www.facebook.com/profile.php?id=${id}&sk=videos`;
-  const path = u.pathname.replace(/\/+$/, '');
-  return `https://www.facebook.com${path}/videos`;
+  if (u.pathname.startsWith('/profile.php') && id) return { id };
+  const people = u.pathname.match(/^\/people\/[^/]+\/(\d{6,})/);
+  if (people) return { id: people[1] };
+  return { path: u.pathname.replace(/\/+$/, '') };
 }
+
+/** Link tab Video của Page: profile.php?id=X -> ...&sk=videos, còn lại -> /<slug>/videos */
+export function videosTabUrl(pageUrl) {
+  const b = pageBase(pageUrl);
+  return b.id ? `https://www.facebook.com/profile.php?id=${b.id}&sk=videos` : `https://www.facebook.com${b.path}/videos`;
+}
+
+/**
+ * Link tab Reels của Page: profile.php?id=X -> ...&sk=reels_tab, còn lại -> /<slug>/reels/.
+ * Facebook để Reels ở tab RIÊNG - Page đăng chủ yếu Reels thì tab Video có thể trống (bot cũ chỉ đọc tab Video -> 0 clip).
+ */
+export function reelsTabUrl(pageUrl) {
+  const b = pageBase(pageUrl);
+  return b.id ? `https://www.facebook.com/profile.php?id=${b.id}&sk=reels_tab` : `https://www.facebook.com${b.path}/reels/`;
+}
+
+/** Dòng chỉ có con số lượt xem trên ô Reels ("1,2K", "806", "3,4 Tr") - ô Reels thường không ghi chữ "lượt xem". */
+export const BARE_COUNT_RE = /^[\d.,]+\s*(K|N|Tr|M)?$/i;

@@ -45,14 +45,36 @@ describe('fanpage-kpi-run-details', () => {
     expect(parseRunDetails('{}')).toEqual(emptyRunDetails());
   });
 
-  it('gửi lại cùng ngày trong 1 lượt -> thay bản cũ, sắp theo ngày', () => {
+  it('gửi lại cùng ngày + cùng Page trong 1 lượt -> thay bản cũ của Page đó, sắp theo ngày', () => {
     const d = emptyRunDetails();
     addIngest(d, ingest('2026-11-30', 1));
     addIngest(d, ingest('2026-11-29', 2));
     addIngest(d, ingest('2026-11-30', 5));
-    expect(d.ingests.map((i) => [i.date, i.pages[0].after.clipCount])).toEqual([
-      ['2026-11-29', 2],
-      ['2026-11-30', 5],
+    expect(
+      d.ingests.map((i) => [
+        i.date,
+        i.pages.length,
+        i.pages[0].after.clipCount,
+      ]),
+    ).toEqual([
+      ['2026-11-29', 1, 2],
+      ['2026-11-30', 1, 5],
+    ]);
+  });
+
+  it('bot gửi riêng từng Page cùng 1 ngày -> gộp các Page vào 1 mục ngày', () => {
+    const d = emptyRunDetails();
+    const a = ingest('2026-11-30', 1);
+    const b = ingest('2026-11-30', 3);
+    b.pages[0] = { ...b.pages[0], fanpageId: 2, pageName: 'B' };
+    addIngest(d, a);
+    addIngest(d, b);
+    expect(d.ingests).toHaveLength(1);
+    expect(
+      d.ingests[0].pages.map((p) => [p.fanpageId, p.after.clipCount]),
+    ).toEqual([
+      [1, 1],
+      [2, 3],
     ]);
   });
 

@@ -122,9 +122,10 @@ Agent không bật (máy tắt) thì yêu cầu nằm chờ, tối đa 24 giờ.
 ## Bot đọc số liệu thế nào
 
 1. Lấy danh sách Page Facebook (chưa lưu trữ) từ web: `GET /fanpage-kpi-bot/pages`.
-2. Mở tab Video của từng Page: lấy link video, số view (Facebook làm tròn, vd "1,8K") và số follower.
-3. Mở từng video: lấy giờ đăng chính xác tới giây, lượt thích, bình luận. Dừng khi gặp 3 video liên tiếp cũ hơn khung cần quét.
-4. Chia clip theo ngày KPI và gửi lên web (`POST /fanpage-kpi-bot/ingest`).
+2. Mở **tab Reels** rồi **tab Video** của từng Page (Facebook để Reels ở tab riêng, Page đăng chủ yếu Reels thì tab Video trống): lấy link video, số view (Facebook làm tròn, vd "1,8K") và số follower. Video có ở cả 2 tab chỉ đọc 1 lần.
+3. Mở từng video: lấy giờ đăng chính xác tới giây, lượt thích, bình luận (và lượt xem nếu ô ở danh sách không có). Mỗi tab dừng khi gặp 3 video liên tiếp cũ hơn khung cần quét.
+4. Quét xong **mỗi Page là gửi ngay** số liệu của Page đó lên web (`POST /fanpage-kpi-bot/ingest`, chia theo ngày KPI). Web tạo / cập nhật **bài đăng** ở module Fanpage ngay lúc đó, không đợi hết lượt; lượt bị lỗi giữa chừng cũng không mất số liệu các Page đã xong.
+5. Mỗi Page có dòng **Chẩn đoán** trong nhật ký và ở web (Lịch sử chạy > Chi tiết), ví dụ `thấy: Reels 8, Video 0 · đã mở 5 · 0 trong khung giờ · 3 cũ hơn`. Ra **0 clip** thì nhật ký ghi thêm lý do (Page không đăng trong ngày đó, không thấy video nào, không đọc được giờ đăng...). Muốn thử 1 Page không gửi gì: `npm run scan-page -- "<link Page>" [YYYY-MM-DD | today]`.
 
 Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 

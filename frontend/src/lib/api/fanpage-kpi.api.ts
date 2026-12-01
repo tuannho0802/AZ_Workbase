@@ -174,6 +174,8 @@ export interface RunBotPage {
   followers?: number | null;
   durationMs?: number;
   perDate?: { date: string; clips: number; views: number }[];
+  /** Chẩn đoán của bot: thấy bao nhiêu video ở tab Reels/Video, bao nhiêu trong / ngoài khung giờ... */
+  diag?: string;
 }
 export interface BotRunDetail {
   run: BotRun | null;

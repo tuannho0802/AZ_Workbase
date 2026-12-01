@@ -55,6 +55,8 @@ export interface RunBotPage {
   followers?: number | null;
   durationMs?: number;
   perDate?: RunBotPageDate[];
+  /** Chẩn đoán của bot: thấy bao nhiêu video ở tab Reels/Video, bao nhiêu trong / ngoài khung giờ... */
+  diag?: string;
 }
 
 export interface RunLogLine {
@@ -88,12 +90,25 @@ export function parseRunDetails(raw: string | null | undefined): RunDetails {
   }
 }
 
-/** Gửi lại cùng 1 ngày trong cùng lượt -> thay bản cũ của ngày đó (không nhân đôi). */
+/**
+ * Thêm 1 lần gửi số liệu vào chi tiết lượt quét. Bot (>= 1.0.1) gửi RIÊNG từng Page ngay khi quét xong -> cùng 1 ngày
+ * có nhiều lần gửi: GỘP các Page vào cùng mục ngày đó (Page gửi lại thì thay bản cũ của Page đó, không nhân đôi).
+ */
 export function addIngest(details: RunDetails, ingest: RunIngest): RunDetails {
-  details.ingests = [
-    ...details.ingests.filter((i) => i.date !== ingest.date),
-    ingest,
-  ].sort((a, b) => a.date.localeCompare(b.date));
+  const existing = details.ingests.find((i) => i.date === ingest.date);
+  if (!existing) {
+    details.ingests = [...details.ingests, ingest].sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
+    return details;
+  }
+  const incoming = new Set(ingest.pages.map((p) => p.fanpageId));
+  existing.pages = [
+    ...existing.pages.filter((p) => !incoming.has(p.fanpageId)),
+    ...ingest.pages,
+  ];
+  existing.isFinal = ingest.isFinal;
+  existing.at = ingest.at;
   return details;
 }
 
