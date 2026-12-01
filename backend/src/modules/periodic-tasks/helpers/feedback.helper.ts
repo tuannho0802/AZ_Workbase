@@ -10,6 +10,9 @@ export interface FeedbackView {
   content: string;
   createdAt: Date;
   updatedAt: Date;
+  /** Lần sửa gần nhất (null = chưa sửa) + số lần sửa - FE hiện nhãn "Đã sửa". */
+  editedAt: Date | null;
+  editCount: number;
   /** `deleted`: tài khoản người gửi đã bị xoá (mềm hoặc cứng) - tên lấy từ bản chụp `user_name`. */
   user: { id: number | null; name: string; deleted: boolean };
 }
@@ -26,6 +29,8 @@ export function toFeedbackView(f: PeriodicTaskFeedback): FeedbackView {
     content: f.content,
     createdAt: f.createdAt,
     updatedAt: f.updatedAt,
+    editedAt: f.editedAt ?? null,
+    editCount: f.editCount ?? 0,
     user: {
       id: f.userId,
       name: f.user?.name ?? f.userName,

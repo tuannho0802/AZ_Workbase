@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { App, Avatar, Button, Divider, Empty, Input, Modal, Popconfirm, Spin, Tag, Timeline, Tooltip, Typography, theme } from 'antd';
-import { DeleteOutlined, SendOutlined, UserOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, HistoryOutlined, SendOutlined, UserOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { PeriodicTask } from '@/lib/api/periodic-tasks.api';
 import { useAuthStore } from '@/lib/stores/auth.store';
@@ -10,14 +10,20 @@ import {
     useCreatePeriodicTaskFeedback,
     useDeletePeriodicTaskFeedback,
     usePeriodicTaskFeedbacks,
+    useUpdatePeriodicTaskFeedback,
 } from '@/lib/hooks/usePeriodicTaskFeedbacks';
+import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
+import { TaskFeedbackEditsModal } from './TaskFeedbackEditsModal';
 
 const { Text } = Typography;
 const MAX_LEN = 2000;
 
 /**
  * Modal FEEDBACK của 1 Task: ô gửi feedback + TIMELINE toàn bộ feedback (mới nhất trên cùng) kèm tên người gửi
- * và thời gian. Xoá được feedback của chính mình (Admin xoá được mọi feedback).
+ * và thời gian.
+ *  - SỬA: chỉ feedback của CHÍNH MÌNH (mọi role, kể cả Admin). Feedback đã sửa có nhãn "Đã sửa".
+ *  - Lịch sử sửa (nội dung trước/sau): cần quyền `periodic_tasks.feedback_history_view`.
+ *  - XOÁ: của chính mình (Admin xoá được mọi feedback).
  */
 export function TaskFeedbackModal({ task, open, onClose }: { task: Pick<PeriodicTask, 'id' | 'title'>; open: boolean; onClose: () => void }) {
     const { message } = App.useApp();
@@ -27,7 +33,46 @@ export function TaskFeedbackModal({ task, open, onClose }: { task: Pick<Periodic
     const { data, isLoading } = usePeriodicTaskFeedbacks(open ? task.id : null);
     const createMut = useCreatePeriodicTaskFeedback();
     const deleteMut = useDeletePeriodicTaskFeedback();
+    const updateMut = useUpdatePeriodicTaskFeedback();
+    const { can } = useMyPermissions();
+    const canViewHistory = can('periodic_tasks.feedback_history_view');
     const [content, setContent] = useState('');
+    const [editingId, setEditingId] = useState<number | null>(null);
+    const [editingText, setEditingText] = useState('');
+    const [historyFor, setHistoryFor] = useState<number | null>(null);
+
+    const startEdit = (id: number, text: string) => {
+        setEditingId(id);
+        setEditingText(text);
+    };
+    const cancelEdit = () => {
+        setEditingId(null);
+        setEditingText('');
+    };
+    const saveEdit = (id: number, original: string) => {
+        const text = editingText.trim();
+        if (!text) {
+            message.error('Nội dung feedback không được để trống');
+            return;
+        }
+        if (text === original) {
+            cancelEdit();
+            return;
+        }
+        updateMut.mutate(
+            { taskId: task.id, feedbackId: id, content: text },
+            {
+                onSuccess: () => {
+                    message.success('Đã sửa feedback');
+                    cancelEdit();
+                },
+                onError: (err: unknown) => {
+                    const msg = (err as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
+                    message.error((Array.isArray(msg) ? msg[0] : msg) || 'Sửa feedback thất bại');
+                },
+            },
+        );
+    };
 
     const submit = () => {
         const text = content.trim();
@@ -104,7 +149,10 @@ export function TaskFeedbackModal({ task, open, onClose }: { task: Pick<Periodic
                     <Timeline
                         items={data.map((fb, i) => {
                             const at = dayjs(fb.createdAt);
-                            const canDelete = isAdmin || (fb.user.id != null && fb.user.id === me?.id);
+                            const isMine = fb.user.id != null && fb.user.id === me?.id;
+                            const canDelete = isAdmin || isMine;
+                            const isEditing = editingId === fb.id;
+                            const edited = (fb.editCount ?? 0) > 0 && !!fb.editedAt;
                             return {
                                 color: i === 0 ? 'blue' : 'gray',
                                 content: (
@@ -129,7 +177,29 @@ export function TaskFeedbackModal({ task, open, onClose }: { task: Pick<Periodic
                                                     </Tooltip>
                                                 </div>
                                             </div>
+                                            {edited &&
+                                                (canViewHistory ? (
+                                                    <Tooltip title={`Sửa ${fb.editCount} lần, gần nhất ${dayjs(fb.editedAt).format('HH:mm DD/MM/YYYY')} - bấm để xem lịch sử sửa`}>
+                                                        <Tag
+                                                            icon={<HistoryOutlined />}
+                                                            color="gold"
+                                                            style={{ marginInlineEnd: 0, cursor: 'pointer' }}
+                                                            onClick={() => setHistoryFor(fb.id)}
+                                                        >
+                                                            Đã sửa ({fb.editCount})
+                                                        </Tag>
+                                                    </Tooltip>
+                                                ) : (
+                                                    <Tooltip title={`Sửa lần cuối ${dayjs(fb.editedAt).format('HH:mm DD/MM/YYYY')}`}>
+                                                        <Tag color="gold" style={{ marginInlineEnd: 0 }}>Đã sửa</Tag>
+                                                    </Tooltip>
+                                                ))}
                                             {i === 0 && <Tag color="blue" style={{ marginInlineEnd: 0 }}>Mới nhất</Tag>}
+                                            {isMine && !isEditing && (
+                                                <Tooltip title="Sửa feedback của bạn">
+                                                    <Button size="small" type="text" icon={<EditOutlined />} aria-label="Sửa feedback" onClick={() => startEdit(fb.id, fb.content)} />
+                                                </Tooltip>
+                                            )}
                                             {canDelete && (
                                                 <Popconfirm
                                                     title="Xoá feedback này?"
@@ -147,7 +217,36 @@ export function TaskFeedbackModal({ task, open, onClose }: { task: Pick<Periodic
                                                 </Popconfirm>
                                             )}
                                         </div>
-                                        <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', marginTop: 6 }}>{fb.content}</div>
+                                        {isEditing ? (
+                                            <div style={{ marginTop: 6 }}>
+                                                <Input.TextArea
+                                                    value={editingText}
+                                                    onChange={(e) => setEditingText(e.target.value)}
+                                                    autoSize={{ minRows: 1, maxRows: 8 }}
+                                                    maxLength={MAX_LEN}
+                                                    autoFocus
+                                                    onPressEnter={(e) => {
+                                                        if (!e.shiftKey) {
+                                                            e.preventDefault();
+                                                            saveEdit(fb.id, fb.content);
+                                                        }
+                                                    }}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Escape') cancelEdit();
+                                                    }}
+                                                />
+                                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+                                                    <Button size="small" onClick={cancelEdit}>
+                                                        Huỷ
+                                                    </Button>
+                                                    <Button size="small" type="primary" loading={updateMut.isPending} onClick={() => saveEdit(fb.id, fb.content)}>
+                                                        Lưu
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', marginTop: 6 }}>{fb.content}</div>
+                                        )}
                                     </div>
                                 ),
                             };
@@ -155,6 +254,9 @@ export function TaskFeedbackModal({ task, open, onClose }: { task: Pick<Periodic
                     />
                 )}
             </div>
+            {historyFor != null && (
+                <TaskFeedbackEditsModal taskId={task.id} feedbackId={historyFor} onClose={() => setHistoryFor(null)} />
+            )}
         </Modal>
     );
 }

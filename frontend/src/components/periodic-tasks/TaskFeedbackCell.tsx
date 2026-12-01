@@ -31,6 +31,7 @@ export function TaskFeedbackCell({ task, compact = false }: { task: PeriodicTask
                     <div key={fb.id} style={{ borderInlineStart: `3px solid ${token.colorPrimaryBorder}`, paddingInlineStart: 6 }}>
                         <div style={{ fontSize: 11, color: token.colorTextSecondary }}>
                             <Text strong style={{ fontSize: 12 }}>{fb.user.name}</Text> · {dayjs(fb.createdAt).format('HH:mm DD/MM')}
+                            {(fb.editCount ?? 0) > 0 && <span title={fb.editedAt ? `Sửa lần cuối ${dayjs(fb.editedAt).format('HH:mm DD/MM/YYYY')}` : undefined}> · đã sửa</span>}
                         </div>
                         <Tooltip title={<span style={{ whiteSpace: 'pre-wrap' }}>{fb.content}</span>} styles={{ root: { maxWidth: 420 } }}>
                             <div

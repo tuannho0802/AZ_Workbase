@@ -10,6 +10,7 @@ import { PeriodicTaskChecklistItem } from '../../database/entities/periodic-task
 import { PeriodicTaskAuditLog } from '../../database/entities/periodic-task-audit-log.entity';
 import { PeriodicTaskStatusLog } from '../../database/entities/periodic-task-status-log.entity';
 import { PeriodicTaskFeedback } from '../../database/entities/periodic-task-feedback.entity';
+import { PeriodicTaskFeedbackEdit } from '../../database/entities/periodic-task-feedback-edit.entity';
 import { Customer } from '../../database/entities/customer.entity';
 import { User } from '../../database/entities/user.entity';
 import { Department } from '../../database/entities/department.entity';
@@ -46,6 +47,7 @@ import { PeriodicTaskFeedbacksController } from './periodic-task-feedbacks.contr
       PeriodicTaskAuditLog,
       PeriodicTaskStatusLog,
       PeriodicTaskFeedback,
+      PeriodicTaskFeedbackEdit,
       Customer,
       User,
       Department,

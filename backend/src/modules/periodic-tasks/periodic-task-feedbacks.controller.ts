@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -62,5 +63,40 @@ export class PeriodicTaskFeedbacksController {
     @GetPermissionScope() scope: string | null | undefined,
   ) {
     return this.feedbacksService.remove(id, feedbackId, user, scope);
+  }
+
+  @Patch(':id/feedbacks/:feedbackId')
+  @RequirePermission('periodic_tasks.view')
+  @ApiOperation({
+    summary:
+      'Sửa feedback - CHỈ người gửi (kể cả Admin chỉ sửa được của mình); lưu lịch sử sửa',
+  })
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('feedbackId', ParseIntPipe) feedbackId: number,
+    @Body() dto: CreatePeriodicTaskFeedbackDto,
+    @GetUser() user: any,
+    @GetPermissionScope() scope: string | null | undefined,
+  ) {
+    return this.feedbacksService.update(
+      id,
+      feedbackId,
+      dto.content,
+      user,
+      scope,
+    );
+  }
+
+  @Get(':id/feedbacks/:feedbackId/edits')
+  @RequirePermission('periodic_tasks.feedback_history_view')
+  @ApiOperation({
+    summary: 'Lịch sử sửa của 1 feedback (nội dung cũ -> mới, ai sửa, lúc nào)',
+  })
+  edits(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('feedbackId', ParseIntPipe) feedbackId: number,
+    @GetUser() user: any,
+  ) {
+    return this.feedbacksService.listEdits(id, feedbackId, user);
   }
 }

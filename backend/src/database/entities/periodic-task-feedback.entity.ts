@@ -42,6 +42,13 @@ export class PeriodicTaskFeedback {
   @Column({ type: 'text' })
   content: string;
 
+  // Lần SỬA gần nhất (NULL = chưa sửa) + số lần sửa. Lịch sử từng lần sửa: `periodic_task_feedback_edits`.
+  @Column({ name: 'edited_at', type: 'datetime', nullable: true })
+  editedAt: Date | null;
+
+  @Column({ name: 'edit_count', type: 'int', default: 0 })
+  editCount: number;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

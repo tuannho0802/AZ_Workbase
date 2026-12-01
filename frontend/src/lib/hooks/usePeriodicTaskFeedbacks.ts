@@ -29,6 +29,27 @@ export const useCreatePeriodicTaskFeedback = () => {
   });
 };
 
+export const useUpdatePeriodicTaskFeedback = () => {
+  const invalidate = useInvalidate();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId, feedbackId, content }: { taskId: number; feedbackId: number; content: string }) =>
+      periodicTaskFeedbacksApi.update(taskId, feedbackId, content),
+    onSuccess: (_d, v) => {
+      void qc.invalidateQueries({ queryKey: ['periodic-task-feedback-edits', v.taskId, v.feedbackId] });
+      return invalidate(v.taskId);
+    },
+  });
+};
+
+/** Lịch sử sửa của 1 feedback (`feedbackId = null` -> không gọi). */
+export const usePeriodicTaskFeedbackEdits = (taskId: number, feedbackId: number | null) =>
+  useQuery({
+    queryKey: ['periodic-task-feedback-edits', taskId, feedbackId],
+    queryFn: () => periodicTaskFeedbacksApi.edits(taskId, feedbackId as number),
+    enabled: feedbackId != null,
+  });
+
 export const useDeletePeriodicTaskFeedback = () => {
   const invalidate = useInvalidate();
   return useMutation({

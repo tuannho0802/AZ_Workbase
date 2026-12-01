@@ -375,5 +375,18 @@ export interface PeriodicTaskFeedback {
   content: string;
   createdAt: string;
   updatedAt: string;
+  /** Lần sửa gần nhất (null = chưa sửa) + số lần sửa. */
+  editedAt?: string | null;
+  editCount?: number;
   user: { id: number | null; name: string; deleted: boolean };
+}
+
+/** 1 lần sửa feedback (cần quyền `periodic_tasks.feedback_history_view` để xem). */
+export interface PeriodicTaskFeedbackEdit {
+  id: number;
+  feedbackId: number;
+  oldContent: string;
+  newContent: string;
+  editedAt: string;
+  editedBy: { id: number | null; name: string };
 }

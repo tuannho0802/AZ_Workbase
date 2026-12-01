@@ -8,6 +8,10 @@ describe('PeriodicTaskFeedbacksService', () => {
   let userRepo: any;
   let tasksService: any;
   let auditService: any;
+  let editRepo: any;
+  let permissionsService: any;
+  let txEditInsert: jest.Mock;
+  let txFeedbackUpdate: jest.Mock;
   let service: PeriodicTaskFeedbacksService;
 
   beforeEach(() => {
@@ -26,7 +30,16 @@ describe('PeriodicTaskFeedbacksService', () => {
       emitTaskNotification: jest.fn(),
     };
     auditService = { logActionAsync: jest.fn() };
-    service = new PeriodicTaskFeedbacksService(feedbackRepo, userRepo, tasksService, auditService);
+    editRepo = { find: jest.fn().mockResolvedValue([]) };
+    permissionsService = { hasPermission: jest.fn().mockResolvedValue({ allowed: true, scope: 'department' }) };
+    txEditInsert = jest.fn();
+    txFeedbackUpdate = jest.fn();
+    feedbackRepo.manager = {
+      transaction: jest.fn(async (cb: (m: any) => Promise<void>) =>
+        cb({ getRepository: (e: { name: string }) => (e.name === 'PeriodicTaskFeedbackEdit' ? { insert: txEditInsert } : { update: txFeedbackUpdate }) }),
+      ),
+    };
+    service = new PeriodicTaskFeedbacksService(feedbackRepo, userRepo, editRepo, tasksService, auditService, permissionsService);
   });
 
   it('gửi feedback: kiểm quyền xem Task, chụp tên người gửi, ghi audit + báo người phụ trách', async () => {
@@ -69,5 +82,47 @@ describe('PeriodicTaskFeedbacksService', () => {
     expect(map.get(1)?.latestFeedbacks).toHaveLength(5);
     expect(map.get(1)?.latestFeedbacks[0].user).toEqual({ id: null, name: 'Cũ', deleted: true });
     expect(map.get(2)).toBeUndefined();
+  });
+
+  describe('sửa feedback', () => {
+    const own = () => ({ id: 11, taskId: 7, userId: 5, userName: 'Mentor A', content: 'cũ', editCount: 0, editedAt: null, user: { id: 5, name: 'Mentor A' } });
+
+    it('CHỈ người gửi sửa được - Admin sửa feedback của người khác cũng bị chặn', async () => {
+      feedbackRepo.findOne.mockResolvedValue({ ...own(), userId: 9 });
+      await expect(service.update(7, 11, 'mới', { id: 1, role: 'admin', isRootAdmin: true })).rejects.toThrow(ForbiddenException);
+      expect(txEditInsert).not.toHaveBeenCalled();
+    });
+
+    it('người gửi sửa -> lưu lịch sử (cũ -> mới) + tăng edit_count trong 1 transaction, ghi audit', async () => {
+      feedbackRepo.findOne.mockResolvedValue(own());
+      const r = await service.update(7, 11, '  mới  ', { id: 5, role: 'manager' }, 'department');
+      expect(txEditInsert).toHaveBeenCalledWith(
+        expect.objectContaining({ feedbackId: 11, taskId: 7, oldContent: 'cũ', newContent: 'mới', editedById: 5, editedByName: 'Mentor A' }),
+      );
+      expect(txFeedbackUpdate).toHaveBeenCalledWith({ id: 11 }, expect.objectContaining({ content: 'mới' }));
+      expect(r).toMatchObject({ content: 'mới', editCount: 1 });
+      expect(r.editedAt).toBeInstanceOf(Date);
+      expect(auditService.logActionAsync).toHaveBeenCalledWith(7, 5, 'feedback_updated', { feedbackId: 11, content: 'cũ' }, { feedbackId: 11, content: 'mới' });
+    });
+
+    it('nội dung không đổi -> không ghi lịch sử', async () => {
+      feedbackRepo.findOne.mockResolvedValue(own());
+      await service.update(7, 11, 'cũ', { id: 5, role: 'manager' });
+      expect(txEditInsert).not.toHaveBeenCalled();
+    });
+
+    it('xem lịch sử sửa: áp phạm vi XEM Task của người gọi, trả mới nhất trước', async () => {
+      feedbackRepo.findOne.mockResolvedValue(own());
+      editRepo.find.mockResolvedValue([
+        { id: 2, feedbackId: 11, oldContent: 'b', newContent: 'c', editedAt: new Date(), editedById: 5, editedByName: 'Mentor A', editedBy: null },
+      ]);
+      const r = await service.listEdits(7, 11, { id: 5, role: 'manager', departmentId: 3 });
+      expect(permissionsService.hasPermission).toHaveBeenCalledWith('manager', 'periodic_tasks.view', 3, undefined);
+      expect(tasksService.findForChecklist).toHaveBeenCalledWith(7, 5, 'manager', 'department');
+      expect(r[0]).toMatchObject({ oldContent: 'b', newContent: 'c', editedBy: { id: 5, name: 'Mentor A' } });
+
+      permissionsService.hasPermission.mockResolvedValue({ allowed: false, scope: null });
+      await expect(service.listEdits(7, 11, { id: 6, role: 'employee' })).rejects.toThrow(ForbiddenException);
+    });
   });
 });

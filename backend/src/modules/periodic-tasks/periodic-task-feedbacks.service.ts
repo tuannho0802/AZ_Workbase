@@ -6,8 +6,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PeriodicTaskFeedback } from '../../database/entities/periodic-task-feedback.entity';
+import { PeriodicTaskFeedbackEdit } from '../../database/entities/periodic-task-feedback-edit.entity';
 import { User } from '../../database/entities/user.entity';
 import { Role } from '../../common/enums/role.enum';
+import { PermissionsService } from '../permissions/permissions.service';
 import { PeriodicTasksService, RequestingUser } from './periodic-tasks.service';
 import {
   PeriodicTaskAuditAction,
@@ -18,6 +20,8 @@ import { FeedbackView, toFeedbackView } from './helpers/feedback.helper';
 /**
  * Feedback của Công việc định kỳ (`periodic_task_feedbacks`).
  * Quyền: ai XEM được Task (`periodic_tasks.view` + scope, cổng gác `findForChecklist`) thì xem/gửi được feedback;
+ * SỬA: CHỈ chính người gửi (kể cả Admin cũng không sửa được feedback của người khác) - mỗi lần sửa lưu lịch sử
+ * (`periodic_task_feedback_edits`), xem lịch sử cần `periodic_tasks.feedback_history_view` (Controller kiểm).
  * xoá: chính người gửi hoặc Admin. Feedback là nhận xét nên vẫn gửi được khi Task đang khoá.
  */
 @Injectable()
@@ -27,9 +31,29 @@ export class PeriodicTaskFeedbacksService {
     private readonly feedbackRepo: Repository<PeriodicTaskFeedback>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    @InjectRepository(PeriodicTaskFeedbackEdit)
+    private readonly editRepo: Repository<PeriodicTaskFeedbackEdit>,
     private readonly tasksService: PeriodicTasksService,
     private readonly auditService: PeriodicTaskAuditService,
+    private readonly permissionsService: PermissionsService,
   ) {}
+
+  /**
+   * Route lịch sử sửa gắn `feedback_history_view` (không có scope) -> tự tra scope `periodic_tasks.view` của người
+   * gọi để vẫn áp ĐÚNG phạm vi xem Task (không xem được lịch sử feedback của Task ngoài phạm vi).
+   */
+  private async resolveViewScope(user: RequestingUser): Promise<string | null> {
+    if (user.role === (Role.ADMIN as string) && user.isRootAdmin) return 'all';
+    const { allowed, scope } = await this.permissionsService.hasPermission(
+      user.role,
+      'periodic_tasks.view',
+      user.departmentId,
+      user.positionId,
+    );
+    if (!allowed)
+      throw new ForbiddenException('Bạn không có quyền xem Công việc định kỳ');
+    return scope;
+  }
 
   /** Toàn bộ feedback của 1 Task (timeline), MỚI NHẤT trước. */
   async list(
@@ -132,5 +156,102 @@ export class PeriodicTaskFeedbacksService {
       },
     );
     return { deleted: true };
+  }
+
+  private async findFeedbackOrFail(
+    taskId: number,
+    feedbackId: number,
+  ): Promise<PeriodicTaskFeedback> {
+    const fb = await this.feedbackRepo.findOne({
+      where: { id: feedbackId, taskId },
+      relations: ['user'],
+      withDeleted: true,
+    });
+    if (!fb) throw new NotFoundException('Không tìm thấy feedback');
+    return fb;
+  }
+
+  /**
+   * Sửa nội dung feedback - CHỈ người gửi (mọi role, kể cả Admin, chỉ sửa được feedback của chính mình).
+   * Lưu 1 dòng lịch sử (cũ -> mới) + tăng `edit_count` trong CÙNG transaction. Nội dung không đổi -> không ghi gì.
+   */
+  async update(
+    taskId: number,
+    feedbackId: number,
+    content: string,
+    user: RequestingUser,
+    scope?: string | null,
+  ): Promise<FeedbackView> {
+    await this.tasksService.findForChecklist(taskId, user.id, user.role, scope);
+    const fb = await this.findFeedbackOrFail(taskId, feedbackId);
+    if (fb.userId == null || fb.userId !== user.id) {
+      throw new ForbiddenException(
+        'Chỉ người gửi mới sửa được feedback của mình',
+      );
+    }
+    const next = content.trim();
+    if (next === fb.content) return toFeedbackView(fb);
+
+    const editedAt = new Date();
+    const author = await this.userRepo.findOne({
+      where: { id: user.id },
+      select: ['id', 'name'],
+    });
+    const oldContent = fb.content;
+    await this.feedbackRepo.manager.transaction(async (m) => {
+      await m.getRepository(PeriodicTaskFeedbackEdit).insert({
+        feedbackId: fb.id,
+        taskId,
+        oldContent,
+        newContent: next,
+        editedById: user.id,
+        editedByName: author?.name ?? fb.userName,
+        editedAt,
+      });
+      await m
+        .getRepository(PeriodicTaskFeedback)
+        .update(
+          { id: fb.id },
+          { content: next, editedAt, editCount: () => 'edit_count + 1' },
+        );
+    });
+    fb.content = next;
+    fb.editedAt = editedAt;
+    fb.editCount = (fb.editCount ?? 0) + 1;
+
+    this.auditService.logActionAsync(
+      taskId,
+      user.id,
+      PeriodicTaskAuditAction.FEEDBACK_UPDATED,
+      { feedbackId: fb.id, content: oldContent },
+      { feedbackId: fb.id, content: next },
+    );
+    return toFeedbackView(fb);
+  }
+
+  /** Lịch sử sửa của 1 feedback, MỚI NHẤT trước (quyền `periodic_tasks.feedback_history_view` kiểm ở Controller). */
+  async listEdits(taskId: number, feedbackId: number, user: RequestingUser) {
+    const viewScope = await this.resolveViewScope(user);
+    await this.tasksService.findForChecklist(
+      taskId,
+      user.id,
+      user.role,
+      viewScope,
+    );
+    const fb = await this.findFeedbackOrFail(taskId, feedbackId);
+    const rows = await this.editRepo.find({
+      where: { feedbackId: fb.id },
+      relations: ['editedBy'],
+      withDeleted: true,
+      order: { editedAt: 'DESC', id: 'DESC' },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      feedbackId: r.feedbackId,
+      oldContent: r.oldContent,
+      newContent: r.newContent,
+      editedAt: r.editedAt,
+      editedBy: { id: r.editedById, name: r.editedBy?.name ?? r.editedByName },
+    }));
   }
 }
