@@ -1263,13 +1263,13 @@ function PeriodicTasksPageContent() {
         {
             title: 'Feedback',
             key: 'feedback',
-            width: 260,
+            width: 240,
             render: (_: any, record: PeriodicTask) => <TaskFeedbackCell task={record} />,
         },
         {
             title: 'Phụ trách',
             key: 'primaryAssignee',
-            width: 260,
+            width: 220,
             render: (_: any, record: PeriodicTask) => <TaskAssignees task={record} />,
         },
         {
@@ -1290,7 +1290,9 @@ function PeriodicTasksPageContent() {
             // như Sửa/Xoá bên dưới.
             title: 'Thao tác',
             key: 'action',
-            width: 540,
+            // Chế độ chỉ-icon: ~8 nút x 32px -> 300px là đủ (trước luôn 540px -> thừa nửa cột trống, cột cố định bên
+            // phải còn đè lên cột Phụ trách). Có chữ thì giữ 540px như cũ.
+            width: iconActions ? 300 : 540,
             fixed: 'right' as const,
             // Phase 8 (PLAN mục Phase 8): tách nhóm nút này ra `TaskActionsBar`
             // dùng chung cho cả 4 view (Table/Agenda/Kanban/Calendar) - xem
@@ -1312,6 +1314,7 @@ function PeriodicTasksPageContent() {
                     onDelete={setDeletingTask}
                     unlockLoading={unlockMutation.isPending && unlockMutation.variables === record.id}
                     iconOnly={iconActions}
+                    wrap={iconActions}
                 />
             ),
         },
