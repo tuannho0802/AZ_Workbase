@@ -91,7 +91,7 @@ export function parseRunDetails(raw: string | null | undefined): RunDetails {
 }
 
 /**
- * Thêm 1 lần gửi số liệu vào chi tiết lượt quét. Bot (>= 1.0.1) gửi RIÊNG từng Page ngay khi quét xong -> cùng 1 ngày
+ * Thêm 1 lần gửi số liệu vào chi tiết lượt quét. Bot bản mới gửi RIÊNG từng Page ngay khi quét xong -> cùng 1 ngày
  * có nhiều lần gửi: GỘP các Page vào cùng mục ngày đó (Page gửi lại thì thay bản cũ của Page đó, không nhân đôi).
  */
 export function addIngest(details: RunDetails, ingest: RunIngest): RunDetails {

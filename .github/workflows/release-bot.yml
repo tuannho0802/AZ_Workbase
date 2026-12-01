@@ -23,7 +23,8 @@ jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
     runs-on: windows-latest
-    timeout-minutes: 45
+    # Bình thường cả job ~10 phút (build bộ cài ~4 phút, cài thử ~4 phút). Treo thì dừng sớm, không chờ cả tiếng.
+    timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
@@ -102,6 +103,8 @@ jobs:
           Get-Item release\AZBotKpiFanpage-Setup.exe | Format-List Name, Length
 
       - name: Cài thật + kiểm tra tác vụ SYSTEM gửi heartbeat + nâng cấp + gỡ
+        # Bình thường ~4-5 phút. Giới hạn riêng bước này: có lệnh nào treo thì fail sau 15 phút + vẫn in log.
+        timeout-minutes: 15
         run: |
           $failed = $false
           $secret = 'ci-secret-0123456789abcdef'
@@ -181,13 +184,15 @@ jobs:
             # Nut nguon: tat han -> khong tu chay lai (ke ca qua RestartInterval 1 phut cua tac vu) -> Bat bot chay lai
             $off = Ui '/api/power-off' @{ force = $true }
             Write-Host "Power off: $($off.message)"
-            Start-Sleep -Seconds 75
+            Start-Sleep -Seconds 70
             if (@(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.ExecutablePath -like "$app\*" }).Count) { throw 'Da bam Tat bot nhung agent van chay / tu chay lai' }
             if (-not (Test-Path "$pub\stopped.flag")) { throw 'Tat bot nhung khong co co stopped.flag' }
             $s = Get-Content $stateFile -Raw | ConvertFrom-Json
             if ($s.last.status -ne 'stopped') { throw "Web khong duoc bao bot da tat: $($s.last | ConvertTo-Json -Compress)" }
             $before = $s.heartbeats
-            Start-Process -FilePath "$app\bat-bot.cmd" -Verb RunAs -Wait -WindowStyle Hidden
+            # KHÔNG dùng -Wait: Start-Process -Wait chờ cả tiến trình CON, bat-bot.cmd (không quiet) mở trình duyệt xem
+            # giao diện -> chờ mãi (CI 01/12/2026 treo 28 phút). Chạy chế độ quiet rồi chờ bằng heartbeat.
+            Start-Process -FilePath "$app\bat-bot.cmd" -ArgumentList 'quiet' -Verb RunAs -WindowStyle Hidden
             $s = Wait-Heartbeats ($before + 1) 180
             if (Test-Path "$pub\stopped.flag") { throw 'Bat bot nhung co stopped.flag van con' }
             Write-Host 'OK: nut nguon tat han + Bat bot chay lai'

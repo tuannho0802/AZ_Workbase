@@ -17,7 +17,7 @@
 ; Du lieu (bot.env, phien dang nhap Facebook, log) o C:\ProgramData\AZBotKpiFanpage: nang cap / go cai dat KHONG xoa.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.1"
+  #define MyAppVersion "1.0.0"
 #endif
 #define MyAppName "AZ Bot KPI Fanpage"
 #define Pkg "..\release\az-bot-kpi-fanpage"
