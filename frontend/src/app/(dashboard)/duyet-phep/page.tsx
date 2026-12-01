@@ -14,7 +14,7 @@ import {
   UserOutlined, CalendarOutlined, ClockCircleOutlined, SearchOutlined, EditOutlined,
   DeleteOutlined, ExclamationCircleOutlined, BarChartOutlined
 } from '@ant-design/icons';
-import { leaveRequestsApi, LeaveRequest, BulkLeaveResult } from '@/lib/api/leave-requests.api';
+import { leaveRequestsApi, LeaveRequest, BulkLeaveResult, isDeletedRequester } from '@/lib/api/leave-requests.api';
 import { useIdSelection } from '@/lib/hooks/useIdSelection';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { LeaveCalendarView } from '@/components/leave-requests/LeaveCalendarView';
@@ -144,8 +144,11 @@ function PendingMobileCard({
       {/* Header row */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
         <div>
-          <div style={{ fontWeight: 600, fontSize: 14 }}>{record.requester.name}</div>
-          <div style={{ fontSize: 11, color: '#8c8c8c' }}>{record.requester.email}</div>
+          <div style={{ fontWeight: 600, fontSize: 14 }}>
+            {record.requester.name}
+            {isDeletedRequester(record) && <Tag style={{ marginInlineStart: 6, fontSize: 11 }}>Đã xoá</Tag>}
+          </div>
+          {record.requester?.email && <div style={{ fontSize: 11, color: '#8c8c8c' }}>{record.requester.email}</div>}
         </div>
         <Tag color={lt.color} style={{ marginTop: 2 }}>{lt.text}</Tag>
       </div>
@@ -254,8 +257,11 @@ function HistoryMobileCard({
             <Checkbox checked={selected} onChange={(e) => onToggleSelect(record.id, e.target.checked)} />
           )}
           <div>
-            <div style={{ fontWeight: 600, fontSize: 14 }}>{record.requester.name}</div>
-            <div style={{ fontSize: 11, color: '#8c8c8c' }}>{record.requester.email}</div>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>
+              {record.requester.name}
+              {isDeletedRequester(record) && <Tag style={{ marginInlineStart: 6, fontSize: 11 }}>Đã xoá</Tag>}
+            </div>
+            {record.requester?.email && <div style={{ fontSize: 11, color: '#8c8c8c' }}>{record.requester.email}</div>}
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
@@ -345,8 +351,11 @@ function TrashMobileCard({
             <Checkbox checked={selected} onChange={(e) => onToggleSelect(record.id, e.target.checked)} />
           )}
           <div>
-            <div style={{ fontWeight: 600, fontSize: 14 }}>{record.requester.name}</div>
-            <div style={{ fontSize: 11, color: '#8c8c8c' }}>{record.requester.email}</div>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>
+              {record.requester.name}
+              {isDeletedRequester(record) && <Tag style={{ marginInlineStart: 6, fontSize: 11 }}>Đã xoá</Tag>}
+            </div>
+            {record.requester?.email && <div style={{ fontSize: 11, color: '#8c8c8c' }}>{record.requester.email}</div>}
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
@@ -758,8 +767,11 @@ export default function ApprovalPage() {
       width: 170,
       render: (name: string, record: LeaveRequest) => (
         <div>
-          <div style={{ fontWeight: 500 }}>{name}</div>
-          <div style={{ fontSize: 12, color: '#888' }}>{record.requester.email}</div>
+          <div style={{ fontWeight: 500 }}>
+            {name}
+            {isDeletedRequester(record) && <Tag style={{ marginInlineStart: 6, fontSize: 11 }}>Đã xoá</Tag>}
+          </div>
+          {record.requester?.email && <div style={{ fontSize: 12, color: '#888' }}>{record.requester.email}</div>}
         </div>
       )
     },
@@ -870,8 +882,11 @@ export default function ApprovalPage() {
       width: 170,
       render: (name: string, record: LeaveRequest) => (
         <div>
-          <div style={{ fontWeight: 500 }}>{name}</div>
-          <div style={{ fontSize: 12, color: '#888' }}>{record.requester.email}</div>
+          <div style={{ fontWeight: 500 }}>
+            {name}
+            {isDeletedRequester(record) && <Tag style={{ marginInlineStart: 6, fontSize: 11 }}>Đã xoá</Tag>}
+          </div>
+          {record.requester?.email && <div style={{ fontSize: 12, color: '#888' }}>{record.requester.email}</div>}
         </div>
       )
     },
@@ -1010,8 +1025,11 @@ export default function ApprovalPage() {
       width: 170,
       render: (name: string, record: LeaveRequest) => (
         <div>
-          <div style={{ fontWeight: 500 }}>{name}</div>
-          <div style={{ fontSize: 12, color: '#888' }}>{record.requester.email}</div>
+          <div style={{ fontWeight: 500 }}>
+            {name}
+            {isDeletedRequester(record) && <Tag style={{ marginInlineStart: 6, fontSize: 11 }}>Đã xoá</Tag>}
+          </div>
+          {record.requester?.email && <div style={{ fontSize: 12, color: '#888' }}>{record.requester.email}</div>}
         </div>
       )
     },

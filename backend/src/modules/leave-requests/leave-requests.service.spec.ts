@@ -104,6 +104,7 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
   const buildQueryBuilderMock = (result: any[]) => {
     const qb: any = {
       leftJoinAndSelect: jest.fn().mockReturnThis(),
+      withDeleted: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
@@ -872,6 +873,7 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
     const buildCalQb = (rows: any[]) => {
       const qb: any = {
         leftJoinAndSelect: jest.fn().mockReturnThis(),
+        withDeleted: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
         andWhere: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
@@ -946,6 +948,7 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
       const qb: any = {
         leftJoin: jest.fn().mockReturnThis(),
         leftJoinAndSelect: jest.fn().mockReturnThis(),
+        withDeleted: jest.fn().mockReturnThis(),
         loadRelationCountAndMap: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
         andWhere: jest.fn().mockReturnThis(),
@@ -1009,6 +1012,19 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
       const qb2 = buildPagedQb();
       await service.findHistoryPaged(1, Role.ADMIN, null, { status: 'rejected' });
       expect(qb2.andWhere).toHaveBeenCalledWith('leave.status = :filterStatus', { filterStatus: 'rejected' });
+    });
+
+    it('danh sach don giu nguoi gui / nguoi duyet da bi XOA MEM (withDeleted) - tranh requester = null lam FE crash', async () => {
+      for (const run of [
+        () => service.findHistoryPaged(1, Role.ADMIN, null, {}),
+        () => service.findPendingPaged(1, Role.ADMIN, null, {}),
+        () => service.findTrashPaged(1, Role.ADMIN, null, {}),
+        () => service.findMinePaged(1, {}),
+      ]) {
+        const qb = buildPagedQb();
+        await run();
+        expect(qb.withDeleted).toHaveBeenCalled();
+      }
     });
 
     it('findMinePaged: chi don cua chinh minh, search CHI tren ly do (khong lo ten/email), escape % _ trong LIKE', async () => {
@@ -1207,6 +1223,7 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
         const qb: any = {
           leftJoin: jest.fn().mockReturnThis(),
           leftJoinAndSelect: jest.fn().mockReturnThis(),
+          withDeleted: jest.fn().mockReturnThis(),
           loadRelationCountAndMap: jest.fn().mockReturnThis(),
           where: jest.fn().mockReturnThis(),
           andWhere: jest.fn().mockReturnThis(),

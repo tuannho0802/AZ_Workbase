@@ -20,10 +20,13 @@ export interface LeaveRequest {
   isSupplementary: boolean;
   rejectionReason: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  requesterId?: number;
   requester: {
     id: number;
     name: string;
     email: string;
+    /** Tài khoản người gửi đã bị xoá (BE trả `deletedAt`, hoặc FE tự điền chỗ trống - xem `normalizeLeave`). */
+    deletedAt?: string | null;
     department?: {
       id: number;
       name: string;
@@ -35,6 +38,7 @@ export interface LeaveRequest {
   approver: {
     id: number;
     name: string;
+    deletedAt?: string | null;
   } | null;
   createdAt: string;
   approvedAt: string | null;
@@ -51,6 +55,32 @@ export interface LeaveRequest {
 }
 
 /** Bộ lọc + tham số week-mode của 3 endpoint list (mine/pending/history). */
+/** Tên hiển thị khi tài khoản người gửi đã bị xoá / không còn. */
+export const DELETED_USER_NAME = 'Tài khoản đã xoá';
+
+/**
+ * Chuẩn hoá 1 đơn từ API: người gửi THIẾU (tài khoản đã bị xoá - BE bản cũ trả `requester: null`) -> điền người gửi giữ
+ * chỗ "Tài khoản đã xoá" để MỌI màn hình đọc `requester.name/email/department` không bị crash.
+ * (Lỗi thật 01/12/2026: trang Lịch sử phê duyệt trắng trang "Cannot read properties of null (reading 'email')".)
+ */
+export function normalizeLeave<T extends { requester?: unknown; requesterId?: number }>(r: T): T {
+  if (!r || (r.requester && typeof r.requester === 'object')) return r;
+  return {
+    ...r,
+    requester: { id: r.requesterId ?? 0, name: DELETED_USER_NAME, email: '', department: undefined, deletedAt: 'unknown' },
+  };
+}
+
+/** Người gửi đã bị xoá tài khoản? */
+export const isDeletedRequester = (r: { requester?: { deletedAt?: string | null } | null } | null | undefined): boolean =>
+  !r?.requester || !!r.requester.deletedAt;
+
+const normalizeList = <T extends { requester?: unknown; requesterId?: number }>(list: unknown): T[] =>
+  Array.isArray(list) ? (list as T[]).map(normalizeLeave) : [];
+
+const normalizePaged = <T extends { requester?: unknown; requesterId?: number }>(res: LeaveWeekModeResponse<T>): LeaveWeekModeResponse<T> =>
+  res && Array.isArray(res.data) ? { ...res, data: res.data.map(normalizeLeave) } : res;
+
 export interface LeaveListFilters {
   page?: number;         // trang TUẦN (1-based)
   weeksPerPage?: number; // mặc định 4
@@ -224,23 +254,23 @@ export const leaveRequestsApi = {
 
   async getMinePaged(filters: LeaveListFilters): Promise<LeaveWeekModeResponse<LeaveRequest>> {
     const res = await axiosInstance.get('/leave-requests/mine/paged', { params: cleanParams(filters) });
-    return res.data;
+    return normalizePaged(res.data);
   },
 
   async getPendingPaged(filters: LeaveListFilters): Promise<LeaveWeekModeResponse<LeaveRequest>> {
     const res = await axiosInstance.get('/leave-requests/pending/paged', { params: cleanParams(filters) });
-    return res.data;
+    return normalizePaged(res.data);
   },
 
   async getHistoryPaged(filters: LeaveListFilters): Promise<LeaveWeekModeResponse<LeaveRequest>> {
     const res = await axiosInstance.get('/leave-requests/history/paged', { params: cleanParams(filters) });
-    return res.data;
+    return normalizePaged(res.data);
   },
 
   /** Thùng rác (đơn có cancelledAt) - cùng phạm vi xem với lịch sử duyệt. */
   async getTrashPaged(filters: LeaveListFilters): Promise<LeaveWeekModeResponse<LeaveRequest>> {
     const res = await axiosInstance.get('/leave-requests/trash/paged', { params: cleanParams(filters) });
-    return res.data;
+    return normalizePaged(res.data);
   },
 
   /** Số đơn đang chờ MÌNH duyệt (badge) - nhẹ, không tải danh sách. */
@@ -258,17 +288,17 @@ export const leaveRequestsApi = {
   async getAll() {
     // Adding timestamp as a query param to bypass potential browser/proxy caching
     const res = await axiosInstance.get(`/leave-requests?_t=${Date.now()}`);
-    return res.data;
+    return normalizeList<LeaveRequest>(res.data);
   },
   
   async getPending() {
     const res = await axiosInstance.get(`/leave-requests/pending?_t=${Date.now()}`);
-    return res.data;
+    return normalizeList<LeaveRequest>(res.data);
   },
 
   async getHistory() {
     const res = await axiosInstance.get(`/leave-requests/history?_t=${Date.now()}`);
-    return res.data;
+    return normalizeList<LeaveRequest>(res.data);
   },
 
   /** Đơn nghỉ đã duyệt trong khoảng ngày, dùng cho bảng Tổng hợp chấm công theo tháng */
@@ -276,7 +306,7 @@ export const leaveRequestsApi = {
     const res = await axiosInstance.get('/leave-requests/approved-range', {
       params: { from, to },
     });
-    return res.data as LeaveRequest[];
+    return normalizeList<LeaveRequest>(res.data);
   },
 
   // "Sửa hộ" 1 đơn đang PENDING/APPROVED (permission `leave_requests.edit`,

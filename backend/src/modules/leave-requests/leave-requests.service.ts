@@ -360,6 +360,7 @@ export class LeaveRequestsService {
     const request = await this.leaveRequestRepo.findOne({
       where: { id: requestId },
       relations: ['requester'],
+      withDeleted: true, // giữ người gửi đã bị xoá mềm (tránh request.requester = undefined)
     });
 
     if (!request) {
@@ -533,6 +534,7 @@ export class LeaveRequestsService {
     const request = await this.leaveRequestRepo.findOne({
       where: { id: requestId },
       relations: ['requester', 'attachments'],
+      withDeleted: true, // giữ người gửi đã bị xoá mềm (tránh request.requester = undefined)
     });
     if (!request) {
       throw new NotFoundException('Không tìm thấy đơn nghỉ phép');
@@ -586,6 +588,8 @@ export class LeaveRequestsService {
     return (
       this.leaveRequestRepo
         .createQueryBuilder('leave')
+        // User (người gửi / người duyệt) bị XOÁ MỀM vẫn phải join được, nếu không requester = null làm FE crash.
+        .withDeleted()
         .leftJoinAndSelect('leave.requester', 'requester')
         .leftJoinAndSelect('requester.department', 'department')
         .where('leave.status = :status', { status: LeaveStatus.APPROVED })
@@ -607,6 +611,8 @@ export class LeaveRequestsService {
     // length ở JS). Giữ nguyên đúng field/order/where như bản cũ.
     return this.leaveRequestRepo
       .createQueryBuilder('leave')
+      // User (người gửi / người duyệt) bị XOÁ MỀM vẫn phải join được, nếu không requester = null làm FE crash.
+      .withDeleted()
       .leftJoinAndSelect('leave.requester', 'requester')
       .leftJoinAndSelect('leave.approver', 'approver')
       .loadRelationCountAndMap('leave.attachmentCount', 'leave.attachments')
@@ -631,6 +637,8 @@ export class LeaveRequestsService {
 
     const query = this.leaveRequestRepo
       .createQueryBuilder('leave')
+      // User (người gửi / người duyệt) bị XOÁ MỀM vẫn phải join được, nếu không requester = null làm FE crash.
+      .withDeleted()
       .leftJoinAndSelect('leave.requester', 'requester')
       .leftJoinAndSelect('requester.department', 'department')
       // Đếm số ảnh đính kèm ngay trong list - xem comment ở
@@ -810,6 +818,8 @@ export class LeaveRequestsService {
   async findMinePaged(userId: number, q: QueryLeaveRequestsDto) {
     const query = this.leaveRequestRepo
       .createQueryBuilder('leave')
+      // User (người gửi / người duyệt) bị XOÁ MỀM vẫn phải join được, nếu không requester = null làm FE crash.
+      .withDeleted()
       .leftJoinAndSelect('leave.requester', 'requester')
       .leftJoinAndSelect('leave.approver', 'approver')
       .loadRelationCountAndMap('leave.attachmentCount', 'leave.attachments')
@@ -868,6 +878,8 @@ export class LeaveRequestsService {
     this.assertCalendarRange(q);
     const rows = await this.leaveRequestRepo
       .createQueryBuilder('leave')
+      // User (người gửi / người duyệt) bị XOÁ MỀM vẫn phải join được, nếu không requester = null làm FE crash.
+      .withDeleted()
       .leftJoinAndSelect('leave.requester', 'requester')
       .leftJoinAndSelect('requester.department', 'department')
       .where('leave.requesterId = :userId', { userId })
@@ -904,6 +916,8 @@ export class LeaveRequestsService {
       : [LeaveStatus.APPROVED, LeaveStatus.REJECTED];
     const query = this.leaveRequestRepo
       .createQueryBuilder('leave')
+      // User (người gửi / người duyệt) bị XOÁ MỀM vẫn phải join được, nếu không requester = null làm FE crash.
+      .withDeleted()
       .leftJoinAndSelect('leave.requester', 'requester')
       .leftJoinAndSelect('requester.department', 'department')
       .where('leave.status IN (:...statuses)', { statuses })
@@ -930,6 +944,8 @@ export class LeaveRequestsService {
     if (!this.hasApproverScope(viewerRole, scope)) return this.emptyWeekModeResponse(q);
     const query = this.leaveRequestRepo
       .createQueryBuilder('leave')
+      // User (người gửi / người duyệt) bị XOÁ MỀM vẫn phải join được, nếu không requester = null làm FE crash.
+      .withDeleted()
       .leftJoinAndSelect('leave.requester', 'requester')
       .leftJoinAndSelect('requester.department', 'department')
       .loadRelationCountAndMap('leave.attachmentCount', 'leave.attachments')
@@ -946,6 +962,8 @@ export class LeaveRequestsService {
     const statuses = [LeaveStatus.APPROVED, LeaveStatus.REJECTED];
     const query = this.leaveRequestRepo
       .createQueryBuilder('leave')
+      // User (người gửi / người duyệt) bị XOÁ MỀM vẫn phải join được, nếu không requester = null làm FE crash.
+      .withDeleted()
       .leftJoinAndSelect('leave.requester', 'requester')
       .leftJoinAndSelect('requester.department', 'department')
       .leftJoinAndSelect('leave.approver', 'approver')
@@ -968,6 +986,8 @@ export class LeaveRequestsService {
     if (!this.hasApproverScope(viewerRole, scope)) return this.emptyWeekModeResponse(q);
     const query = this.leaveRequestRepo
       .createQueryBuilder('leave')
+      // User (người gửi / người duyệt) bị XOÁ MỀM vẫn phải join được, nếu không requester = null làm FE crash.
+      .withDeleted()
       .leftJoinAndSelect('leave.requester', 'requester')
       .leftJoinAndSelect('requester.department', 'department')
       .leftJoinAndSelect('leave.approver', 'approver')
@@ -983,6 +1003,8 @@ export class LeaveRequestsService {
     if (!this.hasApproverScope(viewerRole, scope)) return { count: 0 };
     const query = this.leaveRequestRepo
       .createQueryBuilder('leave')
+      // User (người gửi / người duyệt) bị XOÁ MỀM vẫn phải join được, nếu không requester = null làm FE crash.
+      .withDeleted()
       .leftJoin('leave.requester', 'requester')
       .where('leave.status = :status', { status: LeaveStatus.PENDING });
     await this.applyApproverScope(query, viewerId, viewerRole, scope);
@@ -1014,6 +1036,8 @@ export class LeaveRequestsService {
 
     const query = this.leaveRequestRepo
       .createQueryBuilder('leave')
+      // User (người gửi / người duyệt) bị XOÁ MỀM vẫn phải join được, nếu không requester = null làm FE crash.
+      .withDeleted()
       .leftJoinAndSelect('leave.requester', 'requester')
       .leftJoinAndSelect('requester.department', 'department')
       .leftJoinAndSelect('leave.approver', 'approver')
@@ -1051,6 +1075,7 @@ export class LeaveRequestsService {
     const request = await this.leaveRequestRepo.findOne({
       where: { id: requestId },
       relations: ['requester'],
+      withDeleted: true, // giữ người gửi đã bị xoá mềm (tránh request.requester = undefined)
     });
 
     if (!request) {
@@ -1126,6 +1151,7 @@ export class LeaveRequestsService {
     const request = await this.leaveRequestRepo.findOne({
       where: { id: requestId },
       relations: ['requester'],
+      withDeleted: true, // giữ người gửi đã bị xoá mềm (tránh request.requester = undefined)
     });
 
     if (!request) {
@@ -1258,6 +1284,7 @@ export class LeaveRequestsService {
     const request = await this.leaveRequestRepo.findOne({
       where: { id: requestId },
       relations: ['requester'],
+      withDeleted: true, // giữ người gửi đã bị xoá mềm (tránh request.requester = undefined)
     });
     if (!request) {
       throw new NotFoundException('Leave request not found');
@@ -1336,6 +1363,7 @@ export class LeaveRequestsService {
     const request = await this.leaveRequestRepo.findOne({
       where: { id: requestId },
       relations: ['requester', 'attachments'],
+      withDeleted: true, // giữ người gửi đã bị xoá mềm (tránh request.requester = undefined)
     });
     if (!request) {
       throw new NotFoundException('Leave request not found');
