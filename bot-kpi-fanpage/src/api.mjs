@@ -64,11 +64,13 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
 
   async function once(path, init) {
     const url = base + path;
+    const { timeoutMs = TIMEOUT_MS, abortSignal, ...fetchInit } = init;
+    const timeout = AbortSignal.timeout(timeoutMs);
     let res;
     try {
       res = await fetch(url, {
-        ...init,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        ...fetchInit,
+        signal: abortSignal ? AbortSignal.any([timeout, abortSignal]) : timeout,
         headers: {
           'content-type': 'application/json',
           'x-bot-secret': secret,
@@ -77,6 +79,8 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
         },
       });
     } catch (e) {
+      // Bot tự huỷ (vd bấm "Quét ngay" ở giao diện khi đang chờ tín hiệu) -> báo riêng, không coi là lỗi mạng.
+      if (abortSignal?.aborted) throw new ApiError(`${init.method || 'GET'} ${path}: đã huỷ`, { status: 0, retryable: false });
       const c = e?.cause;
       const code = c?.code || c?.errors?.[0]?.code || c?.cause?.code || (e?.name === 'TimeoutError' ? 'Timeout' : '') || e?.name || '';
       const hint = /ENOTFOUND|EAI_AGAIN/.test(code)
@@ -84,7 +88,7 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
         : /ECONNREFUSED/.test(code)
           ? `Không kết nối được ${base}. Nếu chạy local: backend đã bật chưa (cd backend && npm run start:dev / start:prod)?`
           : /Timeout|AbortError/i.test(code)
-            ? 'Backend phản hồi quá chậm (quá 90 giây).'
+            ? `Backend phản hồi quá chậm (quá ${Math.round(timeoutMs / 1000)} giây).`
             : null;
       throw new ApiError(`${init.method || 'GET'} ${path}: không gọi được API (${code || e.message})`, { hint, retryable: true });
     }
@@ -123,7 +127,7 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
     throw lastErr;
   }
 
-  const post = (path, body) => call(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
+  const post = (path, body, opts = {}) => call(path, { method: 'POST', body: JSON.stringify(body ?? {}), ...opts });
   // Backend BẢN CŨ (chưa có "Chi tiết" lượt quét) từ chối field lạ ("property X should not exist") -> gửi lại bản rút gọn.
   const isUnknownField = (e, fields) =>
     e instanceof ApiError && e.status === 400 && fields.some((f) => new RegExp(`${f}[^\\n]*should not exist`).test(e.message));
@@ -144,6 +148,26 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
     listPages: () => call('/fanpage-kpi-bot/pages').then((b) => b.pages),
     ingest: (payload) => postCompat('/fanpage-kpi-bot/ingest', payload, ['runId']),
     heartbeat: (hb) => post('/fanpage-kpi-bot/heartbeat', hb),
+    /**
+     * CHỜ TÍN HIỆU (long-poll): web giữ kết nối tối đa `waitSeconds` giây, có lệnh "Quét" thì trả `job` ngay.
+     * Gọi 1 lần (không tự thử lại) - vòng lặp của agent tự xử lý lỗi/timeout. `abortSignal` để huỷ sớm.
+     */
+    wait: (hb, waitSeconds, abortSignal) =>
+      once('/fanpage-kpi-bot/wait', {
+        method: 'POST',
+        body: JSON.stringify({ ...hb, waitSeconds }),
+        timeoutMs: (waitSeconds + 20) * 1000,
+        abortSignal,
+      }),
+    /** Báo web "bot đã TẮT bằng nút nguồn". Backend bản cũ chưa biết trạng thái 'stopped' -> gửi 'idle' kèm lời nhắn. */
+    reportStopped: async (hb) => {
+      try {
+        return await once('/fanpage-kpi-bot/heartbeat', { method: 'POST', body: JSON.stringify({ ...hb, status: 'stopped' }), timeoutMs: 15_000 });
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 400) throw e;
+        return once('/fanpage-kpi-bot/heartbeat', { method: 'POST', body: JSON.stringify({ ...hb, status: 'idle', claim: false }), timeoutMs: 15_000 });
+      }
+    },
     startRun: (input) => post('/fanpage-kpi-bot/runs', input).then((b) => b.id),
     finishRun: (id, r) =>
       postCompat(`/fanpage-kpi-bot/runs/${encodeURIComponent(id)}/finish`, {

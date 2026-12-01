@@ -105,3 +105,19 @@ describe('fanpage-kpi-bot-state', () => {
     expect(s.request).toBeNull();
   });
 });
+
+describe('nút nguồn (stopped)', () => {
+  it('bot báo stopped -> web hiện "Đã tắt" ngay, không còn Online dù heartbeat mới', () => {
+    const s = emptyBotState();
+    applyHeartbeat(s, { status: 'stopped', message: 'tắt' }, T0, false);
+    const v = viewBotState(s, new Date(T0.getTime() + 1000));
+    expect(v.online).toBe(false);
+    expect(v.status).toBe('stopped');
+  });
+  it('bot stopped không nhận yêu cầu Quét', () => {
+    const s = emptyBotState();
+    queueScan(s, { mode: 'today', requestedBy: null }, T0);
+    expect(applyHeartbeat(s, { status: 'stopped' }, T0).job).toBeNull();
+    expect(s.request).not.toBeNull();
+  });
+});

@@ -69,8 +69,8 @@ jobs:
       - name: Kiểm tra gói
         run: |
           $p = 'release\az-bot-kpi-fanpage'
-          foreach ($f in 'node.exe', 'src\agent.mjs', 'src\login.mjs', 'src\ui-server.mjs', 'ui\index.html', 'run-agent.cmd', 'run-hidden.vbs',
-                         'mo-giao-dien.cmd', 'dang-nhap-facebook.cmd', 'bot.env.example', 'scripts\set-autostart.ps1', 'scripts\test-connection.mjs',
+          foreach ($f in 'node.exe', 'src\agent.mjs', 'src\login.mjs', 'src\ui-server.mjs', 'src\updater.mjs', 'ui\index.html', 'run-agent.cmd', 'run-hidden.vbs',
+                         'mo-giao-dien.cmd', 'dang-nhap-facebook.cmd', 'bat-bot.cmd', 'tat-bot.cmd', 'bot.env.example', 'scripts\set-autostart.ps1', 'scripts\test-connection.mjs',
                          'scripts\install.ps1', 'scripts\stop.ps1', 'scripts\uninstall.ps1', 'node_modules\playwright\cli.js',
                          'node_modules\playwright-legacy\cli.js', 'node_modules\dotenv\package.json') {
             if (-not (Test-Path "$p\$f")) { throw "Goi thieu $f" }
@@ -177,6 +177,24 @@ jobs:
             if (@((Get-ScheduledTask -TaskName 'AZ Bot KPI Fanpage').Triggers | Where-Object { $_.Enabled }).Count) { throw 'Trigger van bat sau khi tat' }
             if ((Ui '/api/autostart' @{ enabled = $true }).state -ne 'on') { throw 'Bat lai tu chay that bai' }
             Write-Host 'OK: giao dien (cong 47891), thu ket noi, chan CSRF, bat/tat tu chay'
+
+            # Nut nguon: tat han -> khong tu chay lai (ke ca qua RestartInterval 1 phut cua tac vu) -> Bat bot chay lai
+            $off = Ui '/api/power-off' @{ force = $true }
+            Write-Host "Power off: $($off.message)"
+            Start-Sleep -Seconds 75
+            if (@(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.ExecutablePath -like "$app\*" }).Count) { throw 'Da bam Tat bot nhung agent van chay / tu chay lai' }
+            if (-not (Test-Path "$pub\stopped.flag")) { throw 'Tat bot nhung khong co co stopped.flag' }
+            $s = Get-Content $stateFile -Raw | ConvertFrom-Json
+            if ($s.last.status -ne 'stopped') { throw "Web khong duoc bao bot da tat: $($s.last | ConvertTo-Json -Compress)" }
+            $before = $s.heartbeats
+            Start-Process -FilePath "$app\bat-bot.cmd" -Verb RunAs -Wait -WindowStyle Hidden
+            $s = Wait-Heartbeats ($before + 1) 180
+            if (Test-Path "$pub\stopped.flag") { throw 'Bat bot nhung co stopped.flag van con' }
+            Write-Host 'OK: nut nguon tat han + Bat bot chay lai'
+
+            # Kiem tra cap nhat (khong cai): goi GitHub that, khong loi
+            $u = Ui '/api/update/check' @{}
+            Write-Host "Update check: latest=$($u.latest.version) newer=$($u.newer) error=$($u.error)"
 
             # 2) Nang cap tai cho (khong truyen tham so): giu cau hinh cu, bot chay tiep
             $before = $s.heartbeats

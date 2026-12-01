@@ -11,6 +11,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -240,9 +241,12 @@ export class RequestBotScanDto {
 }
 
 export class BotHeartbeatDto {
-  @ApiProperty({ enum: ['idle', 'running'] })
-  @IsIn(['idle', 'running'])
-  status: 'idle' | 'running';
+  @ApiProperty({
+    enum: ['idle', 'running', 'stopped'],
+    description: 'stopped = bot vừa TẮT bằng nút nguồn (không tự chạy lại)',
+  })
+  @IsIn(['idle', 'running', 'stopped'])
+  status: 'idle' | 'running' | 'stopped';
 
   @ApiPropertyOptional({ example: 'DESKTOP-OFFICE' })
   @IsOptional()
@@ -332,7 +336,7 @@ export class BotFinishRunDto {
 
   @ApiPropertyOptional({
     type: () => [BotRunPageDto],
-    description: 'Chi tiết từng Page trong lượt (bot >= 1.4.0)',
+    description: 'Chi tiết từng Page trong lượt (bot bản mới 1.0.0)',
   })
   @IsOptional()
   @IsArray()
@@ -413,4 +417,17 @@ export class BotRunLogDto {
   @IsString()
   @MaxLength(500)
   msg: string;
+}
+
+export class BotWaitDto extends BotHeartbeatDto {
+  @ApiPropertyOptional({
+    example: 25,
+    description:
+      'Chờ tín hiệu (long-poll): giữ kết nối tối đa N giây, có yêu cầu "Quét" là trả `job` ngay. 5-55, mặc định 25.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(5)
+  @Max(55)
+  waitSeconds?: number;
 }

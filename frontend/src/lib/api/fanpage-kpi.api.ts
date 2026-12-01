@@ -113,10 +113,11 @@ export interface BotRun {
 }
 export interface FanpageKpiBotStatus {
   online: boolean;
-  status: 'offline' | 'idle' | 'running';
+  /** stopped = bot đã TẮT bằng nút nguồn trên máy bot (không tự chạy lại). */
+  status: 'offline' | 'idle' | 'running' | 'stopped';
   heartbeat: {
     at: string;
-    status: 'idle' | 'running';
+    status: 'idle' | 'running' | 'stopped';
     host?: string;
     version?: string;
     message?: string;

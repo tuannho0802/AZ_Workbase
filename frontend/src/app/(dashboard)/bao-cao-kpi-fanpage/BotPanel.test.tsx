@@ -8,7 +8,7 @@ import { botRunTypeLabel, dmy, vnClock } from './kpi-format';
 const status = {
     online: true,
     status: 'idle' as const,
-    heartbeat: { at: '2026-12-01T02:35:00.000Z', status: 'idle' as const, host: 'Admin-PC', version: '1.4.0' },
+    heartbeat: { at: '2026-12-01T02:35:00.000Z', status: 'idle' as const, host: 'Admin-PC', version: '1.0.0' },
     request: null,
     runs: [
         { id: 'r1', source: 'web' as const, mode: 'date' as const, date: '2026-11-30', startedAt: '2026-12-01T02:32:00.000Z', finishedAt: '2026-12-01T02:33:00.000Z', status: 'success' as const, dates: ['2026-11-30'], pagesOk: 1, pagesFailed: [], message: 'Đã gửi 2026-11-30: 1/1 Page OK' },
@@ -51,6 +51,13 @@ describe('BotPanel', () => {
     it('đang xem ngày KPI hiện tại -> nút quét tạm tính', async () => {
         renderPanel({ canManage: true, selectedDate: '2026-12-01', currentKpiDate: '2026-12-01' });
         expect(await screen.findByRole('button', { name: /Quét tạm tính ngày 01\/12/ })).toBeInTheDocument();
+    });
+    it('bot tắt bằng nút nguồn -> "Bot: Đã tắt" + hướng dẫn bật lại', async () => {
+        const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
+        vi.mocked(fanpageKpiApi.getBotStatus).mockResolvedValueOnce({ ...status, online: false, status: 'stopped', heartbeat: { ...status.heartbeat, status: 'stopped' } } as never);
+        renderPanel({ canManage: false, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
+        expect(await screen.findByText('Bot: Đã tắt')).toBeInTheDocument();
+        expect(screen.getByText(/TẮT bằng nút nguồn/)).toBeInTheDocument();
     });
     it('chỉ có quyền xem -> không có nút quét', async () => {
         renderPanel({ canManage: false, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });

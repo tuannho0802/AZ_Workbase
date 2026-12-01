@@ -36,6 +36,10 @@ import {
  * Mọi thay đổi đi qua `mutate()`: khoá dòng `settings` (SELECT ... FOR UPDATE) trong 1 transaction
  * để Admin bấm "Quét ngay" và bot heartbeat cùng lúc không ghi đè lẫn nhau.
  */
+const WAIT_DEFAULT_SECONDS = 25;
+const WAIT_MAX_SECONDS = 55;
+const WAIT_STEP_MS = 2000;
+
 @Injectable()
 export class FanpageKpiBotControlService {
   constructor(
@@ -107,6 +111,31 @@ export class FanpageKpiBotControlService {
       applyHeartbeat(s, hb, now, claim !== false),
     );
     return { job, serverTime: new Date().toISOString() };
+  }
+
+  /**
+   * CHỜ TÍN HIỆU (long-poll) cho bot: báo Online như heartbeat, chưa có yêu cầu "Quét" thì giữ kết nối tối đa
+   * `waitSeconds` giây, cứ ~2 giây đọc lại (1 câu SELECT nhẹ, không khoá); vừa có yêu cầu là giao việc và trả về ngay.
+   * Bot nối lại ngay sau mỗi lần trả về -> Admin bấm "Quét" là bot nhận gần như tức thì, không phải chờ chu kỳ poll.
+   * Chỉ chờ khi bot đang RẢNH (`idle`) và có nhận việc (`claim` khác false).
+   */
+  async waitForJob(
+    input: Omit<BotHeartbeat, 'at'> & { claim?: boolean },
+    waitSeconds = WAIT_DEFAULT_SECONDS,
+  ) {
+    const first = await this.heartbeat(input);
+    if (first.job || input.status !== 'idle' || input.claim === false) return first;
+    const deadline =
+      Date.now() +
+      Math.min(Math.max(waitSeconds, 5), WAIT_MAX_SECONDS) * 1000;
+    while (Date.now() + WAIT_STEP_MS < deadline) {
+      await new Promise((r) => setTimeout(r, WAIT_STEP_MS));
+      const row = await this.settingRepo.findOne({
+        where: { key: BOT_STATE_KEY },
+      });
+      if (parseBotState(row?.value).request) return this.heartbeat(input);
+    }
+    return { job: null, serverTime: new Date().toISOString() };
   }
 
   async startRun(input: {

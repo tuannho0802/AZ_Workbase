@@ -85,6 +85,8 @@ Set-EnvValue 'UI_PORT' "$chosen"
 [IO.File]::WriteAllLines($envFile, [string[]]$lines.ToArray(), $utf8)
 [IO.File]::WriteAllText((Join-Path $InstallDir 'mode.txt'), $Mode, (New-Object System.Text.ASCIIEncoding))
 Remove-Item -LiteralPath (Join-Path $pub 'ui-port.txt') -Force -ErrorAction SilentlyContinue
+# Cai / nang cap = muon bot chay: bo co "da tat bang nut nguon" (neu co) de run-agent.cmd khong thoat ngay.
+Remove-Item -LiteralPath (Join-Path $pub 'stopped.flag') -Force -ErrorAction SilentlyContinue
 
 # ---- Quyen thu muc ----
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name

@@ -58,7 +58,7 @@ Trước khi gửi, web hỏi lại ngày và khung giờ sẽ quét để trán
 - **Số liệu đã ghi: trước → sau**: với mỗi ngày KPI bot gửi, số clip, lượt xem, thích, bình luận, follower trước và sau lượt quét, bao nhiêu clip mới hoặc không còn thấy, và phần đã đồng bộ sang trang Fanpage.
 - **Nhật ký từng bước**: từng bước bot đã làm, theo giờ.
 
-Lượt chạy bằng bot bản cũ (trước v1.4.0) chỉ có phần tóm tắt.
+Lượt chạy bằng bot bản cũ (cài trước khi phát hành lại bản 1.0.0) chỉ có phần tóm tắt.
 
 ## Thống kê tăng trưởng
 

@@ -14,6 +14,16 @@ export const VERSION = pkg.version;
 export const HOST = os.hostname().slice(0, 100);
 
 const num = (v, def) => (Number.isFinite(Number(v)) && String(v).trim() !== '' ? Number(v) : def);
+const clamp = (v, [min, max]) => Math.min(max, Math.max(min, Math.round(v)));
+
+/** Giới hạn các ô nhập ở giao diện (giây / giờ) - dùng chung cho đọc cấu hình và kiểm tra khi lưu. */
+export const POLL_LIMITS = {
+  pollSeconds: [15, 3600],
+  pollSecondsOffHours: [60, 6 * 3600],
+  signalWaitSeconds: [5, 55],
+  updateCheckHours: [1, 168],
+};
+export const DEFAULT_UPDATE_REPO = 'tuannho0802/AZ_Workbase';
 
 function buildConfig(env) {
   return {
@@ -22,9 +32,26 @@ function buildConfig(env) {
     startHour: num(env.KPI_START_HOUR, 9),
     maxCatchup: num(env.MAX_CATCHUP_DAYS, 7),
     sendProvisional: env.SEND_PROVISIONAL === 'true',
-    /** Chu kỳ heartbeat trong giờ làm việc (T2-T6 08:45-18:45 VN) và ngoài giờ. */
-    pollSeconds: Math.max(15, num(env.POLL_SECONDS, 60)),
-    pollSecondsOffHours: Math.max(60, num(env.POLL_SECONDS_OFFHOURS, 900)),
+    /**
+     * Cách bot liên lạc với web (nhận lệnh "Quét" + báo Online):
+     *  - interval: hỏi web định kỳ (POLL_SECONDS trong giờ làm việc T2-T6 08:45-18:45 VN, POLL_SECONDS_OFFHOURS ngoài giờ).
+     *  - signal:   CHỜ TÍN HIỆU - giữ 1 kết nối tới web tối đa SIGNAL_WAIT_SECONDS giây, web có lệnh là trả về ngay
+     *              (gần như tức thì), hết hạn thì nối lại. Ngoài giờ dùng chu kỳ ngoài giờ, trừ khi SIGNAL_ALL_DAY=true.
+     *  - off:      TẮT liên lạc - không hỏi web, không nhận "Quét" từ web, chỉ tự quét theo lịch (web hiện Offline).
+     */
+    pollMode: ['interval', 'signal', 'off'].includes(env.POLL_MODE) ? env.POLL_MODE : 'interval',
+    pollSeconds: clamp(num(env.POLL_SECONDS, 60), POLL_LIMITS.pollSeconds),
+    pollSecondsOffHours: clamp(num(env.POLL_SECONDS_OFFHOURS, 900), POLL_LIMITS.pollSecondsOffHours),
+    signalWaitSeconds: clamp(num(env.SIGNAL_WAIT_SECONDS, 25), POLL_LIMITS.signalWaitSeconds),
+    signalAllDay: env.SIGNAL_ALL_DAY === 'true',
+    /**
+     * Tự cập nhật: cứ UPDATE_CHECK_HOURS giờ hỏi GitHub Releases (tag bot-v<x.y.z>) của UPDATE_REPO.
+     * Có bản mới + AUTO_UPDATE=true + bản cài prod (VPS) -> tự tải bộ cài, kiểm SHA256 rồi cài đè im lặng.
+     * Bản local / chạy tay: chỉ báo có bản mới (cài đè cần hỏi quyền Administrator -> bấm "Cập nhật ngay").
+     */
+    autoUpdate: env.AUTO_UPDATE !== 'false',
+    updateCheckHours: clamp(num(env.UPDATE_CHECK_HOURS, 6), POLL_LIMITS.updateCheckHours),
+    updateRepo: /^[\w.-]+\/[\w.-]+$/.test((env.UPDATE_REPO || '').trim()) ? env.UPDATE_REPO.trim() : DEFAULT_UPDATE_REPO,
     /** false = agent KHÔNG tự quét theo lịch, chỉ chạy khi bấm "Quét ngay" (web hoặc giao diện). */
     scheduleEnabled: env.SCHEDULE_ENABLED !== 'false',
     /** Cổng giao diện quản lý cục bộ (127.0.0.1). Trùng cổng thì agent tự lấy cổng rảnh kế tiếp. */

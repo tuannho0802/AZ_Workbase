@@ -17,7 +17,7 @@
 ; Du lieu (bot.env, phien dang nhap Facebook, log) o C:\ProgramData\AZBotKpiFanpage: nang cap / go cai dat KHONG xoa.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.4.0"
+  #define MyAppVersion "1.0.0"
 #endif
 #define MyAppName "AZ Bot KPI Fanpage"
 #define Pkg "..\release\az-bot-kpi-fanpage"
@@ -76,6 +76,8 @@ Name: "{group}\Mo giao dien quan ly"; Filename: "{app}\mo-giao-dien.cmd"; Workin
 Name: "{commondesktop}\AZ Bot KPI Fanpage"; Filename: "{app}\mo-giao-dien.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\node.exe"
 Name: "{group}\Dang nhap Facebook"; Filename: "{app}\dang-nhap-facebook.cmd"; WorkingDir: "{app}"
 Name: "{group}\Kiem tra ket noi"; Filename: "{app}\kiem-tra.cmd"; WorkingDir: "{app}"
+Name: "{group}\Bat bot"; Filename: "{app}\bat-bot.cmd"; WorkingDir: "{app}"
+Name: "{group}\Tat bot (khong tu chay lai)"; Filename: "{app}\tat-bot.cmd"; WorkingDir: "{app}"
 Name: "{group}\Xem log"; Filename: "{win}\explorer.exe"; Parameters: """{commonappdata}\AZBotKpiFanpage\logs"""
 Name: "{group}\Go cai dat"; Filename: "{uninstallexe}"
 

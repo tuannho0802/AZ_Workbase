@@ -26,6 +26,14 @@ export const TASK_NAME = 'AZ Bot KPI Fanpage';
 /** Thư mục MỌI người dùng trên máy đọc được (chỉ chứa số cổng giao diện) - thư mục dữ liệu chính thì chỉ SYSTEM/Admin đọc được. */
 export const PUBLIC_DIR = process.env.AZ_BOT_PUBLIC || DATA_DIR;
 export const UI_PORT_FILE = path.join(PUBLIC_DIR, 'ui-port.txt');
+/**
+ * Cờ "đã TẮT bằng nút nguồn": có file này thì run-agent.cmd KHÔNG bật lại agent (kể cả khi khởi động máy) cho tới khi
+ * bật lại bằng Start Menu > AZ Bot KPI Fanpage > Bat bot (xoá cờ + chạy tác vụ). Đặt ở thư mục công khai để shortcut
+ * "Mo giao dien" (tài khoản thường) đọc được và báo đúng "bot đang tắt".
+ */
+export const STOP_FLAG_FILE = path.join(PUBLIC_DIR, 'stopped.flag');
+/** Tác vụ Windows MỘT LẦN dùng để cài đè bản mới (chạy bộ cài tách khỏi tác vụ chính, không bị dừng giữa chừng). */
+export const UPDATE_TASK_NAME = 'AZ Bot KPI Fanpage Update';
 export const DEFAULT_UI_PORT = 47890;
 
 /**

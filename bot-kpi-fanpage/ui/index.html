@@ -60,6 +60,19 @@
   pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; font: 12px/1.55 var(--mono); max-height: 380px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
   .toast { position: fixed; right: 18px; bottom: 18px; padding: 10px 14px; border-radius: 8px; background: #1d2330; color: #fff; display: none; max-width: 420px; box-shadow: 0 6px 24px #0003; }
   .toast.err { background: var(--err); }
+  header .spacer { flex: 1; }
+  button.power { display: inline-flex; align-items: center; gap: 6px; border-color: var(--err); color: var(--err); font-weight: 600; }
+  button.power:hover:not(:disabled) { background: var(--err); color: #fff; border-color: var(--err); }
+  button.power svg { width: 16px; height: 16px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+  input[type=number] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+  .radio-list label { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+  .radio-list input { margin-top: 4px; }
+  .note { padding: 8px 10px; border-radius: 7px; background: var(--soft); font-size: 12px; margin-top: 8px; }
+  .hide { display: none !important; }
+  #off-screen { position: fixed; inset: 0; background: var(--bg); display: none; align-items: center; justify-content: center; z-index: 10; padding: 24px; }
+  #off-screen .card { max-width: 520px; text-align: center; }
   code { font-family: var(--mono); font-size: 12px; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
 </style>
 </head>
@@ -68,6 +81,11 @@
   <h1>AZ Bot KPI Fanpage</h1>
   <span id="mode" class="badge">…</span>
   <span class="muted small" id="meta"></span>
+  <span class="spacer"></span>
+  <button class="power" id="btn-power" title="Tắt hẳn bot, không tự chạy lại">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+    Tắt bot
+  </button>
 </header>
 <main>
   <div id="banner" class="banner"></div>
@@ -135,6 +153,49 @@
     </div>
   </section>
 
+  <section class="card">
+    <h2>Liên lạc với web (Poll)</h2>
+    <div class="radio-list" id="poll-mode">
+      <label><input type="radio" name="pm" value="interval"><span><b>Định kỳ</b><div class="small muted">Cứ N giây hỏi web 1 lần: báo Online + nhận lệnh "Quét". Chậm nhất N giây mới nhận lệnh.</div></span></label>
+      <label><input type="radio" name="pm" value="signal"><span><b>Chờ tín hiệu từ web</b><div class="small muted">Giữ 1 kết nối tới web, Admin bấm "Quét" là bot nhận gần như ngay. Tốn thời gian chạy backend hơn (Vercel tính theo thời gian chạy).</div></span></label>
+      <label><input type="radio" name="pm" value="off"><span><b>Tắt liên lạc</b><div class="small muted">Không hỏi web: web hiện Offline, không nhận lệnh "Quét" từ web. Bot vẫn tự quét theo lịch và gửi số liệu.</div></span></label>
+    </div>
+    <div class="grid2" style="margin-top:6px">
+      <div id="f-poll"><label class="field" for="poll-sec">Chu kỳ giờ làm việc (giây)</label><input type="number" id="poll-sec" step="1"><div class="small muted" id="poll-sec-hint"></div></div>
+      <div id="f-poll-off"><label class="field" for="poll-off">Chu kỳ ngoài giờ (giây)</label><input type="number" id="poll-off" step="1"><div class="small muted" id="poll-off-hint"></div></div>
+      <div id="f-wait"><label class="field" for="wait-sec">Giữ kết nối chờ tín hiệu (giây)</label><input type="number" id="wait-sec" step="1"><div class="small muted" id="wait-sec-hint"></div></div>
+      <div id="f-allday" style="align-self:end;padding-bottom:6px"><label class="small"><input type="checkbox" id="signal-allday"> Chờ tín hiệu cả ngoài giờ làm việc</label></div>
+    </div>
+    <div class="actions"><button class="primary" id="btn-poll">Lưu cài đặt liên lạc</button></div>
+    <div class="note" id="poll-desc"></div>
+    <p class="small muted">Giờ làm việc: T2-T6, 08:45-18:45 (giờ VN). Backend trên Vercel gói Hobby có thể cắt kết nối dài: bot tự giảm thời gian chờ nếu bị cắt.</p>
+  </section>
+
+  <section class="card">
+    <h2>Cập nhật phiên bản</h2>
+    <div class="rows">
+      <div>Đang chạy</div><div id="u-current">…</div>
+      <div>Bản mới nhất</div><div id="u-latest">…</div>
+      <div>Kiểm tra gần nhất</div><div id="u-checked">…</div>
+      <div>Kiểm tra kế tiếp</div><div id="u-next">…</div>
+    </div>
+    <div class="actions">
+      <button id="btn-u-check">Kiểm tra ngay</button>
+      <button class="primary" id="btn-u-apply" disabled>Cập nhật ngay</button>
+    </div>
+    <div class="note hide" id="u-msg"></div>
+    <div class="toggle" style="margin-top:8px">
+      <label class="switch"><input type="checkbox" id="t-autoupdate"><span></span></label>
+      <div><b>Tự kiểm tra và cập nhật</b><div class="small muted" id="t-autoupdate-note"></div></div>
+    </div>
+    <div class="grid2">
+      <div><label class="field" for="u-hours">Kiểm tra mỗi (giờ)</label><input type="number" id="u-hours" step="1"></div>
+      <div><label class="field" for="u-repo">Repo GitHub</label><input type="text" id="u-repo" spellcheck="false" placeholder="tuannho0802/AZ_Workbase"></div>
+    </div>
+    <div class="actions"><button id="btn-u-save">Lưu cài đặt cập nhật</button></div>
+    <p class="small muted">Lấy bản từ GitHub Releases của repo (tag <code>bot-v&lt;x.y.z&gt;</code>), kiểm tra SHA256 rồi cài đè im lặng: giữ nguyên cấu hình, đăng nhập Facebook, cổng giao diện.</p>
+  </section>
+
   <section class="card full" id="check-card" style="display:none">
     <h2>Kết quả kiểm tra</h2>
     <pre id="check-out"></pre>
@@ -146,6 +207,12 @@
   </section>
 </main>
 <div class="toast" id="toast"></div>
+<div id="off-screen"><div class="card">
+  <h2 style="font-size:18px">Bot đã TẮT</h2>
+  <p>Bot không tự chạy lại, kể cả khi khởi động máy.</p>
+  <p id="off-how">Bật lại: <b>Start Menu &gt; AZ Bot KPI Fanpage &gt; Bat bot</b><br>(hoặc mở shortcut <b>AZ Bot KPI Fanpage</b> trên Desktop rồi chọn bật).</p>
+  <p class="small muted">Có thể đóng trang này.</p>
+</div></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -202,13 +269,71 @@ function render(s) {
     $('t-provisional').checked = s.config.sendProvisional;
     $('t-show').checked = s.config.headless === '' ? !s.service : s.config.headless === 'false';
   }
+  renderPoll(s); renderUpdate(s);
   $('secret').placeholder = s.config.secretSet ? `Đã lưu (${s.config.secretHint}) · để trống nếu không đổi` : 'Dán mã bí mật bot';
   $('secret-hint').textContent = 'Giống hệt biến FANPAGE_KPI_BOT_SECRET trên Vercel (project backend).';
   if (s.service) { $('t-show').disabled = true; $('t-show-note').textContent = 'Bản VPS chạy nền không có màn hình nên trình duyệt luôn chạy ẩn.'; }
 }
 
-async function refresh() { try { render(await call('/api/status')); } catch { $('s-web').innerHTML = '<span class="dot err"></span>Không gọi được bot (agent đã dừng?)'; } }
+let poweredOff = false;
+async function refresh() {
+  if (poweredOff) return;
+  try { render(await call('/api/status')); } catch { $('s-web').innerHTML = '<span class="dot err"></span>Không gọi được bot (agent đã dừng?)'; }
+}
+
+let pollLoaded = false, updLoaded = false;
+const lim = (s, k) => `${s.limits[k][0]}-${s.limits[k][1]}`;
+function showPollFields() {
+  const m = document.querySelector('input[name=pm]:checked')?.value || 'interval';
+  $('f-poll').classList.toggle('hide', m !== 'interval');
+  $('f-poll-off').classList.toggle('hide', m === 'off');
+  $('f-wait').classList.toggle('hide', m !== 'signal');
+  $('f-allday').classList.toggle('hide', m !== 'signal');
+}
+function renderPoll(s) {
+  const c = s.config;
+  if (!pollLoaded) {
+    pollLoaded = true;
+    document.querySelectorAll('input[name=pm]').forEach((r) => (r.checked = r.value === c.pollMode));
+    $('poll-sec').value = c.pollSeconds; $('poll-off').value = c.pollSecondsOffHours; $('wait-sec').value = c.signalWaitSeconds;
+    $('signal-allday').checked = c.signalAllDay;
+    for (const [id, k] of [['poll-sec', 'pollSeconds'], ['poll-off', 'pollSecondsOffHours'], ['wait-sec', 'signalWaitSeconds']]) {
+      $(id).min = s.limits[k][0]; $(id).max = s.limits[k][1]; $(id + '-hint').textContent = `Từ ${lim(s, k)} giây`;
+    }
+    showPollFields();
+  }
+  const x = s.contact;
+  $('poll-desc').textContent = x.description +
+    (x.mode === 'signal' && !x.activeSignal ? (x.signalUnsupported ? ' (Backend chưa hỗ trợ, đang tạm dùng định kỳ.)' : ' (Đang ngoài giờ làm việc: dùng chu kỳ ngoài giờ.)') : '') +
+    (x.signalCap ? ` Đang tự giảm thời gian chờ còn ${x.signalCap}s vì kết nối bị cắt.` : '');
+}
+function renderUpdate(s) {
+  const u = s.update;
+  $('u-current').textContent = 'v' + u.current;
+  $('u-latest').innerHTML = u.checking ? '<span class="dot run"></span>Đang kiểm tra…'
+    : u.error ? `<span class="dot err"></span>${esc(u.error)}`
+    : !u.checkedAt ? '—'
+    : !u.latest ? '<span class="dot warn"></span>Repo chưa có bản phát hành bot nào'
+    : u.newer ? `<span class="dot warn"></span><b>v${esc(u.latest.version)}</b> (mới hơn)${u.latest.htmlUrl ? ` · <a href="${esc(u.latest.htmlUrl)}" target="_blank" rel="noopener">xem</a>` : ''}`
+    : `<span class="dot ok"></span>v${esc(u.latest.version)} (đang dùng bản mới nhất)`;
+  $('u-checked').textContent = u.checkedAt ? vn(u.checkedAt) : 'chưa';
+  $('u-next').textContent = s.config.autoUpdate ? (u.nextCheckAt ? vn(u.nextCheckAt) : '—') : 'Tắt tự kiểm tra';
+  $('btn-u-apply').disabled = !u.newer || !u.canApply || u.applying || s.busy;
+  $('btn-u-apply').textContent = u.applying ? 'Đang cập nhật…' : u.newer && u.latest ? `Cập nhật lên v${u.latest.version}` : 'Cập nhật ngay';
+  const m = $('u-msg');
+  m.classList.toggle('hide', !u.message && !(u.newer && !u.canApply));
+  m.textContent = u.message || (u.newer && !u.canApply ? 'Bản chạy tay (dev): cập nhật bằng git pull hoặc tải bộ cài mới từ GitHub Releases.' : '');
+  if (!updLoaded) {
+    updLoaded = true;
+    $('t-autoupdate').checked = s.config.autoUpdate; $('u-hours').value = s.config.updateCheckHours; $('u-repo').value = s.config.updateRepo;
+    $('u-hours').min = s.limits.updateCheckHours[0]; $('u-hours').max = s.limits.updateCheckHours[1];
+  }
+  $('t-autoupdate-note').textContent = u.canAutoApply
+    ? 'Bản VPS: có bản mới thì tự tải và cài đè lúc bot rảnh (không cần ai bấm).'
+    : 'Máy local / chạy tay: chỉ báo có bản mới, bấm "Cập nhật ngay" để cài (sẽ hỏi quyền Administrator).';
+}
 async function refreshLog() {
+  if (poweredOff) return;
   try { const { text } = await call('/api/logs?lines=300'); const el = $('log'); const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 30; el.textContent = text || '(chưa có nhật ký)'; if (atEnd) el.scrollTop = el.scrollHeight; } catch {}
 }
 async function refreshAutostart() {
@@ -252,6 +377,38 @@ $('btn-login').onclick = () => busy($('btn-login'), async () => { await call('/a
 $('btn-check').onclick = () => busy($('btn-check'), async () => {
   $('check-card').style.display = ''; $('check-out').textContent = 'Đang kiểm tra (tối đa 1-2 phút)…';
   const r = await call('/api/check', { facebook: $('check-fb').checked }); $('check-out').textContent = r.output;
+});
+
+document.querySelectorAll('input[name=pm]').forEach((r) => (r.onchange = showPollFields));
+$('btn-poll').onclick = () => busy($('btn-poll'), async () => {
+  const pollMode = document.querySelector('input[name=pm]:checked')?.value || 'interval';
+  const n = (id) => ($(id).value === '' ? undefined : Number($(id).value));
+  const r = await call('/api/poll', { pollMode, pollSeconds: n('poll-sec'), pollSecondsOffHours: n('poll-off'), signalWaitSeconds: n('wait-sec'), signalAllDay: $('signal-allday').checked });
+  toast('Đã lưu: ' + r.description); refresh();
+});
+$('btn-u-check').onclick = () => busy($('btn-u-check'), async () => {
+  const u = await call('/api/update/check', {});
+  toast(u.error ? u.error : u.newer ? `Có bản mới v${u.latest.version}` : u.latest ? 'Đang dùng bản mới nhất' : 'Repo chưa có bản phát hành bot', !!u.error); refresh();
+});
+$('btn-u-apply').onclick = () => busy($('btn-u-apply'), async () => {
+  if (!confirm('Tải bộ cài bản mới và cài đè? Bot sẽ tắt rồi tự bật lại bản mới trong 1-3 phút (cấu hình và đăng nhập Facebook được giữ nguyên).')) return;
+  const r = await call('/api/update/apply', {}); toast(r.message); refresh();
+});
+$('btn-u-save').onclick = () => busy($('btn-u-save'), async () => {
+  await call('/api/update/config', { autoUpdate: $('t-autoupdate').checked, updateCheckHours: $('u-hours').value === '' ? undefined : Number($('u-hours').value), updateRepo: $('u-repo').value.trim() });
+  toast('Đã lưu cài đặt cập nhật'); refresh();
+});
+$('t-autoupdate').onchange = (e) => saveToggleUpdate(e.target);
+const saveToggleUpdate = (el) => busy(el, async () => { await call('/api/update/config', { autoUpdate: el.checked }); toast(el.checked ? 'Đã bật tự kiểm tra cập nhật' : 'Đã tắt tự kiểm tra cập nhật'); refresh(); });
+$('btn-power').onclick = () => busy($('btn-power'), async () => {
+  const running = S && (S.busy || S.pendingLocal);
+  const msg = 'TẮT HẲN BOT?\n\n- Dừng quét, ngừng liên lạc với web (web hiện "Bot: Đã tắt").\n- KHÔNG tự chạy lại, kể cả khi khởi động lại máy.\n- Bật lại: Start Menu > AZ Bot KPI Fanpage > Bat bot.' +
+    (running ? '\n\nBot ĐANG QUÉT: lượt quét này sẽ bị huỷ.' : '');
+  if (!confirm(msg)) return;
+  await call('/api/power-off', { force: !!running });
+  poweredOff = true;
+  if (S?.mode === 'dev') $('off-how').innerHTML = 'Bật lại: chạy <b>chay-bot.cmd</b> hoặc <code>npm run agent</code>.';
+  $('off-screen').style.display = 'flex';
 });
 
 refresh().then(refreshAutostart); refreshLog();

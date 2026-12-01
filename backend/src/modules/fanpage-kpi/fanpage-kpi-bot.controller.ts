@@ -17,6 +17,7 @@ import {
   BotFinishRunDto,
   BotHeartbeatDto,
   BotStartRunDto,
+  BotWaitDto,
   IngestFanpageKpiDto,
 } from './dto/fanpage-kpi.dto';
 
@@ -98,6 +99,21 @@ export class FanpageKpiBotController {
   ) {
     this.assertSecret(secret);
     return this.control.heartbeat(dto);
+  }
+
+  @Post('wait')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Chờ tín hiệu (long-poll): như heartbeat nhưng giữ kết nối tối đa `waitSeconds` giây, Admin bấm "Quét" là trả `job` ngay.',
+  })
+  wait(
+    @Headers('x-bot-secret') secret: string | undefined,
+    @Body() dto: BotWaitDto,
+  ) {
+    this.assertSecret(secret);
+    const { waitSeconds, ...hb } = dto;
+    return this.control.waitForJob(hb, waitSeconds);
   }
 
   @Post('runs')

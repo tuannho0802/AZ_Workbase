@@ -114,6 +114,8 @@ export default function BotPanel({
   const hb = bot?.heartbeat;
   const badge = !bot ? (
     <Badge status="default" text="Đang tải..." />
+  ) : bot.status === 'stopped' ? (
+    <Badge status="default" text={<Text strong>Bot: Đã tắt</Text>} />
   ) : bot.status === 'offline' ? (
     <Badge status="error" text={<Text strong>Bot: Offline</Text>} />
   ) : bot.status === 'running' ? (
@@ -188,7 +190,16 @@ export default function BotPanel({
           description="Cài bot lên VPS Windows bằng AZBotKpiFanpage-Setup.exe (GitHub Releases, tag bot-v...): nhập địa chỉ API backend + mã bí mật bot (FANPAGE_KPI_BOT_SECRET), rồi đăng nhập Facebook 1 lần. Bot chạy nền 24/7, chỗ này sẽ hiện Online."
         />
       )}
-      {bot && hb && !bot.online && (
+      {bot?.status === 'stopped' && hb && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={`Bot đã được TẮT bằng nút nguồn trên máy bot lúc ${vn(hb.at)}`}
+          description="Bot không tự chạy lại (kể cả khi khởi động máy). Bật lại trên máy chạy bot: Start Menu > AZ Bot KPI Fanpage > Bat bot (hoặc mở shortcut AZ Bot KPI Fanpage trên Desktop và chọn bật). Yêu cầu quét gửi lúc này sẽ được giữ tối đa 24 giờ."
+        />
+      )}
+      {bot && hb && !bot.online && bot.status !== 'stopped' && (
         <Alert
           type="error"
           showIcon

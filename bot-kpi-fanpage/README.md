@@ -46,6 +46,12 @@ Desktop / Start Menu > **AZ Bot KPI Fanpage** mở `http://127.0.0.1:<cổng>` (
   - Tự quét theo lịch 9:00.
   - Gửi số tạm tính.
   - Hiện cửa sổ trình duyệt (chỉ chế độ Local).
+- **Liên lạc với web (Poll)**: chọn cách bot nhận lệnh "Quét" từ web, chỉnh chu kỳ ngay trên giao diện:
+  - **Định kỳ**: hỏi web mỗi N giây (giờ làm việc 15-3600 giây, ngoài giờ 60-21600 giây).
+  - **Chờ tín hiệu từ web**: giữ 1 kết nối tới web (5-55 giây rồi nối lại), Admin bấm Quét là bot nhận gần như ngay. Mặc định chỉ trong giờ làm việc, ngoài giờ dùng chu kỳ ngoài giờ (tick "cả ngoài giờ" nếu muốn). Backend bị cắt kết nối sớm (Vercel Hobby) thì bot tự giảm thời gian chờ.
+  - **Tắt liên lạc**: không hỏi web (web hiện Offline, không nhận Quét từ web), bot vẫn tự quét theo lịch.
+- **Cập nhật phiên bản**: xem bản đang chạy / bản mới nhất trên GitHub Releases (tag `bot-v<x.y.z>`), **Kiểm tra ngay**, **Cập nhật ngay**, bật/tắt tự kiểm tra, chu kỳ kiểm tra (giờ), repo. Bản Production tự tải bộ cài, kiểm tra SHA256 rồi cài đè im lặng lúc bot rảnh (giữ cấu hình, đăng nhập Facebook, cổng). Bản Local chỉ báo có bản mới, bấm Cập nhật ngay sẽ hỏi quyền Administrator.
+- **Nút nguồn "Tắt bot"** (góc trên bên phải): tắt hẳn bot, web hiện **Bot: Đã tắt**. Bot **không tự chạy lại**, kể cả khi khởi động lại máy, cho tới khi bật bằng Start Menu > **Bat bot** (hoặc mở shortcut Desktop và chọn bật). Start Menu > **Tat bot (khong tu chay lai)** làm việc tương tự khi không mở được giao diện.
 - **Nhật ký**: tự làm mới.
 
 Ở chế độ Production, bot chạy bằng tài khoản hệ thống nên không mở được cửa sổ đăng nhập từ giao diện. Khi cần đăng nhập lại Facebook, dùng Start Menu > *Dang nhap Facebook* (qua RDP).
@@ -58,15 +64,20 @@ Desktop / Start Menu > **AZ Bot KPI Fanpage** mở `http://127.0.0.1:<cổng>` (
 - Nên đăng nhập Facebook **ngay trên VPS** (qua RDP) để Facebook thấy đúng IP sẽ dùng khi quét.
 
 ### Phát hành bản mới
+Phiên bản đánh lại từ **1.0.0** (các bản 1.x cũ đã gỡ khỏi GitHub Releases). Bot tự cập nhật theo **tag `bot-v<x.y.z>` cao nhất** trên Releases, nên **không tạo lại release / tag cũ có số lớn hơn** (vd `bot-v1.3.9`), nếu không các bot 1.0.x sẽ coi đó là bản mới và cài về.
+
 1. Tăng `version` trong `bot-kpi-fanpage/package.json`.
 2. Commit có chữ **`[release]`**, ví dụ `git commit -m "Update: build new installer version [release]"`, rồi push.
 3. Workflow build bộ cài theo version đó, **cài thử thật trên Windows**. Các bước kiểm tra:
    - bot chạy bằng SYSTEM và gửi heartbeat lên web;
    - giao diện tự chuyển cổng khi cổng mặc định đã bị chiếm;
    - bật/tắt được tự chạy khi khởi động;
+   - nút nguồn tắt hẳn (không tự chạy lại qua chu kỳ khởi động lại của tác vụ) và **Bat bot** bật lại;
+   - kiểm tra bản mới trên GitHub Releases;
    - nâng cấp giữ nguyên cấu hình;
    - gỡ cài đặt sạch.
 4. Push lên `main` thì tạo thêm GitHub Release `bot-v<version>`. Push nhánh khác thì file `.exe` nằm ở Artifacts. Commit không có `[release]` thì không build.
+5. Các bot Production đang chạy tự thấy bản mới trong vòng `UPDATE_CHECK_HOURS` giờ (mặc định 6) và tự cài đè. Muốn ngay thì bấm **Kiểm tra ngay** > **Cập nhật ngay** trong giao diện bot.
 
 ## Chạy tay trên máy cá nhân (Windows)
 

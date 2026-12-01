@@ -135,7 +135,7 @@ export default function RunDetailModal({ run, onClose }: { run: BotRun | null; o
               type="info"
               showIcon
               title="Lượt này chưa có log chi tiết"
-              description="Lượt chạy bằng bot bản cũ (trước v1.4.0) hoặc backend chưa chạy migration bảng chi tiết, nên chỉ có phần tóm tắt ở trên. Cập nhật bot lên v1.4.0 để các lượt sau có đủ chi tiết."
+              description="Lượt chạy bằng bot bản cũ (cài trước khi phát hành lại bản 1.0.0) hoặc backend chưa chạy migration bảng chi tiết, nên chỉ có phần tóm tắt ở trên. Cài bot bản 1.0.0 mới để các lượt sau có đủ chi tiết."
             />
           ) : (
             <Tabs

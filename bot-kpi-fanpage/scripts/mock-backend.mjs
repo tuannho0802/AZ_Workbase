@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 
 const [port = '39999', secret = 'ci-secret-0123456789abcdef', out = 'mock-state.json'] = process.argv.slice(2);
-const state = { heartbeats: 0, last: null, pings: 0 };
+const state = { heartbeats: 0, last: null, pings: 0, waits: 0 };
 const save = () => fs.writeFileSync(out, JSON.stringify(state, null, 2));
 save();
 http
@@ -30,6 +30,15 @@ http
         state.last = JSON.parse(body || '{}');
         save();
         return send(200, { job: null, serverTime: new Date().toISOString() });
+      }
+      // Chờ tín hiệu (long-poll): giữ kết nối tối đa waitSeconds (CI giả lập: tối đa 3 giây) rồi trả job null.
+      if (url === '/fanpage-kpi-bot/wait') {
+        const b = JSON.parse(body || '{}');
+        state.waits++;
+        state.heartbeats++;
+        state.last = b;
+        save();
+        return setTimeout(() => send(200, { job: null, serverTime: new Date().toISOString() }), Math.min(3, b.waitSeconds || 1) * 1000);
       }
       if (url === '/fanpage-kpi-bot/runs') return send(200, { id: 'ci' });
       return send(404, { message: `Cannot ${req.method} ${req.url}` });

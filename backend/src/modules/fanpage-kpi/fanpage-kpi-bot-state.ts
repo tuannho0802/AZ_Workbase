@@ -53,7 +53,8 @@ export interface BotRun {
 
 export interface BotHeartbeat {
   at: string;
-  status: 'idle' | 'running';
+  /** stopped = bot đã TẮT bằng nút nguồn trên máy bot (không tự chạy lại) -> web hiện "Đã tắt" ngay, không chờ hết hạn. */
+  status: 'idle' | 'running' | 'stopped';
   host?: string;
   version?: string;
   message?: string;
@@ -211,7 +212,8 @@ export function viewBotState(state: BotState, now: Date) {
     MIN_ONLINE_MS,
     (hb?.pollSeconds ?? 60) * 2500,
   );
-  const online = ageMs != null && ageMs <= onlineWindow;
+  const stopped = hb?.status === 'stopped';
+  const online = !stopped && ageMs != null && ageMs <= onlineWindow;
   const runs = state.runs.map((r) =>
     r.status === 'running' &&
     now.getTime() - new Date(r.startedAt).getTime() > BOT_RUN_STALE_MS
@@ -230,7 +232,7 @@ export function viewBotState(state: BotState, now: Date) {
       : null;
   return {
     online,
-    status: !online ? 'offline' : (hb?.status ?? 'idle'),
+    status: stopped ? 'stopped' : !online ? 'offline' : (hb?.status ?? 'idle'),
     heartbeat: hb,
     request,
     runs,

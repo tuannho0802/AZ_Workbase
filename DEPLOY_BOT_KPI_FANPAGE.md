@@ -59,7 +59,8 @@ Ghi chú:
   - Bộ cài tự cài Chromium 109, vì Chrome 110 trở đi không chạy trên hệ điều hành này.
   - Node 22 chạy với `NODE_SKIP_PLATFORM_CHECK=1` (giống OceanRelay / AZ Sentinel).
   - Chromium 109 không còn được vá bảo mật, nên nếu chọn được thì dùng VPS Server 2016 trở lên.
-- **Phát hành bản mới**: tăng `version` trong `bot-kpi-fanpage/package.json`, commit có **`[release]`** rồi push. Lên `main` thì tạo thêm GitHub Release `bot-v<version>`.
+- **Phát hành bản mới**: tăng `version` trong `bot-kpi-fanpage/package.json`, commit có **`[release]`** rồi push. Lên `main` thì tạo thêm GitHub Release `bot-v<version>`. Bot Production **tự kiểm tra và cài đè** bản mới (mặc định 6 giờ/lần, đổi trong giao diện bot > Cập nhật phiên bản). Phiên bản đánh lại từ **1.0.0**: không tạo lại release/tag cũ có số lớn hơn (vd `bot-v1.3.9`).
+- **Tắt hẳn bot**: giao diện bot > nút nguồn **Tắt bot** (hoặc Start Menu > *Tat bot*). Bot không tự chạy lại kể cả khi VPS khởi động lại; web hiện **Bot: Đã tắt**. Bật lại: Start Menu > *Bat bot*.
 
 Chi tiết: `bot-kpi-fanpage/README.md`.
 
@@ -85,20 +86,28 @@ Lưu ý: demo local giữ `NODE_ENV=development` trong `.env.development` để 
 | Secret đúng | `curl -H "x-bot-secret: <secret>" https://<backend>/api/fanpage-kpi-bot/ping` | `{"ok":true,...}` |
 | Web thấy bot | Trang Báo cáo KPI Fanpage | Badge **Bot: Online**, "liên lạc vài giây trước" |
 | 1 click | Chọn ngày ở ô chọn ngày > **Quét lại ngày dd/mm** (ngày đang diễn ra: **Quét tạm tính ngày dd/mm**) | Trong ~1 phút chuyển "Đang quét", xong có dòng Thành công trong Lịch sử chạy, bảng tự làm mới |
-| Log chi tiết | Lịch sử chạy > **Chi tiết** | Có 3 tab: từng Page (OK/lỗi, clip theo ngày), số liệu trước → sau, nhật ký từng bước (cần bot ≥ v1.4.0 + migration `1786513000000-CreateFanpageKpiRunDetails`) |
+| Log chi tiết | Lịch sử chạy > **Chi tiết** | Có 3 tab: từng Page (OK/lỗi, clip theo ngày), số liệu trước → sau, nhật ký từng bước (cần bot bản mới 1.0.0 + migration `1786513000000-CreateFanpageKpiRunDetails`) |
 
 ## 5. Chi phí Vercel
 
-Agent gọi heartbeat mỗi 60 giây trong giờ làm việc (T2-T6 08:45-18:45) và mỗi 15 phút ngoài giờ: khoảng 600 + 60 lượt gọi nhẹ mỗi ngày (1 câu SELECT/UPDATE dòng `settings`). Chỉnh bằng `POLL_SECONDS` / `POLL_SECONDS_OFFHOURS` trong `.env` của bot. Thẻ Bot trên web tự làm mới 60 giây/lần (10 giây khi đang quét) và dừng khi tab bị ẩn.
+Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_MODE`, `POLL_SECONDS`, `POLL_SECONDS_OFFHOURS`, `SIGNAL_WAIT_SECONDS`, `SIGNAL_ALL_DAY` trong `bot.env`):
+
+| Chế độ | Bot nhận lệnh Quét sau | Chi phí backend |
+|---|---|---|
+| Định kỳ (mặc định) | tối đa `POLL_SECONDS` (60 giây) | 60 giây/lần trong giờ làm việc, 15 phút/lần ngoài giờ: ~660 lượt gọi nhẹ mỗi ngày |
+| Chờ tín hiệu | gần như ngay (≤ 2 giây) | function backend chạy gần như liên tục trong giờ làm việc (mỗi lần giữ tối đa `SIGNAL_WAIT_SECONDS` giây, đọc `settings` 2 giây/lần). Vercel Hobby có thể cắt kết nối sớm: bot tự giảm thời gian chờ |
+| Tắt liên lạc | không nhận (web hiện Offline) | 0, chỉ gọi khi tự quét theo lịch |
+ Thẻ Bot trên web tự làm mới 60 giây/lần (10 giây khi đang quét) và dừng khi tab bị ẩn.
 
 ## 6. API mới
 
 | Method | Đường dẫn | Ai gọi | Việc |
 |---|---|---|---|
 | GET | `/api/fanpage-kpi-bot/ping` | bot | Kiểm tra secret, không chạm DB |
-| POST | `/api/fanpage-kpi-bot/heartbeat` | bot | Báo Online; trả `job` nếu Admin đã bấm Quét ngay (`claim:false` để chỉ báo Online) |
+| POST | `/api/fanpage-kpi-bot/heartbeat` | bot | Báo Online; trả `job` nếu Admin đã bấm Quét ngay (`claim:false` để chỉ báo Online; `status:"stopped"` = bot vừa tắt bằng nút nguồn) |
+| POST | `/api/fanpage-kpi-bot/wait` | bot | Chờ tín hiệu (long-poll): như heartbeat nhưng giữ kết nối tối đa `waitSeconds` (5-55) giây, có yêu cầu Quét là trả `job` ngay |
 | POST | `/api/fanpage-kpi-bot/runs` | bot | Ghi lượt quét tự chạy (lịch / chạy tay) |
-| POST | `/api/fanpage-kpi-bot/runs/:id/finish` | bot | Báo kết quả lượt quét (bot ≥ 1.4.0 gửi kèm `pages` từng Page + `logs` nhật ký) |
+| POST | `/api/fanpage-kpi-bot/runs/:id/finish` | bot | Báo kết quả lượt quét (bot bản mới 1.0.0 gửi kèm `pages` từng Page + `logs` nhật ký) |
 | POST | `/api/fanpage-kpi-bot/ingest` | bot | Gửi số liệu 1 ngày KPI; kèm `runId` thì số liệu trước → sau được ghi vào Chi tiết lượt quét |
 | GET | `/api/fanpage-kpi/bot` | Admin | Trạng thái bot + yêu cầu đang chờ + 30 lượt chạy gần nhất |
 | GET | `/api/fanpage-kpi/bot/runs/:id` | Admin | Chi tiết 1 lượt quét (bảng `fanpage_kpi_run_details`, giữ 90 ngày) |
