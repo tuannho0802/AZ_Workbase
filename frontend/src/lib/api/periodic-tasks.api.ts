@@ -65,6 +65,10 @@ export interface PeriodicTask {
     name: string;
     color: string;
     isDoneState: boolean;
+    /** Tình trạng hiển thị kèm trạng thái (Admin cấu hình). null = tự động theo deadline. */
+    stateLabel?: string | null;
+    /** Màu Tag tình trạng (hex). null = dùng `color`. */
+    stateColor?: string | null;
   };
   primaryAssigneeId: number;
   primaryAssignee: RefUser;

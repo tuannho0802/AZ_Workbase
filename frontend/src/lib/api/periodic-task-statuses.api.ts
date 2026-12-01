@@ -21,6 +21,11 @@ export interface PeriodicTaskStatus {
   isExcludedFromRollup: boolean;
   /** Bật = ghi log ngày/giờ/phút mỗi lần Task chuyển SANG trạng thái này. */
   isTimeTracked: boolean;
+  /** "Tình trạng" hiển thị kèm trạng thái ở cột Tình trạng (vd "Đang xem xét"). null = TỰ ĐỘNG theo deadline
+   * (Trong hạn / Quá deadline / Quá hạn N ngày). */
+  stateLabel: string | null;
+  /** Màu Tag tình trạng (hex). null = dùng `color` của trạng thái. */
+  stateColor: string | null;
   /** Số Công việc định kỳ đang dùng trạng thái này - tính động ở BE (GROUP
    * BY periodic_tasks.status_id), dùng để quyết định có bắt buộc chọn
    * fallback trước khi xoá hay không. */
@@ -38,6 +43,8 @@ export interface CreatePeriodicTaskStatusPayload {
   isDoneState?: boolean;
   isExcludedFromRollup?: boolean;
   isTimeTracked?: boolean;
+  stateLabel?: string | null;
+  stateColor?: string | null;
 }
 
 export type UpdatePeriodicTaskStatusPayload = Partial<

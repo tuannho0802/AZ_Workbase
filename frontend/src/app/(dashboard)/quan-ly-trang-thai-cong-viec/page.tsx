@@ -96,7 +96,7 @@ export default function PeriodicTaskStatusesPage() {
     const openCreateModal = () => {
         setEditingStatus(null);
         form.resetFields();
-        form.setFieldsValue({ color: '#1890ff', sortOrder: 0, isDoneState: false, isExcludedFromRollup: false, isTimeTracked: false });
+        form.setFieldsValue({ color: '#1890ff', sortOrder: 0, isDoneState: false, isExcludedFromRollup: false, isTimeTracked: false, stateAuto: false, stateLabel: undefined, stateColor: null });
         setModalOpen(true);
     };
 
@@ -111,13 +111,22 @@ export default function PeriodicTaskStatusesPage() {
             isDoneState: status.isDoneState,
             isExcludedFromRollup: status.isExcludedFromRollup,
             isTimeTracked: status.isTimeTracked,
+            stateAuto: !status.stateLabel,
+            stateLabel: status.stateLabel ?? undefined,
+            stateColor: status.stateColor ?? null,
         });
         setModalOpen(true);
     };
 
     const handleSubmit = async () => {
         try {
-            const values = await form.validateFields();
+            const { stateAuto, ...raw } = await form.validateFields();
+            // "Tình trạng" tự động theo deadline = lưu NULL; ngược lại lưu nhãn + màu (để trống màu = dùng màu trạng thái).
+            const values = {
+                ...raw,
+                stateLabel: stateAuto ? null : raw.stateLabel?.trim() || null,
+                stateColor: stateAuto ? null : raw.stateColor || null,
+            };
             if (editingStatus) {
                 const { code, ...rest } = values; // code bất biến - không gửi lên khi update
                 updateMutation.mutate(
@@ -244,6 +253,27 @@ export default function PeriodicTaskStatusesPage() {
             key: 'isDoneState',
             width: 150,
             render: (v: boolean) => (v ? <Tag color="success">Hoàn thành</Tag> : <Tag>Chưa tính</Tag>),
+        },
+        {
+            title: (
+                <Space size={4}>
+                    Tình trạng
+                    <Tooltip title="Chữ hiện ở cột TÌNH TRẠNG của bảng Task khi Task ở trạng thái này. 'Tự động' = theo deadline (Trong hạn / Quá deadline / Quá hạn N ngày).">
+                        <InfoCircleOutlined style={{ color: '#8c8c8c' }} />
+                    </Tooltip>
+                </Space>
+            ),
+            dataIndex: 'stateLabel',
+            key: 'stateLabel',
+            width: 160,
+            render: (v: string | null, record: PeriodicTaskStatus) =>
+                v ? (
+                    <Tag color={record.stateColor || record.color} style={{ marginRight: 0 }}>{v}</Tag>
+                ) : (
+                    <Tooltip title="Trong hạn / Quá deadline / Quá hạn N ngày">
+                        <Tag style={{ marginRight: 0 }}>{record.isDoneState ? 'Tự động: Đã xong' : 'Tự động theo deadline'}</Tag>
+                    </Tooltip>
+                ),
         },
         {
             title: 'Ghi log giờ',
@@ -411,6 +441,51 @@ export default function PeriodicTaskStatusesPage() {
                         }
                     >
                         <ColorPicker showText format="hex" />
+                    </Form.Item>
+                    <Form.Item
+                        name="stateAuto"
+                        label="Tình trạng tự động theo deadline"
+                        valuePropName="checked"
+                        tooltip="Chỉ bật cho vài trạng thái đặc biệt (vd 'Chưa hoàn thành', 'Đang làm'): cột TÌNH TRẠNG tự hiện Trong hạn / Quá deadline / Quá hạn N ngày. Tắt = luôn hiện đúng chữ bạn đặt bên dưới (vd 'Xem xét' -> 'Đang xem xét')."
+                    >
+                        <Switch />
+                    </Form.Item>
+                    <Form.Item noStyle shouldUpdate={(a, b) => a.stateAuto !== b.stateAuto || a.color !== b.color || a.stateLabel !== b.stateLabel || a.stateColor !== b.stateColor}>
+                        {({ getFieldValue }) =>
+                            getFieldValue('stateAuto') ? null : (
+                                <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                                    <Form.Item
+                                        name="stateLabel"
+                                        label="Tình trạng hiển thị"
+                                        style={{ flex: 1 }}
+                                        rules={[
+                                            { required: true, whitespace: true, message: 'Nhập tình trạng (vd: Đang xem xét) hoặc bật "tự động theo deadline"' },
+                                            { max: 100, message: 'Tối đa 100 ký tự' },
+                                        ]}
+                                        extra={
+                                            <span>
+                                                Xem trước:{' '}
+                                                <Tag color={getFieldValue('stateColor') || getFieldValue('color')} style={{ marginInlineEnd: 0 }}>
+                                                    {getFieldValue('stateLabel')?.trim() || '...'}
+                                                </Tag>
+                                            </span>
+                                        }
+                                    >
+                                        <Input placeholder="vd: Đang xem xét" maxLength={100} />
+                                    </Form.Item>
+                                    <Form.Item
+                                        name="stateColor"
+                                        label="Màu tình trạng"
+                                        tooltip="Để trống = dùng màu của trạng thái"
+                                        getValueFromEvent={(color) =>
+                                            color == null ? null : typeof color === 'string' ? color : color?.toHexString?.() ?? null
+                                        }
+                                    >
+                                        <ColorPicker showText format="hex" allowClear />
+                                    </Form.Item>
+                                </div>
+                            )
+                        }
                     </Form.Item>
                     <Form.Item name="sortOrder" label="Thứ tự hiển thị (số nhỏ hơn hiện trước)">
                         <InputNumber style={{ width: '100%' }} min={0} placeholder="0" />

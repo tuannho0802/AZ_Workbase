@@ -14,7 +14,7 @@ import { TaskChainBadge } from './TaskTitlePill';
 import { TaskTimeLog } from './TaskTimeLog';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { getTaskCardBackground, resolveEntityColor } from '@/lib/utils/entityColor';
-import { getOverdueDays, isPastPeriodEnd, isManualOverdueActive, isTaskOverdue } from '@/lib/utils/periodicTaskOverdue';
+import { formatDoneAt, resolveTaskState } from '@/lib/utils/periodicTaskState';
 import { groupTasksByAssignee, linkLabel, safeHttpUrl, sheetNameColor } from '@/lib/utils/taskSheet';
 import { sortTasksByPeriodHierarchy, TaskChainInfo } from '@/lib/utils/taskLinkChains';
 
@@ -49,28 +49,19 @@ function formatDayLabel(dateKey: string): { weekday: string; date: string } {
     return { weekday, date: dayjs(dateKey).format('DD/MM/YYYY') };
 }
 
-/** Ô "Tình trạng": Đã xong / Quá hạn N ngày / Quá deadline / Trong hạn (cùng ngưỡng với cờ quá hạn ở TaskMiniCard). */
+/** Ô "Tình trạng": nhãn cấu hình theo trạng thái (vd "Đang xem xét"), hoặc TỰ ĐỘNG theo deadline - xem `resolveTaskState`. */
 function TaskState({ task }: { task: PeriodicTask }) {
-    if (task.status?.isDoneState) {
-        // Thiếu `completedAt` (dữ liệu cũ) -> lấy lần cập nhật GẦN NHẤT của Task.
-        const doneAt = task.completedAt ?? task.updatedAt;
-        const done = doneAt ? dayjs(doneAt) : null;
-        return (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-                <Tag color="success" style={{ margin: 0 }}>Đã xong</Tag>
-                {done?.isValid() && (
-                    <span style={{ fontSize: 11, color: 'rgba(0,0,0,0.45)' }} title={`Hoàn thành lúc ${done.format('HH:mm DD/MM/YYYY')}`}>
-                        {done.isSame(dayjs(), 'day') ? done.format('HH:mm') : done.format('HH:mm DD/MM')}
-                    </span>
-                )}
-            </div>
-        );
-    }
-    if (isTaskOverdue(task) || isManualOverdueActive(task)) {
-        return <Tag color="error" style={{ margin: 0 }}>Quá hạn {getOverdueDays(task)} ngày</Tag>;
-    }
-    if (isPastPeriodEnd(task)) return <Tag color="warning" style={{ margin: 0 }}>Quá deadline</Tag>;
-    return <Tag color="processing" style={{ margin: 0 }}>Trong hạn</Tag>;
+    const st = resolveTaskState(task);
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+            <Tag color={st.color} style={{ margin: 0 }}>{st.label}</Tag>
+            {st.doneAt && (
+                <span style={{ fontSize: 11, color: 'rgba(0,0,0,0.45)' }} title={`Hoàn thành lúc ${st.doneAt.format('HH:mm DD/MM/YYYY')}`}>
+                    {formatDoneAt(st.doneAt)}
+                </span>
+            )}
+        </div>
+    );
 }
 
 /**

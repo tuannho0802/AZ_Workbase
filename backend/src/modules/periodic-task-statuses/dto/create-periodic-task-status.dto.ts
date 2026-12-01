@@ -64,4 +64,20 @@ export class CreatePeriodicTaskStatusDto {
   @IsOptional()
   @IsBoolean({ message: 'isTimeTracked phải là boolean' })
   isTimeTracked?: boolean;
+
+  @ApiPropertyOptional({
+    example: 'Đang xem xét',
+    description: 'Tình trạng hiển thị kèm trạng thái (cột Tình trạng). null/rỗng = tự động theo deadline',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString({ message: 'Tình trạng phải là chuỗi' })
+  @MaxLength(100, { message: 'Tình trạng tối đa 100 ký tự' })
+  stateLabel?: string | null;
+
+  @ApiPropertyOptional({ example: '#722ed1', description: 'Màu Tag tình trạng (hex). null = dùng màu trạng thái', nullable: true })
+  @IsOptional()
+  @IsString({ message: 'Màu tình trạng phải là chuỗi' })
+  @Matches(HEX_COLOR_REGEX, { message: 'Màu tình trạng phải là mã hex hợp lệ, vd #722ed1' })
+  stateColor?: string | null;
 }

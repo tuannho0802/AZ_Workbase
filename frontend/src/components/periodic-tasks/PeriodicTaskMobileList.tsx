@@ -13,7 +13,7 @@ import { TaskChainBadge } from './TaskTitlePill';
 import { TaskTimeLog } from './TaskTimeLog';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { getTaskCardBackground, resolveEntityColor } from '@/lib/utils/entityColor';
-import { getOverdueDays, isPastPeriodEnd, isManualOverdueActive, isTaskOverdue } from '@/lib/utils/periodicTaskOverdue';
+import { formatDoneAt, resolveTaskState } from '@/lib/utils/periodicTaskState';
 import { groupTasksByAssignee, linkLabel, safeHttpUrl, sheetNameColor } from '@/lib/utils/taskSheet';
 import { sortTasksByPeriodHierarchy, TaskChainInfo } from '@/lib/utils/taskLinkChains';
 
@@ -36,18 +36,11 @@ export interface PeriodicTaskMobileListProps extends ActionHandlers {
     focusedTaskId?: number | null;
 }
 
-/** Nhãn tình trạng gọn cho thẻ mobile (cùng ngưỡng với `TaskState` của bảng sheet). */
+/** Nhãn tình trạng gọn cho thẻ mobile (cùng nguồn `resolveTaskState` với bảng sheet). */
 function StateTag({ task }: { task: PeriodicTask }) {
-    if (task.status?.isDoneState) {
-        // Thiếu `completedAt` (dữ liệu cũ) -> lấy lần cập nhật GẦN NHẤT của Task.
-        const doneAt = task.completedAt ?? task.updatedAt;
-        const done = doneAt ? dayjs(doneAt) : null;
-        const label = done?.isValid() ? `Đã xong · ${done.isSame(dayjs(), 'day') ? done.format('HH:mm') : done.format('HH:mm DD/MM')}` : 'Đã xong';
-        return <Tag color="success" style={{ margin: 0 }}>{label}</Tag>;
-    }
-    if (isTaskOverdue(task) || isManualOverdueActive(task)) return <Tag color="error" style={{ margin: 0 }}>Quá hạn {getOverdueDays(task)} ngày</Tag>;
-    if (isPastPeriodEnd(task)) return <Tag color="warning" style={{ margin: 0 }}>Quá deadline</Tag>;
-    return <Tag color="processing" style={{ margin: 0 }}>Trong hạn</Tag>;
+    const st = resolveTaskState(task);
+    const label = st.doneAt ? `${st.label} · ${formatDoneAt(st.doneAt)}` : st.label;
+    return <Tag color={st.color} style={{ margin: 0 }}>{label}</Tag>;
 }
 
 /**

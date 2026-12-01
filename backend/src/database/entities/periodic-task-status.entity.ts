@@ -63,6 +63,16 @@ export class PeriodicTaskStatus {
   @Column({ name: 'is_time_tracked', default: false })
   isTimeTracked: boolean;
 
+  // "TÌNH TRẠNG" hiển thị kèm trạng thái (cột Tình trạng ở bảng Task) - Admin tự sửa ở trang Quản lý trạng thái,
+  // không cần sửa giao diện. NULL = TỰ ĐỘNG theo deadline (Trong hạn / Quá deadline / Quá hạn N ngày).
+  // Xem migration AddStateLabelToPeriodicTaskStatuses1786516000000.
+  @Column({ name: 'state_label', type: 'varchar', length: 100, nullable: true })
+  stateLabel: string | null;
+
+  // Màu Tag của tình trạng (hex). NULL = dùng màu của chính trạng thái.
+  @Column({ name: 'state_color', type: 'varchar', length: 20, nullable: true })
+  stateColor: string | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

@@ -72,6 +72,8 @@ export class PeriodicTaskStatusesService {
       isDoneState: dto.isDoneState ?? false,
       isExcludedFromRollup: dto.isExcludedFromRollup ?? false,
       isTimeTracked: dto.isTimeTracked ?? false,
+      stateLabel: normalizeStateLabel(dto.stateLabel),
+      stateColor: dto.stateColor || null,
     });
     const saved = await this.statusRepo.save(status);
     if (callerId) {
@@ -91,6 +93,8 @@ export class PeriodicTaskStatusesService {
     if (dto.isDoneState !== undefined) status.isDoneState = dto.isDoneState;
     if (dto.isExcludedFromRollup !== undefined) status.isExcludedFromRollup = dto.isExcludedFromRollup;
     if (dto.isTimeTracked !== undefined) status.isTimeTracked = dto.isTimeTracked;
+    if (dto.stateLabel !== undefined) status.stateLabel = normalizeStateLabel(dto.stateLabel);
+    if (dto.stateColor !== undefined) status.stateColor = dto.stateColor || null;
 
     const saved = await this.statusRepo.save(status);
     if (callerId) {
@@ -155,4 +159,10 @@ export class PeriodicTaskStatusesService {
 
     return { deleted: true, reassignedCount: inUseCount };
   }
+}
+
+/** Rỗng/chỉ khoảng trắng -> NULL (= tình trạng TỰ ĐỘNG theo deadline). */
+function normalizeStateLabel(v: string | null | undefined): string | null {
+  const t = typeof v === 'string' ? v.trim() : '';
+  return t ? t : null;
 }

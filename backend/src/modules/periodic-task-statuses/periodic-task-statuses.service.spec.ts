@@ -117,6 +117,8 @@ describe('PeriodicTaskStatusesService', () => {
         isDoneState: false,
         isExcludedFromRollup: false,
         isTimeTracked: false,
+        stateLabel: null,
+        stateColor: null,
       });
       expect(result).toEqual({ id: 4, code: 'in_review', name: 'Đang xem xét' });
     });
@@ -155,6 +157,20 @@ describe('PeriodicTaskStatusesService', () => {
       expect(result.color).toBe('#000000');
       expect(result.isDoneState).toBe(true);
       expect(result.code).toBe('not_started');
+    });
+
+    it('cấu hình Tình trạng: lưu nhãn + màu; nhãn rỗng/khoảng trắng -> NULL (tự động theo deadline)', async () => {
+      const status: any = { id: 4, code: 'in_review', name: 'Xem xét', stateLabel: null, stateColor: null };
+      mockStatusRepo.findOne.mockResolvedValue(status);
+      mockStatusRepo.save.mockImplementation((s) => Promise.resolve(s));
+
+      const r1 = await service.update(4, { stateLabel: '  Đang xem xét ', stateColor: '#722ed1' });
+      expect(r1.stateLabel).toBe('Đang xem xét');
+      expect(r1.stateColor).toBe('#722ed1');
+
+      const r2 = await service.update(4, { stateLabel: '   ', stateColor: null });
+      expect(r2.stateLabel).toBeNull();
+      expect(r2.stateColor).toBeNull();
     });
   });
 
