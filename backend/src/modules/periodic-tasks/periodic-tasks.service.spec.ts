@@ -199,6 +199,26 @@ describe('PeriodicTasksService', () => {
       });
     });
 
+    it('tạo thẳng ở trạng thái Hoàn thành (không bật isTimeTracked) -> có completedAt + ghi log cùng mốc', async () => {
+      const logRepo = { create: jest.fn((x) => x), save: jest.fn() };
+      (mockTaskRepo as any).manager = { getRepository: jest.fn().mockReturnValue(logRepo) };
+      mockUserRepo.findOne.mockResolvedValue({ id: 5, departmentId: 3, isActive: true });
+      mockStatusRepo.findOne.mockResolvedValue({ id: 4, code: 'done', name: 'Hoàn thành', isDoneState: true, isTimeTracked: false });
+      mockDepartmentRepo.findOne.mockResolvedValue({ id: 3, name: 'Sales' });
+      mockTaskRepo.create.mockImplementation((data) => data);
+      mockTaskRepo.save.mockImplementation((data) => Promise.resolve({ id: 100, ...data }));
+      try {
+        await service.create({ ...validDto, statusId: 4 }, 1, { role: 'admin', scope: 'all' });
+        const saved = mockTaskRepo.save.mock.calls[0][0];
+        expect(saved.completedAt).toBeInstanceOf(Date);
+        expect(logRepo.create).toHaveBeenCalledWith(
+          expect.objectContaining({ taskId: 100, fromStatusId: null, toStatusId: 4, changedById: 1, changedAt: saved.completedAt }),
+        );
+      } finally {
+        delete (mockTaskRepo as any).manager;
+      }
+    });
+
     it('auto-fill departmentId từ phòng ban của primaryAssignee khi không truyền departmentId', async () => {
       mockUserRepo.findOne.mockResolvedValue({ id: 5, departmentId: 3, isActive: true });
       mockStatusRepo.findOne.mockResolvedValue({ id: 1, code: 'not_started', name: 'Chưa bắt đầu' });
@@ -675,6 +695,44 @@ describe('PeriodicTasksService', () => {
         const at = new Date('2026-09-14T03:00:00');
         const r = await run(base({ statusId: 4, status: { id: 4, code: 'done', isDoneState: true }, completedAt: at }), { id: 5, code: 'done2', isDoneState: true });
         expect(r.completedAt).toBe(at);
+      });
+    });
+
+    describe('log giờ (periodic_task_status_logs) khi vào trạng thái đã xong', () => {
+      const admin = { id: 9, role: Role.ADMIN };
+      const logRepo = { create: jest.fn((x) => x), save: jest.fn() };
+      beforeEach(() => {
+        (mockTaskRepo as any).manager = { getRepository: jest.fn().mockReturnValue(logRepo) };
+        logRepo.create.mockClear();
+        logRepo.save.mockClear();
+      });
+      afterEach(() => delete (mockTaskRepo as any).manager);
+      const run = async (task: any, target: any, dto: any = { statusId: target.id }) => {
+        mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder({ getOne: task }));
+        mockTaskRepo.save.mockImplementation((t) => Promise.resolve(t));
+        mockStatusRepo.findOne.mockResolvedValue(target);
+        mockChecklistQb.getRawOne.mockResolvedValue({ total: 0, done: 0 });
+        return service.update(1, dto, admin, 'all');
+      };
+      const base = (over: any = {}) => ({ id: 1, statusId: 1, status: { id: 1, code: 'todo', isDoneState: false, isTimeTracked: false }, completedAt: null, periodStartDate: '2026-09-14', periodEndDate: '2026-09-14', ...over });
+
+      it('vừa tạo bấm Hoàn thành (status KHÔNG bật isTimeTracked) -> vẫn ghi log, cùng mốc completedAt', async () => {
+        const r = await run(base(), { id: 4, code: 'done', isDoneState: true, isTimeTracked: false });
+        expect(logRepo.save).toHaveBeenCalledTimes(1);
+        expect(logRepo.create).toHaveBeenCalledWith(
+          expect.objectContaining({ taskId: 1, fromStatusId: 1, toStatusId: 4, changedById: 9, changedAt: r.completedAt }),
+        );
+      });
+      it('status thường không bật isTimeTracked -> không ghi log', async () => {
+        await run(base(), { id: 2, code: 'doing', isDoneState: false, isTimeTracked: false });
+        expect(logRepo.save).not.toHaveBeenCalled();
+      });
+      it('Task đã xong thiếu completedAt (dữ liệu cũ), sửa field khác -> completedAt = lần cập nhật gần nhất', async () => {
+        const last = new Date('2026-11-30T13:15:00');
+        const done = { id: 4, code: 'done', isDoneState: true };
+        const r = await run(base({ statusId: 4, status: done, updatedAt: last }), done, { note: 'x' });
+        expect(r.completedAt).toBe(last);
+        expect(logRepo.save).not.toHaveBeenCalled();
       });
     });
 

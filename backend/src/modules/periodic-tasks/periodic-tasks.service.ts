@@ -301,21 +301,23 @@ export class PeriodicTasksService {
   }
 
   /**
-   * Ghi 1 dòng `periodic_task_status_logs` nếu status ĐÍCH có `isTimeTracked`. Dùng `manager.getRepository` để không
-   * đổi constructor. Lỗi ghi log chỉ cảnh báo, KHÔNG làm hỏng việc đổi status (log là phụ trợ).
+   * Ghi 1 dòng `periodic_task_status_logs` nếu status ĐÍCH có `isTimeTracked` HOẶC là trạng thái "đã xong"
+   * (`isDoneState`) - mốc hoàn thành LUÔN được log, kể cả khi Admin chưa bật "Ghi log giờ" cho status đó, để các case
+   * "tạo xong bấm Hoàn thành ngay" / "tạo thẳng ở trạng thái Hoàn thành" vẫn có giờ/phút chính xác.
+   * `changedAt` truyền vào để dùng CHUNG mốc với `completed_at` (không lệch vài ms/giây). Dùng `manager.getRepository`
+   * để không đổi constructor. Lỗi ghi log chỉ cảnh báo, KHÔNG làm hỏng việc đổi status (log là phụ trợ).
    */
   private async logTimeTrackedStatusChange(
     taskId: number,
     fromStatusId: number | null,
     toStatus: PeriodicTaskStatus,
     userId: number,
+    changedAt: Date = new Date(),
   ): Promise<void> {
-    if (!toStatus?.isTimeTracked) return;
+    if (!toStatus?.isTimeTracked && !toStatus?.isDoneState) return;
     try {
       const repo = this.taskRepo.manager.getRepository(PeriodicTaskStatusLog);
-      await repo.save(
-        repo.create({ taskId, fromStatusId, toStatusId: toStatus.id, changedById: userId, changedAt: new Date() }),
-      );
+      await repo.save(repo.create({ taskId, fromStatusId, toStatusId: toStatus.id, changedById: userId, changedAt }));
     } catch (err) {
       this.logger.error(`Không ghi được log trạng thái cho Task #${taskId}`, err instanceof Error ? err.stack : String(err));
     }
@@ -434,8 +436,9 @@ export class PeriodicTasksService {
 
     const saved = await this.taskRepo.save(task);
 
-    // Tạo thẳng vào status có `is_time_tracked` -> ghi mốc đầu tiên (from = null).
-    await this.logTimeTrackedStatusChange(saved.id, null, status, userId);
+    // Tạo thẳng vào status có `is_time_tracked` / trạng thái "đã xong" -> ghi mốc đầu tiên (from = null),
+    // dùng đúng mốc `completedAt` (nếu có) để log và cột Tình trạng hiện cùng 1 giờ.
+    await this.logTimeTrackedStatusChange(saved.id, null, status, userId, saved.completedAt ?? saved.createdAt ?? new Date());
 
     // Phase 7 (PLAN mục 2.6): audit log `created`, gọi SAU khi có `saved.id`
     // thật (fire-and-forget, không chặn response - xem JSDoc `logActionAsync`).
@@ -983,6 +986,12 @@ export class PeriodicTasksService {
       }
     }
 
+    // Tự vá dữ liệu cũ: Task ĐANG ở trạng thái "đã xong" mà chưa có `completed_at` (tạo trước khi có mốc hoàn thành)
+    // -> lấy thời điểm cập nhật GẦN NHẤT trước lần sửa này (`updated_at`, thiếu thì `created_at`).
+    if (newStatus?.isDoneState && !task.completedAt) {
+      task.completedAt = task.updatedAt ?? task.createdAt ?? new Date();
+    }
+
     if (dto.title !== undefined) task.title = dto.title;
     if (dto.description !== undefined) task.description = dto.description ?? null;
     if (dto.periodType !== undefined) task.periodType = dto.periodType;
@@ -1025,9 +1034,11 @@ export class PeriodicTasksService {
 
     const saved = await this.taskRepo.save(task);
 
-    // Ghi log giờ/phút khi Task CHUYỂN SANG status có `is_time_tracked` (không ghi nếu status không đổi).
+    // Ghi log giờ/phút khi Task CHUYỂN SANG status có `is_time_tracked` hoặc "đã xong" (không ghi nếu status không đổi).
+    // Vào "đã xong" từ chưa xong -> dùng đúng mốc `completedAt` vừa đặt để log và cột Tình trạng khớp nhau.
     if (dto.statusId !== undefined && beforeStatusId !== saved.statusId && newStatus) {
-      await this.logTimeTrackedStatusChange(saved.id, beforeStatusId, newStatus, user.id);
+      const changedAt = newStatus.isDoneState && !beforeStatus?.isDoneState && saved.completedAt ? saved.completedAt : new Date();
+      await this.logTimeTrackedStatusChange(saved.id, beforeStatusId, newStatus, user.id, changedAt);
     }
 
     // ⚠️ CẢI TIẾN AUDIT LOG (xem JSDoc `buildAuditSnapshot`): dùng snapshot

@@ -52,7 +52,9 @@ function formatDayLabel(dateKey: string): { weekday: string; date: string } {
 /** Ô "Tình trạng": Đã xong / Quá hạn N ngày / Quá deadline / Trong hạn (cùng ngưỡng với cờ quá hạn ở TaskMiniCard). */
 function TaskState({ task }: { task: PeriodicTask }) {
     if (task.status?.isDoneState) {
-        const done = task.completedAt ? dayjs(task.completedAt) : null;
+        // Thiếu `completedAt` (dữ liệu cũ) -> lấy lần cập nhật GẦN NHẤT của Task.
+        const doneAt = task.completedAt ?? task.updatedAt;
+        const done = doneAt ? dayjs(doneAt) : null;
         return (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
                 <Tag color="success" style={{ margin: 0 }}>Đã xong</Tag>

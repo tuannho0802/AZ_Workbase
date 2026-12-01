@@ -250,7 +250,8 @@ export default function PeriodicTaskStatusesPage() {
             dataIndex: 'isTimeTracked',
             key: 'isTimeTracked',
             width: 110,
-            render: (v: boolean) => (v ? <Tag color="geekblue">Bật</Tag> : <Text type="secondary">Tắt</Text>),
+            render: (v: boolean, record: PeriodicTaskStatus) =>
+                v ? <Tag color="geekblue">Bật</Tag> : record.isDoneState ? <Tag color="geekblue">Tự động</Tag> : <Text type="secondary">Tắt</Text>,
         },
         {
             title: 'Đang dùng',
@@ -434,7 +435,7 @@ export default function PeriodicTaskStatusesPage() {
                         name="isTimeTracked"
                         label="Ghi log thời gian (giờ/phút)"
                         valuePropName="checked"
-                        tooltip="Bật = mỗi lần Task chuyển SANG trạng thái này, hệ thống ghi lại ngày + giờ + phút + người đổi (vd trạng thái 'Đang làm' = lúc User nhận và bắt đầu làm)"
+                        tooltip="Bật = mỗi lần Task chuyển SANG trạng thái này, hệ thống ghi lại ngày + giờ + phút + người đổi (vd trạng thái 'Đang làm' = lúc User nhận và bắt đầu làm). Trạng thái 'Tính là hoàn thành' LUÔN được ghi giờ, kể cả khi tắt"
                     >
                         <Switch />
                     </Form.Item>

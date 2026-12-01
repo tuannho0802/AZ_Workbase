@@ -60,6 +60,12 @@ describe('PeriodicTaskSheetTable', () => {
         expect(screen.getByText('10:59 30/11')).toBeInTheDocument();
     });
 
+    it('Đã xong thiếu completedAt (dữ liệu cũ) -> lấy giờ cập nhật gần nhất (updatedAt)', () => {
+        const done = { id: 9, code: 'done', name: 'Hoàn thành', color: '#0050b3', isDoneState: true } as PeriodicTask['status'];
+        render(<PeriodicTaskSheetTable {...props} tasks={[mk(1, 1, 'A', { status: done, completedAt: null, updatedAt: '2020-11-30T18:05:00' })]} />);
+        expect(screen.getByText('18:05 30/11')).toBeInTheDocument();
+    });
+
     describe('dayColumn (bảng chung có cột NGÀY)', () => {
         const tasks = [
             mk(1, 1, 'A', { periodStartDate: '2026-11-26' }),

@@ -39,7 +39,9 @@ export interface PeriodicTaskMobileListProps extends ActionHandlers {
 /** Nhãn tình trạng gọn cho thẻ mobile (cùng ngưỡng với `TaskState` của bảng sheet). */
 function StateTag({ task }: { task: PeriodicTask }) {
     if (task.status?.isDoneState) {
-        const done = task.completedAt ? dayjs(task.completedAt) : null;
+        // Thiếu `completedAt` (dữ liệu cũ) -> lấy lần cập nhật GẦN NHẤT của Task.
+        const doneAt = task.completedAt ?? task.updatedAt;
+        const done = doneAt ? dayjs(doneAt) : null;
         const label = done?.isValid() ? `Đã xong · ${done.isSame(dayjs(), 'day') ? done.format('HH:mm') : done.format('HH:mm DD/MM')}` : 'Đã xong';
         return <Tag color="success" style={{ margin: 0 }}>{label}</Tag>;
     }
