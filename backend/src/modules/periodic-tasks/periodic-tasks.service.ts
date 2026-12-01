@@ -36,6 +36,7 @@ import { PeriodicTaskAuditService, PeriodicTaskAuditAction } from './periodic-ta
 // thuộc vòng. `EmitInput` re-export để các service con (checklist/customers/
 // secondary-assignees) build đúng shape khi gọi `emitTaskNotification()`.
 import { NotificationsService, EmitInput } from '../notifications/notifications.service';
+import { loadFeedbackSummaries } from './helpers/feedback.helper';
 
 /** Chủ thể gọi request - đúng shape `GetUser()` decorator trả về (xem
  * `JwtStrategy.validate()`), mirror `RequestingUser` ở
@@ -361,6 +362,26 @@ export class PeriodicTasksService {
     }
   }
 
+  /**
+   * Gắn `feedbackCount` + `latestFeedbacks` (N feedback gần nhất) vào từng Task của trang - FE hiện ở cột FEEDBACK.
+   * Phần hiển thị phụ -> lỗi chỉ cảnh báo (vd DB chưa chạy migration bảng feedback), không làm hỏng danh sách.
+   */
+  private async attachFeedbackSummary(tasks: PeriodicTask[]): Promise<void> {
+    if (!tasks.length) return;
+    try {
+      const map = await loadFeedbackSummaries(
+        this.taskRepo.manager,
+        tasks.map((t) => t.id),
+      );
+      for (const t of tasks) {
+        const s = map.get(t.id);
+        Object.assign(t, { feedbackCount: s?.feedbackCount ?? 0, latestFeedbacks: s?.latestFeedbacks ?? [] });
+      }
+    } catch (err) {
+      this.logger.warn(`Không gắn được feedback: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   /** Lịch sử chuyển trạng thái (chỉ các status `is_time_tracked`) của 1 Task, mới nhất trước. Quyền xem = quyền xem Task. */
   async getStatusLogs(id: number, userId: number, userRole: string, scope?: string | null) {
     await this.assertCanView(id, userId, userRole, scope);
@@ -644,7 +665,7 @@ export class PeriodicTasksService {
     const timing = process.env.CPU_TIMING === 'true';
     const t0 = timing ? Date.now() : 0;
     const data = await qb.getMany();
-    await this.attachTimeLogSummary(data);
+    await Promise.all([this.attachTimeLogSummary(data), this.attachFeedbackSummary(data)]);
     const t1 = timing ? Date.now() : 0;
     const offset = (page - 1) * limit;
     let total: number;

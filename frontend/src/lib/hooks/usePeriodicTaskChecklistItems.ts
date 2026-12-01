@@ -147,7 +147,7 @@ export const useUpdateTaskChecklistItem = () => {
     }: {
       taskId: number;
       itemId: number;
-      data: { content?: string; isDone?: boolean; nextStatusCode?: 'in_progress' | 'in_review' };
+      data: { content?: string; isDone?: boolean; nextStatusCode?: 'in_progress' | 'in_review' | 'completed' };
     }) => periodicTaskChecklistItemsApi.update(taskId, itemId, data),
     // [AGENT] OLD CODE (giữ lại để rollback): onSuccess: (_data, variables) => invalidate(variables.taskId),
     onSuccess: (data, variables) => {

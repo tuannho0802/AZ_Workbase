@@ -60,6 +60,7 @@ export const NOTIFICATION_EVENT_TYPES = [
   'task.customer_linked',
   'task.customer_unlinked',
   'task.checklist_changed',
+  'task.feedback_added',
   'task.locked',
   'task.unlocked',
   'task.deleted',
@@ -441,6 +442,22 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
       default: t(
         (i) =>
           `${i.actorName} vừa thay đổi checklist của công việc ${i.entityName}.`,
+      ),
+    },
+  },
+  'task.feedback_added': {
+    type: 'task.feedback_added',
+    category: NotificationCategory.TASK,
+    entityType: 'periodic_task',
+    mandatory: false,
+    coalesce: false,
+    defaultEnabled: true,
+    emittable: true,
+    relations: TASK_STAKEHOLDERS,
+    templates: {
+      default: t(
+        (i) =>
+          `${i.actorName} vừa gửi feedback cho công việc ${i.entityName}.`,
       ),
     },
   },

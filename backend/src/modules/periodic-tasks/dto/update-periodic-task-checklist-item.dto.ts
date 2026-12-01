@@ -27,6 +27,6 @@ export class UpdatePeriodicTaskChecklistItemDto {
     description: 'Chỉ dùng khi tick (isDone=true): BE đổi status Task NGAY trong request này (chỉ tiến lên, không hạ).',
   })
   @IsOptional()
-  @IsIn(CHECKLIST_NEXT_STATUS_CODES, { message: 'nextStatusCode phải là "in_progress" hoặc "in_review"' })
+  @IsIn(CHECKLIST_NEXT_STATUS_CODES, { message: 'nextStatusCode phải là "in_progress", "in_review" hoặc "completed"' })
   nextStatusCode?: ChecklistNextStatusCode;
 }

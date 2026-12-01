@@ -96,6 +96,12 @@ import {
     type DateRangeTuple,
 } from '@/lib/utils/periodicTaskRange';
 import { PeriodicTaskMobileList } from '@/components/periodic-tasks/PeriodicTaskMobileList';
+import { TaskFeedbackCell } from '@/components/periodic-tasks/TaskFeedbackCell';
+import {
+    DEFAULT_FEEDBACK_LIMIT,
+    FEEDBACK_LIMIT_OPTIONS,
+    TaskFeedbackLimitContext,
+} from '@/components/periodic-tasks/TaskFeedbackContext';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { PeriodicTasksAgendaView } from '@/components/periodic-tasks/PeriodicTasksAgendaView';
 import { PeriodicTasksKanbanView } from '@/components/periodic-tasks/PeriodicTasksKanbanView';
@@ -400,6 +406,23 @@ function PeriodicTasksPageContent() {
     const [iconActions, setIconActions] = useState(true);
     // Chỉ cho view 'agenda' (Xem theo Ngày): bật = 1 bảng chung có cột NGÀY thay vì panel gập theo ngày.
     const [agendaDayColumn, setAgendaDayColumn] = useState(false);
+    // Số feedback GẦN NHẤT hiện ở cột FEEDBACK (nhớ theo trình duyệt). Toàn bộ xem trong Modal Feedback.
+    const [feedbackLimit, setFeedbackLimitState] = useState<number>(() => {
+        try {
+            const v = Number(typeof window !== 'undefined' ? window.localStorage.getItem('pt-feedback-limit') : NaN);
+            return (FEEDBACK_LIMIT_OPTIONS as readonly number[]).includes(v) ? v : DEFAULT_FEEDBACK_LIMIT;
+        } catch {
+            return DEFAULT_FEEDBACK_LIMIT;
+        }
+    });
+    const setFeedbackLimit = (v: number) => {
+        setFeedbackLimitState(v);
+        try {
+            window.localStorage.setItem('pt-feedback-limit', String(v));
+        } catch {
+            /* trình duyệt chặn storage - chỉ giữ trong phiên */
+        }
+    };
     // Mobile (< 992px): thẻ dọc thay bảng cuộn ngang, bộ lọc thu gọn, bỏ các switch chỉ có nghĩa ở desktop.
     const isMobile = useIsMobile();
     const [filtersOpen, setFiltersOpen] = useState(false);
@@ -1230,6 +1253,12 @@ function PeriodicTasksPageContent() {
             ),
         },
         {
+            title: 'Feedback',
+            key: 'feedback',
+            width: 260,
+            render: (_: any, record: PeriodicTask) => <TaskFeedbackCell task={record} />,
+        },
+        {
             title: 'Phụ trách',
             key: 'primaryAssignee',
             width: 260,
@@ -1286,6 +1315,7 @@ function PeriodicTasksPageContent() {
         (overdueOnly ? 1 : 0);
 
     return (
+        <TaskFeedbackLimitContext.Provider value={feedbackLimit}>
         <div style={{ padding: isMobile ? 12 : 24 }}>
             <div
                 style={{
@@ -1518,6 +1548,19 @@ function PeriodicTasksPageContent() {
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     <Switch size="small" checked={agendaDayColumn} onChange={setAgendaDayColumn} />
                     <Text type="secondary" style={{ fontSize: 12 }}>Hiện dạng cột Ngày</Text>
+                </span>
+            )}
+            {(view === 'table' || view === 'agenda') && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <Text type="secondary" style={{ fontSize: 12 }}>Feedback hiển thị</Text>
+                    <Select
+                        size="small"
+                        value={feedbackLimit}
+                        onChange={setFeedbackLimit}
+                        style={{ width: 104 }}
+                        options={FEEDBACK_LIMIT_OPTIONS.map((n) => ({ value: n, label: `${n} gần nhất` }))}
+                        aria-label="Số feedback gần nhất hiển thị"
+                    />
                 </span>
             )}
             </div>
@@ -2059,6 +2102,7 @@ function PeriodicTasksPageContent() {
             {/* Modal Lịch sử audit (Phase 7, CUỐI) */}
             <TaskAuditLogsModal open={!!auditingTask} onClose={() => setAuditingTask(null)} task={auditingTask} />
         </div>
+        </TaskFeedbackLimitContext.Provider>
     );
 }
 

@@ -193,7 +193,7 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
     const { guardTick, guardAdd, markTaskStatusAfterTick } = useChecklistTickGuard();
     const handleToggleDone = (item: PeriodicTaskChecklistItem) => {
         if (!task) return;
-        const doTick = (nextStatusCode?: 'in_progress' | 'in_review') =>
+        const doTick = (nextStatusCode?: 'in_progress' | 'in_review' | 'completed') =>
             updateMutation.mutate(
                 { taskId: task.id, itemId: item.id, data: { isDone: !item.isDone, ...(nextStatusCode ? { nextStatusCode } : {}) } },
                 {

@@ -125,6 +125,10 @@ export interface PeriodicTask {
    */
   /** Có mặt trên CẢ `GET /:id` (đủ User) lẫn `GET /` (danh sách - chỉ `{id,name}`, do BE đính bằng 1 query gom nhóm). */
   secondaryAssignees?: RefUser[];
+  /** Chỉ có ở API danh sách: tổng số feedback của Task. */
+  feedbackCount?: number;
+  /** Chỉ có ở API danh sách: tối đa 5 feedback MỚI NHẤT (cột FEEDBACK hiện N cái đầu theo bộ lọc). */
+  latestFeedbacks?: PeriodicTaskFeedback[];
   /**
    * Số Khách hàng liên quan (đã lọc theo phạm vi `customers.view` của người
    * xem) - CHỈ có mặt trên response của `GET /` (danh sách), do BE đính bằng
@@ -363,3 +367,13 @@ export const periodicTasksApi = {
     return response.data;
   },
 };
+
+/** 1 feedback của Task (`periodic_task_feedbacks`). `user.deleted`: tài khoản người gửi đã bị xoá. */
+export interface PeriodicTaskFeedback {
+  id: number;
+  taskId: number;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  user: { id: number | null; name: string; deleted: boolean };
+}

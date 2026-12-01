@@ -12,6 +12,7 @@ import { InlineDateCell, InlineStatusSelect, InlineTextCell, InlineTimeCell, val
 import { TaskActionsBar, TaskActionsBarProps } from './TaskActionsBar';
 import { TaskChainBadge } from './TaskTitlePill';
 import { TaskTimeLog } from './TaskTimeLog';
+import { TaskFeedbackCell } from './TaskFeedbackCell';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { getTaskCardBackground, resolveEntityColor } from '@/lib/utils/entityColor';
 import { formatDoneAt, resolveTaskState } from '@/lib/utils/periodicTaskState';
@@ -41,7 +42,7 @@ export interface PeriodicTaskSheetTableProps extends ActionHandlers {
 }
 
 const DAY_HEADER = 'NGÀY';
-const HEADERS = ['TÊN', 'NỘI DUNG CÔNG VIỆC', 'TIẾN ĐỘ CÔNG VIỆC', 'LINK SẢN PHẨM', 'GHI CHÚ', 'NGÀY THỰC HIỆN', 'DEADLINE', 'TÌNH TRẠNG', 'THAO TÁC'] as const;
+const HEADERS = ['TÊN', 'NỘI DUNG CÔNG VIỆC', 'TIẾN ĐỘ CÔNG VIỆC', 'LINK SẢN PHẨM', 'GHI CHÚ', 'FEEDBACK', 'NGÀY THỰC HIỆN', 'DEADLINE', 'TÌNH TRẠNG', 'THAO TÁC'] as const;
 
 /** "Thứ Hai, 23/11/2026" - viết hoa chữ cái đầu mỗi từ của thứ (dayjs vi trả "thứ hai"). */
 function formatDayLabel(dateKey: string): { weekday: string; date: string } {
@@ -107,7 +108,7 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
 
     return (
         <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', minWidth: dayColumn ? 1100 : 1000, borderCollapse: 'collapse', fontSize: 13 }}>
+            <table style={{ width: '100%', minWidth: dayColumn ? 1320 : 1220, borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                     <tr>
                         {headers.map((h) => (
@@ -217,6 +218,9 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                             onSave={(v) => save(task, { note: v })}
                                             renderView={(v) => <LinkifiedText text={v} />}
                                         />
+                                    </td>
+                                    <td style={{ ...td, minWidth: 220, verticalAlign: 'top' }}>
+                                        <TaskFeedbackCell task={task} />
                                     </td>
                                     {!dayColumn && (
                                         <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>

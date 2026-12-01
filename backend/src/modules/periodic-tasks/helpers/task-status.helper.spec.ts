@@ -23,6 +23,11 @@ describe('task-status.helper', () => {
       expect(resolveTickTargetStatus('in_review', 'in_progress')).toBeNull();
       expect(resolveTickTargetStatus('done', 'in_review')).toBeNull();
     });
+    it('tick mục cuối "Có, đã xong" -> completed (Hoàn thành); completed không bị hạ về in_review', () => {
+      expect(resolveTickTargetStatus('in_progress', 'completed')).toBe('completed');
+      expect(resolveTickTargetStatus('not_started', 'completed')).toBe('completed');
+      expect(resolveTickTargetStatus('completed', 'in_review')).toBeNull();
+    });
     it('status tuỳ chỉnh -> không tự ép', () => {
       expect(resolveTickTargetStatus('custom_x', 'in_progress')).toBeNull();
     });

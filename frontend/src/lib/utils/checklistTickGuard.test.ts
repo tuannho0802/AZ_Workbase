@@ -5,8 +5,12 @@ describe('getTickPrompt', () => {
     it('bỏ tick -> không hỏi', () => {
         expect(getTickPrompt({ statusCode: 'not_started', isTicking: false, remainingUndone: 1 })).toBeNull();
     });
-    it('tick mục cuối khi đang in_progress -> hỏi đã xong, đích in_review', () => {
-        expect(getTickPrompt({ statusCode: 'in_progress', isTicking: true, remainingUndone: 1 })).toEqual({ kind: 'finish', nextStatusCode: 'in_review' });
+    it('tick mục cuối khi đang in_progress -> hỏi đã xong: "Có" = completed, "cần Review" = in_review', () => {
+        expect(getTickPrompt({ statusCode: 'in_progress', isTicking: true, remainingUndone: 1 })).toEqual({
+            kind: 'finish',
+            nextStatusCode: 'completed',
+            reviewStatusCode: 'in_review',
+        });
     });
     it('tick mục cuối khi còn not_started -> ưu tiên hỏi đã xong', () => {
         expect(getTickPrompt({ statusCode: 'not_started', isTicking: true, remainingUndone: 1 })?.kind).toBe('finish');
@@ -20,6 +24,7 @@ describe('getTickPrompt', () => {
     it('Task đã in_review/done -> không hỏi kể cả mục cuối', () => {
         expect(getTickPrompt({ statusCode: 'in_review', isTicking: true, remainingUndone: 1 })).toBeNull();
         expect(getTickPrompt({ statusCode: 'done', isTicking: true, remainingUndone: 1 })).toBeNull();
+        expect(getTickPrompt({ statusCode: 'completed', isTicking: true, remainingUndone: 1 })).toBeNull();
     });
 });
 

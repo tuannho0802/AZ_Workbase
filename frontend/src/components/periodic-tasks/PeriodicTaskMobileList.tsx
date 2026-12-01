@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { Tag, Tooltip, Typography, theme } from 'antd';
-import { CalendarOutlined, ClockCircleOutlined, LinkOutlined, LockOutlined, EditOutlined } from '@ant-design/icons';
+import { CalendarOutlined, ClockCircleOutlined, LinkOutlined, LockOutlined, EditOutlined, MessageOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { PeriodicTask, UpdatePeriodicTaskPayload } from '@/lib/api/periodic-tasks.api';
 import type { PeriodicTaskStatus } from '@/lib/api/periodic-task-statuses.api';
@@ -11,6 +11,7 @@ import { InlineDateCell, InlineStatusSelect, InlineTextCell, InlineTimeCell, val
 import { TaskActionsBar, TaskActionsBarProps } from './TaskActionsBar';
 import { TaskChainBadge } from './TaskTitlePill';
 import { TaskTimeLog } from './TaskTimeLog';
+import { TaskFeedbackCell } from './TaskFeedbackCell';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { getTaskCardBackground, resolveEntityColor } from '@/lib/utils/entityColor';
 import { formatDoneAt, resolveTaskState } from '@/lib/utils/periodicTaskState';
@@ -258,6 +259,11 @@ export function PeriodicTaskMobileList({
                         />
                     </div>
                 )}
+
+                <div>
+                    <div style={label}><MessageOutlined /> Feedback</div>
+                    <TaskFeedbackCell task={task} compact />
+                </div>
 
                 {/* Thao tác: luôn dạng icon + xuống dòng, size middle cho ngón tay */}
                 <div style={{ borderTop: `1px solid ${token.colorBorderSecondary}`, paddingTop: 8 }}>

@@ -122,7 +122,7 @@ export function TaskChecklistInline({ taskId, task, canEdit, onOpenFull, default
     };
 
     const handleToggleDone = (item: PeriodicTaskChecklistItem) => {
-        const doTick = (nextStatusCode?: 'in_progress' | 'in_review') =>
+        const doTick = (nextStatusCode?: 'in_progress' | 'in_review' | 'completed') =>
             updateMutation.mutate(
                 { taskId, itemId: item.id, data: { isDone: !item.isDone, ...(nextStatusCode ? { nextStatusCode } : {}) } },
                 {

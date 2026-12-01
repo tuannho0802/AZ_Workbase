@@ -9,6 +9,7 @@ import { PeriodicTaskSecondaryAssignee } from '../../database/entities/periodic-
 import { PeriodicTaskChecklistItem } from '../../database/entities/periodic-task-checklist-item.entity';
 import { PeriodicTaskAuditLog } from '../../database/entities/periodic-task-audit-log.entity';
 import { PeriodicTaskStatusLog } from '../../database/entities/periodic-task-status-log.entity';
+import { PeriodicTaskFeedback } from '../../database/entities/periodic-task-feedback.entity';
 import { Customer } from '../../database/entities/customer.entity';
 import { User } from '../../database/entities/user.entity';
 import { Department } from '../../database/entities/department.entity';
@@ -26,6 +27,8 @@ import { PeriodicTaskPerformanceController } from './periodic-task-performance.c
 import { PeriodicTaskRemindersService } from './periodic-task-reminders.service';
 import { PeriodicTaskAutoOverdueService } from './periodic-task-auto-overdue.service';
 import { PeriodicTaskRemindersCronController } from './periodic-task-reminders-cron.controller';
+import { PeriodicTaskFeedbacksService } from './periodic-task-feedbacks.service';
+import { PeriodicTaskFeedbacksController } from './periodic-task-feedbacks.controller';
 
 // PermissionsService KHÔNG cần import ở `imports` - PermissionsModule là
 // @Global() (xem permissions.module.ts), inject thẳng vào
@@ -42,6 +45,7 @@ import { PeriodicTaskRemindersCronController } from './periodic-task-reminders-c
       PeriodicTaskChecklistItem,
       PeriodicTaskAuditLog,
       PeriodicTaskStatusLog,
+      PeriodicTaskFeedback,
       Customer,
       User,
       Department,
@@ -52,6 +56,7 @@ import { PeriodicTaskRemindersCronController } from './periodic-task-reminders-c
     PeriodicTasksController,
     PeriodicTaskPerformanceController,
     PeriodicTaskRemindersCronController,
+    PeriodicTaskFeedbacksController,
   ],
   providers: [
     PeriodicTasksService,
@@ -64,6 +69,7 @@ import { PeriodicTaskRemindersCronController } from './periodic-task-reminders-c
     PeriodicTaskPerformanceService,
     PeriodicTaskRemindersService,
     PeriodicTaskAutoOverdueService,
+    PeriodicTaskFeedbacksService,
   ],
   exports: [
     PeriodicTasksService,

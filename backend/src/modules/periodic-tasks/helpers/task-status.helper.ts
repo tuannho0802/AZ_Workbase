@@ -1,10 +1,12 @@
 import { COMPLETED_STATUS_CODES, isPastPeriodEnd } from './overdue.helper';
 
 /** Thứ tự tiến độ của các status hệ thống (status tuỳ chỉnh không có trong map -> không tự ép). */
-const STATUS_RANK: Record<string, number> = { not_started: 0, in_progress: 1, in_review: 2, done: 3 };
+// `completed` = mã seed của status "Hoàn thành" (is_done_state) - cùng hạng với `done`.
+const STATUS_RANK: Record<string, number> = { not_started: 0, in_progress: 1, in_review: 2, done: 3, completed: 3 };
 
-/** Chỉ cho phép FE xin ép sang 2 status này qua checklist. */
-export const CHECKLIST_NEXT_STATUS_CODES = ['in_progress', 'in_review'] as const;
+/** Chỉ cho phép FE xin ép sang các status này qua checklist. Tick mục CUỐI: "Có, đã xong" -> `completed`
+ * (Hoàn thành); "Đã xong, cần Review trước" -> `in_review` (Xem xét). */
+export const CHECKLIST_NEXT_STATUS_CODES = ['in_progress', 'in_review', 'completed'] as const;
 export type ChecklistNextStatusCode = (typeof CHECKLIST_NEXT_STATUS_CODES)[number];
 
 /**
