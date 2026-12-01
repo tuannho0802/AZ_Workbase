@@ -4,10 +4,12 @@ import { Fanpage } from '../../database/entities/fanpage.entity';
 import { FanpageKpiDaily } from '../../database/entities/fanpage-kpi-daily.entity';
 import { FanpageKpiClip } from '../../database/entities/fanpage-kpi-clip.entity';
 import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
+import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
 import { Setting } from '../../database/entities/setting.entity';
 import { User } from '../../database/entities/user.entity';
 import { FanpageKpiController } from './fanpage-kpi.controller';
 import { FanpageKpiBotController } from './fanpage-kpi-bot.controller';
+import { FanpageKpiCronController } from './fanpage-kpi-cron.controller';
 import { FanpageKpiService } from './fanpage-kpi.service';
 import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
 
@@ -19,11 +21,12 @@ import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
       FanpageKpiDaily,
       FanpageKpiClip,
       FanpageKpiRunDetail,
+      FanpageKpiBotRun,
       Setting,
       User,
     ]),
   ],
-  controllers: [FanpageKpiController, FanpageKpiBotController],
+  controllers: [FanpageKpiController, FanpageKpiBotController, FanpageKpiCronController],
   providers: [FanpageKpiService, FanpageKpiBotControlService],
 })
 export class FanpageKpiModule {}

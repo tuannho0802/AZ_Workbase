@@ -35,7 +35,7 @@ agent ──── số liệu ngày KPI (ingest) ──▶ backend ──▶ My
    npm run migration:show   # xem migration nào chưa chạy
    npm run migration:run
    ```
-   (Biến đặt tay được ưu tiên hơn `.env.development`, xem `src/database/data-source.ts`.) Tính năng heartbeat / Quét ngay **không** cần migration mới; log Chi tiết lượt quét cần migration `1786513000000-CreateFanpageKpiRunDetails` (chưa chạy thì web chỉ hiện phần tóm tắt, bot vẫn chạy bình thường).
+   (Biến đặt tay được ưu tiên hơn `.env.development`, xem `src/database/data-source.ts`.) Tính năng heartbeat / Quét ngay **không** cần migration mới; log Chi tiết lượt quét cần migration `1786513000000-CreateFanpageKpiRunDetails` (chưa chạy thì web chỉ hiện phần tóm tắt, bot vẫn chạy bình thường), lịch sử phân trang cần `1786514000000-CreateFanpageKpiBotRuns` (tự chép lịch sử đang có sang bảng mới; chưa chạy thì web tạm hiện 30 lượt gần nhất). Cron dọn log dùng chung biến `CRON_SECRET`.
 5. **Deployment Protection**: bot phải gọi **domain production** của backend (vd `https://<backend>.vercel.app` hoặc domain riêng). Link preview (`...-git-xxx.vercel.app`) bị Vercel Authentication chặn, bot sẽ báo lỗi "Deployment Protection".
 
 ### 2.2 Frontend (Vercel, project frontend)
@@ -111,6 +111,11 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 | POST | `/api/fanpage-kpi-bot/ingest` | bot | Gửi số liệu 1 ngày KPI; kèm `runId` thì số liệu trước → sau được ghi vào Chi tiết lượt quét |
 | GET | `/api/fanpage-kpi/bot` | Admin | Trạng thái bot + yêu cầu đang chờ + 30 lượt chạy gần nhất |
 | GET | `/api/fanpage-kpi/bot/runs/:id` | Admin | Chi tiết 1 lượt quét (bảng `fanpage_kpi_run_details`, giữ 90 ngày) |
+| GET | `/api/fanpage-kpi/bot/runs?page=1&limit=20` | Admin (view) | Lịch sử lượt quét, mới nhất trước, phân trang (mặc định 20/trang) + cài đặt giữ log |
+| DELETE | `/api/fanpage-kpi/bot/runs/:id` | Admin (manage) | Xoá log 1 lượt (kèm Chi tiết) |
+| DELETE | `/api/fanpage-kpi/bot/runs?olderThanDays=30` hoặc `?all=true` | Admin (manage) | Xoá log cũ hơn N ngày / tất cả (lượt đang chạy được giữ) |
+| GET/PUT | `/api/fanpage-kpi/bot/run-log-settings` | Admin (view / manage) | `{ cleanupEnabled, keepDays }`: cron tự dọn (mặc định **tắt**), giữ bao nhiêu ngày (mặc định **30**) |
+| GET | `/api/fanpage-kpi-cron/cleanup-runs` | Vercel Cron (`CRON_SECRET`) | Hằng ngày 03:30 VN: xoá log cũ hơn `keepDays` nếu đã bật cron, chưa bật thì trả `skipped: DISABLED` |
 | GET | `/api/fanpage-kpi/trend?from&to&fanpageId` | Admin | Thống kê tăng trưởng theo khoảng ngày KPI (tối đa 92 ngày) |
 | POST | `/api/fanpage-kpi/bot/scan` | Admin | Quét ngay: `{ mode: 'catchup' \| 'today' \| 'date', date? }` |
 | DELETE | `/api/fanpage-kpi/bot/scan` | Admin | Huỷ yêu cầu đang chờ |

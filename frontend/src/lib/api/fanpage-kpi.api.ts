@@ -237,6 +237,21 @@ export interface FanpageKpiTrend {
   totals: TrendTotalDay[];
 }
 
+// ===== Lịch sử lượt quét (phân trang) + dọn log =====
+export interface RunLogSettings {
+  /** Cron tự xoá log cũ (mặc định TẮT). */
+  cleanupEnabled: boolean;
+  /** Giữ lịch sử bao nhiêu ngày gần nhất (mặc định 30). */
+  keepDays: number;
+}
+export interface BotRunsPage {
+  items: Array<BotRun & { hasDetails: boolean }>;
+  total: number;
+  page: number;
+  limit: number;
+  settings: RunLogSettings;
+}
+
 export const fanpageKpiApi = {
   getReport: async (date?: string): Promise<FanpageKpiReport> => {
     const response = await axiosInstance.get<FanpageKpiReport>('/fanpage-kpi/report', { params: date ? { date } : undefined });
@@ -272,6 +287,28 @@ export const fanpageKpiApi = {
   },
   getTrend: async (params: { from?: string; to?: string; fanpageId?: number }): Promise<FanpageKpiTrend> => {
     const response = await axiosInstance.get<FanpageKpiTrend>('/fanpage-kpi/trend', { params });
+    return response.data;
+  },
+  getBotRuns: async (params: { page?: number; limit?: number }): Promise<BotRunsPage> => {
+    const response = await axiosInstance.get<BotRunsPage>('/fanpage-kpi/bot/runs', { params });
+    return response.data;
+  },
+  deleteBotRun: async (id: string): Promise<{ deleted: number }> => {
+    const response = await axiosInstance.delete<{ deleted: number }>(`/fanpage-kpi/bot/runs/${encodeURIComponent(id)}`);
+    return response.data;
+  },
+  deleteBotRuns: async (params: { olderThanDays: number } | { all: true }): Promise<{ deleted: number }> => {
+    const response = await axiosInstance.delete<{ deleted: number }>('/fanpage-kpi/bot/runs', {
+      params: 'all' in params ? { all: 'true' } : params,
+    });
+    return response.data;
+  },
+  getRunLogSettings: async (): Promise<RunLogSettings> => {
+    const response = await axiosInstance.get<RunLogSettings>('/fanpage-kpi/bot/run-log-settings');
+    return response.data;
+  },
+  updateRunLogSettings: async (payload: Partial<RunLogSettings>): Promise<RunLogSettings> => {
+    const response = await axiosInstance.put<RunLogSettings>('/fanpage-kpi/bot/run-log-settings', payload);
     return response.data;
   },
   cancelBotScan: async (): Promise<{ cancelled: boolean }> => {

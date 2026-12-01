@@ -58,6 +58,11 @@ Trước khi gửi, web hỏi lại ngày và khung giờ sẽ quét để trán
 - **Số liệu đã ghi: trước → sau**: với mỗi ngày KPI bot gửi, số clip, lượt xem, thích, bình luận, follower trước và sau lượt quét, bao nhiêu clip mới hoặc không còn thấy, và phần đã đồng bộ sang trang Fanpage.
 - **Nhật ký từng bước**: từng bước bot đã làm, theo giờ.
 
+Lịch sử hiện **20 lượt mỗi trang** (mới nhất trước), chuyển trang ở cuối bảng. Người có quyền Cài đặt KPI & ra lệnh bot còn có:
+
+- Nút **xoá** ở từng lượt (xoá cả Chi tiết của lượt đó).
+- **Cài đặt log**: số ngày giữ lịch sử (mặc định 30 ngày = 1 tháng), bật/tắt **cron tự xoá log cũ** mỗi ngày lúc 03:30 (mặc định **tắt**), và nút dọn ngay: **Xoá log cũ hơn N ngày** hoặc **Xoá tất cả**. Lượt đang chạy không bị xoá.
+
 Lượt chạy bằng bot bản cũ (cài trước khi phát hành lại bản 1.0.0) chỉ có phần tóm tắt.
 
 ## Thống kê tăng trưởng

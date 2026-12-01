@@ -19,10 +19,13 @@ import { GetUser } from '../../common/decorators/get-user.decorator';
 import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
 import { FanpageKpiService } from './fanpage-kpi.service';
 import {
+  BotRunsQueryDto,
+  DeleteBotRunsQueryDto,
   FanpageKpiReportQueryDto,
   FanpageKpiTrendQueryDto,
   RequestBotScanDto,
   UpdateFanpageKpiSettingsDto,
+  UpdateRunLogSettingsDto,
 } from './dto/fanpage-kpi.dto';
 
 /**
@@ -100,6 +103,50 @@ export class FanpageKpiController {
   })
   botStatus() {
     return this.botControl.getStatus();
+  }
+
+  @RequirePermission('fanpage_kpi.view')
+  @Get('bot/runs')
+  @ApiOperation({
+    summary:
+      'Lịch sử lượt bot quét, mới nhất trước, phân trang (mặc định 20 lượt/trang). Kèm cài đặt giữ log hiện tại.',
+  })
+  botRuns(@Query() query: BotRunsQueryDto) {
+    return this.botControl.listRuns(query);
+  }
+
+  @RequirePermission('fanpage_kpi.manage')
+  @Delete('bot/runs')
+  @ApiOperation({
+    summary:
+      'Xoá log lịch sử lượt quét: `?olderThanDays=30` (cũ hơn N ngày) hoặc `?all=true` (tất cả). Xoá cả Chi tiết; lượt đang chạy được giữ.',
+  })
+  deleteBotRuns(@Query() query: DeleteBotRunsQueryDto) {
+    return this.botControl.deleteRuns({
+      ...(query.olderThanDays != null ? { olderThanDays: query.olderThanDays } : {}),
+      ...(query.all === 'true' ? { all: true } : {}),
+    });
+  }
+
+  @RequirePermission('fanpage_kpi.view')
+  @Get('bot/run-log-settings')
+  @ApiOperation({ summary: 'Cài đặt log lịch sử: số ngày giữ (mặc định 30) + bật/tắt cron tự dọn (mặc định tắt).' })
+  runLogSettings() {
+    return this.botControl.getRunLogSettings();
+  }
+
+  @RequirePermission('fanpage_kpi.manage')
+  @Put('bot/run-log-settings')
+  @ApiOperation({ summary: 'Lưu cài đặt log lịch sử (số ngày giữ, bật/tắt cron tự dọn).' })
+  updateRunLogSettings(@Body() dto: UpdateRunLogSettingsDto) {
+    return this.botControl.updateRunLogSettings(dto);
+  }
+
+  @RequirePermission('fanpage_kpi.manage')
+  @Delete('bot/runs/:id')
+  @ApiOperation({ summary: 'Xoá log 1 lượt quét (kèm Chi tiết). Lượt đang chạy không xoá được.' })
+  deleteBotRun(@Param('id') id: string) {
+    return this.botControl.deleteRuns({ id });
   }
 
   @RequirePermission('fanpage_kpi.view')

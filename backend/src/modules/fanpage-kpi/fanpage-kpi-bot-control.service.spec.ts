@@ -14,6 +14,7 @@ describe('FanpageKpiBotControlService.waitForJob (chờ tín hiệu)', () => {
       settingRepo as never,
       {} as never,
       {} as never,
+      { save: jest.fn(), create: (x: unknown) => x } as never,
     );
     const heartbeat = jest.spyOn(svc, 'heartbeat');
     return { svc, heartbeat, settingRepo };

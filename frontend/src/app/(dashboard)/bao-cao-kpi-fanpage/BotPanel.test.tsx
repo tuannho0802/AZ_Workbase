@@ -17,7 +17,21 @@ const status = {
     serverTime: '2026-12-01T02:36:00.000Z',
 };
 vi.mock('@/lib/api/fanpage-kpi.api', () => ({
-    fanpageKpiApi: { getBotStatus: vi.fn(async () => status), getBotRunDetail: vi.fn(), requestBotScan: vi.fn(), cancelBotScan: vi.fn() },
+    fanpageKpiApi: {
+        getBotStatus: vi.fn(async () => status),
+        // Lịch sử chạy: phân trang phía server (20 lượt/trang).
+        getBotRuns: vi.fn(async ({ page = 1 }: { page?: number }) => ({
+            items: page === 1 ? status.runs.map((r) => ({ ...r, hasDetails: true })) : [],
+            total: 25,
+            page,
+            limit: 20,
+            settings: { cleanupEnabled: false, keepDays: 30 },
+        })),
+        deleteBotRun: vi.fn(async () => ({ deleted: 1 })),
+        getBotRunDetail: vi.fn(),
+        requestBotScan: vi.fn(),
+        cancelBotScan: vi.fn(),
+    },
 }));
 
 const renderPanel = (props: Parameters<typeof BotPanel>[0]) =>
@@ -59,9 +73,21 @@ describe('BotPanel', () => {
         expect(await screen.findByText('Bot: Đã tắt')).toBeInTheDocument();
         expect(screen.getByText(/TẮT bằng nút nguồn/)).toBeInTheDocument();
     });
+    it('lịch sử chạy phân trang 20 lượt/trang, ghi rõ đang giữ bao nhiêu ngày + cron tắt; quyền manage có nút xoá + Cài đặt log', async () => {
+        const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
+        renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
+        expect(await screen.findByText(/Lịch sử chạy \(25 lượt · giữ 30 ngày, cron dọn log đang tắt\)/)).toBeInTheDocument();
+        expect(fanpageKpiApi.getBotRuns).toHaveBeenCalledWith({ page: 1, limit: 20 });
+        expect(screen.getByText('1-20 / 25 lượt')).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: 'Xoá log' })).toHaveLength(2);
+        // (header Collapse cũng là role button và chứa nút này -> lọc đúng nút theo chữ)
+        expect(screen.getAllByRole('button').filter((b) => b.textContent?.trim() === 'Cài đặt log')).toHaveLength(1);
+    });
     it('chỉ có quyền xem -> không có nút quét', async () => {
         renderPanel({ canManage: false, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
         await screen.findAllByRole('button', { name: /Chi tiết/ });
         expect(screen.queryByRole('button', { name: /Quét/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Xoá log' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Cài đặt log/ })).toBeNull();
     });
 });

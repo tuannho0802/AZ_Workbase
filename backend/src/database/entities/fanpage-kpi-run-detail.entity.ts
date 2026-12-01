@@ -12,7 +12,7 @@ import {
  *  - từng lần gửi số liệu (ingest): số liệu TRƯỚC / SAU lượt quét, clip mới / clip mất, đồng bộ sang Fanpage;
  *  - nhật ký từng bước của bot.
  * `run_id` = id lượt chạy trong `settings.fanpage_kpi.bot_state` (lịch sử chạy). `details` là JSON (xem
- * `fanpage-kpi-run-details.ts`). Lượt chạy cũ quá `RUN_DETAILS_KEEP_DAYS` ngày tự xoá.
+ * `fanpage-kpi-run-details.ts`). Dọn cùng lịch sử lượt chạy (cron / API xoá log, xem `fanpage-kpi-run-log.ts`).
  */
 @Entity('fanpage_kpi_run_details')
 export class FanpageKpiRunDetail {

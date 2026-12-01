@@ -6,7 +6,6 @@
  */
 import type { KpiSyncResult } from './fanpage-kpi-sync';
 
-export const RUN_DETAILS_KEEP_DAYS = 90;
 export const RUN_LOGS_MAX = 400;
 
 export interface RunPageSnapshot {

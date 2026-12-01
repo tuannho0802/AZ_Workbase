@@ -121,8 +121,9 @@ npm run import:data | import:clear | import:full
 npm run zk:test | b2:test-presign | sentry:smoke
 ```
 
-Cron (Vercel, khai trong `vercel.json`): `/api/zk-device-cron/sync-today` (T2–T6 10:00) và
-`/api/periodic-tasks-cron/auto-overdue` (T2–T6 02:00). Endpoint `/api/system-cron/retention` (Retention) KHÔNG nằm trong
+Cron (Vercel, khai trong `vercel.json`): `/api/zk-device-cron/sync-today` (T2–T6 10:00),
+`/api/periodic-tasks-cron/auto-overdue` (T2–T6 02:00) và `/api/fanpage-kpi-cron/cleanup-runs` (hằng ngày 20:30 UTC = 03:30
+giờ VN: dọn log lịch sử bot KPI Fanpage cũ hơn số ngày giữ, **mặc định tắt** - bật ở trang Báo cáo KPI Fanpage). Endpoint `/api/system-cron/retention` (Retention) KHÔNG nằm trong
 `vercel.json` — gọi từ ngoài, bắt buộc secret `CRON_SECRET` qua header `x-cron-secret` hoặc `Authorization: Bearer`.
 
 ---

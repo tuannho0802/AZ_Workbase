@@ -440,3 +440,51 @@ export class BotWaitDto extends BotHeartbeatDto {
   @Max(55)
   waitSeconds?: number;
 }
+
+// ===== Lịch sử lượt quét: phân trang, xoá, dọn log =====
+export class BotRunsQueryDto {
+  @ApiPropertyOptional({ example: 1, description: 'Trang (bắt đầu từ 1)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @ApiPropertyOptional({ example: 20, description: 'Số lượt mỗi trang (mặc định 20, tối đa 100)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+
+export class DeleteBotRunsQueryDto {
+  @ApiPropertyOptional({ example: 30, description: 'Xoá các lượt bắt đầu cũ hơn N ngày (1-3650)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  olderThanDays?: number;
+
+  @ApiPropertyOptional({ example: 'true', description: "'true' = xoá TẤT CẢ log lịch sử (trừ lượt đang chạy)" })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  all?: 'true' | 'false';
+}
+
+export class UpdateRunLogSettingsDto {
+  @ApiPropertyOptional({ example: false, description: 'Bật cron tự xoá log cũ (mặc định TẮT)' })
+  @IsOptional()
+  @IsBoolean()
+  cleanupEnabled?: boolean;
+
+  @ApiPropertyOptional({ example: 30, description: 'Giữ lịch sử bao nhiêu ngày gần nhất (1-365, mặc định 30)' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  keepDays?: number;
+}
+

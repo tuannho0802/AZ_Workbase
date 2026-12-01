@@ -1,24 +1,37 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, LessThan, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, LessThan, Not, Repository } from 'typeorm';
 import { Setting } from '../../database/entities/setting.entity';
 import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
+import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
+import {
+  cutoffOf,
+  normalizePaging,
+  parseRunLogSettings,
+  RUN_LOG_SETTINGS_KEY,
+  RunLogSettings,
+  rowToRun,
+  runToRow,
+} from './fanpage-kpi-run-log';
 import {
   parseRunDetails,
-  RUN_DETAILS_KEEP_DAYS,
   RunBotPage,
   RunLogLine,
   setBotReport,
 } from './fanpage-kpi-run-details';
 import {
   applyHeartbeat,
+  BOT_RUN_STALE_MS,
   BOT_STATE_KEY,
   BotHeartbeat,
   BotRequestConflictError,
+  BotRun,
   BotRunSource,
   BotScanMode,
   BotState,
@@ -42,13 +55,32 @@ const WAIT_STEP_MS = 2000;
 
 @Injectable()
 export class FanpageKpiBotControlService {
+  private readonly logger = new Logger(FanpageKpiBotControlService.name);
+
   constructor(
     @InjectRepository(Setting)
     private readonly settingRepo: Repository<Setting>,
     @InjectRepository(FanpageKpiRunDetail)
     private readonly runDetailRepo: Repository<FanpageKpiRunDetail>,
     @InjectDataSource() private readonly dataSource: DataSource,
+    @InjectRepository(FanpageKpiBotRun)
+    private readonly runRepo: Repository<FanpageKpiBotRun>,
   ) {}
+
+  /**
+   * Ghi 1 lượt chạy (bắt đầu / kết thúc) vào bảng lịch sử `fanpage_kpi_bot_runs`. Phụ trợ: lỗi (vd chưa chạy
+   * migration) chỉ cảnh báo, KHÔNG làm hỏng heartbeat / báo kết quả của bot.
+   */
+  private async persistRun(run: BotRun | undefined | null): Promise<void> {
+    if (!run) return;
+    try {
+      await this.runRepo.save(this.runRepo.create(runToRow(run)));
+    } catch (err) {
+      this.logger.warn(
+        `Không ghi được lịch sử lượt quét ${run.id}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
 
   private async mutate<T>(fn: (state: BotState, now: Date) => T): Promise<T> {
     return this.dataSource.transaction(async (em: EntityManager) => {
@@ -107,9 +139,11 @@ export class FanpageKpiBotControlService {
 
   async heartbeat(input: Omit<BotHeartbeat, 'at'> & { claim?: boolean }) {
     const { claim, ...hb } = input;
-    const { job } = await this.mutate((s, now) =>
-      applyHeartbeat(s, hb, now, claim !== false),
-    );
+    const { job, run } = await this.mutate((s, now) => {
+      const r = applyHeartbeat(s, hb, now, claim !== false);
+      return { job: r.job, run: r.job ? s.runs.find((x) => x.id === r.job!.id) : null };
+    });
+    if (run) await this.persistRun(run);
     return { job, serverTime: new Date().toISOString() };
   }
 
@@ -143,7 +177,11 @@ export class FanpageKpiBotControlService {
     mode: BotScanMode;
     date?: string;
   }) {
-    const id = await this.mutate((s, now) => startRun(s, input, now));
+    const { id, run } = await this.mutate((s, now) => {
+      const runId = startRun(s, input, now);
+      return { id: runId, run: s.runs.find((x) => x.id === runId) };
+    });
+    await this.persistRun(run);
     return { id };
   }
 
@@ -160,13 +198,17 @@ export class FanpageKpiBotControlService {
     },
   ) {
     const { pages, logs, ...summary } = result;
-    const ok = await this.mutate((s, now) => finishRun(s, id, summary, now));
+    const { ok, run } = await this.mutate((s, now) => ({
+      ok: finishRun(s, id, summary, now),
+      run: s.runs.find((x) => x.id === id),
+    }));
     if (!ok) throw new NotFoundException(`Không thấy lượt chạy ${id}`);
+    await this.persistRun(run);
     if (pages || logs) await this.saveBotReport(id, { pages, logs });
     return { ok };
   }
 
-  /** Ghi phần bot báo (từng Page + nhật ký) vào "Chi tiết" lượt quét; dọn chi tiết quá cũ. Lỗi chỉ bỏ qua (phụ trợ). */
+  /** Ghi phần bot báo (từng Page + nhật ký) vào "Chi tiết" lượt quét. Lỗi chỉ bỏ qua (phụ trợ). Dọn log: xem cron. */
   private async saveBotReport(id: string, report: { pages?: RunBotPage[]; logs?: RunLogLine[] }) {
     try {
       await this.dataSource.transaction(async (em) => {
@@ -181,9 +223,6 @@ export class FanpageKpiBotControlService {
         const details = setBotReport(parseRunDetails(row?.details), report);
         await em.update(FanpageKpiRunDetail, { runId: id }, { details: JSON.stringify(details) });
       });
-      await this.runDetailRepo.delete({
-        createdAt: LessThan(new Date(Date.now() - RUN_DETAILS_KEEP_DAYS * 86_400_000)),
-      });
     } catch {
       // Bảng chưa migrate / lỗi ghi -> vẫn giữ kết quả tóm tắt ở lịch sử chạy.
     }
@@ -192,9 +231,134 @@ export class FanpageKpiBotControlService {
   /** "Chi tiết" 1 lượt quét: tóm tắt (từ lịch sử chạy) + từng Page / số liệu trước-sau / nhật ký. */
   async getRunDetail(id: string) {
     const status = await this.getStatus();
-    const run = status.runs.find((r) => r.id === id) ?? null;
+    let run: BotRun | null = status.runs.find((r) => r.id === id) ?? null;
+    if (!run) {
+      const saved = await this.runRepo.findOne({ where: { id } }).catch(() => null);
+      run = saved ? rowToRun(saved) : null;
+    }
     const row = await this.runDetailRepo.findOne({ where: { runId: id } }).catch(() => null);
     if (!run && !row) throw new NotFoundException(`Không thấy lượt chạy ${id}`);
     return { run, details: row ? parseRunDetails(row.details) : null };
+  }
+
+  // ===== Lịch sử chạy: phân trang, xoá, dọn log =====
+
+  async getRunLogSettings(): Promise<RunLogSettings> {
+    const row = await this.settingRepo.findOne({ where: { key: RUN_LOG_SETTINGS_KEY } });
+    return parseRunLogSettings(row?.value);
+  }
+
+  async updateRunLogSettings(patch: Partial<RunLogSettings>): Promise<RunLogSettings> {
+    const next = { ...(await this.getRunLogSettings()), ...patch };
+    await this.settingRepo.save({
+      key: RUN_LOG_SETTINGS_KEY,
+      value: JSON.stringify(next),
+      description: 'Lịch sử bot Báo cáo KPI Fanpage: số ngày giữ + bật/tắt cron tự dọn log (mặc định tắt).',
+    });
+    return parseRunLogSettings(JSON.stringify(next));
+  }
+
+  /**
+   * Lịch sử lượt quét, mới nhất trước, phân trang (mặc định 20 lượt/trang). Đọc bảng `fanpage_kpi_bot_runs`;
+   * bảng chưa có (chưa chạy migration) -> dùng tạm 30 lượt trong `settings`.
+   */
+  async listRuns(query: { page?: number; limit?: number }) {
+    const { page, limit, skip } = normalizePaging(query.page, query.limit);
+    const settings = await this.getRunLogSettings();
+    try {
+      const [rows, total] = await this.runRepo.findAndCount({
+        order: { startedAt: 'DESC', id: 'DESC' },
+        skip,
+        take: limit,
+      });
+      const now = new Date();
+      const ids = rows.map((r) => r.id);
+      const detailRows: FanpageKpiRunDetail[] = ids.length
+        ? await this.runDetailRepo.find({ where: { runId: In(ids) }, select: ['runId'] }).catch(() => [])
+        : [];
+      const withDetails = new Set(detailRows.map((d) => d.runId));
+      return {
+        items: rows.map((r) => ({ ...rowToRun(r, now), hasDetails: withDetails.has(r.id) })),
+        total,
+        page,
+        limit,
+        settings,
+      };
+    } catch (err) {
+      this.logger.warn(`Đọc bảng lịch sử lượt quét lỗi, dùng tạm settings: ${err instanceof Error ? err.message : String(err)}`);
+      const runs = (await this.getStatus()).runs;
+      return {
+        items: runs.slice(skip, skip + limit).map((r) => ({ ...r, hasDetails: false })),
+        total: runs.length,
+        page,
+        limit,
+        settings,
+      };
+    }
+  }
+
+  /**
+   * Xoá log lịch sử: 1 lượt (`id`), các lượt cũ hơn `olderThanDays` ngày, hoặc tất cả (`all`). Xoá cả "Chi tiết" của
+   * các lượt đó và bỏ khỏi danh sách gần nhất trong `settings`. Lượt đang chạy KHÔNG bị xoá.
+   */
+  async deleteRuns(input: { id?: string; olderThanDays?: number; all?: boolean }) {
+    const modes = [input.id != null, input.olderThanDays != null, input.all === true].filter(Boolean).length;
+    if (modes !== 1) throw new BadRequestException('Chọn đúng 1 cách xoá: id, olderThanDays hoặc all=true');
+    const cutoff = input.olderThanDays != null ? cutoffOf(input.olderThanDays) : null;
+
+    // 1) Danh sách gần nhất trong settings (để thẻ Bot / "Lần chạy gần nhất" khớp).
+    const removedFromState = await this.mutate((s) => {
+      const keep = s.runs.filter((r) => {
+        if (r.status === 'running') return true;
+        if (input.id != null) return r.id !== input.id;
+        if (cutoff) return new Date(r.startedAt).getTime() >= cutoff.getTime();
+        return false;
+      });
+      const removed = s.runs.filter((r) => !keep.includes(r)).map((r) => r.id);
+      s.runs = keep;
+      return removed;
+    });
+
+    // 2) Bảng lịch sử + chi tiết.
+    let ids: string[] = [];
+    try {
+      const where =
+        input.id != null
+          ? { id: input.id }
+          : cutoff
+            ? { startedAt: LessThan(cutoff) }
+            : {};
+      // Lượt còn đang chạy thật (chưa quá hạn treo) thì giữ lại.
+      const isLive = (r: FanpageKpiBotRun) =>
+        r.status === 'running' && Date.now() - new Date(r.startedAt).getTime() <= BOT_RUN_STALE_MS;
+      const found = await this.runRepo.find({ where, select: ['id', 'status', 'startedAt'] });
+      ids = found.filter((r) => !isLive(r)).map((r) => r.id);
+      const liveIds = found.filter(isLive).map((r) => r.id);
+      for (let i = 0; i < ids.length; i += 500) {
+        const chunk = ids.slice(i, i + 500);
+        await this.runRepo.delete({ id: In(chunk) });
+        await this.runDetailRepo.delete({ runId: In(chunk) });
+      }
+      // "Chi tiết" mồ côi (lượt không còn trong lịch sử): cũ hơn mốc, hoặc toàn bộ khi xoá tất cả.
+      if (cutoff) await this.runDetailRepo.delete({ createdAt: LessThan(cutoff) });
+      if (input.all) await this.runDetailRepo.delete(liveIds.length ? { runId: Not(In(liveIds)) } : {});
+    } catch (err) {
+      this.logger.warn(`Xoá bảng lịch sử lượt quét lỗi: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    const deleted = new Set([...ids, ...removedFromState]).size;
+    if (input.id != null && !deleted) throw new NotFoundException(`Không thấy lượt chạy ${input.id} (hoặc lượt đang chạy)`);
+    return { deleted, cutoff: cutoff?.toISOString() ?? null };
+  }
+
+  /**
+   * Cron dọn log (mặc định TẮT): bật thì xoá các lượt cũ hơn `keepDays` ngày (mặc định 30 = giữ 1 tháng gần nhất).
+   * Tắt -> không làm gì, trả `skipped`.
+   */
+  async cleanupByCron() {
+    const settings = await this.getRunLogSettings();
+    if (!settings.cleanupEnabled) return { skipped: true, reason: 'DISABLED', settings };
+    const r = await this.deleteRuns({ olderThanDays: settings.keepDays });
+    this.logger.log(`[Cron] Dọn log lịch sử bot KPI: xoá ${r.deleted} lượt cũ hơn ${settings.keepDays} ngày.`);
+    return { skipped: false, ...r, settings };
   }
 }

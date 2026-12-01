@@ -32,6 +32,10 @@
     {
       "path": "/api/periodic-tasks-cron/auto-overdue",
       "schedule": "0 2 * * 1-5"
+    },
+    {
+      "path": "/api/fanpage-kpi-cron/cleanup-runs",
+      "schedule": "30 20 * * *"
     }
   ]
 }

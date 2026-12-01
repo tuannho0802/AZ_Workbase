@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Badge, Button, Card, Collapse, Popconfirm, Space, Table, Tag, Tooltip, Typography } from 'antd';
-import { CloudSyncOutlined, FileSearchOutlined, HistoryOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import type { ColumnsType } from 'antd/es/table';
+import { Alert, App, Badge, Button, Card, Popconfirm, Space, Tooltip, Typography } from 'antd';
+import { CloudSyncOutlined, HistoryOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { fanpageKpiApi, type BotRun, type BotScanMode } from '@/lib/api/fanpage-kpi.api';
 import { hasGlobalErrorToast, getApiErrorMessage } from '@/lib/utils/error-message.util';
-import { botRunTypeLabel, dmy, sourceLabel, vnClock } from './kpi-format';
+import { botRunTypeLabel, dmy, vnClock } from './kpi-format';
+import BotRunHistory from './BotRunHistory';
 import RunDetailModal from './RunDetailModal';
 
 const { Text } = Typography;
@@ -21,8 +21,6 @@ const ago = (iso: string | undefined, now: number) => {
   if (s < 86400) return `${Math.round(s / 3600)} giờ trước`;
   return `${Math.round(s / 86400)} ngày trước`;
 };
-/** Ghi chú của bot có ngày dạng 2026-11-30 -> 30/11/2026 cho dễ đọc. */
-const prettyDates = (m?: string) => (m ?? '').replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2/$1');
 const nextDay = (d: string) => {
   const [y, m, day] = d.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, day + 1)).toISOString().slice(0, 10);
@@ -126,43 +124,6 @@ export default function BotPanel({
   const neverConnected = bot && !hb;
   const latestRun = bot?.runs[0];
   const busy = !!bot?.request;
-
-  const runColumns: ColumnsType<BotRun> = [
-    { title: 'Bắt đầu', dataIndex: 'startedAt', width: 105, render: (v: string) => vn(v) },
-    {
-      title: 'Nguồn',
-      dataIndex: 'source',
-      width: 160,
-      render: (s: BotRun['source'], r) => `${sourceLabel[s]}${r.requestedBy?.name ? ` (${r.requestedBy.name})` : ''}`,
-    },
-    { title: 'Loại / Ngày KPI', width: 220, render: (_, r) => botRunTypeLabel(r) },
-    {
-      title: 'Kết quả',
-      dataIndex: 'status',
-      width: 100,
-      render: (s: BotRun['status']) =>
-        s === 'running' ? <Tag color="processing">Đang chạy</Tag> : s === 'success' ? <Tag color="success">Thành công</Tag> : <Tag color="error">Lỗi</Tag>,
-    },
-    {
-      title: 'Tóm tắt',
-      render: (_, r) => (
-        <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>
-          {r.pagesOk != null ? `${r.pagesOk} Page OK${r.pagesFailed?.length ? `, ${r.pagesFailed.length} lỗi` : ''} · ` : ''}
-          {prettyDates(r.message)}
-        </Text>
-      ),
-    },
-    {
-      title: 'Chi tiết',
-      width: 100,
-      fixed: 'right',
-      render: (_, r) => (
-        <Button size="small" icon={<FileSearchOutlined />} onClick={(e) => { e.stopPropagation(); setDetailRun(r); }}>
-          Chi tiết
-        </Button>
-      ),
-    },
-  ];
 
   return (
     <Card
@@ -276,29 +237,11 @@ export default function BotPanel({
         {hb?.nextScheduledAt && bot?.online && <Text type="secondary">Lịch tự quét kế tiếp: {vn(hb.nextScheduledAt)}</Text>}
       </Space>
 
-      {!!bot?.runs.length && (
-        <Collapse
-          ghost
-          size="small"
-          defaultActiveKey={['runs']}
-          style={{ marginTop: 8 }}
-          items={[
-            {
-              key: 'runs',
-              label: `Lịch sử chạy (${bot.runs.length} lượt gần nhất) - bấm "Chi tiết" để xem từng Page, số liệu trước → sau và nhật ký`,
-              children: (
-                <Table<BotRun>
-                  size="small"
-                  rowKey="id"
-                  columns={runColumns}
-                  dataSource={bot.runs}
-                  pagination={bot.runs.length > 10 ? { pageSize: 10, size: 'small' } : false}
-                  scroll={{ x: 900 }}
-                  onRow={(r) => ({ onClick: () => setDetailRun(r), style: { cursor: 'pointer' } })}
-                />
-              ),
-            },
-          ]}
+      {!!bot && (
+        <BotRunHistory
+          canManage={canManage}
+          refreshKey={latestRun ? `${latestRun.id}:${latestRun.status}` : undefined}
+          onOpenDetail={setDetailRun}
         />
       )}
 
