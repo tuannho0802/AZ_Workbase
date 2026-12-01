@@ -102,7 +102,7 @@ export const periodicTaskChecklistItemsApi = {
   update: async (
     taskId: number,
     itemId: number,
-    data: { content?: string; isDone?: boolean; nextStatusCode?: 'in_progress' | 'in_review' | 'completed' },
+    data: { content?: string; isDone?: boolean; nextStatusCode?: 'in_progress' | 'in_review' | 'completed'; reopen?: boolean },
   ): Promise<ChecklistUpdateResult> => {
     const response = await axiosInstance.patch<ChecklistUpdateResult>(
       `/periodic-tasks/${taskId}/checklist-items/${itemId}`,

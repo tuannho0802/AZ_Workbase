@@ -29,4 +29,13 @@ export class UpdatePeriodicTaskChecklistItemDto {
   @IsOptional()
   @IsIn(CHECKLIST_NEXT_STATUS_CODES, { message: 'nextStatusCode phải là "in_progress", "in_review" hoặc "completed"' })
   nextStatusCode?: ChecklistNextStatusCode;
+
+  @ApiPropertyOptional({
+    example: true,
+    description:
+      'Chỉ dùng khi BỎ TICK (isDone=false) trên Task ĐÃ HOÀN THÀNH: true = mở lại Task (đổi in_progress + kéo kỳ tới hôm nay nếu kỳ đã qua) - giống `reopen` khi thêm checklist.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'reopen phải là boolean' })
+  reopen?: boolean;
 }

@@ -17,7 +17,7 @@ import {
     useTaskChecklistPage,
     useLinkedChildrenChecklistPage,
 } from '@/lib/hooks/usePeriodicTaskChecklistItems';
-import { useChecklistTickGuard } from '@/lib/hooks/useChecklistTickGuard';
+import { useChecklistTickGuard, type TickIntent } from '@/lib/hooks/useChecklistTickGuard';
 import { PeriodicTask, PeriodicTaskChecklistItem } from '@/lib/api/periodic-tasks.api';
 import { CHECKLIST_PAGE_SIZE, type ChecklistSortMode } from '@/lib/api/periodic-task-checklist-items.api';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
@@ -178,6 +178,7 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
             {
                 onSuccess: (res) => {
                     message.success('Đã thêm checklist item');
+                    if (reopen && task) markTaskReopened(task);
                     setNewContent('');
                     // Item mới nằm CUỐI danh sách (thứ tự tay/cũ nhất) -> nhảy tới trang cuối;
                     // sort "Mới nhất" thì item mới ở ĐẦU -> trang 1. Item mới luôn chưa xong nên
@@ -190,14 +191,19 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
         );
     };
 
-    const { guardTick, guardAdd, markTaskStatusAfterTick } = useChecklistTickGuard();
+    const { guardTick, guardAdd, markTaskStatusAfterTick, markTaskReopened } = useChecklistTickGuard();
     const handleToggleDone = (item: PeriodicTaskChecklistItem) => {
         if (!task) return;
-        const doTick = (nextStatusCode?: 'in_progress' | 'in_review' | 'completed') =>
+        const doTick = (nextStatusCode?: 'in_progress' | 'in_review' | 'completed', intent?: TickIntent) =>
             updateMutation.mutate(
-                { taskId: task.id, itemId: item.id, data: { isDone: !item.isDone, ...(nextStatusCode ? { nextStatusCode } : {}) } },
                 {
-                    onSuccess: () => markTaskStatusAfterTick(task, nextStatusCode),
+                    taskId: task.id,
+                    itemId: item.id,
+                    data: { isDone: !item.isDone, ...(nextStatusCode ? { nextStatusCode } : {}), ...(intent?.reopen ? { reopen: true } : {}) },
+                },
+                {
+                    // Ghi nhớ status mới NGAY (props `task` có thể chưa refetch) -> lần thêm/tick sau không hỏi lặp.
+                    onSuccess: () => (intent?.reopen ? markTaskReopened(task) : markTaskStatusAfterTick(task, nextStatusCode)),
                     onError: (err) => message.error(getApiErrorMessage(err, 'Cập nhật trạng thái thất bại')),
                 },
             );

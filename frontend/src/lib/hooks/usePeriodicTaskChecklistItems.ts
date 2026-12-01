@@ -147,13 +147,13 @@ export const useUpdateTaskChecklistItem = () => {
     }: {
       taskId: number;
       itemId: number;
-      data: { content?: string; isDone?: boolean; nextStatusCode?: 'in_progress' | 'in_review' | 'completed' };
+      data: { content?: string; isDone?: boolean; nextStatusCode?: 'in_progress' | 'in_review' | 'completed'; reopen?: boolean };
     }) => periodicTaskChecklistItemsApi.update(taskId, itemId, data),
     // [AGENT] OLD CODE (giữ lại để rollback): onSuccess: (_data, variables) => invalidate(variables.taskId),
     onSuccess: (data, variables) => {
       const toggled = variables.data.isDone !== undefined;
       // Guard đổi status Task (BE báo `statusChanged`), hoặc BE cũ không trả tiến độ khi tick -> refetch đầy đủ như cũ.
-      if (data?.statusChanged || (toggled && !data?.checklistProgress)) {
+      if (data?.statusChanged || variables.data.reopen || (toggled && !data?.checklistProgress)) {
         invalidate(variables.taskId);
         return;
       }

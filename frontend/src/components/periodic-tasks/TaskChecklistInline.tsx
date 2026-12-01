@@ -13,7 +13,7 @@ import {
     useTaskChecklistPage,
     useLinkedChildrenChecklistPage,
 } from '@/lib/hooks/usePeriodicTaskChecklistItems';
-import { useChecklistTickGuard, type TickGuardTask } from '@/lib/hooks/useChecklistTickGuard';
+import { useChecklistTickGuard, type TickGuardTask, type TickIntent } from '@/lib/hooks/useChecklistTickGuard';
 import { useUsersList } from '@/lib/hooks/useUsers';
 import { useRoleColorMap } from '@/lib/hooks/useRoleColorMap';
 import { UserMiniCard } from '@/app/(dashboard)/attendance-device/UserMiniCard';
@@ -72,7 +72,7 @@ export function TaskChecklistInline({ taskId, task, canEdit, onOpenFull, default
     // Task con liên kết cũng tính vào "mục cuối" (mirror `TaskChecklistModal`) - chỉ tải khi đang mở checklist.
     const { data: childrenData } = useLinkedChildrenChecklistPage(taskId, 1, !collapsed);
     const remainingUndone = total - done + ((childrenData?.total ?? 0) - (childrenData?.done ?? 0));
-    const { guardTick, guardAdd, markTaskStatusAfterTick } = useChecklistTickGuard();
+    const { guardTick, guardAdd, markTaskStatusAfterTick, markTaskReopened } = useChecklistTickGuard();
     const percent = total > 0 ? Math.round((done / total) * 100) : 0;
     const hasMore = total > CHECKLIST_PAGE_SIZE;
 
@@ -114,6 +114,7 @@ export function TaskChecklistInline({ taskId, task, canEdit, onOpenFull, default
             {
                 onSuccess: () => {
                     setNewContent('');
+                    if (reopen && task) markTaskReopened(task);
                     invalidatePerformance();
                 },
                 onError: (err) => message.error(getApiErrorMessage(err, 'Thêm checklist item thất bại')),
@@ -122,12 +123,19 @@ export function TaskChecklistInline({ taskId, task, canEdit, onOpenFull, default
     };
 
     const handleToggleDone = (item: PeriodicTaskChecklistItem) => {
-        const doTick = (nextStatusCode?: 'in_progress' | 'in_review' | 'completed') =>
+        const doTick = (nextStatusCode?: 'in_progress' | 'in_review' | 'completed', intent?: TickIntent) =>
             updateMutation.mutate(
-                { taskId, itemId: item.id, data: { isDone: !item.isDone, ...(nextStatusCode ? { nextStatusCode } : {}) } },
+                {
+                    taskId,
+                    itemId: item.id,
+                    data: { isDone: !item.isDone, ...(nextStatusCode ? { nextStatusCode } : {}), ...(intent?.reopen ? { reopen: true } : {}) },
+                },
                 {
                     onSuccess: () => {
-                        if (task) markTaskStatusAfterTick(task, nextStatusCode);
+                        if (task) {
+                            if (intent?.reopen) markTaskReopened(task);
+                            else markTaskStatusAfterTick(task, nextStatusCode);
+                        }
                         invalidatePerformance();
                     },
                     onError: (err) => message.error(getApiErrorMessage(err, 'Cập nhật trạng thái thất bại')),

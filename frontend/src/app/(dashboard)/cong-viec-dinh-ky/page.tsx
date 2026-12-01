@@ -461,6 +461,7 @@ function PeriodicTasksPageContent() {
         fetchNextPage: viewFetchMore,
     } = usePeriodicTasksInfinite(nonTableFilters, view !== 'table' && view !== 'trash');
     const viewTasks = useMemo(() => flattenTaskPages(viewData?.pages), [viewData]);
+
     // `total` lấy từ trang mới nhất (BE tính lại mỗi trang) - luôn đúng nhất sau khi có Task mới chen vào.
     const viewTotal = viewData?.pages[viewData.pages.length - 1]?.total ?? 0;
     const loadMoreView = useCallback(() => {
@@ -934,6 +935,13 @@ function PeriodicTasksPageContent() {
     // Phase 6 (PLAN mục 6) - checklist con kiểu Trello, mở qua `TaskChecklistModal`
     // riêng (không nhét vào `TaskLinksModal`), xem JSDoc file đó.
     const [checklistingTask, setChecklistingTask] = useState<PeriodicTask | null>(null);
+    // Modal Checklist dùng BẢN MỚI NHẤT của Task từ danh sách (đã refetch sau khi Guard đổi status) thay vì bản chụp
+    // lúc bấm mở -> Guard "đã xong?/làm tiếp?" luôn hỏi theo đúng status hiện tại, không hỏi lặp.
+    const liveChecklistTask = useMemo(() => {
+        if (!checklistingTask) return null;
+        const id = checklistingTask.id;
+        return (data?.data ?? []).find((t) => t.id === id) ?? viewTasks.find((t) => t.id === id) ?? checklistingTask;
+    }, [checklistingTask, data, viewTasks]);
     // Phase 7 (CUỐI, PLAN mục 6) - xem lịch sử audit riêng qua `TaskAuditLogsModal`,
     // mirror 2 state trên (không phải hành động sửa, chỉ xem).
     const [auditingTask, setAuditingTask] = useState<PeriodicTask | null>(null);
@@ -2096,7 +2104,7 @@ function PeriodicTasksPageContent() {
             <TaskChecklistModal
                 open={!!checklistingTask}
                 onClose={() => setChecklistingTask(null)}
-                task={checklistingTask}
+                task={liveChecklistTask}
             />
 
             {/* Modal Lịch sử audit (Phase 7, CUỐI) */}

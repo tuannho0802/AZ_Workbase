@@ -20,6 +20,7 @@ const statusOverrides = new Map<number, { from: string | null; to: string; at: n
 
 export function markTaskStatusAfterTick(task: TickGuardTask, nextStatusCode: NextStatusCode | undefined) {
     if (!nextStatusCode) return;
+    keepDoneAcks.delete(task.id);
     statusOverrides.set(task.id, { from: task.status?.code ?? null, to: nextStatusCode, at: Date.now() });
 }
 
@@ -38,6 +39,44 @@ export function getEffectiveStatusCode(task: TickGuardTask): string | undefined 
 /** Test-only: dọn map giữa các test. */
 export function __resetStatusOverrides() {
     statusOverrides.clear();
+    keepDoneAcks.clear();
+}
+
+/**
+ * Người dùng đã trả lời "Vẫn đã hoàn thành" (thêm / bỏ tick checklist trên Task đã xong) -> KHÔNG hỏi lại cho cùng
+ * Task + cùng status (tránh thêm item thứ 2, thứ 3... lại hiện Modal). Status đổi (hoặc quá TTL) -> hỏi lại bình thường.
+ */
+const keepDoneAcks = new Map<number, { code: string | undefined; at: number }>();
+
+function hasKeepDoneAck(task: TickGuardTask, effectiveCode: string | undefined): boolean {
+    const a = keepDoneAcks.get(task.id);
+    if (!a) return false;
+    if (Date.now() - a.at > STATUS_OVERRIDE_TTL_MS || a.code !== effectiveCode) {
+        keepDoneAcks.delete(task.id);
+        return false;
+    }
+    return true;
+}
+
+function ackKeepDone(task: TickGuardTask) {
+    keepDoneAcks.set(task.id, { code: getEffectiveStatusCode(task), at: Date.now() });
+}
+
+/** Ghi nhớ Task đã được mở lại (reopen -> BE đổi `in_progress`) để lần thêm/bỏ tick tiếp theo không hỏi lại. */
+export function markTaskReopened(task: TickGuardTask) {
+    keepDoneAcks.delete(task.id);
+    markTaskStatusAfterTick(task, 'in_progress');
+}
+
+/** Task (theo status HIỆU LỰC, tính cả kết quả tick vừa xác nhận) đang ở trạng thái đã hoàn thành? */
+function isEffectivelyCompleted(task: TickGuardTask): boolean {
+    const effective = getEffectiveStatusCode(task);
+    return isCompletedStatus(effective === task.status?.code ? task.status : { code: effective });
+}
+
+/** Ý định đi kèm lần tick/bỏ tick: `nextStatusCode` (tick) hoặc `reopen` (bỏ tick trên Task đã xong). */
+export interface TickIntent {
+    reopen?: boolean;
 }
 
 /**
@@ -48,6 +87,10 @@ export function __resetStatusOverrides() {
  *    => tick + `in_review` (Xem xét); Không => KHÔNG tick.
  *  - Thêm checklist vào Task ĐÃ HOÀN THÀNH: "Đã hoàn thành chưa?" "Chưa hoàn thành, cần làm tiếp" => thêm + `reopen`
  *    (BE đổi in_progress + kéo period_end tới hôm nay nếu kỳ đã qua); "Vẫn đã hoàn thành" => chỉ thêm.
+ *  - BỎ TICK trên Task ĐÃ HOÀN THÀNH: "Task này chưa hoàn thành?" "Chưa xong, cần làm tiếp" => bỏ tick + `reopen`;
+ *    "Vẫn đã hoàn thành" => chỉ bỏ tick; "Huỷ" => giữ nguyên.
+ *  - Sau khi đã trả lời (đổi status hoặc "Vẫn đã hoàn thành"), các lần thêm/tick tiếp theo của CÙNG Task dùng status
+ *    hiệu lực mới (kể cả khi props chưa refetch) -> không hỏi lặp.
  * Dùng chung cho `TaskChecklistInline` (Drawer) và `TaskChecklistModal`.
  */
 export function useChecklistTickGuard() {
@@ -56,8 +99,40 @@ export function useChecklistTickGuard() {
     const guardTick = (
         task: TickGuardTask,
         params: { isTicking: boolean; remainingUndone: number },
-        doTick: (nextStatusCode?: NextStatusCode) => void,
+        doTick: (nextStatusCode?: NextStatusCode, intent?: TickIntent) => void,
     ) => {
+        // BỎ TICK trên Task ĐÃ HOÀN THÀNH (Hoàn thành / Xem xét): Task còn việc chưa xong -> hỏi có mở lại không.
+        if (!params.isTicking && isEffectivelyCompleted(task) && !hasKeepDoneAck(task, getEffectiveStatusCode(task))) {
+            const ref = modal.confirm({
+                title: 'Task này chưa hoàn thành?',
+                content: `Task "${task.title}" đang ở trạng thái đã hoàn thành. Bạn vừa bỏ tick 1 checklist - Task cần làm tiếp không? Chọn "Chưa xong, cần làm tiếp" để bỏ tick và chuyển Task về Đang làm; "Vẫn đã hoàn thành" để chỉ bỏ tick; "Huỷ" thì checklist giữ nguyên.`,
+                width: 520,
+                footer: () => (
+                    <Space wrap style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+                        <Button onClick={() => ref.destroy()}>Huỷ</Button>
+                        <Button
+                            onClick={() => {
+                                ref.destroy();
+                                ackKeepDone(task);
+                                doTick(undefined);
+                            }}
+                        >
+                            Vẫn đã hoàn thành
+                        </Button>
+                        <Button
+                            type="primary"
+                            onClick={() => {
+                                ref.destroy();
+                                doTick(undefined, { reopen: true });
+                            }}
+                        >
+                            Chưa xong, cần làm tiếp
+                        </Button>
+                    </Space>
+                ),
+            });
+            return;
+        }
         const prompt = getTickPrompt({ statusCode: getEffectiveStatusCode(task), ...params });
         if (!prompt) {
             doTick();
@@ -105,8 +180,8 @@ export function useChecklistTickGuard() {
 
     /** Thêm checklist mới: Task đã hoàn thành thì hỏi lại; Task khác -> thêm luôn. `doAdd(reopen)` do nơi gọi cung cấp. */
     const guardAdd = (task: TickGuardTask, doAdd: (reopen?: boolean) => void) => {
-        const effective = getEffectiveStatusCode(task);
-        if (!isCompletedStatus(effective === task.status?.code ? task.status : { code: effective })) {
+        // Chưa hoàn thành, hoặc đã trả lời "Vẫn đã hoàn thành" cho đúng status này -> thêm luôn, không hỏi lại.
+        if (!isEffectivelyCompleted(task) || hasKeepDoneAck(task, getEffectiveStatusCode(task))) {
             doAdd();
             return;
         }
@@ -116,10 +191,13 @@ export function useChecklistTickGuard() {
             okText: 'Chưa hoàn thành, cần làm tiếp',
             cancelText: 'Vẫn đã hoàn thành',
             onOk: () => doAdd(true),
-            onCancel: () => doAdd(),
+            onCancel: () => {
+                ackKeepDone(task);
+                doAdd();
+            },
         });
         return ref;
     };
 
-    return { guardTick, guardAdd, markTaskStatusAfterTick };
+    return { guardTick, guardAdd, markTaskStatusAfterTick, markTaskReopened };
 }

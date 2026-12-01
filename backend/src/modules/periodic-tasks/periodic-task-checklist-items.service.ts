@@ -240,7 +240,7 @@ export class PeriodicTaskChecklistItemsService {
 
     const item = await this.findItemOrFail(taskId, itemId);
     const before = { ...item };
-    const { nextStatusCode, ...itemChanges } = dto;
+    const { nextStatusCode, reopen, ...itemChanges } = dto;
 
     // Guard ÉP TRONG BE: tick (chưa xong -> xong) trên Task To-do luôn kéo Task sang in_progress (hoặc status FE xin
     // nếu tiến lên). Đổi status TRƯỚC khi lưu tick: lỗi thì tick chưa lưu -> không bao giờ có tick trong Task To-do.
@@ -251,6 +251,12 @@ export class PeriodicTaskChecklistItemsService {
         await this.tasksService.changeStatusByCode(task, target, user, scope);
         statusChanged = true;
       }
+    }
+    // Guard "BỎ TICK trên Task ĐÃ HOÀN THÀNH": FE hỏi, chọn "Chưa xong, cần làm tiếp" -> reopen=true -> mở lại Task
+    // (in_progress + kéo kỳ tới hôm nay nếu đã qua), cùng cách `create()` xử lý reopen. Đổi status TRƯỚC khi lưu.
+    if (itemChanges.isDone === false && item.isDone && reopen === true && isCompletedTask(task.status)) {
+      await this.tasksService.changeStatusByCode(task, 'in_progress', user, scope, { extendPeriodEndToToday: true });
+      statusChanged = true;
     }
     const isDoneToggled = itemChanges.isDone !== undefined && itemChanges.isDone !== item.isDone;
 

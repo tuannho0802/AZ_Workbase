@@ -320,6 +320,29 @@ describe('PeriodicTaskChecklistItemsService', () => {
 
       expect(mockTasksService.changeStatusByCode).not.toHaveBeenCalled();
     });
+
+    it('BỎ TICK trên Task đã Hoàn thành + reopen -> mở lại Task (in_progress, kéo kỳ) TRƯỚC khi lưu, báo statusChanged', async () => {
+      const order: string[] = [];
+      mockTasksService.findForChecklist.mockResolvedValue({ id: taskId, isLocked: false, status: { code: 'completed', isDoneState: true } });
+      mockTasksService.changeStatusByCode.mockImplementation(async () => { order.push('status'); });
+      mockChecklistRepo.findOne.mockResolvedValue({ ...mkItem(), isDone: true });
+      mockChecklistRepo.update.mockImplementation(async () => { order.push('save'); });
+
+      const r = await service.update(taskId, 5, { isDone: false, reopen: true }, employeeUser, 'own');
+
+      expect(mockTasksService.changeStatusByCode).toHaveBeenCalledWith(
+        expect.objectContaining({ id: taskId }), 'in_progress', employeeUser, 'own', { extendPeriodEndToToday: true },
+      );
+      expect(order).toEqual(['status', 'save']);
+      expect(r).toMatchObject({ statusChanged: true });
+    });
+
+    it('reopen bị bỏ qua khi Task CHƯA hoàn thành hoặc không phải bỏ tick', async () => {
+      mockTasksService.findForChecklist.mockResolvedValue({ id: taskId, isLocked: false, status: { code: 'in_progress' } });
+      mockChecklistRepo.findOne.mockResolvedValue({ ...mkItem(), isDone: true });
+      await service.update(taskId, 5, { isDone: false, reopen: true }, employeeUser, 'own');
+      expect(mockTasksService.changeStatusByCode).not.toHaveBeenCalled();
+    });
   });
 
   describe('update', () => {
