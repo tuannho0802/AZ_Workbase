@@ -21,7 +21,7 @@ describe('TaskFeedbackCell', () => {
         expect(screen.getByRole('button', { name: /Thêm feedback/ })).toBeInTheDocument();
     });
 
-    it('chỉ hiện N feedback gần nhất theo bộ lọc + "Xem tất cả (tổng)"', () => {
+    it('chỉ hiện N feedback gần nhất theo bộ lọc + "Tất cả (tổng)"', () => {
         const t = task({ feedbackCount: 7, latestFeedbacks: [fb(3, 'Mentor A', 'Cắt intro'), fb(2, 'Sếp B', 'Đổi nhạc'), fb(1, 'C', 'cũ')] });
         render(
             <TaskFeedbackLimitContext.Provider value={2}>
@@ -32,6 +32,6 @@ describe('TaskFeedbackCell', () => {
         expect(screen.getByText('Đổi nhạc')).toBeInTheDocument();
         expect(screen.queryByText('cũ')).toBeNull();
         expect(screen.getByText('Mentor A')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Xem tất cả \(7\)/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Tất cả \(7\)/ })).toBeInTheDocument();
     });
 });

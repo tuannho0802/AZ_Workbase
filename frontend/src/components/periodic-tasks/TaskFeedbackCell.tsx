@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Button, Tooltip, Typography, theme } from 'antd';
 import { MessageOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -25,44 +25,53 @@ export function TaskFeedbackCell({ task, compact = false }: { task: PeriodicTask
     const total = task.feedbackCount ?? task.latestFeedbacks?.length ?? 0;
     const shown = (task.latestFeedbacks ?? []).slice(0, limit);
 
+    // Gọn: mỗi feedback = 1 dòng tên/giờ (11px) + nội dung tối đa 2 dòng (rê chuột xem đủ); nút ở cùng 1 dòng cuối.
+    const clamp2: CSSProperties = {
+        fontSize: 12,
+        lineHeight: 1.4,
+        whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word',
+        display: '-webkit-box',
+        WebkitLineClamp: 2,
+        WebkitBoxOrient: 'vertical',
+        overflow: 'hidden',
+    };
+
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: compact ? 0 : 200 }}>
-            {shown.length === 0 ? (
-                <Text type="secondary" style={{ fontSize: 12, fontStyle: 'italic' }}>Chưa có feedback</Text>
-            ) : (
-                shown.map((fb) => (
-                    <div key={fb.id} style={{ borderInlineStart: `3px solid ${token.colorPrimaryBorder}`, paddingInlineStart: 6 }}>
-                        <div style={{ fontSize: 11, color: token.colorTextSecondary }}>
-                            <Text strong style={{ fontSize: 12 }}>{fb.user.name}</Text> · {dayjs(fb.createdAt).format('HH:mm DD/MM')}
-                            {(fb.editCount ?? 0) > 0 && <span title={fb.editedAt ? `Sửa lần cuối ${dayjs(fb.editedAt).format('HH:mm DD/MM/YYYY')}` : undefined}> · đã sửa</span>}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: compact ? 0 : 160 }}>
+            {shown.map((fb) => (
+                <Tooltip
+                    key={fb.id}
+                    placement="left"
+                    title={
+                        <span style={{ whiteSpace: 'pre-wrap' }}>
+                            <b>{fb.user.name}</b> · {dayjs(fb.createdAt).format('HH:mm DD/MM/YYYY')}
+                            {'\n'}
+                            {fb.content}
+                        </span>
+                    }
+                    styles={{ root: { maxWidth: 420 } }}
+                >
+                    <div style={{ borderInlineStart: `2px solid ${token.colorPrimaryBorder}`, paddingInlineStart: 6, cursor: 'pointer' }} onClick={openModal}>
+                        <div style={{ fontSize: 11, lineHeight: 1.3, color: token.colorTextSecondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <Text strong style={{ fontSize: 11 }}>{fb.user.name}</Text> · {dayjs(fb.createdAt).format('HH:mm DD/MM')}
+                            {(fb.editCount ?? 0) > 0 && ' · đã sửa'}
                         </div>
-                        <Tooltip title={<span style={{ whiteSpace: 'pre-wrap' }}>{fb.content}</span>} styles={{ root: { maxWidth: 420 } }}>
-                            <div
-                                style={{
-                                    fontSize: 12,
-                                    whiteSpace: 'pre-wrap',
-                                    wordBreak: 'break-word',
-                                    display: '-webkit-box',
-                                    WebkitLineClamp: 3,
-                                    WebkitBoxOrient: 'vertical',
-                                    overflow: 'hidden',
-                                }}
-                            >
-                                {fb.content}
-                            </div>
-                        </Tooltip>
+                        <div style={clamp2}>{fb.content}</div>
                     </div>
-                ))
-            )}
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
-                {total > 0 && (
-                    <Button size="small" type="link" icon={<MessageOutlined />} style={{ padding: 0 }} onClick={openModal}>
-                        {total > shown.length ? `Xem tất cả (${total})` : 'Timeline'}
+                </Tooltip>
+            ))}
+            <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'space-between' }}>
+                {total > 0 ? (
+                    <Button size="small" type="link" icon={<MessageOutlined />} style={{ padding: 0, height: 20, fontSize: 12 }} onClick={openModal}>
+                        {total > shown.length ? `Tất cả (${total})` : 'Xem'}
                     </Button>
+                ) : (
+                    <Text type="secondary" style={{ fontSize: 12, fontStyle: 'italic' }}>Chưa có feedback</Text>
                 )}
-                <Button size="small" icon={<PlusOutlined />} onClick={openModal} aria-label="Thêm feedback">
-                    {total === 0 ? 'Feedback' : null}
-                </Button>
+                <Tooltip title="Thêm feedback">
+                    <Button size="small" type="text" icon={<PlusOutlined />} onClick={openModal} aria-label="Thêm feedback" style={{ height: 20, width: 22 }} />
+                </Tooltip>
             </div>
             {!openShared && openLocal && <TaskFeedbackModal task={task} open onClose={() => setOpenLocal(false)} />}
         </div>

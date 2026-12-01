@@ -44,6 +44,31 @@ export interface PeriodicTaskSheetTableProps extends ActionHandlers {
 const DAY_HEADER = 'NGÀY';
 const HEADERS = ['TÊN', 'NỘI DUNG CÔNG VIỆC', 'TIẾN ĐỘ CÔNG VIỆC', 'LINK SẢN PHẨM', 'GHI CHÚ', 'FEEDBACK', 'NGÀY THỰC HIỆN', 'DEADLINE', 'TÌNH TRẠNG', 'THAO TÁC'] as const;
 
+/** Rút gọn nội dung dài còn N dòng (ô thấp hơn); rê chuột xem đủ. Bấm vẫn vào chế độ sửa như cũ (do ô cha xử lý). */
+function ClampedText({ text, lines, style, children }: { text: string; lines: number; style?: React.CSSProperties; children: React.ReactNode }) {
+    const body = (
+        <div
+            style={{
+                whiteSpace: 'pre-wrap',
+                display: '-webkit-box',
+                WebkitLineClamp: lines,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden',
+                ...style,
+            }}
+        >
+            {children}
+        </div>
+    );
+    // Ngắn (ước lượng theo số dòng/ký tự) thì khỏi Tooltip.
+    if (text.split('\n').length <= lines && text.length <= lines * 40) return body;
+    return (
+        <Tooltip title={<span style={{ whiteSpace: 'pre-wrap' }}>{text}</span>} styles={{ root: { maxWidth: 480 } }} mouseEnterDelay={0.4}>
+            {body}
+        </Tooltip>
+    );
+}
+
 /** "Thứ Hai, 23/11/2026" - viết hoa chữ cái đầu mỗi từ của thứ (dayjs vi trả "thứ hai"). */
 function formatDayLabel(dateKey: string): { weekday: string; date: string } {
     const weekday = dayjs(dateKey).locale('vi').format('dddd').replace(/(^|\s)\S/g, (c) => c.toUpperCase());
@@ -103,12 +128,13 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
     };
 
     const border = `1px solid ${token.colorBorder}`;
-    const th: React.CSSProperties = { border, padding: '6px 8px', background: token.colorFillTertiary, fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap' };
-    const td: React.CSSProperties = { border, padding: '6px 8px', verticalAlign: 'middle', wordBreak: 'break-word' };
+    // Gọn: chữ tiêu đề 12px được xuống dòng (cột hẹp hơn), padding ô nhỏ hơn.
+    const th: React.CSSProperties = { border, padding: '6px 6px', background: token.colorFillTertiary, fontWeight: 700, fontSize: 12, lineHeight: 1.3, textAlign: 'center' };
+    const td: React.CSSProperties = { border, padding: '4px 6px', verticalAlign: 'middle', wordBreak: 'break-word' };
 
     return (
         <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', minWidth: dayColumn ? 1320 : 1220, borderCollapse: 'collapse', fontSize: 13 }}>
+            <table style={{ width: '100%', minWidth: dayColumn ? 1120 : 1040, borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                     <tr>
                         {headers.map((h) => (
@@ -136,11 +162,11 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                         </td>
                                     )}
                                     {idx === 0 && (
-                                        <td rowSpan={g.tasks.length} style={{ ...td, background: sheetNameColor(g.assigneeId), color: '#fff', fontWeight: 700, textAlign: 'center', minWidth: 110 }}>
+                                        <td rowSpan={g.tasks.length} style={{ ...td, background: sheetNameColor(g.assigneeId), color: '#fff', fontWeight: 700, textAlign: 'center', minWidth: 90, fontSize: 12 }}>
                                             {g.assigneeName.toUpperCase()}
                                         </td>
                                     )}
-                                    <td style={{ ...td, background: getTaskCardBackground(task.color), minWidth: 240 }}>
+                                    <td style={{ ...td, background: getTaskCardBackground(task.color), minWidth: 200 }}>
                                         <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap' }}>
                                             <div style={{ flex: 1, minWidth: 120 }}>
                                                 <InlineTextCell
@@ -170,16 +196,16 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                             multiline
                                             onSave={(v) => save(task, { description: v })}
                                             renderView={(v) => (
-                                                <div style={{ color: token.colorTextSecondary, whiteSpace: 'pre-wrap' }}>
+                                                <ClampedText text={v} lines={3} style={{ color: token.colorTextSecondary, fontSize: 12 }}>
                                                     <LinkifiedText text={v} />
-                                                </div>
+                                                </ClampedText>
                                             )}
                                         />
                                         {secondary.length > 0 && (
                                             <div style={{ color: token.colorTextSecondary, fontSize: 12 }}>Phụ trách phụ: {secondary.map((u) => u.name).join(', ')}</div>
                                         )}
                                     </td>
-                                    <td style={{ ...td, background: statusColor, color: '#fff', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase', minWidth: 140 }}>
+                                    <td style={{ ...td, background: statusColor, color: '#fff', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase', minWidth: 116 }}>
                                         <InlineStatusSelect
                                             current={task.status}
                                             statuses={statuses}
@@ -187,7 +213,7 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                             onSave={(statusId) => save(task, { statusId })}
                                         />
                                     </td>
-                                    <td style={{ ...td, minWidth: 160 }}>
+                                    <td style={{ ...td, minWidth: 110, maxWidth: 160 }}>
                                         <InlineTextCell
                                             value={task.productLink}
                                             editable={isEditable(task)}
@@ -208,7 +234,7 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                             }}
                                         />
                                     </td>
-                                    <td style={{ ...td, minWidth: 160 }}>
+                                    <td style={{ ...td, minWidth: 140, maxWidth: 220 }}>
                                         <InlineTextCell
                                             value={task.note}
                                             editable={isEditable(task)}
@@ -216,10 +242,14 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                             placeholder="Thêm ghi chú…"
                                             multiline
                                             onSave={(v) => save(task, { note: v })}
-                                            renderView={(v) => <LinkifiedText text={v} />}
+                                            renderView={(v) => (
+                                                <ClampedText text={v} lines={4}>
+                                                    <LinkifiedText text={v} />
+                                                </ClampedText>
+                                            )}
                                         />
                                     </td>
-                                    <td style={{ ...td, minWidth: 220, verticalAlign: 'top' }}>
+                                    <td style={{ ...td, minWidth: 170, maxWidth: 230 }}>
                                         <TaskFeedbackCell task={task} />
                                     </td>
                                     {!dayColumn && (
