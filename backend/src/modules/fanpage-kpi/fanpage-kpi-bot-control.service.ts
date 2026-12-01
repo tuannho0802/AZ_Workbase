@@ -4,8 +4,16 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, LessThan, Repository } from 'typeorm';
 import { Setting } from '../../database/entities/setting.entity';
+import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
+import {
+  parseRunDetails,
+  RUN_DETAILS_KEEP_DAYS,
+  RunBotPage,
+  RunLogLine,
+  setBotReport,
+} from './fanpage-kpi-run-details';
 import {
   applyHeartbeat,
   BOT_STATE_KEY,
@@ -33,6 +41,8 @@ export class FanpageKpiBotControlService {
   constructor(
     @InjectRepository(Setting)
     private readonly settingRepo: Repository<Setting>,
+    @InjectRepository(FanpageKpiRunDetail)
+    private readonly runDetailRepo: Repository<FanpageKpiRunDetail>,
     @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
@@ -116,10 +126,46 @@ export class FanpageKpiBotControlService {
       dates?: string[];
       pagesOk?: number;
       pagesFailed?: string[];
+      pages?: RunBotPage[];
+      logs?: RunLogLine[];
     },
   ) {
-    const ok = await this.mutate((s, now) => finishRun(s, id, result, now));
+    const { pages, logs, ...summary } = result;
+    const ok = await this.mutate((s, now) => finishRun(s, id, summary, now));
     if (!ok) throw new NotFoundException(`Không thấy lượt chạy ${id}`);
+    if (pages || logs) await this.saveBotReport(id, { pages, logs });
     return { ok };
+  }
+
+  /** Ghi phần bot báo (từng Page + nhật ký) vào "Chi tiết" lượt quét; dọn chi tiết quá cũ. Lỗi chỉ bỏ qua (phụ trợ). */
+  private async saveBotReport(id: string, report: { pages?: RunBotPage[]; logs?: RunLogLine[] }) {
+    try {
+      await this.dataSource.transaction(async (em) => {
+        await em.query(
+          'INSERT INTO fanpage_kpi_run_details (run_id, details) VALUES (?, ?) ON DUPLICATE KEY UPDATE run_id = run_id',
+          [id, '{}'],
+        );
+        const row = await em.findOne(FanpageKpiRunDetail, {
+          where: { runId: id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        const details = setBotReport(parseRunDetails(row?.details), report);
+        await em.update(FanpageKpiRunDetail, { runId: id }, { details: JSON.stringify(details) });
+      });
+      await this.runDetailRepo.delete({
+        createdAt: LessThan(new Date(Date.now() - RUN_DETAILS_KEEP_DAYS * 86_400_000)),
+      });
+    } catch {
+      // Bảng chưa migrate / lỗi ghi -> vẫn giữ kết quả tóm tắt ở lịch sử chạy.
+    }
+  }
+
+  /** "Chi tiết" 1 lượt quét: tóm tắt (từ lịch sử chạy) + từng Page / số liệu trước-sau / nhật ký. */
+  async getRunDetail(id: string) {
+    const status = await this.getStatus();
+    const run = status.runs.find((r) => r.id === id) ?? null;
+    const row = await this.runDetailRepo.findOne({ where: { runId: id } }).catch(() => null);
+    if (!run && !row) throw new NotFoundException(`Không thấy lượt chạy ${id}`);
+    return { run, details: row ? parseRunDetails(row.details) : null };
   }
 }

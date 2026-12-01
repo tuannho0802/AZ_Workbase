@@ -4,13 +4,14 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Empty, Row, Select, Space, Statistic, Table, Tag, Typography } from 'antd';
-import { ReloadOutlined, SettingOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Col, Empty, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography } from 'antd';
+import { LineChartOutlined, ReloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { fanpageKpiApi, type FanpageKpiClip, type FanpageKpiRow } from '@/lib/api/fanpage-kpi.api';
 import KpiSettingsModal from './KpiSettingsModal';
 import BotPanel from './BotPanel';
+import GrowthSection from './GrowthSection';
 
 const { Title, Text } = Typography;
 
@@ -58,6 +59,7 @@ function FanpageKpiReportPageContent() {
   const [date, setDate] = useState<string | undefined>(dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [expandedKeys, setExpandedKeys] = useState<number[]>(focusPageId ? [focusPageId] : []);
+  const [tab, setTab] = useState<'daily' | 'growth'>('daily');
 
   // Chỉ là lớp ẩn UI - chặn thật ở BE (PermissionGuard trên /fanpage-kpi/*). Đợi tải xong quyền rồi mới đẩy ra, tránh đá nhầm khi vừa mở trang.
   useEffect(() => {
@@ -79,7 +81,10 @@ function FanpageKpiReportPageContent() {
     const list = datesQuery.data?.dates ?? [];
     const current = datesQuery.data?.currentKpiDate;
     const all = current && !list.some((d) => d.date === current) ? [{ date: current, isFinal: false }, ...list] : list;
-    return all.map((d) => ({ value: d.date, label: `${dmy(d.date)}${d.isFinal ? '' : ' (tạm tính)'}` }));
+    return all.map((d) => ({
+      value: d.date,
+      label: `${dmy(d.date)}${d.date === current ? ' (đang diễn ra, tạm tính)' : d.isFinal ? ' (đã chốt)' : ' (tạm tính)'}`,
+    }));
   }, [datesQuery.data]);
 
   if (!allowed) return null;
@@ -118,9 +123,10 @@ function FanpageKpiReportPageContent() {
             <Space size={4} wrap>
               <Tag color={r.passed ? 'success' : 'error'}>{r.passed ? 'Đạt' : 'Chưa đạt'}</Tag>
               {!r.isFinal && <Tag color="warning">tạm</Tag>}
-              {report?.config.mode === 'person' && r.kpi.custom && <Tag color="blue">KPI riêng</Tag>}
+              {report?.config.mode === 'page' && r.kpi.custom && <Tag color="blue">KPI riêng</Tag>}
             </Space>
             <Text type="secondary" style={{ fontSize: 12 }}>{r.reason}</Text>
+            <Text type="secondary" style={{ fontSize: 11 }}>KPI Page: {r.kpi.minClips} clip ≥ {fmt(r.kpi.minViews)} view</Text>
           </Space>
         ),
     },
@@ -129,9 +135,9 @@ function FanpageKpiReportPageContent() {
   const cfg = report?.config;
   const ruleText = !cfg
     ? ''
-    : cfg.mode === 'person'
-      ? `KPI riêng từng người (mức chung ${cfg.all.minClips} clip, ≥ ${fmt(cfg.all.minViews)} view)`
-      : `KPI chung: tối thiểu ${cfg.all.minClips} clip, mỗi clip ≥ ${fmt(cfg.all.minViews)} view`;
+    : cfg.mode === 'page'
+      ? `KPI riêng từng Page (Page không đặt riêng dùng mức chung ${cfg.all.minClips} clip, mỗi clip ≥ ${fmt(cfg.all.minViews)} view)`
+      : `KPI chung cho mọi Page: tối thiểu ${cfg.all.minClips} clip, mỗi clip ≥ ${fmt(cfg.all.minViews)} view`;
 
   return (
     <div style={{ padding: 24 }}>
@@ -166,7 +172,21 @@ function FanpageKpiReportPageContent() {
         </Col>
       </Row>
 
-      <BotPanel canManage={canManage} />
+      <BotPanel canManage={canManage} selectedDate={selectedDate ?? report?.date} currentKpiDate={datesQuery.data?.currentKpiDate} />
+
+      <Tabs
+        activeKey={tab}
+        onChange={(k) => setTab(k as 'daily' | 'growth')}
+        items={[
+          { key: 'daily', label: <span><TableOutlined /> Báo cáo theo ngày</span> },
+          { key: 'growth', label: <span><LineChartOutlined /> Thống kê tăng trưởng</span> },
+        ]}
+      />
+
+      {tab === 'growth' ? (
+        <GrowthSection currentKpiDate={datesQuery.data?.currentKpiDate} />
+      ) : (
+      <>
 
       {reportQuery.isError && <Alert type="error" showIcon title="Không tải được báo cáo" style={{ marginBottom: 16 }} />}
 
@@ -207,6 +227,8 @@ function FanpageKpiReportPageContent() {
           </Text>
         </div>
       </Card>
+      </>
+      )}
 
       <KpiSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>

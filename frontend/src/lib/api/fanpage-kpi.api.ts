@@ -1,7 +1,7 @@
 import axiosInstance from './axios-instance';
 
-/** Báo cáo KPI Fanpage - CHỈ Admin (BE chặn bằng AdminRoleGuard). */
-export type KpiMode = 'all' | 'person';
+/** Báo cáo KPI Fanpage - quyền fanpage_kpi.view / fanpage_kpi.manage. KPI đặt theo TỪNG PAGE (không theo người). */
+export type KpiMode = 'all' | 'page';
 
 export interface KpiThreshold {
   minClips: number;
@@ -11,8 +11,10 @@ export interface KpiThreshold {
 export interface FanpageKpiConfig {
   mode: KpiMode;
   all: KpiThreshold;
-  /** userId -> mức riêng; thiếu field = dùng mức chung. */
-  perUser: Record<string, Partial<KpiThreshold>>;
+  /** fanpageId -> mức riêng; thiếu field = dùng mức chung. */
+  perPage: Record<string, Partial<KpiThreshold>>;
+  /** Cấu hình cũ theo người (chỉ đọc, Page chưa có mức riêng kế thừa từ đây). */
+  legacyPerUser?: Record<string, Partial<KpiThreshold>>;
 }
 
 export interface FanpageKpiClip {
@@ -63,15 +65,26 @@ export interface FanpageKpiDates {
   dates: { date: string; isFinal: boolean }[];
 }
 
+export interface FanpageKpiSettingsPage {
+  id: number;
+  name: string;
+  url: string;
+  ownerName: string | null;
+  /** Mức riêng đã lưu cho Page (null = chưa đặt). */
+  custom: Partial<KpiThreshold> | null;
+  /** Mức đang áp thực tế (kể cả kế thừa cấu hình cũ theo người). */
+  effective: KpiThreshold & { custom: boolean };
+}
+
 export interface FanpageKpiSettings {
   config: FanpageKpiConfig;
-  owners: { id: number; name: string }[];
+  pages: FanpageKpiSettingsPage[];
 }
 
 export interface UpdateFanpageKpiSettingsPayload {
   mode: KpiMode;
   all: KpiThreshold;
-  perUser: { userId: number; minClips?: number; minViews?: number }[];
+  perPage: { fanpageId: number; minClips?: number; minViews?: number }[];
 }
 
 // ===== Bot quét Facebook (agent chạy trên máy văn phòng, gọi ra backend bằng heartbeat) =====
@@ -126,6 +139,101 @@ export interface FanpageKpiLastScan {
   followers: number | null;
 }
 
+// ===== Chi tiết 1 lượt quét (nút "Chi tiết" ở Lịch sử chạy) =====
+export interface RunPageSnapshot {
+  clipCount: number;
+  totalViews: number;
+  totalLikes: number;
+  totalComments: number;
+  followers: number | null;
+}
+export interface RunIngestPage {
+  fanpageId: number;
+  pageName: string;
+  before: RunPageSnapshot | null;
+  after: RunPageSnapshot;
+  newFollowers: number | null;
+  clipsAdded: number;
+  clipsRemoved: number;
+  skippedOutsideWindow: number;
+  sync: { postsCreated: number; postsUpdated: number; postsSkipped: number; followers: 'saved' | 'skipped_manual' | 'none' };
+}
+export interface RunIngest {
+  date: string;
+  isFinal: boolean;
+  at: string;
+  pages: RunIngestPage[];
+}
+export interface RunBotPage {
+  fanpageId: number;
+  name: string;
+  ok: boolean;
+  error?: string;
+  clipsFound?: number;
+  followers?: number | null;
+  durationMs?: number;
+  perDate?: { date: string; clips: number; views: number }[];
+}
+export interface BotRunDetail {
+  run: BotRun | null;
+  details: { ingests: RunIngest[]; botPages: RunBotPage[] | null; logs: { at: string; msg: string }[] } | null;
+}
+
+// ===== Thống kê tăng trưởng =====
+export interface TrendDay {
+  date: string;
+  scanned: boolean;
+  isFinal: boolean;
+  clipCount: number;
+  totalViews: number;
+  totalLikes: number;
+  totalComments: number;
+  followers: number | null;
+  newFollowers: number | null;
+  passed: boolean | null;
+}
+export interface TrendPage {
+  fanpageId: number;
+  pageName: string;
+  url: string;
+  ownerNames: string[];
+  kpi: KpiThreshold & { custom: boolean };
+  days: TrendDay[];
+  summary: {
+    scannedDays: number;
+    passedDays: number;
+    totalClips: number;
+    totalViews: number;
+    totalLikes: number;
+    totalComments: number;
+    avgViewsPerClip: number | null;
+    avgClipsPerDay: number | null;
+    followersStart: number | null;
+    followersEnd: number | null;
+    followersGrowth: number | null;
+    followersGrowthPct: number | null;
+  };
+}
+export interface TrendTotalDay {
+  date: string;
+  scannedPages: number;
+  passedPages: number;
+  clipCount: number;
+  totalViews: number;
+  totalLikes: number;
+  totalComments: number;
+  followers: number | null;
+  newFollowers: number | null;
+}
+export interface FanpageKpiTrend {
+  from: string;
+  to: string;
+  currentKpiDate: string;
+  dates: string[];
+  pages: TrendPage[];
+  totals: TrendTotalDay[];
+}
+
 export const fanpageKpiApi = {
   getReport: async (date?: string): Promise<FanpageKpiReport> => {
     const response = await axiosInstance.get<FanpageKpiReport>('/fanpage-kpi/report', { params: date ? { date } : undefined });
@@ -153,6 +261,14 @@ export const fanpageKpiApi = {
   },
   requestBotScan: async (payload: { mode: BotScanMode; date?: string }): Promise<{ request: BotScanRequest }> => {
     const response = await axiosInstance.post<{ request: BotScanRequest }>('/fanpage-kpi/bot/scan', payload);
+    return response.data;
+  },
+  getBotRunDetail: async (id: string): Promise<BotRunDetail> => {
+    const response = await axiosInstance.get<BotRunDetail>(`/fanpage-kpi/bot/runs/${encodeURIComponent(id)}`);
+    return response.data;
+  },
+  getTrend: async (params: { from?: string; to?: string; fanpageId?: number }): Promise<FanpageKpiTrend> => {
+    const response = await axiosInstance.get<FanpageKpiTrend>('/fanpage-kpi/trend', { params });
     return response.data;
   },
   cancelBotScan: async (): Promise<{ cancelled: boolean }> => {

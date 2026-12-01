@@ -1,7 +1,7 @@
 import {
   DEFAULT_KPI_CONFIG,
   evaluateKpi,
-  kpiForOwner,
+  kpiForPage,
   parseKpiConfig,
 } from './fanpage-kpi-evaluate';
 import { kpiDateOf, kpiWindow, previousDate } from './fanpage-kpi-window';
@@ -35,23 +35,42 @@ describe('fanpage-kpi evaluate', () => {
       evaluateKpi([900, 1500, 2000], { minClips: 3, minViews: 1000 }).reason,
     ).toBe('Chỉ 2/3 clip đạt 1.000 view');
   });
-  it('KPI riêng từng người, ô trống dùng mức chung', () => {
+  it('KPI riêng từng Page, ô trống dùng mức chung', () => {
     const cfg = {
-      mode: 'person' as const,
+      mode: 'page' as const,
       all: { minClips: 3, minViews: 1000 },
-      perUser: { '5': { minClips: 2 } },
+      perPage: { '12': { minClips: 2 } },
     };
-    expect(kpiForOwner(cfg, 5)).toEqual({
+    expect(kpiForPage(cfg, 12)).toEqual({
       minClips: 2,
       minViews: 1000,
       custom: true,
     });
-    expect(kpiForOwner(cfg, 6)).toEqual({
+    expect(kpiForPage(cfg, 13)).toEqual({
       minClips: 3,
       minViews: 1000,
       custom: false,
     });
-    expect(kpiForOwner({ ...cfg, mode: 'all' }, 5).custom).toBe(false);
+    expect(kpiForPage({ ...cfg, mode: 'all' }, 12).custom).toBe(false);
+  });
+  it('cấu hình cũ theo người (person) -> đọc thành KPI theo Page, Page kế thừa mức của người phụ trách', () => {
+    const cfg = parseKpiConfig(
+      JSON.stringify({
+        mode: 'person',
+        all: { minClips: 3, minViews: 1000 },
+        perUser: { 5: { minViews: 500 } },
+      }),
+    );
+    expect(cfg.mode).toBe('page');
+    expect(kpiForPage(cfg, 12, 5)).toEqual({
+      minClips: 3,
+      minViews: 500,
+      custom: true,
+    });
+    // Page đã có mức riêng thì ưu tiên mức của Page.
+    expect(
+      kpiForPage({ ...cfg, perPage: { 12: { minClips: 1 } } }, 12, 5),
+    ).toEqual({ minClips: 1, minViews: 1000, custom: true });
   });
   it('settings hỏng -> mặc định', () => {
     expect(parseKpiConfig('{bad')).toEqual(DEFAULT_KPI_CONFIG);
@@ -59,15 +78,15 @@ describe('fanpage-kpi evaluate', () => {
     expect(
       parseKpiConfig(
         JSON.stringify({
-          mode: 'person',
+          mode: 'page',
           all: { minClips: 1, minViews: 5 },
-          perUser: { 3: { minViews: -1 } },
+          perPage: { 3: { minViews: -1 } },
         }),
       ),
     ).toEqual({
-      mode: 'person',
+      mode: 'page',
       all: { minClips: 1, minViews: 5 },
-      perUser: {},
+      perPage: {},
     });
   });
 });

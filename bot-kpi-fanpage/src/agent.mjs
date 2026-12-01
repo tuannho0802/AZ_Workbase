@@ -105,17 +105,25 @@ async function execute({ mode, date, source, runId }) {
   progress = 'Đang chuẩn bị quét';
   const timer = setInterval(() => beat('running').catch(() => {}), pollSeconds() * 1000);
   const startedAt = new Date().toISOString();
+  // Nhật ký RIÊNG của lượt này (gửi lên web làm "Chi tiết" lượt quét) + vẫn ghi file log như cũ.
+  const runLogs = [];
+  const runLog = (m) => {
+    runLogs.push({ at: new Date().toISOString(), msg: String(m).slice(0, 500) });
+    log(m);
+  };
+  const report = { pages: [] };
   let result;
   try {
     if (!runId) runId = await api.startRun({ source: source === 'schedule' ? 'schedule' : 'manual', mode, ...(date ? { date } : {}) }).catch(() => null);
-    result = await runScan({ api, mode, date, log, onProgress: (m) => (progress = m) });
+    runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${HOST}, bot v${VERSION}`);
+    result = await runScan({ api, mode, date, runId, log: runLog, onProgress: (m) => (progress = m), report });
     stickyError = '';
-    if (runId) await api.finishRun(runId, result).catch((e) => log(`  ! Không báo được kết quả lên web: ${e.message}`));
+    if (runId) await api.finishRun(runId, { ...result, logs: runLogs }).catch((e) => log(`  ! Không báo được kết quả lên web: ${e.message}`));
   } catch (e) {
     const message = e instanceof NotLoggedInError ? e.message : String(e.message).slice(0, 900);
-    log(`LỖI: ${message}`);
+    runLog(`LỖI: ${message}`);
     if (e instanceof NotLoggedInError) stickyError = `Facebook đã đăng xuất trên máy chạy bot. Đăng nhập lại: ${HOW_TO_LOGIN}.`;
-    if (runId) await api.finishRun(runId, { status: 'failed', message }).catch(() => {});
+    if (runId) await api.finishRun(runId, { status: 'failed', message, pages: report.pages, logs: runLogs }).catch(() => {});
     result = { status: 'failed', message };
   } finally {
     clearInterval(timer);

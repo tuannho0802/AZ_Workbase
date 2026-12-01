@@ -35,7 +35,7 @@ agent ──── số liệu ngày KPI (ingest) ──▶ backend ──▶ My
    npm run migration:show   # xem migration nào chưa chạy
    npm run migration:run
    ```
-   (Biến đặt tay được ưu tiên hơn `.env.development`, xem `src/database/data-source.ts`.) Tính năng heartbeat / Quét ngay **không** cần migration mới.
+   (Biến đặt tay được ưu tiên hơn `.env.development`, xem `src/database/data-source.ts`.) Tính năng heartbeat / Quét ngay **không** cần migration mới; log Chi tiết lượt quét cần migration `1786513000000-CreateFanpageKpiRunDetails` (chưa chạy thì web chỉ hiện phần tóm tắt, bot vẫn chạy bình thường).
 5. **Deployment Protection**: bot phải gọi **domain production** của backend (vd `https://<backend>.vercel.app` hoặc domain riêng). Link preview (`...-git-xxx.vercel.app`) bị Vercel Authentication chặn, bot sẽ báo lỗi "Deployment Protection".
 
 ### 2.2 Frontend (Vercel, project frontend)
@@ -84,7 +84,8 @@ Lưu ý: demo local giữ `NODE_ENV=development` trong `.env.development` để 
 | Backend nhận bot | Trên máy bot: `npm run check` | 5 mục `[OK]` |
 | Secret đúng | `curl -H "x-bot-secret: <secret>" https://<backend>/api/fanpage-kpi-bot/ping` | `{"ok":true,...}` |
 | Web thấy bot | Trang Báo cáo KPI Fanpage | Badge **Bot: Online**, "liên lạc vài giây trước" |
-| 1 click | Chọn "Tạm tính hôm nay" > **Quét ngay** | Trong ~1 phút chuyển "Đang quét", xong có dòng Thành công trong Lịch sử chạy, bảng tự làm mới |
+| 1 click | Chọn ngày ở ô chọn ngày > **Quét lại ngày dd/mm** (ngày đang diễn ra: **Quét tạm tính ngày dd/mm**) | Trong ~1 phút chuyển "Đang quét", xong có dòng Thành công trong Lịch sử chạy, bảng tự làm mới |
+| Log chi tiết | Lịch sử chạy > **Chi tiết** | Có 3 tab: từng Page (OK/lỗi, clip theo ngày), số liệu trước → sau, nhật ký từng bước (cần bot ≥ v1.4.0 + migration `1786513000000-CreateFanpageKpiRunDetails`) |
 
 ## 5. Chi phí Vercel
 
@@ -97,7 +98,10 @@ Agent gọi heartbeat mỗi 60 giây trong giờ làm việc (T2-T6 08:45-18:45)
 | GET | `/api/fanpage-kpi-bot/ping` | bot | Kiểm tra secret, không chạm DB |
 | POST | `/api/fanpage-kpi-bot/heartbeat` | bot | Báo Online; trả `job` nếu Admin đã bấm Quét ngay (`claim:false` để chỉ báo Online) |
 | POST | `/api/fanpage-kpi-bot/runs` | bot | Ghi lượt quét tự chạy (lịch / chạy tay) |
-| POST | `/api/fanpage-kpi-bot/runs/:id/finish` | bot | Báo kết quả lượt quét |
-| GET | `/api/fanpage-kpi/bot` | Admin | Trạng thái bot + yêu cầu đang chờ + 20 lượt chạy gần nhất |
+| POST | `/api/fanpage-kpi-bot/runs/:id/finish` | bot | Báo kết quả lượt quét (bot ≥ 1.4.0 gửi kèm `pages` từng Page + `logs` nhật ký) |
+| POST | `/api/fanpage-kpi-bot/ingest` | bot | Gửi số liệu 1 ngày KPI; kèm `runId` thì số liệu trước → sau được ghi vào Chi tiết lượt quét |
+| GET | `/api/fanpage-kpi/bot` | Admin | Trạng thái bot + yêu cầu đang chờ + 30 lượt chạy gần nhất |
+| GET | `/api/fanpage-kpi/bot/runs/:id` | Admin | Chi tiết 1 lượt quét (bảng `fanpage_kpi_run_details`, giữ 90 ngày) |
+| GET | `/api/fanpage-kpi/trend?from&to&fanpageId` | Admin | Thống kê tăng trưởng theo khoảng ngày KPI (tối đa 92 ngày) |
 | POST | `/api/fanpage-kpi/bot/scan` | Admin | Quét ngay: `{ mode: 'catchup' \| 'today' \| 'date', date? }` |
 | DELETE | `/api/fanpage-kpi/bot/scan` | Admin | Huỷ yêu cầu đang chờ |

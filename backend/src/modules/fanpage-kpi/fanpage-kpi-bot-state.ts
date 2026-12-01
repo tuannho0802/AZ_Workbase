@@ -12,7 +12,7 @@
 import { randomUUID } from 'crypto';
 
 export const BOT_STATE_KEY = 'fanpage_kpi.bot_state';
-export const BOT_RUNS_KEEP = 20;
+export const BOT_RUNS_KEEP = 30;
 /** Lượt chạy "running" quá lâu không báo kết thúc (bot tắt giữa chừng) -> hiển thị là lỗi. */
 export const BOT_RUN_STALE_MS = 3 * 60 * 60 * 1000;
 /** Yêu cầu "Quét ngay" không có bot nào nhận sau 24 giờ -> tự huỷ. */

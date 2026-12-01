@@ -18,7 +18,7 @@ Trang **Báo cáo KPI Fanpage** cho Admin xem mỗi ngày từng Page Facebook �
 Mặc định chỉ **Admin**. Admin có thể cấp thêm cho vai trò khác ở trang **Phân quyền**:
 
 - **Xem Báo cáo KPI Fanpage** (`fanpage_kpi.view`): xem báo cáo, trạng thái bot và cột **Bot quét** ở trang Fanpage.
-- **Cài đặt KPI & ra lệnh bot** (`fanpage_kpi.manage`): lưu Cài đặt KPI, bấm **Quét ngay** / huỷ yêu cầu quét.
+- **Cài đặt KPI & ra lệnh bot** (`fanpage_kpi.manage`): lưu Cài đặt KPI, bấm nút quét / huỷ yêu cầu quét.
 
 Người không có quyền xem không thấy mục menu, gõ thẳng đường dẫn sẽ bị đưa về Trang chủ.
 
@@ -27,7 +27,8 @@ Người không có quyền xem không thấy mục menu, gõ thẳng đường 
 1. Mở **Báo cáo KPI Fanpage** từ menu (hoặc Ctrl+K).
 2. Chọn ngày ở ô phía trên. Ngày chưa qua 9:00 sáng hôm sau sẽ ghi "tạm tính".
 3. Bấm vào một dòng để xem chi tiết từng clip.
-4. Bấm **Cài đặt KPI** để đổi mức KPI.
+4. Chuyển sang tab **Thống kê tăng trưởng** để xem Page tăng follower, clip, lượt xem qua nhiều ngày.
+5. Bấm **Cài đặt KPI** để đổi mức KPI.
 
 ## Giải thích từng phần
 
@@ -37,20 +38,44 @@ Người không có quyền xem không thấy mục menu, gõ thẳng đường 
 - **Follower mới**: so với số follower của ngày KPI trước. Ngày đầu tiên sẽ hiện "—".
 - **KPI**: Page **Đạt** khi có đủ số clip tối thiểu và mỗi clip được tính đạt mức view tối thiểu. Dòng chữ nhỏ bên dưới nói rõ lý do.
 
-## Bot quét Facebook & nút Quét ngay
+## Bot quét Facebook & nút quét
 
 Thẻ **Bot quét Facebook** ở đầu trang cho biết bot đang **Online**, **Đang quét** hay **Offline** (máy chạy bot tắt hoặc mất mạng).
 
-1. Chọn loại quét: **Ngày đã chốt còn thiếu**, **Tạm tính hôm nay** hoặc **Quét lại 1 ngày** (chọn ngày).
-2. Bấm **Quét ngay**. Bot nhận yêu cầu trong khoảng 1 phút và hiện tiến độ ngay trên thẻ.
-3. Xong thì bảng tự làm mới. Bấm **Lịch sử chạy** để xem các lần quét gần đây và lý do nếu bị lỗi.
+Nút quét luôn gắn với **ngày đang xem** ở ô chọn ngày phía trên, thẻ ghi rõ khung giờ của ngày đó (ví dụ 09:00 30/11 → 09:00 01/12):
 
-Bot Offline thì yêu cầu vẫn được giữ tối đa 24 giờ, bot bật lại sẽ tự chạy. Có thể bấm **Huỷ** khi yêu cầu còn đang chờ.
+- **Quét lại ngày dd/mm**: ngày đã chốt. Bot quét lại đúng khung giờ của ngày đó và ghi đè số liệu cũ.
+- **Quét tạm tính ngày dd/mm**: ngày đang diễn ra. Bot lấy số liệu từ 09:00 tới lúc quét.
+- **Quét bù ngày còn thiếu**: giống lịch tự chạy 9:00, bot tự tìm các ngày đã chốt chưa gửi (tối đa 7 ngày) và quét bù.
+
+Trước khi gửi, web hỏi lại ngày và khung giờ sẽ quét để tránh nhầm. Bot nhận yêu cầu trong khoảng 1 phút, xong thì bảng tự làm mới. Bot Offline thì yêu cầu vẫn được giữ tối đa 24 giờ. Có thể bấm **Huỷ** khi yêu cầu còn đang chờ.
+
+### Lịch sử chạy & Chi tiết từng lượt quét
+
+**Lịch sử chạy** liệt kê các lượt gần đây, cột **Loại / Ngày KPI** ghi rõ ngày thật đã quét. Bấm **Chi tiết** (hoặc bấm vào dòng) để xem:
+
+- **Từng Page bot đọc được**: Page nào quét OK hay lỗi (kèm lý do), bao nhiêu clip, chia theo từng ngày KPI, follower đọc được, mất bao lâu.
+- **Số liệu đã ghi: trước → sau**: với mỗi ngày KPI bot gửi, số clip, lượt xem, thích, bình luận, follower trước và sau lượt quét, bao nhiêu clip mới hoặc không còn thấy, và phần đã đồng bộ sang trang Fanpage.
+- **Nhật ký từng bước**: từng bước bot đã làm, theo giờ.
+
+Lượt chạy bằng bot bản cũ (trước v1.4.0) chỉ có phần tóm tắt.
+
+## Thống kê tăng trưởng
+
+Tab **Thống kê tăng trưởng** xem nhiều ngày một lúc (7, 14, 30 hoặc 90 ngày, lọc 1 Page nếu cần):
+
+- Biểu đồ **Follower theo ngày** của từng Page.
+- Biểu đồ **Clip và lượt xem mỗi ngày**, kèm follower mới.
+- Bảng **Tăng trưởng từng Page**: follower đầu → cuối kỳ và mức tăng (%), tổng clip, clip trung bình mỗi ngày, tổng lượt xem, view trung bình mỗi clip, số ngày đạt KPI. Dải ô màu cho biết từng ngày: xanh = Đạt, đỏ = Chưa đạt, xám = chưa quét.
 
 ## Cài đặt KPI
 
-- **KPI chung cho tất cả**: một mức áp cho mọi Page.
-- **KPI riêng từng người**: đặt mức riêng cho từng người phụ trách. Ô để trống sẽ dùng mức chung. Dòng nào dùng mức riêng có nhãn **KPI riêng**.
+KPI tính cho **từng Page**, không theo người phụ trách:
+
+- **KPI chung cho mọi Page**: một mức áp cho mọi Page.
+- **KPI riêng từng Page**: đặt mức riêng cho từng Page. Ô để trống sẽ dùng mức chung. Page dùng mức riêng có nhãn **KPI riêng**, cột KPI ghi rõ mức đang áp cho Page.
+
+Nếu trước đây đã đặt KPI riêng theo người, mỗi Page của người đó được điền sẵn mức cũ; bấm **Lưu** để giữ.
 
 ## Liên kết với trang Fanpage
 
@@ -66,5 +91,5 @@ Hai trang nối nhau hai chiều: ở báo cáo, bấm **Chi tiết Page trong F
 
 ## Câu hỏi thường gặp
 
-- **Vì sao Page hiện "Chưa quét"?** Bot chưa gửi số liệu ngày đó cho Page này (ví dụ máy chạy bot chưa bật). Xem thẻ Bot quét Facebook, rồi bấm **Quét lại 1 ngày** nếu cần.
+- **Vì sao Page hiện "Chưa quét"?** Bot chưa gửi số liệu ngày đó cho Page này (ví dụ máy chạy bot chưa bật). Chọn ngày đó ở ô chọn ngày rồi bấm **Quét lại ngày dd/mm**, sau đó bấm **Chi tiết** ở Lịch sử chạy để xem Page đó quét OK hay lỗi.
 - **Page mới thêm có tự vào báo cáo không?** Có. Mọi Page Facebook chưa lưu trữ trong module Fanpage đều được bot quét.

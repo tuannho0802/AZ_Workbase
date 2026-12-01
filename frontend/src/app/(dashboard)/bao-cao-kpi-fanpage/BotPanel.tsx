@@ -2,22 +2,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Badge, Button, Card, Collapse, DatePicker, Popconfirm, Segmented, Space, Table, Tag, Typography } from 'antd';
-import { CloudSyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { Alert, App, Badge, Button, Card, Collapse, Popconfirm, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { CloudSyncOutlined, FileSearchOutlined, HistoryOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
-import dayjs, { type Dayjs } from 'dayjs';
 import { fanpageKpiApi, type BotRun, type BotScanMode } from '@/lib/api/fanpage-kpi.api';
 import { hasGlobalErrorToast, getApiErrorMessage } from '@/lib/utils/error-message.util';
+import { botRunTypeLabel, dmy, sourceLabel, vnClock } from './kpi-format';
+import RunDetailModal from './RunDetailModal';
 
 const { Text } = Typography;
 
-/** "09:41 27/11" theo giờ VN (UTC+7). */
-const vn = (iso?: string) => {
-  if (!iso) return '—';
-  const d = new Date(new Date(iso).getTime() + 7 * 3600 * 1000);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())} ${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}`;
-};
+const vn = (iso?: string) => (iso ? vnClock(iso, true) : '—');
 const ago = (iso: string | undefined, now: number) => {
   if (!iso) return '';
   const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
@@ -26,35 +21,38 @@ const ago = (iso: string | undefined, now: number) => {
   if (s < 86400) return `${Math.round(s / 3600)} giờ trước`;
   return `${Math.round(s / 86400)} ngày trước`;
 };
-const dmy = (d: string) => d.split('-').reverse().join('/');
-const modeLabel = (m: BotScanMode, date?: string) =>
-  m === 'today' ? 'Tạm tính hôm nay' : m === 'date' ? `Quét lại ngày ${date ? dmy(date) : ''}` : 'Ngày đã chốt còn thiếu';
-const sourceLabel: Record<BotRun['source'], string> = { web: 'Bấm trên web', schedule: 'Theo lịch', manual: 'Chạy tay trên máy bot' };
-
-const runColumns: ColumnsType<BotRun> = [
-  { title: 'Bắt đầu', dataIndex: 'startedAt', width: 110, render: (v: string) => vn(v) },
-  { title: 'Nguồn', dataIndex: 'source', width: 150, render: (s: BotRun['source'], r) => `${sourceLabel[s]}${r.requestedBy?.name ? ` (${r.requestedBy.name})` : ''}` },
-  { title: 'Loại', width: 170, render: (_, r) => modeLabel(r.mode, r.date) },
-  {
-    title: 'Kết quả',
-    dataIndex: 'status',
-    width: 110,
-    render: (s: BotRun['status']) =>
-      s === 'running' ? <Tag color="processing">Đang chạy</Tag> : s === 'success' ? <Tag color="success">Thành công</Tag> : <Tag color="error">Lỗi</Tag>,
-  },
-  { title: 'Chi tiết', dataIndex: 'message', render: (m?: string) => <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>{m ?? ''}</Text> },
-];
+/** Ghi chú của bot có ngày dạng 2026-11-30 -> 30/11/2026 cho dễ đọc. */
+const prettyDates = (m?: string) => (m ?? '').replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2/$1');
+const nextDay = (d: string) => {
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, day + 1)).toISOString().slice(0, 10);
+};
+/** "09:00 30/11 → 09:00 01/12" - khung giờ của 1 ngày KPI. */
+const windowText = (d: string) => `09:00 ${dmy(d)} → 09:00 ${dmy(nextDay(d))}`;
 
 /**
- * Thẻ "Bot quét Facebook": bot chạy ở máy văn phòng (không chạy được trên Vercel) và gửi heartbeat lên backend.
- * Admin thấy Online/Offline, bấm "Quét ngay" (bot nhận ở heartbeat kế tiếp), xem lịch sử chạy.
+ * Thẻ "Bot quét Facebook": bot chạy ở máy văn phòng/VPS (không chạy được trên Vercel) và gửi heartbeat lên backend.
+ * Nút quét GẮN VỚI NGÀY ĐANG XEM ở bộ chọn ngày phía trên (không còn chọn chế độ mơ hồ):
+ *  - ngày đang xem là ngày KPI hiện tại -> "Quét tạm tính ngày dd/mm" (số tới lúc quét);
+ *  - ngày đã chốt -> "Quét lại ngày dd/mm" (ghi đè số liệu ngày đó);
+ *  - "Quét bù ngày còn thiếu": như lịch tự chạy 9:00, bot tự tìm các ngày đã chốt chưa gửi.
+ * Lịch sử chạy hiện NGÀY THẬT đã quét, mỗi lượt có nút "Chi tiết" (từng Page, số liệu trước → sau, nhật ký).
+ * `canManage` = quyền fanpage_kpi.manage: có mới hiện nút quét / Huỷ yêu cầu (BE cũng chặn 403).
  */
-/** `canManage` = quyền fanpage_kpi.manage: có mới hiện Quét ngay / Huỷ yêu cầu (BE cũng chặn 403). Chỉ có view thì xem trạng thái bot. */
-export default function BotPanel({ canManage = false }: { canManage?: boolean }) {
+export default function BotPanel({
+  canManage = false,
+  selectedDate,
+  currentKpiDate,
+}: {
+  canManage?: boolean;
+  /** Ngày KPI đang xem ở bộ chọn ngày của trang (YYYY-MM-DD). */
+  selectedDate?: string;
+  /** Ngày KPI hiện tại theo server (sau 09:00 hôm nay = hôm nay, trước 09:00 = hôm qua). */
+  currentKpiDate?: string;
+}) {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<BotScanMode>('catchup');
-  const [date, setDate] = useState<Dayjs | null>(null);
+  const [detailRun, setDetailRun] = useState<BotRun | null>(null);
 
   const statusQuery = useQuery({
     queryKey: ['fanpage-kpi', 'bot'],
@@ -63,9 +61,9 @@ export default function BotPanel({ canManage = false }: { canManage?: boolean })
     refetchInterval: (q) => (q.state.data?.request || q.state.data?.status === 'running' ? 10_000 : 60_000),
   });
   const bot = statusQuery.data;
-  const now = bot ? new Date(bot.serverTime).getTime() : Date.now();
+  const now = bot ? new Date(bot.serverTime).getTime() : 0; // chỉ dùng khi đã có heartbeat (tức đã có `bot`)
 
-  // Lượt chạy vừa xong -> làm mới bảng báo cáo.
+  // Lượt chạy vừa xong -> làm mới bảng báo cáo + thống kê.
   const lastFinished = bot?.runs.find((r) => r.finishedAt)?.id;
   const seenFinished = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -73,6 +71,7 @@ export default function BotPanel({ canManage = false }: { canManage?: boolean })
     if (seenFinished.current && seenFinished.current !== lastFinished) {
       void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'report'] });
       void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'dates'] });
+      void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'trend'] });
     }
     seenFinished.current = lastFinished;
   }, [lastFinished, queryClient]);
@@ -81,7 +80,7 @@ export default function BotPanel({ canManage = false }: { canManage?: boolean })
     if (!hasGlobalErrorToast(e)) message.error(getApiErrorMessage(e, fallback));
   };
   const scan = useMutation({
-    mutationFn: () => fanpageKpiApi.requestBotScan({ mode, ...(mode === 'date' && date ? { date: date.format('YYYY-MM-DD') } : {}) }),
+    mutationFn: (payload: { mode: BotScanMode; date?: string }) => fanpageKpiApi.requestBotScan(payload),
     onSuccess: () => {
       message.success(bot?.online ? 'Đã gửi yêu cầu. Bot sẽ bắt đầu trong khoảng 1 phút.' : 'Đã gửi yêu cầu. Bot đang Offline, sẽ chạy khi máy bot bật lại (tối đa 24 giờ).');
       void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'bot'] });
@@ -97,6 +96,21 @@ export default function BotPanel({ canManage = false }: { canManage?: boolean })
     onError: (e) => onError(e, 'Không huỷ được yêu cầu'),
   });
 
+  // Nút quét theo NGÀY ĐANG XEM.
+  const isCurrent = !!selectedDate && selectedDate === currentKpiDate;
+  const isFuture = !!selectedDate && !!currentKpiDate && selectedDate > currentKpiDate;
+  const dayScan: { mode: BotScanMode; date?: string } | null = !selectedDate || isFuture
+    ? null
+    : isCurrent
+      ? { mode: 'today' }
+      : { mode: 'date', date: selectedDate };
+  const dayScanLabel = !selectedDate ? 'Quét ngày đang xem' : isCurrent ? `Quét tạm tính ngày ${dmy(selectedDate)}` : `Quét lại ngày ${dmy(selectedDate)}`;
+  const dayScanConfirm = !selectedDate
+    ? ''
+    : isCurrent
+      ? `Bot quét ngày KPI ${dmy(selectedDate, true)} (${windowText(selectedDate)}), lấy số liệu TỪ 09:00 TỚI LÚC QUÉT (tạm tính, chưa chốt).`
+      : `Bot quét lại ngày KPI ${dmy(selectedDate, true)} (${windowText(selectedDate)}) và GHI ĐÈ số liệu cũ của ngày này.`;
+
   const hb = bot?.heartbeat;
   const badge = !bot ? (
     <Badge status="default" text="Đang tải..." />
@@ -109,6 +123,44 @@ export default function BotPanel({ canManage = false }: { canManage?: boolean })
   );
   const neverConnected = bot && !hb;
   const latestRun = bot?.runs[0];
+  const busy = !!bot?.request;
+
+  const runColumns: ColumnsType<BotRun> = [
+    { title: 'Bắt đầu', dataIndex: 'startedAt', width: 105, render: (v: string) => vn(v) },
+    {
+      title: 'Nguồn',
+      dataIndex: 'source',
+      width: 160,
+      render: (s: BotRun['source'], r) => `${sourceLabel[s]}${r.requestedBy?.name ? ` (${r.requestedBy.name})` : ''}`,
+    },
+    { title: 'Loại / Ngày KPI', width: 220, render: (_, r) => botRunTypeLabel(r) },
+    {
+      title: 'Kết quả',
+      dataIndex: 'status',
+      width: 100,
+      render: (s: BotRun['status']) =>
+        s === 'running' ? <Tag color="processing">Đang chạy</Tag> : s === 'success' ? <Tag color="success">Thành công</Tag> : <Tag color="error">Lỗi</Tag>,
+    },
+    {
+      title: 'Tóm tắt',
+      render: (_, r) => (
+        <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>
+          {r.pagesOk != null ? `${r.pagesOk} Page OK${r.pagesFailed?.length ? `, ${r.pagesFailed.length} lỗi` : ''} · ` : ''}
+          {prettyDates(r.message)}
+        </Text>
+      ),
+    },
+    {
+      title: 'Chi tiết',
+      width: 100,
+      fixed: 'right',
+      render: (_, r) => (
+        <Button size="small" icon={<FileSearchOutlined />} onClick={(e) => { e.stopPropagation(); setDetailRun(r); }}>
+          Chi tiết
+        </Button>
+      ),
+    },
+  ];
 
   return (
     <Card
@@ -126,42 +178,6 @@ export default function BotPanel({ canManage = false }: { canManage?: boolean })
           )}
         </Space>
       }
-      extra={
-        canManage ? (
-        <Space wrap>
-          <Segmented<BotScanMode>
-            size="small"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { label: 'Ngày đã chốt còn thiếu', value: 'catchup' },
-              { label: 'Tạm tính hôm nay', value: 'today' },
-              { label: 'Quét lại 1 ngày', value: 'date' },
-            ]}
-          />
-          {mode === 'date' && (
-            <DatePicker
-              size="small"
-              value={date}
-              onChange={setDate}
-              format="DD/MM/YYYY"
-              placeholder="Ngày KPI"
-              disabledDate={(d) => d.isAfter(dayjs(), 'day') || d.isBefore(dayjs().subtract(60, 'day'), 'day')}
-            />
-          )}
-          <Button
-            type="primary"
-            size="small"
-            icon={<ThunderboltOutlined />}
-            loading={scan.isPending}
-            disabled={!!bot?.request || (mode === 'date' && !date)}
-            onClick={() => scan.mutate()}
-          >
-            Quét ngay
-          </Button>
-        </Space>
-        ) : undefined
-      }
     >
       {neverConnected && (
         <Alert
@@ -178,7 +194,7 @@ export default function BotPanel({ canManage = false }: { canManage?: boolean })
           showIcon
           style={{ marginBottom: 12 }}
           title={`Bot mất liên lạc từ ${vn(hb.at)}`}
-          description="VPS chạy bot đang tắt, mất mạng hoặc bot bị gỡ. Bot cài bằng bộ cài tự chạy lại khi VPS khởi động; kiểm tra trên VPS: Start Menu > AZ Bot KPI Fanpage > Kiem tra ket noi. Yêu cầu Quét ngay vẫn được giữ tối đa 24 giờ."
+          description="VPS chạy bot đang tắt, mất mạng hoặc bot bị gỡ. Bot cài bằng bộ cài tự chạy lại khi VPS khởi động; kiểm tra trên VPS: Start Menu > AZ Bot KPI Fanpage > Kiem tra ket noi. Yêu cầu quét vẫn được giữ tối đa 24 giờ."
         />
       )}
       {bot?.online && hb?.message && (
@@ -189,7 +205,7 @@ export default function BotPanel({ canManage = false }: { canManage?: boolean })
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          title={`Đang chờ bot nhận: ${modeLabel(bot.request.mode, bot.request.date)}`}
+          title={`Đang chờ bot nhận: ${botRunTypeLabel(bot.request)}`}
           description={`Yêu cầu lúc ${vn(bot.request.requestedAt)}${bot.request.requestedBy ? ` bởi ${bot.request.requestedBy.name}` : ''}.`}
           action={
             canManage ? (
@@ -201,13 +217,46 @@ export default function BotPanel({ canManage = false }: { canManage?: boolean })
         />
       )}
 
+      {canManage && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10, padding: '8px 12px', background: 'rgba(22,119,255,0.04)', borderRadius: 6 }}>
+          <Text>
+            Ngày đang xem:{' '}
+            {selectedDate ? (
+              <>
+                <Text strong>{dmy(selectedDate, true)}</Text>{' '}
+                <Text type="secondary">({windowText(selectedDate)}{isCurrent ? ', đang diễn ra' : ''})</Text>
+              </>
+            ) : '—'}
+          </Text>
+          <div style={{ flex: 1 }} />
+          <Popconfirm
+            title={dayScanLabel}
+            description={<div style={{ maxWidth: 320 }}>{dayScanConfirm}</div>}
+            okText="Quét"
+            cancelText="Không"
+            disabled={!dayScan || busy}
+            onConfirm={() => dayScan && scan.mutate(dayScan)}
+          >
+            <Button type="primary" size="small" icon={<ThunderboltOutlined />} loading={scan.isPending} disabled={!dayScan || busy}>
+              {dayScanLabel}
+            </Button>
+          </Popconfirm>
+          <Tooltip title="Giống lịch tự chạy lúc 09:00: bot tự tìm các ngày KPI ĐÃ CHỐT chưa gửi (tối đa 7 ngày gần nhất) và quét bù. Không quét ngày đang diễn ra.">
+            <Button size="small" icon={<HistoryOutlined />} disabled={busy} loading={scan.isPending} onClick={() => scan.mutate({ mode: 'catchup' })}>
+              Quét bù ngày còn thiếu
+            </Button>
+          </Tooltip>
+        </div>
+      )}
+
       <Space wrap size={16}>
         <Text type="secondary">
           Lần chạy gần nhất:{' '}
           {latestRun ? (
             <>
-              {vn(latestRun.startedAt)} · {modeLabel(latestRun.mode, latestRun.date)} ·{' '}
-              {latestRun.status === 'running' ? 'đang chạy' : latestRun.status === 'success' ? 'thành công' : 'lỗi'}
+              {vn(latestRun.startedAt)} · {botRunTypeLabel(latestRun)} ·{' '}
+              {latestRun.status === 'running' ? 'đang chạy' : latestRun.status === 'success' ? 'thành công' : 'lỗi'}{' '}
+              <a onClick={() => setDetailRun(latestRun)}>Chi tiết</a>
             </>
           ) : (
             'chưa có'
@@ -220,16 +269,29 @@ export default function BotPanel({ canManage = false }: { canManage?: boolean })
         <Collapse
           ghost
           size="small"
+          defaultActiveKey={['runs']}
           style={{ marginTop: 8 }}
           items={[
             {
               key: 'runs',
-              label: `Lịch sử chạy (${bot.runs.length} lượt gần nhất)`,
-              children: <Table<BotRun> size="small" rowKey="id" columns={runColumns} dataSource={bot.runs} pagination={false} scroll={{ x: 760 }} />,
+              label: `Lịch sử chạy (${bot.runs.length} lượt gần nhất) - bấm "Chi tiết" để xem từng Page, số liệu trước → sau và nhật ký`,
+              children: (
+                <Table<BotRun>
+                  size="small"
+                  rowKey="id"
+                  columns={runColumns}
+                  dataSource={bot.runs}
+                  pagination={bot.runs.length > 10 ? { pageSize: 10, size: 'small' } : false}
+                  scroll={{ x: 900 }}
+                  onRow={(r) => ({ onClick: () => setDetailRun(r), style: { cursor: 'pointer' } })}
+                />
+              ),
             },
           ]}
         />
       )}
+
+      <RunDetailModal run={detailRun} onClose={() => setDetailRun(null)} />
     </Card>
   );
 }

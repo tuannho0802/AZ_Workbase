@@ -78,3 +78,28 @@ test('backend Vercel cold start trả 504 lần đầu -> tự thử lại và t
   );
   assert.equal(calls, 2);
 });
+
+test('backend bản cũ từ chối runId / pages / logs -> tự gửi lại bản rút gọn', async () => {
+  const bodies = [];
+  await withServer(
+    (req, res) => {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        const body = JSON.parse(raw);
+        bodies.push(body);
+        const extra = ['runId', 'pages', 'logs'].filter((f) => f in body && (f !== 'pages' || req.url.includes('/finish')));
+        res.writeHead(extra.length ? 400 : 200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(extra.length ? { message: extra.map((f) => `property ${f} should not exist`) } : { ok: true, isFinal: true, pages: [] }));
+      });
+    },
+    async (base) => {
+      const api = createApi(base, 'x');
+      await api.ingest({ date: '2026-11-30', pages: [], runId: 'abc' });
+      await api.finishRun('abc', { status: 'success', pages: [{ fanpageId: 1 }], logs: [{ at: 'x', msg: 'y' }] });
+    },
+  );
+  assert.equal(bodies.length, 4);
+  assert.equal('runId' in bodies[1], false);
+  assert.deepEqual(Object.keys(bodies[3]), ['status']);
+});

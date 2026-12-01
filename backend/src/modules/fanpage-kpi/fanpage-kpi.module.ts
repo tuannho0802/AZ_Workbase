@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Fanpage } from '../../database/entities/fanpage.entity';
 import { FanpageKpiDaily } from '../../database/entities/fanpage-kpi-daily.entity';
 import { FanpageKpiClip } from '../../database/entities/fanpage-kpi-clip.entity';
+import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
 import { Setting } from '../../database/entities/setting.entity';
 import { User } from '../../database/entities/user.entity';
 import { FanpageKpiController } from './fanpage-kpi.controller';
@@ -17,6 +18,7 @@ import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
       Fanpage,
       FanpageKpiDaily,
       FanpageKpiClip,
+      FanpageKpiRunDetail,
       Setting,
       User,
     ]),

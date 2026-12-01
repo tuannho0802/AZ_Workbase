@@ -17,6 +17,7 @@ import {
 } from 'class-validator';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const RUN_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 
 export class FanpageKpiReportQueryDto {
   @ApiPropertyOptional({
@@ -27,6 +28,25 @@ export class FanpageKpiReportQueryDto {
   @IsOptional()
   @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
   date?: string;
+}
+
+export class FanpageKpiTrendQueryDto {
+  @ApiPropertyOptional({ example: '2026-11-18', description: 'Ngày KPI bắt đầu (mặc định 13 ngày trước `to`)' })
+  @IsOptional()
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-01', description: 'Ngày KPI kết thúc (mặc định ngày KPI hiện tại)' })
+  @IsOptional()
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  to?: string;
+
+  @ApiPropertyOptional({ example: 12, description: 'Chỉ 1 Page' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  fanpageId?: number;
 }
 
 export class KpiThresholdDto {
@@ -41,11 +61,11 @@ export class KpiThresholdDto {
   minViews: number;
 }
 
-export class KpiPersonThresholdDto {
-  @ApiProperty({ example: 5 })
+export class KpiPageThresholdDto {
+  @ApiProperty({ example: 12, description: 'id của Page (module Fanpage)' })
   @IsInt()
   @Min(1)
-  userId: number;
+  fanpageId: number;
 
   @ApiPropertyOptional({ example: 2, description: 'Bỏ trống = dùng mức chung' })
   @IsOptional()
@@ -65,12 +85,11 @@ export class KpiPersonThresholdDto {
 
 export class UpdateFanpageKpiSettingsDto {
   @ApiProperty({
-    enum: ['all', 'person'],
-    description:
-      'all = KPI chung cho tất cả; person = KPI riêng từng người phụ trách',
+    enum: ['all', 'page'],
+    description: 'all = KPI chung cho tất cả Page; page = KPI riêng từng Page',
   })
-  @IsIn(['all', 'person'])
-  mode: 'all' | 'person';
+  @IsIn(['all', 'page'])
+  mode: 'all' | 'page';
 
   @ApiProperty({ type: KpiThresholdDto })
   @IsObject()
@@ -78,12 +97,12 @@ export class UpdateFanpageKpiSettingsDto {
   @Type(() => KpiThresholdDto)
   all: KpiThresholdDto;
 
-  @ApiProperty({ type: [KpiPersonThresholdDto] })
+  @ApiProperty({ type: [KpiPageThresholdDto] })
   @IsArray()
-  @ArrayMaxSize(500)
+  @ArrayMaxSize(1000)
   @ValidateNested({ each: true })
-  @Type(() => KpiPersonThresholdDto)
-  perUser: KpiPersonThresholdDto[];
+  @Type(() => KpiPageThresholdDto)
+  perPage: KpiPageThresholdDto[];
 }
 
 export class IngestClipDto {
@@ -187,6 +206,15 @@ export class IngestFanpageKpiDto {
   @ValidateNested({ each: true })
   @Type(() => IngestPageDto)
   pages: IngestPageDto[];
+
+  @ApiPropertyOptional({
+    example: 'a1b2c3d4',
+    description:
+      'Id lượt quét (từ heartbeat job / POST runs) - có thì số liệu trước/sau được ghi vào "Chi tiết" của lượt đó',
+  })
+  @IsOptional()
+  @Matches(RUN_ID_RE, { message: 'runId không hợp lệ' })
+  runId?: string;
 }
 
 // ===== Cầu nối web <-> bot (heartbeat, Quét ngay, lịch sử chạy) =====
@@ -301,4 +329,88 @@ export class BotFinishRunDto {
   @IsString({ each: true })
   @MaxLength(200, { each: true })
   pagesFailed?: string[];
+
+  @ApiPropertyOptional({
+    type: () => [BotRunPageDto],
+    description: 'Chi tiết từng Page trong lượt (bot >= 1.4.0)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => BotRunPageDto)
+  pages?: BotRunPageDto[];
+
+  @ApiPropertyOptional({
+    type: () => [BotRunLogDto],
+    description: 'Nhật ký từng bước của bot trong lượt (tối đa 400 dòng)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(400)
+  @ValidateNested({ each: true })
+  @Type(() => BotRunLogDto)
+  logs?: BotRunLogDto[];
+}
+
+export class BotRunPageDateDto {
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  date: string;
+
+  @IsInt()
+  @Min(0)
+  clips: number;
+
+  @IsInt()
+  @Min(0)
+  views: number;
+}
+
+export class BotRunPageDto {
+  @IsInt()
+  @Min(1)
+  fanpageId: number;
+
+  @IsString()
+  @MaxLength(200)
+  name: string;
+
+  @IsBoolean()
+  ok: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  error?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  clipsFound?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  followers?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  durationMs?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(31)
+  @ValidateNested({ each: true })
+  @Type(() => BotRunPageDateDto)
+  perDate?: BotRunPageDateDto[];
+}
+
+export class BotRunLogDto {
+  @IsDateString()
+  at: string;
+
+  @IsString()
+  @MaxLength(500)
+  msg: string;
 }

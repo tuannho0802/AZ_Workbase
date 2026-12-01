@@ -124,21 +124,36 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
   }
 
   const post = (path, body) => call(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
+  // Backend BẢN CŨ (chưa có "Chi tiết" lượt quét) từ chối field lạ ("property X should not exist") -> gửi lại bản rút gọn.
+  const isUnknownField = (e, fields) =>
+    e instanceof ApiError && e.status === 400 && fields.some((f) => new RegExp(`${f}[^\\n]*should not exist`).test(e.message));
+  const postCompat = async (path, body, fields) => {
+    try {
+      return await post(path, body);
+    } catch (e) {
+      if (!isUnknownField(e, fields)) throw e;
+      const slim = { ...body };
+      for (const f of fields) delete slim[f];
+      return post(path, slim);
+    }
+  };
 
   return {
     base,
     ping: () => call('/fanpage-kpi-bot/ping'),
     listPages: () => call('/fanpage-kpi-bot/pages').then((b) => b.pages),
-    ingest: (payload) => post('/fanpage-kpi-bot/ingest', payload),
+    ingest: (payload) => postCompat('/fanpage-kpi-bot/ingest', payload, ['runId']),
     heartbeat: (hb) => post('/fanpage-kpi-bot/heartbeat', hb),
     startRun: (input) => post('/fanpage-kpi-bot/runs', input).then((b) => b.id),
     finishRun: (id, r) =>
-      post(`/fanpage-kpi-bot/runs/${encodeURIComponent(id)}/finish`, {
+      postCompat(`/fanpage-kpi-bot/runs/${encodeURIComponent(id)}/finish`, {
         status: r.status === 'success' ? 'success' : 'failed',
         ...(r.message ? { message: String(r.message).slice(0, 1000) } : {}),
         ...(Array.isArray(r.dates) ? { dates: r.dates.slice(0, 31) } : {}),
         ...(Number.isInteger(r.pagesOk) ? { pagesOk: r.pagesOk } : {}),
         ...(Array.isArray(r.pagesFailed) ? { pagesFailed: r.pagesFailed.slice(0, 500).map((n) => String(n).slice(0, 200)) } : {}),
-      }),
+        ...(Array.isArray(r.pages) ? { pages: r.pages.slice(0, 500) } : {}),
+        ...(Array.isArray(r.logs) ? { logs: r.logs.slice(-400) } : {}),
+      }, ['pages', 'logs']),
   };
 }

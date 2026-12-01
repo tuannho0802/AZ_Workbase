@@ -1,0 +1,120 @@
+/**
+ * Cấu trúc JSON "chi tiết lượt quét" (bảng `fanpage_kpi_run_details`) + hàm THUẦN để gộp dữ liệu (dễ test).
+ * Hai nguồn ghi vào cùng 1 lượt:
+ *  1. Backend, mỗi lần bot gửi số liệu 1 ngày (`ingest` kèm `runId`): số liệu Page TRƯỚC và SAU, clip mới/mất.
+ *  2. Bot, lúc báo kết thúc lượt (`finish` kèm `pages`, `logs`): Page nào quét OK/lỗi, clip theo ngày, nhật ký bước.
+ */
+import type { KpiSyncResult } from './fanpage-kpi-sync';
+
+export const RUN_DETAILS_KEEP_DAYS = 90;
+export const RUN_LOGS_MAX = 400;
+
+export interface RunPageSnapshot {
+  clipCount: number;
+  totalViews: number;
+  totalLikes: number;
+  totalComments: number;
+  followers: number | null;
+}
+
+export interface RunIngestPage {
+  fanpageId: number;
+  pageName: string;
+  /** null = trước lượt này CHƯA có số liệu ngày đó. */
+  before: RunPageSnapshot | null;
+  after: RunPageSnapshot;
+  newFollowers: number | null;
+  /** Clip có trong lượt này mà lần quét trước chưa có / lần trước có mà lượt này không thấy. */
+  clipsAdded: number;
+  clipsRemoved: number;
+  /** Clip bot gửi nhưng nằm ngoài khung giờ của ngày KPI (bị bỏ). */
+  skippedOutsideWindow: number;
+  sync: KpiSyncResult;
+}
+
+export interface RunIngest {
+  date: string;
+  isFinal: boolean;
+  at: string;
+  pages: RunIngestPage[];
+}
+
+export interface RunBotPageDate {
+  date: string;
+  clips: number;
+  views: number;
+}
+
+export interface RunBotPage {
+  fanpageId: number;
+  name: string;
+  ok: boolean;
+  error?: string;
+  /** Tổng clip đọc được trong khoảng thời gian cần quét. */
+  clipsFound?: number;
+  followers?: number | null;
+  durationMs?: number;
+  perDate?: RunBotPageDate[];
+}
+
+export interface RunLogLine {
+  at: string;
+  msg: string;
+}
+
+export interface RunDetails {
+  ingests: RunIngest[];
+  botPages: RunBotPage[] | null;
+  logs: RunLogLine[];
+}
+
+export const emptyRunDetails = (): RunDetails => ({
+  ingests: [],
+  botPages: null,
+  logs: [],
+});
+
+export function parseRunDetails(raw: string | null | undefined): RunDetails {
+  if (!raw) return emptyRunDetails();
+  try {
+    const v = JSON.parse(raw) as Partial<RunDetails>;
+    return {
+      ingests: Array.isArray(v.ingests) ? v.ingests : [],
+      botPages: Array.isArray(v.botPages) ? v.botPages : null,
+      logs: Array.isArray(v.logs) ? v.logs : [],
+    };
+  } catch {
+    return emptyRunDetails();
+  }
+}
+
+/** Gửi lại cùng 1 ngày trong cùng lượt -> thay bản cũ của ngày đó (không nhân đôi). */
+export function addIngest(details: RunDetails, ingest: RunIngest): RunDetails {
+  details.ingests = [
+    ...details.ingests.filter((i) => i.date !== ingest.date),
+    ingest,
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  return details;
+}
+
+export function setBotReport(
+  details: RunDetails,
+  report: { pages?: RunBotPage[]; logs?: RunLogLine[] },
+): RunDetails {
+  if (report.pages) details.botPages = report.pages;
+  if (report.logs) details.logs = report.logs.slice(-RUN_LOGS_MAX);
+  return details;
+}
+
+/** Số clip mới / mất giữa 2 lần quét cùng (Page, ngày). */
+export function diffClipIds(
+  before: string[],
+  after: string[],
+): { added: number; removed: number } {
+  const b = new Set(before);
+  const a = new Set(after);
+  return {
+    added: [...a].filter((id) => !b.has(id)).length,
+    removed: [...b].filter((id) => !a.has(id)).length,
+  };
+}

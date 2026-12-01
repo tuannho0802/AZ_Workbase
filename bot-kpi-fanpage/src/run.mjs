@@ -26,10 +26,13 @@ export function planDates({ mode = 'catchup', date } = {}, now = new Date(), sta
 }
 
 /**
- * Chạy 1 lượt quét. Trả về { status, message, dates, pagesOk, pagesFailed }.
+ * Chạy 1 lượt quét. Trả về { status, message, dates, pagesOk, pagesFailed, pages }.
  * Ném NotLoggedInError nếu Facebook bị đăng xuất (người gọi báo lại cho web).
+ * `runId`: gửi kèm mỗi lần ingest -> web ghi số liệu trước/sau vào "Chi tiết" của lượt đó.
+ * `report.pages`: được điền DẦN từng Page (kể cả khi lượt bị lỗi giữa chừng) -> "Chi tiết" trên web
+ *   biết Page nào OK/lỗi, bao nhiêu clip theo từng ngày KPI, follower đọc được, mất bao lâu.
  */
-export async function runScan({ api, mode = 'catchup', date, dryRun = false, log = console.log, onProgress = () => {} }) {
+export async function runScan({ api, mode = 'catchup', date, runId, dryRun = false, log = console.log, onProgress = () => {}, report = { pages: [] } }) {
   const now = new Date();
   const { finals, provisional } = planDates({ mode, date }, now);
   const allDates = [...finals, ...(provisional ? [provisional] : [])];
@@ -60,23 +63,37 @@ export async function runScan({ api, mode = 'catchup', date, dryRun = false, log
     for (const [i, p] of pages.entries()) {
       log(`Quét "${p.name}"...`);
       onProgress(`Đang quét "${p.name}" (${i + 1}/${pages.length})`);
+      const t0 = Date.now();
       try {
         const { clips, followers } = await scanPage(page, p.url, from, to, {
           scrollRounds: 3 + Math.min(allDates.length, 7),
           log,
         });
+        const perDate = [];
         for (const d of allDates) {
           const { start, end } = kpiWindow(d, h);
           const dayClips = clips.filter((c) => new Date(c.publishedAt) >= start && new Date(c.publishedAt) < end);
           // Follower chỉ đọc được số HIỆN TẠI -> chỉ gắn cho ngày mới nhất trong lần chạy.
           const isLatest = d === allDates[allDates.length - 1];
           byDate[d].push({ fanpageId: p.id, ...(isLatest && followers != null ? { followers } : {}), clips: dayClips });
+          perDate.push({ date: d, clips: dayClips.length, views: dayClips.reduce((a, c) => a + (c.views || 0), 0) });
         }
-        log(`  -> ${clips.length} clip trong khoảng cần quét, follower: ${followers ?? 'không đọc được'}`);
+        report.pages.push({
+          fanpageId: p.id,
+          name: String(p.name).slice(0, 200),
+          ok: true,
+          clipsFound: clips.length,
+          followers: followers ?? null,
+          durationMs: Date.now() - t0,
+          perDate,
+        });
+        log(`  -> ${clips.length} clip trong khoảng cần quét (${perDate.map((x) => `${x.date}: ${x.clips}`).join(', ')}), follower: ${followers ?? 'không đọc được'}`);
       } catch (e) {
+        const error = String(e.message).split('\n')[0];
+        report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, error: error.slice(0, 500), durationMs: Date.now() - t0 });
         if (e instanceof NotLoggedInError) throw e;
         failed.push(p.name);
-        log(`  ! Lỗi khi quét "${p.name}": ${String(e.message).split('\n')[0]}`);
+        log(`  ! Lỗi khi quét "${p.name}": ${error}`);
       }
     }
   } finally {
@@ -85,7 +102,7 @@ export async function runScan({ api, mode = 'catchup', date, dryRun = false, log
 
   const sent = [];
   for (const d of allDates) {
-    const payload = { date: d, pages: byDate[d] };
+    const payload = { date: d, pages: byDate[d], ...(runId ? { runId } : {}) };
     if (dryRun) {
       log(`[dry-run] Ngày ${d}: ${JSON.stringify(payload, null, 2)}`);
       continue;
@@ -110,5 +127,6 @@ export async function runScan({ api, mode = 'catchup', date, dryRun = false, log
     dates: allDates,
     pagesOk,
     pagesFailed: failed,
+    pages: report.pages,
   };
 }

@@ -5,6 +5,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Param,
   Post,
   Put,
   Query,
@@ -19,6 +20,7 @@ import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
 import { FanpageKpiService } from './fanpage-kpi.service';
 import {
   FanpageKpiReportQueryDto,
+  FanpageKpiTrendQueryDto,
   RequestBotScanDto,
   UpdateFanpageKpiSettingsDto,
 } from './dto/fanpage-kpi.dto';
@@ -49,6 +51,16 @@ export class FanpageKpiController {
   }
 
   @RequirePermission('fanpage_kpi.view')
+  @Get('trend')
+  @ApiOperation({
+    summary:
+      'Thống kê tăng trưởng theo khoảng ngày KPI: từng Page (clip, view, follower, đạt KPI theo ngày) + tổng mọi Page.',
+  })
+  trend(@Query() query: FanpageKpiTrendQueryDto) {
+    return this.service.getTrend(query);
+  }
+
+  @RequirePermission('fanpage_kpi.view')
   @Get('dates')
   @ApiOperation({ summary: 'Các ngày KPI đã có dữ liệu (mới nhất trước).' })
   dates() {
@@ -58,7 +70,7 @@ export class FanpageKpiController {
   @RequirePermission('fanpage_kpi.view')
   @Get('settings')
   @ApiOperation({
-    summary: 'Cài đặt KPI hiện tại + danh sách người phụ trách Page Facebook.',
+    summary: 'Cài đặt KPI hiện tại + danh sách Page Facebook (KPI đặt theo từng Page).',
   })
   settings() {
     return this.service.getSettings();
@@ -67,7 +79,7 @@ export class FanpageKpiController {
   @RequirePermission('fanpage_kpi.manage')
   @Put('settings')
   @ApiOperation({
-    summary: 'Lưu Cài đặt KPI (chung cho tất cả hoặc riêng từng người).',
+    summary: 'Lưu Cài đặt KPI (chung cho tất cả hoặc riêng từng Page).',
   })
   updateSettings(@Body() dto: UpdateFanpageKpiSettingsDto) {
     return this.service.updateSettings(dto);
@@ -88,6 +100,16 @@ export class FanpageKpiController {
   })
   botStatus() {
     return this.botControl.getStatus();
+  }
+
+  @RequirePermission('fanpage_kpi.view')
+  @Get('bot/runs/:id')
+  @ApiOperation({
+    summary:
+      'Chi tiết 1 lượt quét: từng Page (OK/lỗi, clip theo ngày, follower), số liệu trước/sau khi gửi, nhật ký bước của bot.',
+  })
+  botRunDetail(@Param('id') id: string) {
+    return this.botControl.getRunDetail(id);
   }
 
   @RequirePermission('fanpage_kpi.manage')
