@@ -1,4 +1,11 @@
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
+
+// ⚠️ `waitFor` / `findBy*` mặc định chỉ chờ 1 GIÂY. Runner CI (2 nhân) chạy song song ~166 file test nên có lúc 1 file
+// bị chậm hơn nhiều so với chạy riêng -> test bất đồng bộ (react-query tải trang, cập nhật state qua setTimeout 0) fail
+// oan dù logic đúng (vd usePeriodicTasksInfinite I2, CI 01/12/2026). Nâng giới hạn chờ lên 5 giây: test đúng vẫn xong
+// ngay khi điều kiện thoả (không chậm đi), chỉ không bị đánh trượt khi máy CI quá tải.
+configure({ asyncUtilTimeout: 5000 });
 
 // ⚠️ Polyfill `window.matchMedia` - jsdom KHÔNG cài sẵn hàm này, nhưng Ant
 // Design (`useBreakpoint()` trong Grid, dùng ngầm bởi `Table`/`Row`/`Col`...)

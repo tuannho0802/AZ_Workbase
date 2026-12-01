@@ -50,20 +50,40 @@ describe('usePeriodicTasksInfinite - tải dần theo trang', () => {
 
   it('I1 - Lần đầu CHỈ 1 request, limit=VIEW_PAGE_SIZE, page=1 (không còn tải 100)', async () => {
     const { result } = setup();
-    await waitFor(() => expect(result.current.data).toBeDefined());
+    await waitFor(() => {
+      expect(result.current.data?.pages).toHaveLength(1);
+      expect(result.current.hasNextPage).toBe(true);
+    });
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ page: 1, limit: VIEW_PAGE_SIZE, dateFrom: '2026-10-05', dateTo: '2026-10-11' });
     expect(VIEW_PAGE_SIZE).toBeLessThan(100);
-    expect(result.current.hasNextPage).toBe(true);
   });
 
   it('I2 - fetchNextPage tải đúng page 2, 3 rồi hết trang (hasNextPage=false); đủ 45 dòng, không trùng', async () => {
     const { result } = setup();
-    await waitFor(() => expect(result.current.data).toBeDefined());
+    // ⚠️ 2 điều của react-query v5 (CI 01/12/2026 fail chập chờn ở `hasNextPage`):
+    //  1. Báo state mới cho component BẤT ĐỒNG BỘ (notifyManager dùng setTimeout 0) -> sau act() phải CHỜ (waitFor),
+    //     không đọc `result.current` ngay: máy CI quá tải thì lần render cuối chưa kịp chạy (request đã đủ [1,2,3]
+    //     nhưng `hasNextPage` vẫn là của trang 2).
+    //  2. "Tracked properties": hook CHỈ render lại khi thuộc tính ĐÃ TỪNG ĐƯỢC ĐỌC thay đổi -> đọc `data` VÀ
+    //     `hasNextPage` ngay từ đầu, nếu không `result.current` đứng yên dù cache đã có trang mới.
+    await waitFor(() => {
+      expect(result.current.data?.pages).toHaveLength(1);
+      expect(result.current.hasNextPage).toBe(true);
+      expect(result.current.isFetchingNextPage).toBe(false);
+    });
     await act(async () => { await result.current.fetchNextPage(); });
+    await waitFor(() => {
+      expect(result.current.data?.pages).toHaveLength(2);
+      expect(result.current.hasNextPage).toBe(true);
+      expect(result.current.isFetchingNextPage).toBe(false);
+    });
     await act(async () => { await result.current.fetchNextPage(); });
+    await waitFor(() => {
+      expect(result.current.data?.pages).toHaveLength(3);
+      expect(result.current.hasNextPage).toBe(false);
+    });
     expect(requests.map((r) => r.page)).toEqual([1, 2, 3]);
-    expect(result.current.hasNextPage).toBe(false);
     const rows = flattenTaskPages(result.current.data?.pages);
     expect(rows).toHaveLength(TOTAL);
     expect(new Set(rows.map((r) => r.id)).size).toBe(TOTAL);
