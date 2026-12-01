@@ -5,6 +5,12 @@
 //  - Danh sách video KHÔNG chắc theo thứ tự thời gian (Page có thể ghim video cũ lên đầu) -> mở từng video để lấy giờ đăng.
 //  - 01/12/2026: Facebook để Reels ở tab RIÊNG (sk=reels_tab / /reels/). Page đăng chủ yếu Reels thì tab Video trống
 //    -> bot cũ chỉ đọc tab Video nên ra "0 clip" và không tạo bài đăng nào. Giờ đọc CẢ tab Reels lẫn tab Video, gộp theo id.
+//  - 01/12/2026 (bản quét NHANH): không mở từng reel nữa. Đọc JSON trang đã nhận (HTML ban đầu + phản hồi /api/graphql/
+//    khi cuộn - xem fb-data.mjs), cuộn tới khi qua mốc thời gian cần quét thì dừng, chỉ mở reel khi dữ liệu thiếu.
+//    Chỉ ĐỌC (lắng nghe trình duyệt), không gửi request riêng, không bấm gì. Không dùng class CSS (bị mã hoá, đổi liên tục):
+//    DOM chỉ dựa vào link /reel/<id>, /videos/<id>, aria-label và chữ hiển thị.
+import { config } from './common.mjs';
+import { FIELD_KEYS, harvestTexts, mayHaveVideoData } from './fb-data.mjs';
 import { BARE_COUNT_RE, parseCount, reelsTabUrl, videoIdFromUrl, videosTabUrl } from './kpi-time.mjs';
 import { HOW_TO_LOGIN } from './paths.mjs';
 
@@ -20,16 +26,106 @@ async function assertLoggedIn(page) {
   }
 }
 
-/** Mở 1 tab (Reels / Video) của Page, cuộn để nạp thêm, trả về danh sách {id, url, title, viewsText} theo thứ tự trên trang + follower. */
-export async function readVideosTab(page, tabUrl, scrollRounds = 4) {
+/**
+ * Gắn bộ thu dữ liệu vào trang: lắng nghe phản hồi /api/graphql/ (và /ajax/) mà TRÌNH DUYỆT tự tải, gom số liệu video
+ * theo id. `readHydration()` đọc thêm JSON nhúng sẵn trong HTML (<script type="application/json">).
+ */
+export function attachDataCollector(page) {
+  const map = new Map();
+  const stats = {};
+  let responses = 0;
+  let matched = 0;
+  const pending = new Set();
+  const onResponse = (res) => {
+    const url = res.url();
+    if (!/\/api\/graphql\/|\/ajax\/|graphqlbatch/.test(url)) return;
+    const p = res
+      .text()
+      .then((t) => {
+        responses++;
+        if (mayHaveVideoData(t)) {
+          matched++;
+          harvestTexts([t], map, stats);
+        }
+      })
+      .catch(() => {})
+      .finally(() => pending.delete(p));
+    pending.add(p);
+  };
+  page.on('response', onResponse);
+  return {
+    map,
+    stats,
+    info: () => ({ responses, matched, videos: map.size }),
+    async readHydration() {
+      const keys = [...FIELD_KEYS.time, ...FIELD_KEYS.views];
+      const texts = await page
+        .evaluate(
+          (ks) =>
+            [...document.querySelectorAll('script[type="application/json"]')]
+              .map((s) => s.textContent || '')
+              .filter((t) => ks.some((k) => t.includes(`"${k}"`))),
+          keys,
+        )
+        .catch(() => []);
+      matched += texts.length;
+      harvestTexts(texts, map, stats);
+    },
+    async flush() {
+      await Promise.allSettled([...pending]);
+    },
+    detach() {
+      page.off('response', onResponse);
+    },
+  };
+}
+
+/** Id video theo thứ tự xuất hiện trên trang (chỉ dựa vào link, không dựa class). */
+const domVideoIds = (page) =>
+  page.evaluate(() => {
+    const out = [];
+    const seen = new Set();
+    for (const a of document.querySelectorAll('a[href*="/videos/"], a[href*="/reel/"]')) {
+      const m = a.href.match(/\/reel\/(\d+)/) || a.href.match(/\/videos\/(?:[^/?#]+\/)?(\d{6,})/);
+      if (m && !seen.has(m[1])) {
+        seen.add(m[1]);
+        out.push(m[1]);
+      }
+    }
+    return out;
+  });
+
+/**
+ * Mở 1 tab (Reels / Video) của Page và cuộn như người xem để trang tự nạp thêm. Trả danh sách {id, url, title, viewsText}
+ * theo thứ tự trên trang + follower.
+ * Có `collector` + `from`: cuộn THÔNG MINH - dừng khi video cũ nhất đã thấy đăng trước `from` (đã đủ khung cần quét),
+ * hoặc 2 lượt cuộn liền không có video mới (hết danh sách). Tối đa `scrollRounds` lượt.
+ */
+export async function readVideosTab(page, tabUrl, scrollRounds = 4, { collector = null, from = null } = {}) {
   await page.goto(tabUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await sleep(4000);
+  await sleep(collector ? 2500 : 4000);
   await assertLoggedIn(page);
+  if (collector) await collector.readHydration();
+  let lastCount = -1;
+  let still = 0;
+  let rounds = 0;
   for (let i = 0; i < scrollRounds; i++) {
+    if (collector && from) {
+      await collector.flush();
+      const ids = await domVideoIds(page).catch(() => []);
+      const times = ids.map((id) => collector.map.get(id)?.publishTime).filter(Boolean);
+      // Danh sách có thể có vài video ghim ở đầu -> cần ít nhất 2 video cũ hơn mốc mới chắc đã cuộn qua khung giờ.
+      if (times.filter((t) => t * 1000 < from.getTime()).length >= 2) break;
+      if (ids.length === lastCount && ++still >= 2) break;
+      if (ids.length !== lastCount) still = 0;
+      lastCount = ids.length;
+    }
     await page.mouse.wheel(0, 2500);
-    await sleep(1800 + Math.random() * 1200);
+    rounds++;
+    await sleep((collector ? 1200 : 1800) + Math.random() * (collector ? 800 : 1200));
   }
-  return page.evaluate((bareCountSrc) => {
+  if (collector) await collector.flush();
+  const result = await page.evaluate((bareCountSrc) => {
     const bareCount = new RegExp(bareCountSrc, 'i');
     const idOf = (href) => {
       const m = href.match(/\/reel\/(\d+)/) || href.match(/\/videos\/(?:[^/?#]+\/)?(\d{6,})/);
@@ -41,10 +137,14 @@ export async function readVideosTab(page, tabUrl, scrollRounds = 4) {
     for (const a of document.querySelectorAll('a[href*="/videos/"], a[href*="/reel/"]')) {
       const id = idOf(a.href.split('?')[0]);
       if (!id || byId.get(id)?.viewsText) continue;
-      // Ô video = khối cha lớn nhất vẫn chỉ chứa đúng 1 video.
+      // Ô video = khối cha lớn nhất vẫn chỉ chứa đúng 1 video (dựa cấu trúc, KHÔNG dựa class).
       let tile = a;
       for (let i = 0; i < 12 && tile.parentElement && idsIn(tile.parentElement).size <= 1; i++) tile = tile.parentElement;
-      const lines = tile.innerText.split('\n').map((s) => s.trim()).filter(Boolean);
+      // Chữ theo dòng + chữ của từng phần tử lá (biểu tượng ▶ và số lượt xem có thể nằm CÙNG dòng: "▶1,2K").
+      const leafTexts = [...tile.querySelectorAll('span, div, a')]
+        .filter((el) => !el.children.length)
+        .map((el) => (el.textContent || '').trim());
+      const lines = [...tile.innerText.split('\n'), ...leafTexts].map((s) => s.trim()).filter(Boolean);
       // Tab Video ghi "1,8K lượt xem"; ô Reels thường chỉ có con số (biểu tượng ▶ + "1,8K").
       const viewsText = lines.find((l) => /lượt xem|views?$/i.test(l)) || lines.find((l) => bareCount.test(l)) || null;
       const title = lines.find((l) => l.length > 3 && !/^\d+:\d+$/.test(l) && !bareCount.test(l) && !/lượt xem|views?$|trước$|ago$/i.test(l) && l !== '·') || null;
@@ -54,6 +154,17 @@ export async function readVideosTab(page, tabUrl, scrollRounds = 4) {
     const folText = [...document.querySelectorAll('a, span')].map((e) => e.innerText || '').find((t) => /người theo dõi|followers/i.test(t) && t.length < 60) || null;
     return { videos: [...byId.values()], followersText: folText };
   }, BARE_COUNT_RE.source);
+  return { ...result, scrollRounds: rounds };
+}
+
+/** Chặn tải ảnh / video / font (không cần cho số liệu). Trả hàm gỡ. */
+async function blockHeavyResources(page) {
+  const handler = (route) => {
+    const t = route.request().resourceType();
+    return t === 'image' || t === 'media' || t === 'font' ? route.abort() : route.continue();
+  };
+  await page.route('**/*', handler);
+  return () => page.unroute('**/*', handler).catch(() => {});
 }
 
 /** Mở 1 video, đọc giờ đăng (giây Unix), like, bình luận. */
@@ -93,75 +204,119 @@ export async function readVideo(page, id) {
  * Trả { clips, followers, diag } - `diag` giải thích con số (đặc biệt khi ra 0 clip): mỗi tab thấy bao nhiêu video,
  * đã mở bao nhiêu, bao nhiêu cũ hơn / mới hơn khung giờ, bao nhiêu không đọc được giờ đăng.
  */
-export async function scanPage(page, pageUrl, from, to, { scrollRounds = 4, stopAfterOlder = 3, log = console.log } = {}) {
+export async function scanPage(
+  page,
+  pageUrl,
+  from,
+  to,
+  { scrollRounds = 4, stopAfterOlder = 3, log = console.log, mode = config.scanMode, blockMedia = config.scanBlockMedia, openForEngagement = config.scanOpenForEngagement } = {},
+) {
+  const fast = mode !== 'full';
   const tabs = [
     { key: 'reels', label: 'Reels', url: reelsTabUrl(pageUrl) },
     { key: 'videos', label: 'Video', url: videosTabUrl(pageUrl) },
   ];
-  const diag = { tabs: [], opened: 0, inWindow: 0, older: 0, newer: 0, noPublishTime: 0, readErrors: 0 };
+  const diag = { mode: fast ? 'fast' : 'full', tabs: [], opened: 0, fromData: 0, inWindow: 0, older: 0, newer: 0, noPublishTime: 0, readErrors: 0, scrollRounds: 0, dataResponses: 0 };
   const clips = [];
   const done = new Set();
   let followersText = null;
   let anyTabOk = false;
-  for (const tab of tabs) {
-    let list;
-    try {
-      list = await readVideosTab(page, tab.url, scrollRounds);
-      anyTabOk = true;
-    } catch (e) {
-      if (e instanceof NotLoggedInError) throw e;
-      const msg = String(e.message).split('\n')[0];
-      diag.tabs.push({ tab: tab.key, listed: 0, error: msg.slice(0, 200) });
-      log(`  ! Không mở được tab ${tab.label}: ${msg}`);
-      continue;
-    }
-    followersText ??= list.followersText;
-    const fresh = list.videos.filter((v) => !done.has(v.id));
-    diag.tabs.push({ tab: tab.key, listed: list.videos.length });
-    log(`  Tab ${tab.label}: thấy ${list.videos.length} video${list.videos.length !== fresh.length ? ` (${list.videos.length - fresh.length} đã đọc ở tab trước)` : ''}.`);
-    let olderStreak = 0;
-    for (const v of fresh) {
-      done.add(v.id);
-      await humanPause();
-      let info;
+  const collector = fast ? attachDataCollector(page) : null;
+  const unblock = blockMedia ? await blockHeavyResources(page).catch(() => null) : null;
+  // Cách nhanh cuộn thông minh nên cho phép nhiều lượt hơn (thường dừng sớm khi đã qua mốc thời gian).
+  const maxRounds = fast ? Math.max(scrollRounds * 2, 12) : scrollRounds;
+  try {
+    for (const tab of tabs) {
+      let list;
       try {
-        info = await readVideo(page, v.id);
-        diag.opened++;
+        list = await readVideosTab(page, tab.url, maxRounds, { collector, from });
+        anyTabOk = true;
       } catch (e) {
         if (e instanceof NotLoggedInError) throw e;
-        diag.readErrors++;
-        log(`  ! Không đọc được video ${v.id}: ${String(e.message).split("\n")[0]}`);
+        const msg = String(e.message).split('\n')[0];
+        diag.tabs.push({ tab: tab.key, listed: 0, error: msg.slice(0, 200) });
+        log(`  ! Không mở được tab ${tab.label}: ${msg}`);
         continue;
       }
-      if (!info.publishTime) {
-        diag.noPublishTime++;
-        log(`  ! Video ${v.id}: không thấy giờ đăng, bỏ qua`);
-        continue;
+      diag.scrollRounds += list.scrollRounds ?? 0;
+      followersText ??= list.followersText;
+      const fresh = list.videos.filter((v) => !done.has(v.id));
+      const known = collector ? fresh.filter((v) => collector.map.get(v.id)?.publishTime).length : 0;
+      diag.tabs.push({ tab: tab.key, listed: list.videos.length, ...(collector ? { withData: known } : {}) });
+      log(
+        `  Tab ${tab.label}: thấy ${list.videos.length} video${list.videos.length !== fresh.length ? ` (${list.videos.length - fresh.length} đã đọc ở tab trước)` : ''}` +
+          (collector ? `, ${known} có sẵn giờ đăng trong dữ liệu trang` : '') +
+          '.',
+      );
+      let olderStreak = 0;
+      for (const v of fresh) {
+        done.add(v.id);
+        const data = collector?.map.get(v.id);
+        let info = data?.publishTime ? { publishTime: data.publishTime } : null;
+        if (info) {
+          diag.fromData++;
+        } else {
+          // Dữ liệu trang không có giờ đăng (hoặc chế độ full) -> mở reel đọc như cách cũ.
+          await humanPause();
+          try {
+            info = await readVideo(page, v.id);
+            diag.opened++;
+          } catch (e) {
+            if (e instanceof NotLoggedInError) throw e;
+            diag.readErrors++;
+            log(`  ! Không đọc được video ${v.id}: ${String(e.message).split("\n")[0]}`);
+            continue;
+          }
+        }
+        if (!info.publishTime) {
+          diag.noPublishTime++;
+          log(`  ! Video ${v.id}: không thấy giờ đăng, bỏ qua`);
+          continue;
+        }
+        const at = new Date(info.publishTime * 1000);
+        if (at < from) {
+          diag.older++;
+          if (++olderStreak >= stopAfterOlder) break;
+          continue;
+        }
+        olderStreak = 0;
+        if (at >= to) {
+          diag.newer++;
+          continue;
+        }
+        diag.inWindow++;
+        // Clip trong khung giờ mà dữ liệu trang thiếu like / bình luận -> mở reel lấy cho đủ (ít clip/ngày nên nhanh).
+        if (data && openForEngagement && (data.likes == null || data.comments == null) && !info.likesText) {
+          await humanPause();
+          try {
+            const more = await readVideo(page, v.id);
+            diag.opened++;
+            info = { ...info, likesText: more.likesText, commentsText: more.commentsText, viewsText: more.viewsText };
+          } catch (e) {
+            if (e instanceof NotLoggedInError) throw e;
+            diag.readErrors++;
+          }
+        }
+        const viewsText = v.viewsText || data?.viewsText || info.viewsText || null;
+        const views = data?.views ?? parseCount(viewsText) ?? 0;
+        clips.push({
+          externalId: v.id,
+          url: `https://www.facebook.com/reel/${v.id}/`,
+          title: (v.title || data?.title) ? String(v.title || data.title).slice(0, 500) : undefined,
+          publishedAt: at.toISOString(),
+          views,
+          viewsText: viewsText ? viewsText.replace(/\s*(lượt xem|views?)\s*$/i, '').slice(0, 20) : undefined,
+          likes: data?.likes ?? parseCount(info.likesText) ?? 0,
+          comments: data?.comments ?? parseCount(info.commentsText) ?? 0,
+        });
       }
-      const at = new Date(info.publishTime * 1000);
-      if (at < from) {
-        diag.older++;
-        if (++olderStreak >= stopAfterOlder) break;
-        continue;
-      }
-      olderStreak = 0;
-      if (at >= to) {
-        diag.newer++;
-        continue;
-      }
-      diag.inWindow++;
-      const viewsText = v.viewsText || info.viewsText || null;
-      clips.push({
-        externalId: v.id,
-        url: `https://www.facebook.com/reel/${v.id}/`,
-        title: v.title ? v.title.slice(0, 500) : undefined,
-        publishedAt: at.toISOString(),
-        views: parseCount(viewsText) ?? 0,
-        viewsText: viewsText ? viewsText.replace(/\s*(lượt xem|views?)\s*$/i, '').slice(0, 20) : undefined,
-        likes: parseCount(info.likesText) ?? 0,
-        comments: parseCount(info.commentsText) ?? 0,
-      });
     }
+  } finally {
+    if (collector) {
+      diag.dataResponses = collector.info().matched;
+      collector.detach();
+    }
+    if (unblock) await unblock();
   }
   if (!anyTabOk) throw new Error('Không mở được tab Reels lẫn tab Video của Page (link Page sai, Page bị ẩn hoặc Facebook chặn).');
   return { clips, followers: parseCount(followersText), diag };
@@ -171,7 +326,10 @@ export async function scanPage(page, pageUrl, from, to, { scrollRounds = 4, stop
 export function describeDiag(d) {
   if (!d) return '';
   const tabs = d.tabs.map((t) => `${t.tab === 'reels' ? 'Reels' : 'Video'} ${t.error ? 'lỗi' : t.listed}`).join(', ');
-  const parts = [`thấy: ${tabs}`, `đã mở ${d.opened}`, `${d.inWindow} trong khung giờ`];
+  const parts = [`thấy: ${tabs}`];
+  if (d.mode === 'fast') parts.push(`${d.fromData ?? 0} lấy từ dữ liệu trang`, `mở ${d.opened} reel`);
+  else parts.push(`đã mở ${d.opened}`);
+  parts.push(`${d.inWindow} trong khung giờ`);
   if (d.older) parts.push(`${d.older} cũ hơn`);
   if (d.newer) parts.push(`${d.newer} mới hơn`);
   if (d.noPublishTime) parts.push(`${d.noPublishTime} không đọc được giờ đăng`);

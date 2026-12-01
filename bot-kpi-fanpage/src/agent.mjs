@@ -458,6 +458,8 @@ const routes = {
       secretHint: secretHint(config.secret),
       scheduleEnabled: config.scheduleEnabled,
       sendProvisional: config.sendProvisional,
+      scanMode: config.scanMode,
+      scanOpenForEngagement: config.scanOpenForEngagement,
       headless: config.headless,
       startHour: config.startHour,
       pollMode: config.pollMode,
@@ -521,6 +523,8 @@ const routes = {
     }
     if (typeof b.scheduleEnabled === 'boolean') patch.SCHEDULE_ENABLED = String(b.scheduleEnabled);
     if (typeof b.sendProvisional === 'boolean') patch.SEND_PROVISIONAL = String(b.sendProvisional);
+    if (b.scanMode === 'fast' || b.scanMode === 'full') patch.SCAN_MODE = b.scanMode;
+    if (typeof b.scanOpenForEngagement === 'boolean') patch.SCAN_OPEN_FOR_ENGAGEMENT = String(b.scanOpenForEngagement);
     if (['', 'true', 'false'].includes(b.headless)) patch.HEADLESS = b.headless;
     updateEnvFile(patch);
     api = makeApi();

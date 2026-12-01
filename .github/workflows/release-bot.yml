@@ -70,7 +70,7 @@ jobs:
       - name: Kiểm tra gói
         run: |
           $p = 'release\az-bot-kpi-fanpage'
-          foreach ($f in 'node.exe', 'src\agent.mjs', 'src\login.mjs', 'src\ui-server.mjs', 'src\updater.mjs', 'ui\index.html', 'run-agent.cmd', 'run-hidden.vbs',
+          foreach ($f in 'node.exe', 'src\agent.mjs', 'src\login.mjs', 'src\ui-server.mjs', 'src\updater.mjs', 'src\fb-data.mjs', 'src\inspect-page.mjs', 'ui\index.html', 'run-agent.cmd', 'run-hidden.vbs',
                          'mo-giao-dien.cmd', 'dang-nhap-facebook.cmd', 'bat-bot.cmd', 'tat-bot.cmd', 'bot.env.example', 'scripts\set-autostart.ps1', 'scripts\test-connection.mjs',
                          'scripts\install.ps1', 'scripts\stop.ps1', 'scripts\uninstall.ps1', 'node_modules\playwright\cli.js',
                          'node_modules\playwright-legacy\cli.js', 'node_modules\dotenv\package.json') {

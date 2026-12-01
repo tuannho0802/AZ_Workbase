@@ -49,6 +49,17 @@ function buildConfig(env) {
      * Có bản mới + AUTO_UPDATE=true + bản cài prod (VPS) -> tự tải bộ cài, kiểm SHA256 rồi cài đè im lặng.
      * Bản local / chạy tay: chỉ báo có bản mới (cài đè cần hỏi quyền Administrator -> bấm "Cập nhật ngay").
      */
+    /**
+     * Cách quét Facebook:
+     *  - fast (mặc định): đọc dữ liệu JSON trang đã nhận (HTML ban đầu + phản hồi khi cuộn), CHỈ mở reel khi thiếu giờ đăng
+     *    (hoặc thiếu like/bình luận với clip trong khung giờ) -> nhanh hơn nhiều.
+     *  - full: cách cũ, mở từng reel để đọc (chậm, dùng khi Facebook đổi dữ liệu làm cách nhanh không đọc được).
+     */
+    scanMode: env.SCAN_MODE === 'full' ? 'full' : 'fast',
+    /** Chặn tải ảnh / video / font khi quét (không cần cho số liệu) -> trang nhẹ, cuộn nhanh. */
+    scanBlockMedia: env.SCAN_BLOCK_MEDIA !== 'false',
+    /** Clip trong khung giờ mà dữ liệu trang thiếu like / bình luận -> mở reel đó để đọc (false = để 0, nhanh hơn). */
+    scanOpenForEngagement: env.SCAN_OPEN_FOR_ENGAGEMENT !== 'false',
     autoUpdate: env.AUTO_UPDATE !== 'false',
     updateCheckHours: clamp(num(env.UPDATE_CHECK_HOURS, 6), POLL_LIMITS.updateCheckHours),
     updateRepo: /^[\w.-]+\/[\w.-]+$/.test((env.UPDATE_REPO || '').trim()) ? env.UPDATE_REPO.trim() : DEFAULT_UPDATE_REPO,

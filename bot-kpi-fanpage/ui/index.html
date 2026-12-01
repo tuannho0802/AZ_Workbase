@@ -144,6 +144,14 @@
       <div><b>Tự quét theo lịch</b><div class="small muted" id="t-schedule-note">Sau 9:00 mỗi ngày tự quét các ngày KPI đã chốt còn thiếu.</div></div>
     </div>
     <div class="toggle">
+      <label class="switch"><input type="checkbox" id="t-fastscan"><span></span></label>
+      <div><b>Quét nhanh (đọc dữ liệu trang)</b><div class="small muted">Đọc giờ đăng, lượt xem, like, bình luận từ dữ liệu Facebook đã gửi cho trình duyệt khi cuộn, chỉ mở reel khi thiếu. Tắt = cách cũ mở từng reel (chậm, dùng khi cách nhanh đọc sai).</div></div>
+    </div>
+    <div class="toggle">
+      <label class="switch"><input type="checkbox" id="t-engagement"><span></span></label>
+      <div><b>Mở reel để lấy like / bình luận khi thiếu</b><div class="small muted">Chỉ với clip trong khung giờ cần quét mà dữ liệu trang không có like / bình luận. Tắt = nhanh hơn, ghi 0.</div></div>
+    </div>
+    <div class="toggle">
       <label class="switch"><input type="checkbox" id="t-provisional"><span></span></label>
       <div><b>Gửi thêm số tạm tính hôm nay</b><div class="small muted">Mỗi lượt quét theo lịch gửi cả số liệu từ 9:00 hôm nay tới lúc quét.</div></div>
     </div>
@@ -267,6 +275,8 @@ function render(s) {
     $('api-url').value = s.config.apiUrl;
     $('t-schedule').checked = s.config.scheduleEnabled;
     $('t-provisional').checked = s.config.sendProvisional;
+    $('t-fastscan').checked = s.config.scanMode !== 'full';
+    $('t-engagement').checked = s.config.scanOpenForEngagement;
     $('t-show').checked = s.config.headless === '' ? !s.service : s.config.headless === 'false';
   }
   renderPoll(s); renderUpdate(s);
@@ -362,6 +372,8 @@ $('btn-save').onclick = () => busy($('btn-save'), async () => {
 const saveToggle = (el, key, val) => busy(el, async () => { await call('/api/config', { [key]: val() }); toast('Đã lưu'); refresh(); });
 $('t-schedule').onchange = (e) => saveToggle(e.target, 'scheduleEnabled', () => e.target.checked);
 $('t-provisional').onchange = (e) => saveToggle(e.target, 'sendProvisional', () => e.target.checked);
+$('t-fastscan').onchange = (e) => saveToggle(e.target, 'scanMode', () => (e.target.checked ? 'fast' : 'full'));
+$('t-engagement').onchange = (e) => saveToggle(e.target, 'scanOpenForEngagement', () => e.target.checked);
 $('t-show').onchange = (e) => saveToggle(e.target, 'headless', () => (e.target.checked ? 'false' : 'true'));
 $('t-autostart').onchange = (e) => busy(e.target, async () => {
   const want = e.target.checked;

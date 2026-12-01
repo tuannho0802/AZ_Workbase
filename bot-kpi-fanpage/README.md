@@ -122,10 +122,24 @@ Agent không bật (máy tắt) thì yêu cầu nằm chờ, tối đa 24 giờ.
 ## Bot đọc số liệu thế nào
 
 1. Lấy danh sách Page Facebook (chưa lưu trữ) từ web: `GET /fanpage-kpi-bot/pages`.
-2. Mở **tab Reels** rồi **tab Video** của từng Page (Facebook để Reels ở tab riêng, Page đăng chủ yếu Reels thì tab Video trống): lấy link video, số view (Facebook làm tròn, vd "1,8K") và số follower. Video có ở cả 2 tab chỉ đọc 1 lần.
-3. Mở từng video: lấy giờ đăng chính xác tới giây, lượt thích, bình luận (và lượt xem nếu ô ở danh sách không có). Mỗi tab dừng khi gặp 3 video liên tiếp cũ hơn khung cần quét.
-4. Quét xong **mỗi Page là gửi ngay** số liệu của Page đó lên web (`POST /fanpage-kpi-bot/ingest`, chia theo ngày KPI). Web tạo / cập nhật **bài đăng** ở module Fanpage ngay lúc đó, không đợi hết lượt; lượt bị lỗi giữa chừng cũng không mất số liệu các Page đã xong.
-5. Mỗi Page có dòng **Chẩn đoán** trong nhật ký và ở web (Lịch sử chạy > Chi tiết), ví dụ `thấy: Reels 8, Video 0 · đã mở 5 · 0 trong khung giờ · 3 cũ hơn`. Ra **0 clip** thì nhật ký ghi thêm lý do (Page không đăng trong ngày đó, không thấy video nào, không đọc được giờ đăng...). Muốn thử 1 Page không gửi gì: `npm run scan-page -- "<link Page>" [YYYY-MM-DD | today]`.
+2. Mở **tab Reels** rồi **tab Video** của từng Page và **cuộn như người xem**. Trong lúc đó bot **chỉ lắng nghe** dữ liệu mà chính Facebook gửi cho trình duyệt (không tự gửi request, không bấm gì):
+   - JSON nhúng sẵn trong HTML (`<script type="application/json">`);
+   - phản hồi `/api/graphql/` trang tự tải khi cuộn.
+   Từ đó lấy giờ đăng, lượt xem, like, bình luận của từng video (xem `src/fb-data.mjs`, tên trường gom ở `FIELD_KEYS`).
+3. **Cuộn thông minh**: dừng khi đã thấy video đăng trước khung giờ cần quét, hoặc hết danh sách. Chặn tải ảnh / video / font (`SCAN_BLOCK_MEDIA`) cho trang nhẹ.
+4. **Chỉ mở reel khi thiếu dữ liệu**: video không có giờ đăng trong dữ liệu trang, hoặc clip trong khung giờ thiếu like / bình luận (`SCAN_OPEN_FOR_ENGAGEMENT`). Cách cũ mở TỪNG reel (~6-7 giây/reel) vẫn còn: tắt "Quét nhanh" trong giao diện bot hoặc `SCAN_MODE=full`.
+5. Không dùng class CSS (Facebook mã hoá kiểu `x1rg5ohu x1n2onr6`, đổi liên tục). Phần đọc giao diện chỉ dựa vào link `/reel/<id>`, `/videos/<id>`, `aria-label` và chữ hiển thị.
+6. Quét xong **mỗi Page là gửi ngay** số liệu Page đó lên web (`POST /fanpage-kpi-bot/ingest`); web tạo / cập nhật bài đăng ở module Fanpage.
+7. Mỗi Page có dòng **Chẩn đoán**, ví dụ `thấy: Reels 8, Video 0 · 7 lấy từ dữ liệu trang · mở 1 reel · 2 trong khung giờ · 3 cũ hơn`.
+
+### Soi 1 Page trên máy bot (chỉ đọc, không gửi gì lên web)
+- `npm run inspect-page -- "<link Page>" [--days 7]`: mỗi tab thấy bao nhiêu video, bao nhiêu % có giờ đăng / lượt xem / like / bình luận từ dữ liệu trang, trường nào đang có, rồi quét thử như bot và báo số giây. Báo cáo ghi vào `<dữ liệu>/inspect/`.
+- thêm `--verify`: mở 3 reel đầu bằng cách cũ để **đối chiếu** giờ đăng / like / bình luận.
+- `--pick`: mở trình duyệt, **bấm vào phần tử bất kỳ** (vd số lượt xem) -> in ra selector ỔN ĐỊNH (theo link / aria-label / role, bỏ class mã hoá) và chữ của phần tử. Cú bấm bị chặn, trang không bị thay đổi.
+- `npm run scan-page -- "<link Page>" [YYYY-MM-DD | today]`: quét thử 1 ngày KPI như bot.
+- Kiểm tra cách quét nhanh với trình duyệt thật trên "Facebook giả" (không ra Internet): `CHROME_PATH=<chrome> npm run test:fast-scan -- --compare`.
+
+Facebook đổi tên trường dữ liệu thì: chạy `inspect-page` xem `Trường tìm thấy`, sửa `FIELD_KEYS` trong `src/fb-data.mjs`; trong lúc chờ sửa, tắt "Quét nhanh" để bot quay về cách cũ.
 
 Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 
