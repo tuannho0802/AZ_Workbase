@@ -35,6 +35,30 @@ test('trỏ nhầm domain frontend (trả HTML) -> báo rõ phải dùng domain 
   );
 });
 
+test('Vercel Firewall trả trang thử thách HTML -> báo rõ bị Firewall chặn (không phải domain frontend)', async () => {
+  await withServer(
+    (req, res) => {
+      res.writeHead(403, { 'content-type': 'text/html', 'x-vercel-mitigated': 'challenge' });
+      res.end('<!DOCTYPE html><html><head><title>Vercel Security Checkpoint</title></head></html>');
+    },
+    async (base) => {
+      await assert.rejects(createApi(base, 's').listPages(), /Vercel Firewall/);
+    },
+  );
+});
+
+test('trang HTML không rõ nguồn -> kèm mã HTTP + tiêu đề trang để chẩn đoán', async () => {
+  await withServer(
+    (req, res) => {
+      res.writeHead(502, { 'content-type': 'text/html' });
+      res.end('<html><head><title>Proxy Error</title></head></html>');
+    },
+    async (base) => {
+      await assert.rejects(createApi(base, 's').listPages(), /HTTP 502, trang "Proxy Error"/);
+    },
+  );
+});
+
 test('sai secret -> 401 có hướng dẫn; đúng -> trả dữ liệu + gửi header x-bot-secret', async () => {
   await withServer(
     (req, res) => {

@@ -36,13 +36,23 @@ export function normalizeApiUrl(raw) {
   return { base: `${u.origin}${path}`, warning };
 }
 
-function explain(status, body, contentType, url) {
+function explain(status, body, contentType, url, headers) {
   const text = typeof body === 'string' ? body : JSON.stringify(body ?? {});
   const isHtml = /text\/html/i.test(contentType || '') || /^\s*<(!doctype|html)/i.test(text);
   if (isHtml) {
+    const h = (k) => (headers && typeof headers.get === 'function' ? headers.get(k) : null) || '';
+    const title = (text.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] || '').trim();
+    const vercelError = h('x-vercel-error');
+    // Vercel Firewall / Bot Protection / Attack Challenge Mode: trình duyệt qua được (giải JS), bot thì nhận trang thử thách HTML.
+    if (h('x-vercel-mitigated') || /security checkpoint|vercel.*challenge|checking your browser/i.test(`${title} ${text.slice(0, 2000)}`))
+      return `Vercel Firewall đang CHẶN bot (trang thử thách "Security Checkpoint", HTTP ${status}). Trình duyệt mở được nhưng bot thì không. Vào Vercel > project backend > Firewall: tắt Bot Protection / Attack Challenge Mode, hoặc thêm rule Bypass cho đường dẫn /api/fanpage-kpi-bot/.`;
     if (status === 401 || /vercel authentication|_vercel_sso|sso-api/i.test(text))
       return 'Vercel đang bật "Deployment Protection" cho domain này nên bot bị chặn. Dùng domain PRODUCTION của backend (không dùng link preview), hoặc tắt Vercel Authentication cho project backend.';
-    return `Địa chỉ ${url} trả về trang HTML chứ không phải API. Có thể AZ_API_URL đang trỏ vào domain FRONTEND. Phải dùng domain của BACKEND + /api (ví dụ https://<backend>.vercel.app/api).`;
+    if (/DEPLOYMENT_NOT_FOUND|NOT_FOUND/.test(vercelError) || /deployment could not be found/i.test(text))
+      return `Vercel báo không có deployment ở ${url} (${vercelError || 'NOT_FOUND'}). Kiểm tra lại domain backend trong Vercel > project backend > Settings > Domains.`;
+    if (/FUNCTION_INVOCATION|crashed/i.test(`${vercelError} ${title}`))
+      return `Backend đang bị lỗi/crash (${vercelError || title}). Xem Vercel > project backend > Logs.`;
+    return `Địa chỉ ${url} trả về trang HTML chứ không phải API (HTTP ${status}${vercelError ? `, ${vercelError}` : ''}${title ? `, trang "${title.slice(0, 60)}"` : ''}). Có thể AZ_API_URL đang trỏ vào domain FRONTEND, hoặc có proxy/tường lửa chặn giữa máy này và backend. Phải dùng domain của BACKEND + /api (ví dụ https://<backend>.vercel.app/api).`;
   }
   const msg = String(body?.message ?? text);
   if (status === 503 && /FANPAGE_KPI_BOT_SECRET/.test(msg))
@@ -101,7 +111,7 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
       body = text;
     }
     if (!res.ok || typeof body === 'string') {
-      const hint = explain(res.status, body, contentType, url);
+      const hint = explain(res.status, body, contentType, url, res.headers);
       const brief = typeof body === 'string' ? body.replace(/\s+/g, ' ').slice(0, 160) : JSON.stringify(body).slice(0, 300);
       const secretMissing = res.status === 503 && /FANPAGE_KPI_BOT_SECRET/.test(brief);
       throw new ApiError(`${init.method || 'GET'} ${path} lỗi ${res.status}: ${brief}`, {

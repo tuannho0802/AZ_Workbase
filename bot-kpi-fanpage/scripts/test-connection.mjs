@@ -23,7 +23,15 @@ try {
 } catch (e) {
   const s = e.status;
   const raw = String(e.message || '');
-  if (/domain FRONTEND|trang HTML/.test(raw)) out(false, 'Dia chi nay la trang web (frontend), khong phai API. Dung domain BACKEND + /api.');
+  // Thứ tự quan trọng: các nguyên nhân CỤ THỂ trước, "trang HTML chung chung" sau cùng.
+  if (/Vercel Firewall/.test(raw))
+    out(false, `Vercel Firewall dang CHAN bot (HTTP ${s}). Trinh duyet vao duoc nhung bot thi khong. Vercel > backend > Firewall: tat Bot Protection/Attack Challenge, hoac them rule Bypass cho /api/fanpage-kpi-bot/.`);
+  if (/không có deployment/.test(raw)) out(false, 'Vercel bao khong co deployment o dia chi nay. Kiem tra lai domain backend (Vercel > backend > Settings > Domains).');
+  if (/lỗi\/crash/.test(raw)) out(false, 'Backend dang bi loi/crash. Xem Vercel > backend > Logs.');
+  if (/domain FRONTEND|trang HTML/.test(raw)) {
+    const extra = (raw.match(/\(HTTP [^)]*\)/)?.[0] || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\x20-\x7e]/g, '');
+    out(false, `Dia chi tra ve trang HTML, khong phai API ${extra}. Neu mo link nay bang trinh duyet tren CUNG may thay JSON thi co proxy/tuong lua/Vercel Firewall chan bot; neu khong thi dang dung domain frontend.`);
+  }
   if (/Deployment Protection/.test(raw)) out(false, 'Vercel dang chan (Deployment Protection). Dung domain PRODUCTION cua backend.');
   if (s === 401) out(false, 'Sai ma bi mat: khong giong FANPAGE_KPI_BOT_SECRET tren backend.');
   if (s === 503) out(false, 'Backend chua dat bien FANPAGE_KPI_BOT_SECRET (Vercel > Environment Variables > Redeploy).');
