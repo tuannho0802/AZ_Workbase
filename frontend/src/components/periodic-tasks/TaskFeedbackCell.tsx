@@ -5,7 +5,7 @@ import { Button, Tooltip, Typography, theme } from 'antd';
 import { MessageOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { PeriodicTask } from '@/lib/api/periodic-tasks.api';
-import { useTaskFeedbackLimit } from './TaskFeedbackContext';
+import { useOpenTaskFeedback, useTaskFeedbackLimit } from './TaskFeedbackContext';
 import { TaskFeedbackModal } from './TaskFeedbackModal';
 
 const { Text } = Typography;
@@ -18,7 +18,10 @@ const { Text } = Typography;
 export function TaskFeedbackCell({ task, compact = false }: { task: PeriodicTask; compact?: boolean }) {
     const { token } = theme.useToken();
     const limit = useTaskFeedbackLimit();
-    const [open, setOpen] = useState(false);
+    const openShared = useOpenTaskFeedback();
+    // Có Provider của trang -> mở Modal dùng chung (không bị đóng khi bảng tải lại); không có -> Modal riêng của ô.
+    const [openLocal, setOpenLocal] = useState(false);
+    const openModal = () => (openShared ? openShared(task) : setOpenLocal(true));
     const total = task.feedbackCount ?? task.latestFeedbacks?.length ?? 0;
     const shown = (task.latestFeedbacks ?? []).slice(0, limit);
 
@@ -53,15 +56,15 @@ export function TaskFeedbackCell({ task, compact = false }: { task: PeriodicTask
             )}
             <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
                 {total > 0 && (
-                    <Button size="small" type="link" icon={<MessageOutlined />} style={{ padding: 0 }} onClick={() => setOpen(true)}>
+                    <Button size="small" type="link" icon={<MessageOutlined />} style={{ padding: 0 }} onClick={openModal}>
                         {total > shown.length ? `Xem tất cả (${total})` : 'Timeline'}
                     </Button>
                 )}
-                <Button size="small" icon={<PlusOutlined />} onClick={() => setOpen(true)} aria-label="Thêm feedback">
+                <Button size="small" icon={<PlusOutlined />} onClick={openModal} aria-label="Thêm feedback">
                     {total === 0 ? 'Feedback' : null}
                 </Button>
             </div>
-            {open && <TaskFeedbackModal task={task} open={open} onClose={() => setOpen(false)} />}
+            {!openShared && openLocal && <TaskFeedbackModal task={task} open onClose={() => setOpenLocal(false)} />}
         </div>
     );
 }

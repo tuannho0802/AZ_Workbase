@@ -100,7 +100,7 @@ import { TaskFeedbackCell } from '@/components/periodic-tasks/TaskFeedbackCell';
 import {
     DEFAULT_FEEDBACK_LIMIT,
     FEEDBACK_LIMIT_OPTIONS,
-    TaskFeedbackLimitContext,
+    TaskFeedbackProvider,
 } from '@/components/periodic-tasks/TaskFeedbackContext';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { PeriodicTasksAgendaView } from '@/components/periodic-tasks/PeriodicTasksAgendaView';
@@ -1323,7 +1323,7 @@ function PeriodicTasksPageContent() {
         (overdueOnly ? 1 : 0);
 
     return (
-        <TaskFeedbackLimitContext.Provider value={feedbackLimit}>
+        <TaskFeedbackProvider limit={feedbackLimit}>
         <div style={{ padding: isMobile ? 12 : 24 }}>
             <div
                 style={{
@@ -2110,7 +2110,7 @@ function PeriodicTasksPageContent() {
             {/* Modal Lịch sử audit (Phase 7, CUỐI) */}
             <TaskAuditLogsModal open={!!auditingTask} onClose={() => setAuditingTask(null)} task={auditingTask} />
         </div>
-        </TaskFeedbackLimitContext.Provider>
+        </TaskFeedbackProvider>
     );
 }
 
