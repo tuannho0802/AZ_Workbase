@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import dayjs from 'dayjs';
+import { creatorRoleInTask, CREATOR_ROLE_TAG, orderCreatorGroups, shouldGroupChecklistByCreator } from '@/lib/utils/checklistCreatorGroups';
 import { Modal, Typography, Progress, Button, App, Popconfirm, Checkbox, Space, Empty, Spin, Divider, Tag, Pagination, Collapse, Select, Switch, Tooltip } from 'antd';
 import { ChecklistTextArea } from './ChecklistTextArea';
 import { DeleteOutlined, PlusOutlined, ArrowUpOutlined, ArrowDownOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons';
@@ -156,7 +157,11 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
     }, [items]);
     // "Nếu checklist không có 2 User tạo thì cứ giữ như cũ" - chỉ gom nhóm
     // khi trang đang xem có TỪ 2 người tạo khác nhau trở lên.
-    const shouldGroupByCreator = groupedByCreator.size >= 2;
+    // MỚI: Task có từ 2 người phụ trách trở lên (chính + phụ) -> LUÔN chia vùng theo người tạo, kể cả khi trang này chỉ
+    // có 1 người tạo, để biết rõ checklist là của ai.
+    const shouldGroupByCreator = shouldGroupChecklistByCreator(groupedByCreator.size, task);
+    // Thứ tự vùng: Phụ trách chính -> Phụ trách phụ -> người khác -> không xác định.
+    const orderedCreatorGroups = useMemo(() => orderCreatorGroups(groupedByCreator, task), [groupedByCreator, task]);
 
     const addMutation = useAddTaskChecklistItem();
     const updateMutation = useUpdateTaskChecklistItem();
@@ -504,8 +509,8 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
                             <Collapse
                                 key={itemPage}
                                 size="small"
-                                defaultActiveKey={[...groupedByCreator.keys()]}
-                                items={[...groupedByCreator.entries()].map(([creatorKey, groupItems]) => {
+                                defaultActiveKey={orderedCreatorGroups.map(([k]) => k)}
+                                items={orderedCreatorGroups.map(([creatorKey, groupItems]) => {
                                     const creatorId = creatorKey === 'unknown' ? null : Number(creatorKey);
                                     const creatorName =
                                         creatorId != null
@@ -525,8 +530,17 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
                                                     getRoleColor={getRoleColor}
                                                     getRoleName={() => ''}
                                                 />
+                                                {(() => {
+                                                    const r = creatorRoleInTask(creatorId, task);
+                                                    const role = r ? CREATOR_ROLE_TAG[r] : null;
+                                                    return role ? (
+                                                        <Tag color={role.color} style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '18px' }}>
+                                                            {role.label}
+                                                        </Tag>
+                                                    ) : null;
+                                                })()}
                                                 <Text type="secondary" style={{ fontSize: 11 }}>
-                                                    {doneInGroup}/{groupItems.length} hoàn thành
+                                                    Tạo {groupItems.length} mục · {doneInGroup}/{groupItems.length} hoàn thành
                                                 </Text>
                                             </div>
                                         ),

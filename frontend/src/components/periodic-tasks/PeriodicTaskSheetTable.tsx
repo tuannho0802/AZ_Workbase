@@ -202,7 +202,10 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                             )}
                                         />
                                         {secondary.length > 0 && (
-                                            <div style={{ color: token.colorTextSecondary, fontSize: 12 }}>Phụ trách phụ: {secondary.map((u) => u.name).join(', ')}</div>
+                                            <div style={{ color: token.colorTextSecondary, fontSize: 12, marginTop: 2 }}>
+                                                <span style={{ fontWeight: 600, color: token.colorText }}>Phụ trách phụ:</span>{' '}
+                                                <span style={{ fontWeight: 500 }}>{secondary.map((u) => u.name).join(', ')}</span>
+                                            </div>
                                         )}
                                     </td>
                                     <td style={{ ...td, background: statusColor, color: '#fff', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase', minWidth: 116 }}>
