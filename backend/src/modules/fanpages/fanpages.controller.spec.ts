@@ -1,5 +1,8 @@
 import 'reflect-metadata';
-import { FanpagesController, FanpageHealthStatusesController, FanpagePostTypesController, FanpagePostsController, FanpageStatsController } from './fanpages.controller';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as controllers from './fanpages.controller';
+import { FanpagesController, FanpageHealthStatusesController, FanpagePostsController, FanpageStatsController } from './fanpages.controller';
 import { PERMISSION_KEY } from '../../common/decorators/require-permission.decorator';
 
 describe('FanpagesController - thứ tự route (X18)', () => {
@@ -52,9 +55,12 @@ describe('GĐ6 - quyền khai báo (B4, B5, A4, E5a)', () => {
         expect(k(FanpagePostsController, 'list')).toBe('fanpages.view');
         expect((FanpagePostsController.prototype as unknown as Record<string, unknown>).bulkCreate).toBeUndefined();
     });
-    it('Loại bài: xem = fanpages.view; sửa/khoá = fanpage_post_types.manage; KHÔNG có route xoá', () => {
-        expect(k(FanpagePostTypesController, 'findAll')).toBe('fanpages.view');
-        for (const n of ['create', 'update', 'lock', 'unlock']) expect(k(FanpagePostTypesController, n)).toBe('fanpage_post_types.manage');
-        expect((FanpagePostTypesController.prototype as unknown as Record<string, unknown>).remove).toBeUndefined();
+    it('Loại bài đã bỏ hẳn: không còn controller / route, có migration xoá bảng + cột + quyền', () => {
+        expect((controllers as Record<string, unknown>).FanpagePostTypesController).toBeUndefined();
+        const dir = path.resolve(__dirname, '../../database/migrations');
+        const m = fs.readdirSync(dir).filter((n) => /RemoveFanpagePostTypes/.test(n)).map((n) => fs.readFileSync(path.join(dir, n), 'utf8')).join('\n');
+        expect(m).toContain('DROP TABLE `fanpage_post_types`');
+        expect(m).toContain('DROP COLUMN `post_type_id`');
+        expect(m).toContain("'fanpage_post_types.manage'");
     });
 });

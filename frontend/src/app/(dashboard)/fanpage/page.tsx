@@ -34,7 +34,6 @@ import { FanpageBotScan } from '@/components/fanpage/FanpageBotScan';
 import { FanpageDetailDrawer } from '@/components/fanpage/FanpageDetailDrawer';
 import { FanpagePlatformsModal } from '@/components/fanpage/FanpagePlatformsModal';
 import { FanpageHealthModal } from '@/components/fanpage/FanpageHealthModal';
-import { FanpagePostTypesModal } from '@/components/fanpage/FanpagePostTypesModal';
 import { fanpageExportApi } from '@/lib/api/fanpage-export.api';
 import { sortOwnersPrimaryFirst } from '@/lib/utils/fanpageColors';
 import { formatSinceLastPost, formatWeekProgress } from '@/lib/utils/fanpageCadence';
@@ -151,7 +150,6 @@ function FanpagePageContent() {
     const [detailId, setDetailId] = useState<number | null>(null);
     const [platformsOpen, setPlatformsOpen] = useState(false);
     const [healthOpen, setHealthOpen] = useState(false);
-    const [postTypesOpen, setPostTypesOpen] = useState(false);
     const [exporting, setExporting] = useState(false);
 
     // Link từ thông báo nhắc việc: /fanpage?id=<id> -> mở Drawer. Đặt state ngay lúc render (derived, không qua effect),
@@ -416,11 +414,6 @@ function FanpagePageContent() {
                             Tình trạng
                         </Button>
                     )}
-                    {can('fanpage_post_types.manage') && (
-                        <Button icon={<SettingOutlined />} onClick={() => setPostTypesOpen(true)}>
-                            Loại bài
-                        </Button>
-                    )}
                     {can('fanpages.export') && (
                         <Button icon={<DownloadOutlined />} loading={exporting} onClick={handleExport}>
                             Xuất Excel
@@ -490,7 +483,6 @@ function FanpagePageContent() {
             <FanpageDetailDrawer fanpageId={detailId} onClose={() => setDetailId(null)} onEdit={(page) => setFormState({ open: true, page })} />
             <FanpagePlatformsModal open={platformsOpen} onClose={() => setPlatformsOpen(false)} />
             <FanpageHealthModal open={healthOpen} onClose={() => setHealthOpen(false)} />
-            <FanpagePostTypesModal open={postTypesOpen} onClose={() => setPostTypesOpen(false)} />
         </div>
     );
 }

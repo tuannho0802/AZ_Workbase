@@ -110,7 +110,6 @@ export class FanpageExportService {
         const posts: ExportPostRow[] = postsRes.rows.map((p) => ({
             pageName: pageName.get(p.fanpageId) ?? '',
             postedDate: p.postedDate ?? null,
-            postType: p.postType?.name ?? null,
             title: p.title ?? null,
             url: p.url,
             createdBy: p.createdBy?.name ?? null,
@@ -187,8 +186,6 @@ export class FanpageExportService {
                 .createQueryBuilder('p')
                 .leftJoin('p.createdBy', 'createdBy')
                 .addSelect(['createdBy.id', 'createdBy.name'])
-                .leftJoin('p.postType', 'postType')
-                .addSelect(['postType.id', 'postType.name'])
                 .where('p.fanpageId IN (:...ids)', { ids: batch });
             if (from) qb.andWhere('p.postedDate >= :from', { from });
             if (to) qb.andWhere('p.postedDate <= :to', { to });

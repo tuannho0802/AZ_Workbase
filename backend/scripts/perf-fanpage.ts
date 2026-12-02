@@ -87,7 +87,6 @@ async function insertChunks(ds: DataSource, table: string, cols: string[], rows:
 async function cleanup(ds: DataSource): Promise<void> {
   await ds.query(`DELETE FROM fanpages WHERE url LIKE ?`, [`https://${TAG_DOMAIN}/%`]); // posts/snapshots/owners cascade
   await ds.query(`DELETE FROM fanpage_platforms WHERE name LIKE 'PERF-%'`);
-  await ds.query(`DELETE FROM fanpage_post_types WHERE name LIKE 'PERF-%'`);
   await ds.query(`DELETE FROM fanpage_health_statuses WHERE name LIKE 'PERF-%'`);
   await ds.query(`DELETE FROM users WHERE email LIKE ?`, [`%@${TAG_DOMAIN}`]);
   await ds.query(`DELETE FROM departments WHERE name LIKE 'PERF-%'`);
@@ -124,8 +123,6 @@ async function seed(ds: DataSource, args: Args): Promise<{ rootId: number }> {
   const platforms: number[] = (await ds.query(`SELECT id FROM fanpage_platforms WHERE name LIKE 'PERF-%' ORDER BY id`)).map((r: { id: number }) => r.id);
   await ds.query(`INSERT INTO fanpage_health_statuses (name, color, is_blocking, is_default, sort_order) VALUES ('PERF-Bình thường','#52c41a',0,0,1),('PERF-Bị khoá','#cf1322',1,0,2)`);
   const health: number[] = (await ds.query(`SELECT id FROM fanpage_health_statuses WHERE name LIKE 'PERF-%' ORDER BY id`)).map((r: { id: number }) => r.id);
-  await ds.query(`INSERT INTO fanpage_post_types (name, color, sort_order) VALUES ('PERF-Tin tức','#1677ff',1),('PERF-Review','#52c41a',2),('PERF-Video','#fa8c16',3)`);
-  const types: number[] = (await ds.query(`SELECT id FROM fanpage_post_types WHERE name LIKE 'PERF-%' ORDER BY id`)).map((r: { id: number }) => r.id);
 
   // Page: ~85% theo dõi, ~7% tạm ngừng, ~5% bị khoá (blocking), ~3% lưu trữ.
   const pageRows: unknown[][] = [];
@@ -163,10 +160,10 @@ async function seed(ds: DataSource, args: Args): Promise<{ rootId: number }> {
     postRows.push([
       p.id, `Bài ${i}`, `https://${TAG_DOMAIN}/p/${p.id}/${i}`, noDate ? null : addDays(today, -daysAgo),
       withMetrics ? Math.floor(rand() * 500) : null, withMetrics ? Math.floor(rand() * 80) : null, withMetrics ? Math.floor(rand() * 30) : null,
-      types[i % types.length], rand() < 0.8 ? p.owner_id : staff[Math.floor(rand() * staff.length)],
+      rand() < 0.8 ? p.owner_id : staff[Math.floor(rand() * staff.length)],
     ]);
   }
-  await insertChunks(ds, 'fanpage_posts', ['fanpage_id', 'title', 'url', 'posted_date', 'likes', 'comments', 'shares', 'post_type_id', 'created_by_id'], postRows);
+  await insertChunks(ds, 'fanpage_posts', ['fanpage_id', 'title', 'url', 'posted_date', 'likes', 'comments', 'shares', 'created_by_id'], postRows);
 
   // Snapshot: mỗi Page ~12 lần nhập (mỗi tuần), follower tăng dần.
   const snapRows: unknown[][] = [];

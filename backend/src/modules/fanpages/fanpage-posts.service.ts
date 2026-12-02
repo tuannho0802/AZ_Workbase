@@ -22,9 +22,7 @@ export class FanpagePostsService {
             .leftJoin('p.createdBy', 'createdBy')
             .addSelect(['createdBy.id', 'createdBy.name'])
             .leftJoin('p.updatedBy', 'updatedBy')
-            .addSelect(['updatedBy.id', 'updatedBy.name'])
-            .leftJoin('p.postType', 'postType')
-            .addSelect(['postType.id', 'postType.name', 'postType.color', 'postType.isLocked']);
+            .addSelect(['updatedBy.id', 'updatedBy.name']);
         return qb;
     }
 

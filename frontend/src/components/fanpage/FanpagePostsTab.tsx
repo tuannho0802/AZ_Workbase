@@ -7,7 +7,6 @@ import dayjs from 'dayjs';
 import type { FanpagePost } from '@/lib/api/fanpages.api';
 import { fmtNum } from '@/lib/utils/fanpageMetrics';
 import { useFanpagePosts } from '@/lib/hooks/useFanpages';
-import { PostTypeTag } from './PostTypeTag';
 import { PostTitle } from './PostTitle';
 
 interface Props {
@@ -60,12 +59,6 @@ export function FanpagePostsTab({ fanpageId, dateFilter, onClearDateFilter }: Pr
                     </a>
                 </Space>
             ),
-        },
-        {
-            title: 'Loại bài',
-            key: 'postType',
-            width: 110,
-            render: (_: unknown, p: FanpagePost) => <PostTypeTag type={p.postType} />,
         },
         // Mọi số liệu bài CHỈ XEM (bot quét reel cập nhật) - kể cả Admin cũng không sửa.
         ...METRIC_COLS.map((c) => ({

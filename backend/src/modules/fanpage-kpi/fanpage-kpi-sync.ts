@@ -60,7 +60,6 @@ export async function applyKpiSync(
           source: 'bot',
           externalId: c.externalId,
           note: null,
-          postTypeId: null,
           createdById: null,
         }),
       ),

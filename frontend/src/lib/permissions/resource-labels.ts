@@ -48,7 +48,6 @@ export const RESOURCE_LABEL: Record<string, string> = {
   fanpage_rankings: 'Xếp hạng Fanpage',
   fanpage_revenue: 'Tiền nạp theo Page',
   fanpage_statuses: 'Tình trạng Page',
-  fanpage_post_types: 'Loại bài đăng Fanpage',
   // 2 key fanpage_kpi.view/manage (migration SeedFanpageKpiPermissions) - mặc định chỉ Admin.
   fanpage_kpi: 'Báo cáo KPI Fanpage',
   audit: 'Nhật ký hệ thống',

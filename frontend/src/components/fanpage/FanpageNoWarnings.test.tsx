@@ -14,7 +14,7 @@ vi.mock('@/lib/hooks/useFanpages', () => {
     const mut = () => ({ isPending: false, mutateAsync: vi.fn().mockResolvedValue({}) });
     return {
         useFanpagePosts: () => ({
-            posts: [{ id: 1, fanpageId: 1, url: 'https://x.com/a', title: 'T', postedDate: '2026-11-01', postTypeId: null, note: null, createdAt: '2026-11-01T00:00:00Z', createdBy: null, metrics: {} }],
+            posts: [{ id: 1, fanpageId: 1, url: 'https://x.com/a', title: 'T', postedDate: '2026-11-01', note: null, createdAt: '2026-11-01T00:00:00Z', createdBy: null, metrics: {} }],
             isLoading: false,
         }),
         useFanpageSnapshots: () => ({

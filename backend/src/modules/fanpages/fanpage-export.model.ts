@@ -42,7 +42,6 @@ export interface ExportPageRow {
 export interface ExportPostRow {
     pageName: string;
     postedDate: string | null;
-    postType: string | null;
     title: string | null;
     url: string;
     createdBy: string | null;
@@ -180,7 +179,6 @@ export function buildPostsTable(posts: ExportPostRow[], truncated = false): Expo
     const columns = [
         col('page', 'Page', 'text', 26),
         col('date', 'Ngày đăng', 'date', 13),
-        col('type', 'Loại bài', 'text', 14),
         col('title', 'Tiêu đề', 'text', 30),
         col('url', 'Link bài', 'text', 40),
         col('by', 'Người ghi', 'text', 20),
@@ -190,7 +188,6 @@ export function buildPostsTable(posts: ExportPostRow[], truncated = false): Expo
     const rows: ExportCell[][] = posts.map((p) => [
         text(p.pageName),
         p.postedDate,
-        text(p.postType),
         text(p.title),
         text(p.url),
         text(p.createdBy),

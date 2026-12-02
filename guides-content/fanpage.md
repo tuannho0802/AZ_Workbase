@@ -15,7 +15,7 @@ Mỗi nhân viên có thể phụ trách nhiều **Page** (kênh) trên Facebook
 
 - **Hôm nay tôi cần đăng bài ở Page nào?** (tab **Hôm nay**)
 - **Page nào đang bị bỏ quên hoặc sắp trễ mục tiêu tuần?** (tab **Danh sách**)
-- **Follower và bài đăng tăng giảm ra sao?** (tab **Nhập số liệu** và **Thống kê**)
+- **Follower và bài đăng tăng giảm ra sao?** (tab **Thống kê**, số liệu do bot quét Facebook tự động)
 - **Page nào mang về khách hàng?** (khối **Page → Khách & Tiền nạp**)
 
 Mỗi Page là **một link**, thuộc **một nền tảng** và có **một hoặc nhiều người phụ trách**.
@@ -37,21 +37,21 @@ Các tab và nút chỉ hiện khi bạn có quyền tương ứng:
 | Bạn thấy | Cần quyền | Mặc định |
 |---|---|---|
 | Tab **Hôm nay**, **Danh sách**, **Đã lưu trữ** | `fanpages.view` | Cả 4 vai trò |
-| Tab **Nhập số liệu** | `fanpage_metrics.manage` | Cả 4 vai trò |
+| Đặt **mục tiêu follower tháng** (tab Số liệu của Page) | `fanpage_metrics.manage` | Cả 4 vai trò |
 | Tab **Thống kê** | `fanpage_stats.view` | Cả 4 vai trò |
 | Khối **Xếp hạng đóng góp** | `fanpage_rankings.view` | Admin, Assistant, Manager (Employee không có) |
 | Cột **Tiền nạp** trong thống kê | `fanpage_revenue.view` (và thêm điều kiện ở mục *Quy tắc*) | Admin, Assistant, Manager |
 | Nút **Xuất Excel** | `fanpages.export` | Cả 4 vai trò |
-| Nút **Nền tảng** / **Tình trạng** / **Loại bài** | `fanpage_platforms.manage` / `fanpage_statuses.manage` / `fanpage_post_types.manage` | Admin, Assistant |
+| Nút **Nền tảng** / **Tình trạng** | `fanpage_platforms.manage` / `fanpage_statuses.manage` | Admin, Assistant |
 | Nút **Thêm Page** | `fanpages.create` | Cả 4 vai trò |
 
-Người chỉ có phạm vi **Của tôi** mở trang là vào thẳng tab **Hôm nay**; người xem phạm vi rộng hơn vào tab **Danh sách**. Các nút Sửa, Xoá, thêm/sửa bài đăng và ghi chú chỉ hiện khi bạn có quyền tương ứng **trên đúng Page đó**.
+Người chỉ có phạm vi **Của tôi** mở trang là vào thẳng tab **Hôm nay**; người xem phạm vi rộng hơn vào tab **Danh sách**. Các nút Sửa, Xoá Page và ghi chú chỉ hiện khi bạn có quyền tương ứng **trên đúng Page đó**. **Follower, lượt xem và bài đăng là chỉ xem với mọi người, kể cả Admin** — chỉ bot quét Facebook ghi các số này để số liệu minh bạch.
 
 ## Bắt đầu nhanh
 
 1. Bấm **Thêm Page**, chọn **Nền tảng**, nhập **Tên Page** và **Link Page** (bắt đầu bằng `http://` hoặc `https://`), có thể đặt **mục tiêu số bài mỗi tuần**, rồi bấm **Thêm**.
-2. Mỗi ngày mở tab **Hôm nay**: Page nào cần đăng sẽ nằm trong mục **Cần đăng bài**. Bấm **Thêm bài**, dán URL bài vừa đăng (ngày mặc định là hôm nay) rồi lưu — Page tự chuyển xuống mục đã đăng.
-3. Mỗi tuần mở tab **Nhập số liệu**, nhập **Follow kênh** và **Lượt xem kênh** cho các Page, bấm **Lưu**.
+2. Mỗi ngày mở tab **Hôm nay**: Page nào cần đăng sẽ nằm trong mục **Cần đăng bài**. Sau khi bạn đăng trên Facebook, bot quét (khung 9:00 → 9:00) tự thêm bài vào Page — không cần nhập tay.
+3. Follower, lượt xem, cảm xúc, bình luận, chia sẻ cũng do bot quét tự cập nhật (xem trang **Báo cáo KPI Fanpage**).
 4. Mở tab **Thống kê** để xem biểu đồ tăng trưởng, số bài theo tuần và top bài.
 
 ## Các tab trên trang
@@ -100,24 +100,9 @@ Menu **⋯** ở mỗi dòng có **Lưu trữ** (và **Xoá vĩnh viễn** ở t
 | ◔ Nguy cơ trễ | Còn thiếu bài so với mục tiêu tuần và số bài thiếu ≥ số ngày còn lại |
 | ✓ Ổn | Còn lại |
 
-### Nhập số liệu
+### Số liệu: chỉ xem, do bot cập nhật
 
-Lưới nhập nhanh: mỗi dòng là một Page, gồm **Follow kênh**, **Lượt xem kênh** và Ghi chú. Chọn **Kỳ** là **Ngày**, **Tuần** (Thứ Hai–Chủ Nhật), **Tháng** hoặc **Tuỳ chọn** (Từ–Đến):
-
-- **Follow kênh** là số tại **ngày cuối kỳ**; **Lượt xem kênh** là **tổng cả kỳ**.
-- Kỳ nhiều ngày **bắt buộc nhập Lượt xem**, dài tối đa 366 ngày. Kỳ chưa kết thúc sẽ tính đến hôm nay.
-- Hai kỳ Lượt xem của cùng một Page **không được trùng nhau** (để không cộng đôi); dòng trùng sẽ báo lỗi và nêu kỳ bị trùng.
-- Muốn cập nhật nhanh follower hôm nay: ở danh sách Page, bấm biểu tượng bút ngay trên cột **Follower**.
-
-- Số **trong ngoặc mờ** là lần nhập trước để bạn so sánh.
-- Có thể **dán nhiều dòng/cột từ Excel** vào ô đầu tiên; dùng Tab/Enter để di chuyển ô.
-- Chọn **Page chưa nhập** để chỉ thấy Page còn thiếu ngày đó, hoặc **Tất cả**.
-- Dòng lỗi được tô viền đỏ và nêu lý do; **dòng hợp lệ vẫn được lưu**.
-- Số **giảm hơn 50%** so với lần trước bị coi là có thể gõ nhầm: hệ thống hỏi lại, bạn xác nhận mới lưu.
-- Nếu người khác vừa sửa cùng ô trước bạn, hệ thống báo để bạn tải lại thay vì ghi đè âm thầm.
-- Đổi kỳ hoặc rời tab khi chưa lưu sẽ có hộp xác nhận bỏ thay đổi.
-
-Số liệu do nhân viên **nhập tay**, không tự lấy từ Facebook/TikTok.
+Không còn tab nhập số liệu. **Follower**, **lượt xem**, và bài đăng (link, lượt xem, cảm xúc, bình luận, chia sẻ) do **bot quét Facebook** ghi tự động; **không ai — kể cả Admin — nhập, sửa hay xoá tay**. Số nhập tay trước đây vẫn được giữ để xem lịch sử (ghi nguồn *nhập tay cũ*); bot cập nhật đè số liệu bài khi quét lại.
 
 ### Thống kê
 
@@ -157,26 +142,12 @@ Bấm tên Page để mở. Các tab:
 
 - **Tổng quan**: nhịp tuần, chuỗi ngày đăng liên tiếp, follower, biểu đồ nhiệt 12 tuần và mục tiêu đăng mỗi tuần (sửa tại chỗ).
 - **Thông tin**: nền tảng, link, người phụ trách, tình trạng.
-- **Bài đăng**: thêm, sửa, xoá bài; xem mục *Dán nhiều link*.
-- **Số liệu**: biểu đồ follower của Page và bảng số liệu, có nút thêm số liệu.
+- **Bài đăng**: chỉ xem — danh sách bài bot quét được, kèm lượt xem, cảm xúc, bình luận, chia sẻ và nguồn (Bot / nhập tay cũ).
+- **Số liệu**: chỉ xem — biểu đồ follower và bảng số liệu; người có quyền vẫn đặt được **mục tiêu follower tháng**.
 - **UTM**: gắn hoặc gỡ UTM cho Page, đổi Page chính.
 - **Data khách hàng**: chỉ hiện khi bạn có quyền xem Khách hàng.
 - **Ghi chú tiến trình**: ghi lại diễn biến của Page.
 - **Lịch sử**: ai đã đổi người phụ trách, tình trạng hoặc lưu trữ, và khi nào.
-
-### Dán nhiều link bài đăng
-
-Trong tab **Bài đăng**, bấm **Dán nhiều link**: mỗi dòng một link (**tối đa 50 link** mỗi lần), chọn **Ngày đăng** và **Loại bài** chung cho cả lô. Bảng xem trước báo từng dòng:
-
-- ✓ **Hợp lệ**
-- ⚠ **Trùng trong danh sách** hoặc **Đã có trong Page** (kèm ngày của bài đã có)
-- ✕ **Không phải link** hoặc **Link quá dài**
-
-Bấm **Thêm N bài**: các dòng hợp lệ được ghi cùng lúc, dòng lỗi bị bỏ qua và hiện lý do.
-
-### Loại bài
-
-Mỗi bài có thể gán một **Loại bài** (ví dụ Tin tức, Review, Video) hiển thị bằng thẻ màu. Người có quyền bấm nút **Loại bài** để thêm, đổi tên, đổi màu, khoá/mở. Loại đã khoá không chọn được cho bài mới nhưng bài cũ vẫn giữ.
 
 ### Gắn UTM cho Page
 
@@ -187,7 +158,7 @@ Mỗi bài có thể gán một **Loại bài** (ví dụ Tin tức, Review, Vid
 
 ### Tab Nhật ký cập nhật
 
-Ghi lại ai đã đổi gì ở Page này: sửa thông tin Page, lưu trữ, thêm/sửa/xoá bài đăng, nhập/xoá số liệu, và các lần **bot** quét Facebook đồng bộ sang (bài đăng mới, lượt xem, follower). Lọc nhanh Tất cả / Thủ công / Bot. Người có quyền xem Báo cáo KPI Fanpage còn thấy lần bot quét gần nhất và link sang báo cáo. Bài đăng và dòng số liệu do bot tạo có nhãn **Bot**; bạn sửa tay thì thành thủ công và bot không ghi đè nữa.
+Ghi lại ai đã đổi gì ở Page này: sửa thông tin Page, lưu trữ, thêm/sửa/xoá bài đăng, nhập/xoá số liệu, và các lần **bot** quét Facebook đồng bộ sang (bài đăng mới, lượt xem, follower). Lọc nhanh Tất cả / Thủ công / Bot. Người có quyền xem Báo cáo KPI Fanpage còn thấy lần bot quét gần nhất và link sang báo cáo. Bài đăng và dòng số liệu do bot tạo có nhãn **Bot**.
 
 ## Data khách hàng của Page (Lead)
 
@@ -221,17 +192,17 @@ Thông báo chỉ gửi **sau 17:00 giờ Việt Nam** cho Page chưa đăng hô
 
 ## Quy tắc & lưu ý nghiệp vụ
 
-- **Link Page không được trùng** với Page khác trong hệ thống (dấu `/` ở cuối được bỏ qua khi so sánh). Link **bài đăng** cũng không được trùng trong cùng một Page.
+- **Link Page không được trùng** với Page khác trong hệ thống (dấu `/` ở cuối được bỏ qua khi so sánh).
 - **Chỉ Page còn hoạt động mới được tính** vào thống kê, thẻ KPI, tab **Hôm nay** và nhắc việc. Page đã **lưu trữ** hoặc có tình trạng chặn (như *Tạm ngừng*, *Bị khoá*, *Đã bỏ*) bị loại ra. Muốn tạm ngừng một Page, đổi **Tình trạng Page** sang *Tạm ngừng*.
-- Bài **không có ngày đăng** vẫn tính vào tổng bài nhưng không tính vào nhịp đăng — hãy luôn điền ngày (ô ngày mặc định là hôm nay).
 - Người tạo Page mặc định là người phụ trách. Chỉ người có quyền Sửa Fanpage phạm vi **Phòng ban** hoặc **Tất cả** mới giao Page cho người khác (phòng ban: chỉ giao trong phòng ban mình quản lý).
-- **Nền tảng, Tình trạng, Loại bài đã khoá** không chọn được cho dữ liệu mới; dữ liệu cũ vẫn hiện đúng. Các danh mục này không xoá được.
-- **Xoá Page, bài đăng, ghi chú, số liệu** mặc định chỉ **Admin**. Xoá Page sẽ xoá luôn toàn bộ bài đăng, ghi chú và số liệu của Page đó — nên ưu tiên **Lưu trữ**.
+- **Nền tảng, Tình trạng đã khoá** không chọn được cho dữ liệu mới; dữ liệu cũ vẫn hiện đúng. Các danh mục này không xoá được.
+- **Bài đăng và số liệu không ai xoá được** (kể cả Admin). **Xoá Page, ghi chú** mặc định chỉ **Admin**. Xoá Page sẽ xoá luôn toàn bộ bài đăng, ghi chú và số liệu của Page đó — nên ưu tiên **Lưu trữ**.
 - **Tiền nạp theo Page** chỉ hiện khi **đủ cả bốn điều kiện**: có quyền xem tiền nạp theo Page; khách nằm trong phạm vi xem khách hàng của bạn; tab **Tiền nạp** của khách hàng không bị Admin ẩn với bạn; và chỉ hiển thị **Tổng nạp**. Thiếu một điều kiện thì cột tiền **biến mất hoàn toàn** (không hiện số 0).
 
 ## Vì sao tôi không thấy …?
 
-- **Không thấy tab Nhập số liệu / Thống kê / Xếp hạng, hoặc nút Xuất Excel, Nền tảng, Tình trạng, Loại bài**: tài khoản của bạn chưa được cấp quyền tương ứng — nhờ Admin kiểm tra ở trang **Phân quyền**.
+- **Không thấy nút thêm / sửa bài đăng hay số liệu**: đây là chủ ý — số liệu chỉ do bot quét ghi.
+- **Không thấy tab Thống kê / Xếp hạng, hoặc nút Xuất Excel, Nền tảng, Tình trạng**: tài khoản của bạn chưa được cấp quyền tương ứng — nhờ Admin kiểm tra ở trang **Phân quyền**.
 - **Không thấy Page của đồng nghiệp**: phạm vi của bạn là *Của tôi* hoặc *Phòng ban*.
 - **Không thấy cột Tiền nạp**: thiếu một trong bốn điều kiện ở mục *Quy tắc* — đây là chủ ý để không lộ dữ liệu.
 - **Số khách của tôi khác số của đồng nghiệp trên cùng Page**: số khách tính theo phạm vi khách hàng của từng người.

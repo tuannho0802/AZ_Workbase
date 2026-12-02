@@ -205,28 +205,9 @@ export interface FanpageUserRef {
     name: string;
 }
 
-/** Danh mục "Loại bài" (E5a; động, chỉ khoá - không xoá). */
-export interface FanpagePostType {
-    id: number;
-    name: string;
-    color: string;
-    isLocked: boolean;
-    sortOrder: number;
-    /** Số bài đang dùng (chỉ có ở GET /fanpage-post-types). */
-    postCount?: number;
-}
-
-export interface FanpagePostTypePayload {
-    name?: string;
-    color?: string;
-    sortOrder?: number;
-}
-
 export interface FanpagePost {
     id: number;
     fanpageId: number;
-    postTypeId?: number | null;
-    postType?: Pick<FanpagePostType, 'id' | 'name' | 'color' | 'isLocked'> | null;
     title: string | null;
     url: string;
     /** YYYY-MM-DD */
@@ -624,20 +605,6 @@ export const fanpagesApi = {
 
     unlockHealthStatus: async (id: number): Promise<FanpageHealthStatus> =>
         (await axiosInstance.patch<FanpageHealthStatus>(`/fanpage-health-statuses/${id}/unlock`)).data,
-
-    // ── Loại bài (E5a) ──
-    listPostTypes: async (activeOnly = false): Promise<FanpagePostType[]> =>
-        (await axiosInstance.get<FanpagePostType[]>('/fanpage-post-types', { params: activeOnly ? { activeOnly: true } : undefined })).data,
-
-    createPostType: async (data: FanpagePostTypePayload & { name: string }): Promise<FanpagePostType> =>
-        (await axiosInstance.post<FanpagePostType>('/fanpage-post-types', data)).data,
-
-    updatePostType: async (id: number, data: FanpagePostTypePayload): Promise<FanpagePostType> =>
-        (await axiosInstance.patch<FanpagePostType>(`/fanpage-post-types/${id}`, data)).data,
-
-    lockPostType: async (id: number): Promise<FanpagePostType> => (await axiosInstance.patch<FanpagePostType>(`/fanpage-post-types/${id}/lock`)).data,
-
-    unlockPostType: async (id: number): Promise<FanpagePostType> => (await axiosInstance.patch<FanpagePostType>(`/fanpage-post-types/${id}/unlock`)).data,
 
     // ── Số liệu định kỳ / thống kê (GĐ4) ──
     listSnapshots: async (fanpageId: number): Promise<FanpageSnapshot[]> =>

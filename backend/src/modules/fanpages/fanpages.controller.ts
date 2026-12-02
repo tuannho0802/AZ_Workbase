@@ -7,11 +7,9 @@ import { RequirePermission } from '../../common/decorators/require-permission.de
 import { GetUser } from '../../common/decorators/get-user.decorator';
 import { FanpagesService } from './fanpages.service';
 import { FanpagePostsService } from './fanpage-posts.service';
-import { FanpagePostTypesService } from './fanpage-post-types.service';
 import { FanpageRankingsService } from './fanpage-rankings.service';
 import { FanpageExportService } from './fanpage-export.service';
 import { FanpageExportQueryDto } from './dto/fanpage-export.dto';
-import { CreateFanpagePostTypeDto, UpdateFanpagePostTypeDto } from './dto/fanpage-post-type.dto';
 import { getClientIp } from '../../common/security/client-ip';
 import { FanpageNotesService } from './fanpage-notes.service';
 import { FanpagePlatformsService } from './fanpage-platforms.service';
@@ -443,49 +441,6 @@ export class FanpageHealthStatusesController {
   @Patch(':id/unlock')
   @RequirePermission('fanpage_statuses.manage')
   @ApiOperation({ summary: 'Mở khoá tình trạng' })
-  unlock(@Param('id', ParseIntPipe) id: number, @GetUser() user: FanpageCaller) {
-    return this.service.unlock(id, user.id);
-  }
-}
-
-@ApiTags('Fanpage - Loại bài')
-@ApiBearerAuth()
-@UseGuards(JwtAuthGuard, PermissionGuard)
-@Controller('fanpage-post-types')
-export class FanpagePostTypesController {
-  constructor(private readonly service: FanpagePostTypesService) {}
-
-  @Get()
-  @RequirePermission('fanpages.view')
-  @ApiOperation({ summary: 'Danh sách Loại bài (activeOnly=true -> chỉ loại chưa khoá)' })
-  findAll(@Query('activeOnly') activeOnly?: string) {
-    return this.service.findAll(activeOnly === 'true');
-  }
-
-  @Post()
-  @RequirePermission('fanpage_post_types.manage')
-  @ApiOperation({ summary: 'Thêm Loại bài' })
-  create(@Body() dto: CreateFanpagePostTypeDto, @GetUser() user: FanpageCaller) {
-    return this.service.create(dto, user.id);
-  }
-
-  @Patch(':id')
-  @RequirePermission('fanpage_post_types.manage')
-  @ApiOperation({ summary: 'Sửa tên/màu/thứ tự Loại bài' })
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateFanpagePostTypeDto, @GetUser() user: FanpageCaller) {
-    return this.service.update(id, dto, user.id);
-  }
-
-  @Patch(':id/lock')
-  @RequirePermission('fanpage_post_types.manage')
-  @ApiOperation({ summary: 'Khoá Loại bài (không chọn được cho bài mới; bài cũ vẫn hiện tên). Không có DELETE' })
-  lock(@Param('id', ParseIntPipe) id: number, @GetUser() user: FanpageCaller) {
-    return this.service.lock(id, user.id);
-  }
-
-  @Patch(':id/unlock')
-  @RequirePermission('fanpage_post_types.manage')
-  @ApiOperation({ summary: 'Mở khoá Loại bài' })
   unlock(@Param('id', ParseIntPipe) id: number, @GetUser() user: FanpageCaller) {
     return this.service.unlock(id, user.id);
   }
