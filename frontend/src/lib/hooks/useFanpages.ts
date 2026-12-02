@@ -21,11 +21,15 @@ import {
     FanpageTarget,
     StatsRange,
     UpdateFanpagePayload,
+    FanpageTeam,
+    FanpageTeamPayload,
+    FanpageTeamUserOption,
 } from '../api/fanpages.api';
 
 const KEY = ['fanpages'] as const;
 const PLATFORM_KEY = ['fanpage-platforms'] as const;
 const HEALTH_KEY = ['fanpage-health-statuses'] as const;
+const TEAM_KEY = ['fanpage-teams'] as const;
 
 /** Factory queryKey. Mọi key nằm dưới `KEY` nên invalidate `KEY` làm mới cả list/overview/today/detail. */
 export const fanpageKeys = {
@@ -468,3 +472,47 @@ export const useSetFanpageTarget = (fanpageId: number) => {
         onSuccess: invalidate,
     });
 };
+
+// ── Team nhân sự (Team A, B, C...) ──
+const EMPTY_TEAMS: FanpageTeam[] = [];
+const EMPTY_TEAM_USERS: FanpageTeamUserOption[] = [];
+
+export const useFanpageTeams = (enabled = true) => {
+    const { data, isLoading } = useQuery({ queryKey: TEAM_KEY, queryFn: fanpagesApi.listTeams, enabled, staleTime: 60 * 1000 });
+    return { teams: data ?? EMPTY_TEAMS, isLoading };
+};
+
+export const useFanpageTeamUserOptions = (enabled = true) => {
+    const { data, isLoading } = useQuery({ queryKey: [...TEAM_KEY, 'user-options'], queryFn: fanpagesApi.teamUserOptions, enabled, staleTime: 30 * 1000 });
+    return { users: data ?? EMPTY_TEAM_USERS, isLoading };
+};
+
+/** Đổi team làm đổi cột Team ở danh sách Page + khối so sánh team -> làm mới cả `fanpages`. */
+function useInvalidateTeams() {
+    const qc = useQueryClient();
+    return () => Promise.all([qc.invalidateQueries({ queryKey: TEAM_KEY }), qc.invalidateQueries({ queryKey: KEY })]);
+}
+
+export const useCreateFanpageTeam = () => {
+    const invalidate = useInvalidateTeams();
+    return useMutation({ mutationFn: (data: FanpageTeamPayload & { name: string; memberIds: number[] }) => fanpagesApi.createTeam(data), onSuccess: invalidate });
+};
+
+export const useUpdateFanpageTeam = () => {
+    const invalidate = useInvalidateTeams();
+    return useMutation({ mutationFn: ({ id, data }: { id: number; data: FanpageTeamPayload }) => fanpagesApi.updateTeam(id, data), onSuccess: invalidate });
+};
+
+export const useDeleteFanpageTeam = () => {
+    const invalidate = useInvalidateTeams();
+    return useMutation({ mutationFn: (id: number) => fanpagesApi.deleteTeam(id), onSuccess: invalidate });
+};
+
+export const useFanpageStatsTeams = (params: StatsRange, enabled = true) =>
+    useQuery({
+        queryKey: fanpageKeys.stats('teams', params),
+        queryFn: () => fanpagesApi.statsTeams(params),
+        enabled,
+        staleTime: 60 * 1000,
+        placeholderData: keepPreviousData,
+    });

@@ -40,6 +40,9 @@ import { FanpageRemindersService } from './fanpage-reminders.service';
 import { FanpageRankingsService } from './fanpage-rankings.service';
 import { FanpageExportService } from './fanpage-export.service';
 import { FanpagesCronController } from './fanpages-cron.controller';
+import { FanpageTeamsService } from './fanpage-teams.service';
+import { FanpageTeam } from '../../database/entities/fanpage-team.entity';
+import { FanpageTeamMember } from '../../database/entities/fanpage-team-member.entity';
 import {
   FanpagesController,
   FanpageStatsController,
@@ -49,12 +52,13 @@ import {
   FanpageLeadsController,
   FanpagePlatformsController,
   FanpageHealthStatusesController,
+  FanpageTeamsController,
 } from './fanpages.controller';
 
 // PermissionsModule (@Global) và AuditModule cung cấp PermissionsService/AuditService như ở UtmsModule.
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Fanpage, FanpagePlatform, FanpagePost, FanpageNote, FanpageHealthStatus, FanpageMetricSnapshot, FanpageTarget, FanpageUtm, Customer, Deposit, MediaSource, Setting, AuditLog, User, FanpageActivityLog]),
+    TypeOrmModule.forFeature([Fanpage, FanpagePlatform, FanpagePost, FanpageNote, FanpageHealthStatus, FanpageTeam, FanpageTeamMember, FanpageMetricSnapshot, FanpageTarget, FanpageUtm, Customer, Deposit, MediaSource, Setting, AuditLog, User, FanpageActivityLog]),
     UtmsModule, // UtmsService.usabilityFor + UtmCustomersService (không vòng: UtmsService chỉ import HÀM thuần của fanpages/helpers)
     UiVisibilityModule,
     CustomersModule, // GĐ5b: tạo Lead qua CustomersService.create (không nhân đôi luật tạo khách)
@@ -69,6 +73,7 @@ import {
     FanpageLeadsController, // sau FanpagesController (xem chú thích ở controller)
     FanpagePlatformsController,
     FanpageHealthStatusesController,
+    FanpageTeamsController,
     FanpagesCronController,
   ],
   providers: [
@@ -93,6 +98,7 @@ import {
     FanpageRankingsService,
     FanpageExportService,
     FanpageActivityService,
+    FanpageTeamsService,
   ],
   // SidebarBadgesService đếm badge "cần đăng bài" bằng đúng nguồn của tab Hôm nay (X2/X16).
   exports: [FanpageTodayService, FanpageActivityService],

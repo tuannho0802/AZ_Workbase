@@ -64,3 +64,20 @@ describe('GĐ6 - quyền khai báo (B4, B5, A4, E5a)', () => {
         expect(m).toContain("'fanpage_post_types.manage'");
     });
 });
+
+describe('Team Fanpage - quyền', () => {
+    const k = (C: { prototype: unknown }, n: string) => Reflect.getMetadata('permission', (C.prototype as Record<string, object>)[n]);
+    it('xem team = fanpages.view; phân team / thêm / sửa / xoá = fanpage_teams.manage (mặc định chỉ Admin); so sánh team = fanpage_stats.view', () => {
+        const C = (controllers as Record<string, { prototype: unknown }>).FanpageTeamsController;
+        expect(k(C, 'findAll')).toBe('fanpages.view');
+        for (const n of ['userOptions', 'create', 'update', 'remove']) expect(k(C, n)).toBe('fanpage_teams.manage');
+        expect(k(FanpageStatsController, 'teams')).toBe('fanpage_stats.view');
+        const dir = path.resolve(__dirname, '../../database/migrations');
+        const m = fs.readdirSync(dir).filter((n) => /CreateFanpageTeams/.test(n)).map((n) => fs.readFileSync(path.join(dir, n), 'utf8')).join('\n');
+        // Chỉ seed cho role admin.
+        expect(m).toContain("WHERE r.code = 'admin'");
+        expect(m).not.toMatch(/r\.code = '(assistant|manager|employee)'/);
+        expect(m).toContain("('Team A'");
+        expect(m).toContain('UQ_fanpage_team_members_user');
+    });
+});

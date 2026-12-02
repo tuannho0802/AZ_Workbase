@@ -20,6 +20,8 @@ import { FanpageActivityService } from './fanpage-activity.service';
 import { FanpageTodayService } from './fanpage-today.service';
 import { CreateFanpageDto, UpdateFanpageDto, FanpageQueryDto } from './dto/fanpage.dto';
 import { FanpageNoteDto, FanpageLeadDto, FanpageLeadsQueryDto, UpdateFanpagePostNoteDto } from './dto/fanpage-post.dto';
+import { CreateFanpageTeamDto, TeamStatsQueryDto, UpdateFanpageTeamDto } from './dto/fanpage-team.dto';
+import { FanpageTeamsService } from './fanpage-teams.service';
 import { FanpageLeadsService } from './fanpage-leads.service';
 import { CreateFanpagePlatformDto, UpdateFanpagePlatformDto } from './dto/fanpage-platform.dto';
 import { CreateFanpageHealthStatusDto, UpdateFanpageHealthStatusDto } from './dto/fanpage-health-status.dto';
@@ -194,6 +196,13 @@ export class FanpageStatsController {
   @ApiOperation({ summary: 'Xếp hạng đóng góp (B5, PLAN 3.8): chỉ người phụ trách Page có đóng góp dữ liệu; hạng tính trong tập người xem được thấy' })
   rankingsReport(@Query() query: StatsRangeQueryDto, @GetUser() user: FanpageCaller) {
     return this.rankings.rankings(user, query);
+  }
+
+  @Get('teams')
+  @RequirePermission('fanpage_stats.view')
+  @ApiOperation({ summary: 'So sánh các Team: follower / % tăng trưởng, số bài kỳ này vs kỳ trước, lượt xem & tương tác, chuỗi follower theo tuần/tháng' })
+  teams(@Query() query: TeamStatsQueryDto, @GetUser() user: FanpageCaller) {
+    return this.service.teams(user, query);
   }
 
   @Get('growth')
@@ -456,5 +465,48 @@ export class FanpageHealthStatusesController {
   @ApiOperation({ summary: 'Mở khoá tình trạng' })
   unlock(@Param('id', ParseIntPipe) id: number, @GetUser() user: FanpageCaller) {
     return this.service.unlock(id, user.id);
+  }
+}
+
+@ApiTags('Fanpage - Team nhân sự')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, PermissionGuard)
+@Controller('fanpage-teams')
+export class FanpageTeamsController {
+  constructor(private readonly service: FanpageTeamsService) {}
+
+  @Get()
+  @RequirePermission('fanpages.view')
+  @ApiOperation({ summary: 'Danh sách Team (Team A, B, C...) kèm nhân sự và số Page (theo người phụ trách chính)' })
+  findAll() {
+    return this.service.list();
+  }
+
+  @Get('user-options')
+  @RequirePermission('fanpage_teams.manage')
+  @ApiOperation({ summary: 'Nhân sự đang hoạt động để phân vào team (kèm team hiện tại)' })
+  userOptions() {
+    return this.service.userOptions();
+  }
+
+  @Post()
+  @RequirePermission('fanpage_teams.manage')
+  @ApiOperation({ summary: 'Thêm team (ít nhất 1 nhân sự; người đang ở team khác được chuyển sang)' })
+  create(@Body() dto: CreateFanpageTeamDto, @GetUser() user: FanpageCaller) {
+    return this.service.create(dto, user.id);
+  }
+
+  @Patch(':id')
+  @RequirePermission('fanpage_teams.manage')
+  @ApiOperation({ summary: 'Sửa tên / màu / thứ tự / nhân sự của team (nhân sự: ít nhất 1)' })
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateFanpageTeamDto, @GetUser() user: FanpageCaller) {
+    return this.service.update(id, dto, user.id);
+  }
+
+  @Delete(':id')
+  @RequirePermission('fanpage_teams.manage')
+  @ApiOperation({ summary: 'Xoá team (nhân sự của team thành "chưa có team")' })
+  remove(@Param('id', ParseIntPipe) id: number, @GetUser() user: FanpageCaller) {
+    return this.service.remove(id, user.id);
   }
 }

@@ -72,6 +72,70 @@ export interface LatestMetric {
     deltaDays: number | null;
 }
 
+// ── Team nhân sự (Team A, B, C...) ──
+export interface FanpageTeamChip {
+    id: number;
+    name: string;
+    color: string;
+}
+
+export interface FanpageTeam extends FanpageTeamChip {
+    sortOrder: number;
+    members: Array<{ id: number; name: string; employeeCode: string | null }>;
+    /** Số Page (chưa lưu trữ) có người phụ trách chính thuộc team. */
+    pageCount: number;
+}
+
+export interface FanpageTeamUserOption {
+    id: number;
+    name: string;
+    employeeCode: string | null;
+    /** Team hiện tại (null = chưa vào team). */
+    teamId: number | null;
+}
+
+export interface FanpageTeamPayload {
+    name?: string;
+    color?: string;
+    sortOrder?: number;
+    /** Ít nhất 1 người; người đang ở team khác sẽ được chuyển sang. */
+    memberIds?: number[];
+}
+
+/** 1 dòng so sánh team (`GET /fanpages/stats/teams`). teamId = 0 là nhóm "Chưa có team". */
+export interface TeamCompareRow {
+    teamId: number;
+    name: string;
+    color: string;
+    members: number;
+    pages: number;
+    followers: number;
+    gain: number;
+    gainPct: number | null;
+    pagesWithGain: number;
+    posts: number;
+    postsPrev: number;
+    postsChangePct: number | null;
+    postsPerPage: number | null;
+    views: number;
+    likes: number;
+    comments: number;
+    shares: number;
+    viewsPerPost: number | null;
+    series: number[];
+    rank: number;
+}
+
+export interface TeamsStatsResponse {
+    from: string;
+    to: string;
+    prevFrom: string;
+    prevTo: string;
+    groupBy: 'week' | 'month';
+    buckets: string[];
+    teams: TeamCompareRow[];
+}
+
 export interface Fanpage {
     id: number;
     platformId: number;
@@ -103,6 +167,8 @@ export interface Fanpage {
     latestMetrics?: LatestMetric | null;
     /** UTM đang gắn (GĐ5) - BE đã che tên UTM hạn chế người xem không được dùng. */
     utms?: FanpageUtmChip[];
+    /** Team của người phụ trách CHÍNH (null = chưa vào team). Backend cũ không có. */
+    team?: FanpageTeamChip | null;
     health?: FanpageHealthBrief | null;
     healthStatusId?: number | null;
     healthNote?: string | null;
@@ -194,6 +260,8 @@ export interface FanpageFilters {
     healthStatusId?: number;
     /** Chỉ Page đang gắn UTM này (GĐ5). */
     utmId?: number;
+    /** Team của người phụ trách chính (0 = Page chưa có team). */
+    teamId?: number;
     cadence?: FanpageCadenceState;
     /** Mặc định BE = 'false' (ẩn Page đã lưu trữ). */
     archived?: 'false' | 'true' | 'all';
@@ -645,6 +713,25 @@ export const fanpagesApi = {
 
     statsOutcomeCustomers: async (params: OutcomeCustomersParams): Promise<OutcomeCustomersResponse> =>
         (await axiosInstance.get<OutcomeCustomersResponse>('/fanpages/stats/outcomes/customers', { params })).data,
+
+    statsTeams: async (params: StatsRange): Promise<TeamsStatsResponse> =>
+        (await axiosInstance.get<TeamsStatsResponse>('/fanpages/stats/teams', { params })).data,
+
+    // ── Team nhân sự ──
+    listTeams: async (): Promise<FanpageTeam[]> => (await axiosInstance.get<FanpageTeam[]>('/fanpage-teams')).data,
+
+    teamUserOptions: async (): Promise<FanpageTeamUserOption[]> =>
+        (await axiosInstance.get<FanpageTeamUserOption[]>('/fanpage-teams/user-options')).data,
+
+    createTeam: async (data: FanpageTeamPayload & { name: string; memberIds: number[] }): Promise<FanpageTeam> =>
+        (await axiosInstance.post<FanpageTeam>('/fanpage-teams', data)).data,
+
+    updateTeam: async (id: number, data: FanpageTeamPayload): Promise<FanpageTeam> =>
+        (await axiosInstance.patch<FanpageTeam>(`/fanpage-teams/${id}`, data)).data,
+
+    deleteTeam: async (id: number): Promise<void> => {
+        await axiosInstance.delete(`/fanpage-teams/${id}`);
+    },
 
     statsRankings: async (params: StatsRange): Promise<RankingsResponse> =>
         (await axiosInstance.get<RankingsResponse>('/fanpages/stats/rankings', { params })).data,

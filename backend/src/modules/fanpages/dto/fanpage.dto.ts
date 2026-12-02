@@ -135,6 +135,13 @@ export class FanpageQueryDto {
     @IsInt()
     healthStatusId?: number;
 
+    @ApiPropertyOptional({ description: 'Lọc theo Team của người phụ trách chính (0 = Page chưa có team)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    teamId?: number;
+
     @ApiPropertyOptional({ enum: ['paused', 'new', 'silent', 'at_risk', 'ok'], description: 'Lọc theo trạng thái nhịp đăng' })
     @IsOptional()
     @IsIn(['paused', 'new', 'silent', 'at_risk', 'ok'])

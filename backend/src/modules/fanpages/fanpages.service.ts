@@ -15,6 +15,7 @@ import { FanpageUtmChip, FanpageUtmsService } from './fanpage-utms.service';
 import { FanpageMetricsService } from './fanpage-metrics.service';
 import { LatestMetric } from './helpers/fanpage-metrics.helper';
 import { changedFields, FanpageActivityService } from './fanpage-activity.service';
+import { FanpageTeamsService, type TeamChip } from './fanpage-teams.service';
 
 export interface OwnerOption {
     id: number;
@@ -37,6 +38,8 @@ export type FanpageView = Omit<Fanpage, 'healthStatus'> &
         latestMetrics: LatestMetric | null;
         /** UTM đang gắn cho Page (GĐ5): chip Page chính / dùng chung; tên UTM hạn chế đã che nếu người xem không được dùng. */
         utms: FanpageUtmChip[];
+        /** Team của người phụ trách CHÍNH (null = người đó chưa vào team nào). */
+        team: TeamChip | null;
     };
 
 const isDuplicateKey = (err: unknown): boolean =>
@@ -86,6 +89,8 @@ export class FanpagesService {
         private readonly utmLinks: FanpageUtmsService,
         // Nhật ký cập nhật theo Page (tab "Nhật ký cập nhật"). @Optional để test cũ (new FanpagesService(...)) không phải sửa.
         @Optional() private readonly activity?: FanpageActivityService,
+        // Team nhân sự (Team A, B, C...) - @Optional để test cũ không phải dựng.
+        @Optional() private readonly teams?: FanpageTeamsService,
     ) { }
 
     // ───────────── Danh sách / chi tiết ─────────────
@@ -96,16 +101,21 @@ export class FanpagesService {
 
         // 1 nguồn scope + lọc SQL dùng chung với overview/today/stats/export (FanpageScopedQuery - PLAN 6.2, X3).
         // `cadence` cần số liệu bài nên lọc SAU khi tính insights (cùng nguồn `cadence.state` với thẻ KPI - X2).
-        const { cadence, ...sqlFilters } = q;
+        const { cadence, teamId, ...sqlFilters } = q;
         const pages = await this.scoped.load(user, scopes, sqlFilters);
-        const [insights, latest, utms] = await Promise.all([
+        const [insights, latest, utms, teamOf] = await Promise.all([
             this.insights.forPages(pages),
             this.metrics.latestFollowers(pages.map((p) => p.id)),
             this.utmLinks.chipsForPages(pages.map((p) => p.id), user),
+            this.teamMap(),
         ]);
 
-        let rows = pages.map((p) => this.present(p, user, scopes, insights.get(p.id) as PageInsights, latest.get(p.id) ?? null, utms.get(p.id) ?? []));
+        let rows = pages.map((p) =>
+            this.present(p, user, scopes, insights.get(p.id) as PageInsights, latest.get(p.id) ?? null, utms.get(p.id) ?? [], this.teamOfPage(p, teamOf)),
+        );
         if (cadence) rows = rows.filter((r) => r.cadence.state === cadence);
+        // Team = team của người phụ trách CHÍNH; teamId = 0 -> Page chưa có team.
+        if (teamId != null) rows = rows.filter((r) => (r.team?.id ?? 0) === teamId);
 
         return {
             data: rows,
@@ -129,22 +139,32 @@ export class FanpagesService {
         insights: PageInsights,
         latestMetrics: LatestMetric | null,
         utms: FanpageUtmChip[],
+        team: TeamChip | null = null,
     ): FanpageView {
         const { healthStatus, ...rest } = page;
         const health = healthStatus
             ? { id: healthStatus.id, name: healthStatus.name, color: healthStatus.color, isBlocking: healthStatus.isBlocking }
             : null;
-        return { ...rest, ...insights, health, latestMetrics, utms, flags: this.access.flagsFor(page, user.id, scopes) };
+        return { ...rest, ...insights, health, latestMetrics, utms, team, flags: this.access.flagsFor(page, user.id, scopes) };
     }
 
     /** Như `present` nhưng tự tính insights cho 1 Page (tạo/sửa/chi tiết/lưu trữ). */
     private async presentOne(page: Fanpage, user: FanpageCaller, scopes: FanpageScopes): Promise<FanpageView> {
-        const [insightMap, latest, utms] = await Promise.all([
+        const [insightMap, latest, utms, teamOf] = await Promise.all([
             this.insights.forPages([page]),
             this.metrics.latestFollowers([page.id]),
             this.utmLinks.chipsForPage(page.id, user),
+            this.teamMap(),
         ]);
-        return this.present(page, user, scopes, insightMap.get(page.id) as PageInsights, latest.get(page.id) ?? null, utms);
+        return this.present(page, user, scopes, insightMap.get(page.id) as PageInsights, latest.get(page.id) ?? null, utms, this.teamOfPage(page, teamOf));
+    }
+
+    private teamMap(): Promise<Map<number, TeamChip>> {
+        return this.teams ? this.teams.teamByUser() : Promise.resolve(new Map());
+    }
+
+    private teamOfPage(page: Fanpage, teamOf: Map<number, TeamChip>): TeamChip | null {
+        return page.ownerId != null ? (teamOf.get(page.ownerId) ?? null) : null;
     }
 
     // ───────────── Tạo / sửa / xoá ─────────────

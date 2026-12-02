@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { App, Badge, Button, Card, Dropdown, Empty, Grid, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { DeleteOutlined, DownloadOutlined, EditOutlined, EyeOutlined, InboxOutlined, LinkOutlined, MoreOutlined, PlusOutlined, SettingOutlined, UndoOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownloadOutlined, EditOutlined, EyeOutlined, InboxOutlined, LinkOutlined, MoreOutlined, PlusOutlined, SettingOutlined, TeamOutlined, UndoOutlined } from '@ant-design/icons';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { useUsableUtms } from '@/lib/hooks/useUtms';
@@ -13,6 +13,7 @@ import {
     useArchiveFanpage,
     useDeleteFanpage,
     useFanpageHealthStatuses,
+    useFanpageTeams,
     useFanpageOverview,
     useFanpageOwnerOptions,
     useFanpagePlatforms,
@@ -33,6 +34,7 @@ import { FanpageFormModal } from '@/components/fanpage/FanpageFormModal';
 import { FanpageBotScan } from '@/components/fanpage/FanpageBotScan';
 import { FanpageDetailDrawer } from '@/components/fanpage/FanpageDetailDrawer';
 import { FanpagePlatformsModal } from '@/components/fanpage/FanpagePlatformsModal';
+import { FanpageTeamsModal } from '@/components/fanpage/FanpageTeamsModal';
 import { FanpageHealthModal } from '@/components/fanpage/FanpageHealthModal';
 import { fanpageExportApi } from '@/lib/api/fanpage-export.api';
 import { sortOwnersPrimaryFirst } from '@/lib/utils/fanpageColors';
@@ -88,6 +90,9 @@ function FanpagePageContent() {
     const ownerId = asInt(searchParams.get('owner'));
     const healthStatusId = asInt(searchParams.get('health'));
     const utmId = asInt(searchParams.get('utm'));
+    // Team: id team, hoặc 'none' = Page chưa có team (gửi BE teamId=0).
+    const teamParam = searchParams.get('team');
+    const teamId = teamParam === 'none' ? 0 : asInt(teamParam);
 
     // Đồng bộ bộ lọc/tab lên URL: mở lại đúng chỗ, gửi link cho đồng nghiệp, nút Back không mất bộ lọc.
     const setParams = useCallback(
@@ -113,12 +118,13 @@ function FanpagePageContent() {
             ...(ownerId != null ? { ownerId } : {}),
             ...(healthStatusId != null ? { healthStatusId } : {}),
             ...(utmId != null ? { utmId } : {}),
+            ...(teamId != null ? { teamId } : {}),
             ...(kpi === 'silent' || kpi === 'at_risk' ? { cadence: kpi } : {}),
             ...(kpi === 'orphan' ? { orphan: 'true' as const } : {}),
             // Mặc định BE ẩn Page đã lưu trữ; tab "Đã lưu trữ" chỉ xem Page đã lưu trữ.
             ...(tab === 'archived' ? { archived: 'true' as const } : {}),
         }),
-        [debouncedSearch, platformId, ownerId, healthStatusId, utmId, kpi, tab],
+        [debouncedSearch, platformId, ownerId, healthStatusId, utmId, teamId, kpi, tab],
     );
 
     const listEnabled = canView && (tab === 'list' || tab === 'archived');
@@ -140,6 +146,7 @@ function FanpagePageContent() {
     const { overview, isLoading: overviewLoading } = useFanpageOverview(canView && tab !== 'archived');
     const { platforms } = useFanpagePlatforms(false, canView);
     const { statuses: healthStatuses } = useFanpageHealthStatuses(false, canView);
+    const { teams } = useFanpageTeams(canView);
     // Bộ lọc "Người phụ trách" chỉ có ý nghĩa khi xem được Page của người khác (scope view rộng).
     const showOwnerFilter = viewScope === 'all' || viewScope === 'department';
     const { owners } = useFanpageOwnerOptions(canView && showOwnerFilter);
@@ -150,6 +157,7 @@ function FanpagePageContent() {
     const [detailId, setDetailId] = useState<number | null>(null);
     const [platformsOpen, setPlatformsOpen] = useState(false);
     const [healthOpen, setHealthOpen] = useState(false);
+    const [teamsOpen, setTeamsOpen] = useState(false);
     const [exporting, setExporting] = useState(false);
 
     // Link từ thông báo nhắc việc: /fanpage?id=<id> -> mở Drawer. Đặt state ngay lúc render (derived, không qua effect),
@@ -237,6 +245,13 @@ function FanpagePageContent() {
                 {p.isOrphan && (
                     <Tooltip title="Không còn người phụ trách đang hoạt động">
                         <Tag color="warning">Chưa có người chăm</Tag>
+                    </Tooltip>
+                )}
+                {p.team && (
+                    <Tooltip title="Team của người phụ trách chính">
+                        <Tag color={p.team.color} variant="outlined" style={{ marginTop: 2 }}>
+                            {p.team.name}
+                        </Tag>
                     </Tooltip>
                 )}
             </span>
@@ -386,6 +401,16 @@ function FanpagePageContent() {
                     options: healthStatuses.map((h) => ({ value: h.id, label: <Tag color={h.color}>{h.name}</Tag>, searchText: h.name })),
                 },
                 {
+                    key: 'team',
+                    placeholder: 'Team',
+                    value: teamId == null ? undefined : teamId === 0 ? -1 : teamId,
+                    onChange: (v: number | undefined) => setParams({ team: v == null ? undefined : v === -1 ? 'none' : v }),
+                    options: [
+                        ...teams.map((t) => ({ value: t.id, label: <Tag color={t.color}>{t.name}</Tag>, searchText: t.name })),
+                        { value: -1, label: <Tag>Chưa có team</Tag>, searchText: 'Chưa có team' },
+                    ],
+                },
+                {
                     key: 'utm',
                     placeholder: 'UTM',
                     value: utmId,
@@ -404,6 +429,11 @@ function FanpagePageContent() {
                     Quản lý Fanpage
                 </Title>
                 <Space wrap>
+                    {can('fanpage_teams.manage') && (
+                        <Button icon={<TeamOutlined />} onClick={() => setTeamsOpen(true)}>
+                            Team
+                        </Button>
+                    )}
                     {can('fanpage_platforms.manage') && (
                         <Button icon={<SettingOutlined />} onClick={() => setPlatformsOpen(true)}>
                             Nền tảng
@@ -483,6 +513,7 @@ function FanpagePageContent() {
             <FanpageDetailDrawer fanpageId={detailId} onClose={() => setDetailId(null)} onEdit={(page) => setFormState({ open: true, page })} />
             <FanpagePlatformsModal open={platformsOpen} onClose={() => setPlatformsOpen(false)} />
             <FanpageHealthModal open={healthOpen} onClose={() => setHealthOpen(false)} />
+            <FanpageTeamsModal open={teamsOpen} onClose={() => setTeamsOpen(false)} />
         </div>
     );
 }

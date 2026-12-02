@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { FanpagePost } from '../../database/entities/fanpage-post.entity';
@@ -24,6 +24,10 @@ import {
     windowGain,
 } from './helpers/fanpage-metrics.helper';
 import { addDays } from '../utms/helpers/utm-stats.helper';
+import { TeamStatsQueryDto } from './dto/fanpage-team.dto';
+import { FanpageTeamsService } from './fanpage-teams.service';
+import { daysBetween } from './helpers/fanpage-cadence.helper';
+import { TeamCompareRow, compareTeams } from './helpers/fanpage-teams.helper';
 
 const chunk = <T>(arr: T[], size: number): T[][] => {
     const out: T[][] = [];
@@ -46,6 +50,17 @@ export interface GrowthResponse {
     pageRows: Array<{ id: number; name: string; followers: number; latestDate: string; gain: number; baselineDate: string }>;
     /** Danh sách Page để chọn so sánh trên chart. */
     pages: Array<{ id: number; name: string }>;
+}
+
+export interface TeamsStatsResponse {
+    from: string;
+    to: string;
+    /** Kỳ trước cùng độ dài (để so sánh số bài). */
+    prevFrom: string;
+    prevTo: string;
+    groupBy: GrowthGroupBy;
+    buckets: string[];
+    teams: TeamCompareRow[];
 }
 
 export interface PostsStatsResponse {
@@ -98,6 +113,8 @@ export class FanpageStatsService {
         private readonly access: FanpageAccessService,
         private readonly scoped: FanpageScopedQuery,
         private readonly metrics: FanpageMetricsService,
+        // @Optional để test cũ không phải dựng.
+        @Optional() private readonly teamsService?: FanpageTeamsService,
     ) { }
 
     private range(q: StatsRangeQueryDto): { from: string; to: string } {
@@ -150,6 +167,76 @@ export class FanpageStatsService {
             pageRows,
             pages: pages.map((p) => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')),
         };
+    }
+
+    /**
+     * `GET /fanpages/stats/teams` - SO SÁNH CÁC TEAM trong kỳ: follower cuối kỳ / tăng / % tăng, số bài kỳ này vs kỳ trước
+     * cùng độ dài, lượt xem / cảm xúc / bình luận / chia sẻ của bài, chuỗi follower theo tuần / tháng để vẽ biểu đồ.
+     * Phạm vi Page = `fanpage_stats.view` (giống các khối thống kê khác). Page thuộc team của người phụ trách CHÍNH.
+     */
+    async teams(user: FanpageCaller, q: TeamStatsQueryDto): Promise<TeamsStatsResponse> {
+        const { from, to } = this.range(q);
+        const groupBy = q.groupBy ?? pickGrowthGroupBy(from, to);
+        const span = daysBetween(from, to) + 1;
+        const prevTo = addDays(from, -1);
+        const prevFrom = addDays(from, -span);
+        const pages = await this.scopedPages(user);
+        const ids = pages.map((p) => p.id);
+
+        const [series, cur, prev, teams] = await Promise.all([
+            this.metrics.followerSeries(ids, from, to),
+            this.postAgg(ids, from, to),
+            this.postAgg(ids, prevFrom, prevTo),
+            this.teamsService ? this.teamsService.list() : Promise.resolve([]),
+        ]);
+        const userTeam = new Map<number, number>();
+        for (const t of teams) for (const m of t.members) userTeam.set(m.id, t.id);
+        const buckets = buildGrowthBuckets(from, to, groupBy);
+        const rows = compareTeams(
+            teams.map((t) => ({ id: t.id, name: t.name, color: t.color, sortOrder: t.sortOrder, memberCount: t.members.length })),
+            userTeam,
+            pages.map((p) => {
+                const c = cur.get(p.id);
+                return {
+                    id: p.id,
+                    ownerId: p.ownerId ?? null,
+                    followers: series.get(p.id) ?? [],
+                    posts: c?.posts ?? 0,
+                    postsPrev: prev.get(p.id)?.posts ?? 0,
+                    views: c?.views ?? 0,
+                    likes: c?.likes ?? 0,
+                    comments: c?.comments ?? 0,
+                    shares: c?.shares ?? 0,
+                };
+            }),
+            from,
+            to,
+            buckets,
+        );
+        return { from, to, prevFrom, prevTo, groupBy, buckets: buckets.map((b) => b.key), teams: rows };
+    }
+
+    /** Số bài + tổng lượt xem / tương tác theo Page, ngày đăng trong [from, to]. */
+    private async postAgg(ids: number[], from: string, to: string) {
+        const out = new Map<number, { posts: number; views: number; likes: number; comments: number; shares: number }>();
+        for (const batch of chunk(ids, FANPAGE_BATCH_SIZE)) {
+            const rows = await this.postRepo
+                .createQueryBuilder('p')
+                .select('p.fanpage_id', 'id')
+                .addSelect('COUNT(*)', 'posts')
+                .addSelect('COALESCE(SUM(p.views), 0)', 'views')
+                .addSelect('COALESCE(SUM(p.likes), 0)', 'likes')
+                .addSelect('COALESCE(SUM(p.comments), 0)', 'comments')
+                .addSelect('COALESCE(SUM(p.shares), 0)', 'shares')
+                .where('p.fanpage_id IN (:...ids)', { ids: batch })
+                .andWhere('p.posted_date BETWEEN :from AND :to', { from, to })
+                .groupBy('p.fanpage_id')
+                .getRawMany<Record<'id' | 'posts' | 'views' | 'likes' | 'comments' | 'shares', string | number>>();
+            for (const r of rows) {
+                out.set(Number(r.id), { posts: Number(r.posts), views: Number(r.views), likes: Number(r.likes), comments: Number(r.comments), shares: Number(r.shares) });
+            }
+        }
+        return out;
     }
 
     /** `GET /fanpages/stats/posts` - số bài theo tuần Thứ Hai-CN (bài không có ngày đăng KHÔNG tính - PLAN 3.3). */

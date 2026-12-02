@@ -42,6 +42,7 @@ Các tab và nút chỉ hiện khi bạn có quyền tương ứng:
 | Khối **Xếp hạng đóng góp** | `fanpage_rankings.view` | Admin, Assistant, Manager (Employee không có) |
 | Cột **Tiền nạp** trong thống kê | `fanpage_revenue.view` (và thêm điều kiện ở mục *Quy tắc*) | Admin, Assistant, Manager |
 | Nút **Xuất Excel** | `fanpages.export` | Cả 4 vai trò |
+| Nút **Team** (phân nhân sự vào Team A, B, C...) | `fanpage_teams.manage` | Chỉ Admin |
 | Nút **Nền tảng** / **Tình trạng** | `fanpage_platforms.manage` / `fanpage_statuses.manage` | Admin, Assistant |
 | Nút **Thêm Page** | `fanpages.create` | Cả 4 vai trò |
 
@@ -113,6 +114,19 @@ Chọn kỳ **30 ngày**, **90 ngày** hoặc **12 tháng** ở đầu tab. Mỗ
 - **Top bài**: các bài có nhiều **lượt xem** nhất (chỉ tính bài đã nhập lượt xem).
 - **Page → Khách & Tiền nạp**: xem mục bên dưới.
 - **Xếp hạng đóng góp**: chỉ hiện khi bạn có quyền xem xếp hạng.
+
+#### So sánh Team
+
+Bảng và biểu đồ so sánh các **Team** (Team A, B, C...) trong kỳ đang chọn:
+
+- **Tăng trưởng follower** của từng team (số tăng và **%** so với đầu kỳ), xếp hạng theo số tăng — team dẫn đầu có biểu tượng cúp.
+- **Số bài** kỳ này so với **kỳ trước cùng độ dài** (kèm % tăng/giảm), **bài / Page**, **lượt xem**, **xem / bài**, **cảm xúc · bình luận · chia sẻ**.
+- Biểu đồ **Follower theo thời gian** (mỗi team một đường) hoặc **Bài & tương tác** (cột).
+- Page thuộc team của **người phụ trách chính**. Page của người chưa được phân team nằm ở nhóm **Chưa có team**.
+
+### Team nhân sự
+
+Admin bấm nút **Team** ở đầu trang để phân nhân sự: mỗi team (mặc định có sẵn **Team A, Team B, Team C**) cần **ít nhất 1 người**, mỗi người chỉ ở **1 team**. Chọn người đang ở team khác nghĩa là chuyển người đó sang; hệ thống không cho chuyển nếu team cũ sẽ không còn ai. Có thể đổi tên, màu, thêm hoặc xoá team (xoá team không ảnh hưởng Page hay số liệu). Ở danh sách Page, thẻ team hiện dưới người phụ trách và có bộ lọc **Team**.
 
 #### Page → Khách & Tiền nạp
 

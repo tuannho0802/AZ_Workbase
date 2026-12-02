@@ -10,6 +10,7 @@ import { useFanpageStatsGrowth, useFanpageStatsPosts, useFanpageStatsTopPosts } 
 import { fmtNum } from '@/lib/utils/fanpageMetrics';
 import { FanpageOutcomesCard } from './FanpageOutcomesCard';
 import { FanpageRankingsCard } from './FanpageRankingsCard';
+import { FanpageTeamCompareCard } from './FanpageTeamCompareCard';
 import { PostTitle } from './PostTitle';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 
@@ -88,7 +89,7 @@ export function FanpageStatsTab({ enabled, onOpenDetail }: Props) {
         <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
             <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
                 <Segmented value={range} onChange={(v) => setRange(v as RangeKey)} options={RANGES} />
-                <Text type="secondary">Số liệu follower do nhân viên nhập tay · tuần tính Thứ Hai–Chủ Nhật</Text>
+                <Text type="secondary">Số liệu follower do bot quét Facebook · tuần tính Thứ Hai–Chủ Nhật</Text>
             </Space>
 
             <Card size="small" title="Tăng trưởng follower">
@@ -163,6 +164,8 @@ export function FanpageStatsTab({ enabled, onOpenDetail }: Props) {
                     </Space>
                 )}
             </Card>
+
+            <FanpageTeamCompareCard params={params} enabled={enabled} />
 
             <FanpageOutcomesCard params={params} enabled={enabled} onOpenDetail={onOpenDetail} />
 
