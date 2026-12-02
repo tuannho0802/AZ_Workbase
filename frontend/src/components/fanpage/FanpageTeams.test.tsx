@@ -17,8 +17,10 @@ vi.mock('@/lib/hooks/useFanpages', () => ({
     useFanpageTeamUserOptions: () => ({
         isLoading: false,
         users: [
-            { id: 10, name: 'An', employeeCode: 'NV1', teamId: 1 },
-            { id: 11, name: 'Bình', employeeCode: 'NV2', teamId: null },
+            { id: 10, name: 'An', employeeCode: 'NV1', teamId: 1, pageCount: 2, ownsPage: true },
+            { id: 11, name: 'Bình', employeeCode: 'NV2', teamId: null, pageCount: 1, ownsPage: true },
+            // Thành viên cũ của team khác, không còn phụ trách chính Page nào -> không được chọn mới.
+            { id: 12, name: 'Cường', employeeCode: 'NV3', teamId: 2, pageCount: 0, ownsPage: false },
         ],
     }),
     useCreateFanpageTeam: () => createMut,
@@ -70,6 +72,22 @@ describe('FanpageTeamsModal', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Thêm team' }));
         await new Promise((r) => setTimeout(r, 50));
         expect(createMut.mutateAsync).not.toHaveBeenCalled();
+    });
+});
+
+describe('FanpageTeamsModal - chỉ người phụ trách chính Page', () => {
+    it('gợi ý hiện OwnerTag + số Page; người không còn phụ trách Page không có trong gợi ý', async () => {
+        render(
+            <App>
+                <FanpageTeamsModal open onClose={() => {}} />
+            </App>,
+        );
+        const selects = await screen.findAllByRole('combobox');
+        fireEvent.mouseDown(selects[1]); // ô chọn của Team B (đang trống)
+        expect(await screen.findByText('NV2 · 1 Page')).toBeInTheDocument();
+        expect(screen.getByText('NV1 · 2 Page')).toBeInTheDocument();
+        expect(screen.getByText('(đang ở Team A)')).toBeInTheDocument();
+        expect(screen.queryByText(/NV3/)).toBeNull();
     });
 });
 

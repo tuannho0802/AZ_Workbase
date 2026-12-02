@@ -92,6 +92,10 @@ export interface FanpageTeamUserOption {
     employeeCode: string | null;
     /** Team hiện tại (null = chưa vào team). */
     teamId: number | null;
+    /** Số Page (chưa lưu trữ) đang là người phụ trách CHÍNH. */
+    pageCount?: number;
+    /** false = thành viên cũ không còn phụ trách chính Page nào (chỉ để hiển thị, không chọn mới được). */
+    ownsPage?: boolean;
 }
 
 export interface FanpageTeamPayload {

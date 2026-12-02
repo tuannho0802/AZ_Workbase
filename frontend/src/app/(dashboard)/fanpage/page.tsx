@@ -34,6 +34,7 @@ import { FanpageFormModal } from '@/components/fanpage/FanpageFormModal';
 import { FanpageBotScan } from '@/components/fanpage/FanpageBotScan';
 import { FanpageDetailDrawer } from '@/components/fanpage/FanpageDetailDrawer';
 import { FanpagePlatformsModal } from '@/components/fanpage/FanpagePlatformsModal';
+import { TeamTag } from '@/components/fanpage/TeamTag';
 import { FanpageTeamsModal } from '@/components/fanpage/FanpageTeamsModal';
 import { FanpageHealthModal } from '@/components/fanpage/FanpageHealthModal';
 import { fanpageExportApi } from '@/lib/api/fanpage-export.api';
@@ -249,9 +250,9 @@ function FanpagePageContent() {
                 )}
                 {p.team && (
                     <Tooltip title="Team của người phụ trách chính">
-                        <Tag color={p.team.color} variant="outlined" style={{ marginTop: 2 }}>
-                            {p.team.name}
-                        </Tag>
+                        <span>
+                            <TeamTag team={p.team} style={{ marginTop: 2 }} />
+                        </span>
                     </Tooltip>
                 )}
             </span>
@@ -406,8 +407,8 @@ function FanpagePageContent() {
                     value: teamId == null ? undefined : teamId === 0 ? -1 : teamId,
                     onChange: (v: number | undefined) => setParams({ team: v == null ? undefined : v === -1 ? 'none' : v }),
                     options: [
-                        ...teams.map((t) => ({ value: t.id, label: <Tag color={t.color}>{t.name}</Tag>, searchText: t.name })),
-                        { value: -1, label: <Tag>Chưa có team</Tag>, searchText: 'Chưa có team' },
+                        ...teams.map((t) => ({ value: t.id, label: <TeamTag team={t} />, searchText: t.name })),
+                        { value: -1, label: <TeamTag team={null} />, searchText: 'Chưa có team' },
                     ],
                 },
                 {

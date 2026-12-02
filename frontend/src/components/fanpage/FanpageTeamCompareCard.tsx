@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Alert, Card, Empty, Segmented, Skeleton, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Card, Empty, Segmented, Skeleton, Space, Table, Tooltip, Typography } from 'antd';
 import { TrophyOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
@@ -9,6 +9,7 @@ import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContai
 import type { StatsRange, TeamCompareRow } from '@/lib/api/fanpages.api';
 import { useFanpageStatsTeams } from '@/lib/hooks/useFanpages';
 import { fmtNum } from '@/lib/utils/fanpageMetrics';
+import { TeamTag } from './TeamTag';
 
 const { Text } = Typography;
 
@@ -63,7 +64,7 @@ export function FanpageTeamCompareCard({ params, enabled }: { params: StatsRange
             width: 150,
             render: (_: unknown, t) => (
                 <Space orientation="vertical" size={0}>
-                    <Tag color={t.color}>{t.name}</Tag>
+                    <TeamTag team={t.teamId === 0 ? null : t} />
                     <Text type="secondary" style={{ fontSize: 12 }}>
                         {t.teamId === 0 ? 'người chưa phân team' : `${t.members} người`} · {t.pages} Page
                     </Text>

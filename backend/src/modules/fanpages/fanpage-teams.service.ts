@@ -97,20 +97,47 @@ export class FanpageTeamsService {
     }));
   }
 
-  /** Nhân sự đang hoạt động để chọn vào team (kèm team hiện tại). Chỉ người có `fanpage_teams.manage`. */
+  /**
+   * Số Page (chưa lưu trữ) mà mỗi người đang là người phụ trách CHÍNH (`fanpages.owner_id`).
+   * Chỉ những người này mới được phân vào team (người không phụ trách chính Page nào không ảnh hưởng thống kê team).
+   */
+  private async primaryOwnerPageCounts(): Promise<Map<number, number>> {
+    const rows = await this.fanpageRepo
+      .createQueryBuilder('f')
+      .select('f.owner_id', 'userId')
+      .addSelect('COUNT(*)', 'c')
+      .where('f.archived_at IS NULL')
+      .andWhere('f.owner_id IS NOT NULL')
+      .groupBy('f.owner_id')
+      .getRawMany<{ userId: number | string; c: number | string }>();
+    return new Map(rows.map((r) => [Number(r.userId), Number(r.c)]));
+  }
+
+  /**
+   * Nhân sự để chọn vào team: CHỈ người đang hoạt động và là người phụ trách CHÍNH của ít nhất 1 Page (chưa lưu trữ),
+   * kèm số Page + team hiện tại. Thành viên hiện có của các team vẫn được trả (cờ `ownsPage=false`) để ô chọn hiển thị đúng
+   * tên dù họ không còn phụ trách chính Page nào. Chỉ người có `fanpage_teams.manage`.
+   */
   async userOptions() {
+    const [counts, members] = await Promise.all([
+      this.primaryOwnerPageCounts(),
+      this.memberRepo.find(),
+    ]);
+    const teamOf = new Map(members.map((m) => [m.userId, m.teamId]));
+    const ids = [...new Set([...counts.keys(), ...teamOf.keys()])];
+    if (!ids.length) return [];
     const users = await this.userRepo.find({
-      where: { isActive: true },
+      where: { id: In(ids), isActive: true },
       select: ['id', 'name', 'employeeCode'],
       order: { name: 'ASC' },
     });
-    const members = await this.memberRepo.find();
-    const teamOf = new Map(members.map((m) => [m.userId, m.teamId]));
     return users.map((u) => ({
       id: u.id,
       name: u.name,
       employeeCode: u.employeeCode ?? null,
       teamId: teamOf.get(u.id) ?? null,
+      pageCount: counts.get(u.id) ?? 0,
+      ownsPage: (counts.get(u.id) ?? 0) > 0,
     }));
   }
 
@@ -245,6 +272,24 @@ export class FanpageTeamsService {
       );
 
     const current = await repo.find();
+    // Người MỚI vào team phải đang phụ trách chính ít nhất 1 Page; người đã ở chính team này được giữ lại.
+    const counts = await this.primaryOwnerPageCounts();
+    const notOwner = ids.filter(
+      (id) =>
+        !counts.has(id) &&
+        !current.some((m) => m.teamId === teamId && m.userId === id),
+    );
+    if (notOwner.length) {
+      const names = (
+        await this.userRepo.find({
+          where: { id: In(notOwner) },
+          select: ['name'],
+        })
+      ).map((u) => u.name);
+      throw new BadRequestException(
+        `${names.join(', ')} không phụ trách chính Page nào nên không phân vào team được.`,
+      );
+    }
     const empty = teamsLeftEmpty(current, teamId, ids);
     if (empty.length) {
       const names = (

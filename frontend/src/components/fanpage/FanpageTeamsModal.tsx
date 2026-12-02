@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, App, Button, Card, ColorPicker, Empty, Input, Modal, Popconfirm, Select, Space, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, ColorPicker, Empty, Input, Modal, Popconfirm, Select, Space, Typography } from 'antd';
 import { DeleteOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import type { FanpageTeam, FanpageTeamUserOption } from '@/lib/api/fanpages.api';
 import {
@@ -12,6 +12,8 @@ import {
     useUpdateFanpageTeam,
 } from '@/lib/hooks/useFanpages';
 import { toastApiError } from '@/lib/utils/error-message.util';
+import { OwnerTag } from './OwnerTag';
+import { TeamTag } from './TeamTag';
 
 const { Text } = Typography;
 const PALETTE = ['#1677ff', '#52c41a', '#fa8c16', '#eb2f96', '#722ed1', '#13c2c2', '#fadb14', '#f5222d'];
@@ -33,7 +35,10 @@ const dropDraft = (d: Record<number, Draft>, id: number) => Object.fromEntries(O
 
 const sameIds = (a: number[], b: number[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 
-/** Ô chọn nhân sự: hiện team hiện tại của từng người (chọn người đang ở team khác = chuyển sang team này). */
+/**
+ * Ô chọn nhân sự: CHỈ người đang phụ trách CHÍNH ít nhất 1 Page (BE lọc sẵn) - hiển thị bằng `OwnerTag` (màu ổn định theo
+ * người, giống cột Người phụ trách ở danh sách Page). Gợi ý kèm mã NV, số Page và team hiện tại (chọn = chuyển sang team này).
+ */
 function MemberSelect({
     value,
     onChange,
@@ -50,6 +55,7 @@ function MemberSelect({
     loading?: boolean;
 }) {
     const teamName = new Map(teams.map((t) => [t.id, t.name]));
+    const byId = new Map(users.map((u) => [u.id, u]));
     return (
         <Select
             mode="multiple"
@@ -57,26 +63,54 @@ function MemberSelect({
             showSearch
             loading={loading}
             style={{ width: '100%' }}
-            placeholder="Chọn nhân sự (ít nhất 1 người)"
+            placeholder="Chọn người phụ trách chính Page (ít nhất 1 người)"
+            notFoundContent="Không có nhân sự nào đang phụ trách chính Page"
             value={value}
             onChange={onChange}
             optionFilterProp="searchText"
             maxTagCount="responsive"
             status={value.length === 0 ? 'warning' : undefined}
-            options={users.map((u) => {
-                const other = u.teamId != null && u.teamId !== teamId ? teamName.get(u.teamId) : null;
-                return {
-                    value: u.id,
-                    searchText: `${u.name} ${u.employeeCode ?? ''}`,
-                    label: (
-                        <span>
-                            {u.name}
-                            {u.employeeCode ? <Text type="secondary"> · {u.employeeCode}</Text> : null}
-                            {other ? <Text type="warning"> (đang ở {other})</Text> : null}
-                        </span>
-                    ),
-                };
-            })}
+            tagRender={({ value: v, closable, onClose }) => {
+                const id = Number(v);
+                const u = byId.get(id);
+                return (
+                    <OwnerTag
+                        user={{ id, name: u?.name ?? `#${id}` }}
+                        closable={closable}
+                        onClose={onClose}
+                        onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                        }}
+                        style={{ marginBlock: 2 }}
+                    />
+                );
+            }}
+            options={users
+                // Người không còn phụ trách chính Page nào: chỉ hiện nếu ĐANG ở team này (để bỏ ra được), không chọn mới.
+                .filter((u) => u.ownsPage !== false || value.includes(u.id))
+                .map((u) => {
+                    const other = u.teamId != null && u.teamId !== teamId ? teamName.get(u.teamId) : null;
+                    return {
+                        value: u.id,
+                        disabled: u.ownsPage === false && !value.includes(u.id),
+                        searchText: `${u.name} ${u.employeeCode ?? ''}`,
+                        label: (
+                            <Space size={4} wrap={false}>
+                                <OwnerTag user={u} />
+                                <Text type="secondary" style={{ fontSize: 12 }}>
+                                    {u.employeeCode ? `${u.employeeCode} · ` : ''}
+                                    {u.ownsPage === false ? 'không còn phụ trách Page' : `${u.pageCount ?? 0} Page`}
+                                </Text>
+                                {other ? (
+                                    <Text type="warning" style={{ fontSize: 12 }}>
+                                        (đang ở {other})
+                                    </Text>
+                                ) : null}
+                            </Space>
+                        ),
+                    };
+                })}
         />
     );
 }
@@ -156,8 +190,8 @@ export function FanpageTeamsModal({ open, onClose }: Props) {
         >
             <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
                 <Text type="secondary">
-                    Mỗi nhân sự chỉ thuộc 1 team, mỗi team cần ít nhất 1 người. Page thuộc team của <b>người phụ trách chính</b>. Chọn người đang ở team
-                    khác = chuyển người đó sang team này.
+                    Chỉ phân được nhân sự đang là <b>người phụ trách chính</b> của ít nhất 1 Page (Page thuộc team của người phụ trách chính). Mỗi
+                    người chỉ ở 1 team, mỗi team cần ít nhất 1 người. Chọn người đang ở team khác = chuyển người đó sang team này.
                 </Text>
                 {emptyTeams.length > 0 && (
                     <Alert
@@ -190,8 +224,10 @@ export function FanpageTeamsModal({ open, onClose }: Props) {
                                         onChange={(e) => setDraft(t, { name: e.target.value })}
                                         aria-label={`Tên ${t.name}`}
                                     />
-                                    <Tag>{t.members.length} người</Tag>
-                                    <Tag>{t.pageCount} Page</Tag>
+                                    <TeamTag team={{ name: d.name.trim() || t.name, color: d.color }} />
+                                    <Text type="secondary" style={{ fontSize: 12 }}>
+                                        {t.members.length} người · {t.pageCount} Page
+                                    </Text>
                                 </Space>
                             }
                             extra={

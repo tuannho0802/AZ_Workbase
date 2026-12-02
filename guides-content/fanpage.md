@@ -126,7 +126,7 @@ Bảng và biểu đồ so sánh các **Team** (Team A, B, C...) trong kỳ đan
 
 ### Team nhân sự
 
-Admin bấm nút **Team** ở đầu trang để phân nhân sự: mỗi team (mặc định có sẵn **Team A, Team B, Team C**) cần **ít nhất 1 người**, mỗi người chỉ ở **1 team**. Chọn người đang ở team khác nghĩa là chuyển người đó sang; hệ thống không cho chuyển nếu team cũ sẽ không còn ai. Có thể đổi tên, màu, thêm hoặc xoá team (xoá team không ảnh hưởng Page hay số liệu). Ở danh sách Page, thẻ team hiện dưới người phụ trách và có bộ lọc **Team**.
+Admin bấm nút **Team** ở đầu trang để phân nhân sự. Chỉ chọn được người đang là **người phụ trách chính** của ít nhất 1 Page (người không phụ trách Page nào không có trong danh sách). Mỗi team (mặc định có sẵn **Team A, Team B, Team C**) cần **ít nhất 1 người**, mỗi người chỉ ở **1 team**. Chọn người đang ở team khác nghĩa là chuyển người đó sang; hệ thống không cho chuyển nếu team cũ sẽ không còn ai. Có thể đổi tên, màu, thêm hoặc xoá team (xoá team không ảnh hưởng Page hay số liệu). Ở danh sách Page, thẻ team hiện dưới người phụ trách và có bộ lọc **Team**.
 
 #### Page → Khách & Tiền nạp
 
