@@ -37,3 +37,25 @@ export function botRunTypeLabel(r: { mode: BotScanMode; date?: string; dates?: s
   if (r.mode === 'backfill') return `Quét bù số liệu reel ngày ${r.date ? dmy(r.date) : days}`;
   return days ? `Quét bù ngày đã chốt: ${days}` : 'Quét bù ngày đã chốt (không còn ngày thiếu)';
 }
+
+/** "2026-12-01" ± n ngày (lịch thuần, không dính múi giờ). */
+export const addDaysKpi = (d: string, n: number) => {
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, day + n)).toISOString().slice(0, 10);
+};
+
+/**
+ * Khoảng ngày được chọn ở bộ lọc ngày: từ ngày CÓ dữ liệu đầu tiên tới ngày KPI hiện tại.
+ * Chưa có dữ liệu nào -> chỉ ngày hiện tại. Backend cũ thiếu `firstDate` -> lấy ngày cũ nhất trong danh sách.
+ */
+export function kpiDateBounds(info: { currentKpiDate: string; firstDate?: string | null; dates: { date: string }[] }) {
+  const oldest = info.dates.length ? info.dates.reduce((a, d) => (d.date < a ? d.date : a), info.dates[0].date) : null;
+  const min = info.firstDate ?? oldest ?? info.currentKpiDate;
+  return { min: min > info.currentKpiDate ? info.currentKpiDate : min, max: info.currentKpiDate };
+}
+
+/** Lùi / tiến 1 ngày trong khoảng cho phép (ra ngoài khoảng -> null). */
+export function stepKpiDate(date: string, dir: -1 | 1, bounds: { min: string; max: string }): string | null {
+  const next = addDaysKpi(date, dir);
+  return next < bounds.min || next > bounds.max ? null : next;
+}

@@ -1,10 +1,10 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Empty, Row, Select, Space, Statistic, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Col, Empty, Row, Space, Statistic, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { LineChartOutlined, ReloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
@@ -13,6 +13,7 @@ import { PostTitle } from '@/components/fanpage/PostTitle';
 import KpiSettingsModal from './KpiSettingsModal';
 import BotPanel from './BotPanel';
 import GrowthSection from './GrowthSection';
+import KpiDateFilter from './KpiDateFilter';
 
 const { Title, Text } = Typography;
 
@@ -93,15 +94,13 @@ function FanpageKpiReportPageContent() {
   });
   const report = reportQuery.data;
 
-  const dateOptions = useMemo(() => {
-    const list = datesQuery.data?.dates ?? [];
-    const current = datesQuery.data?.currentKpiDate;
-    const all = current && !list.some((d) => d.date === current) ? [{ date: current, isFinal: false }, ...list] : list;
-    return all.map((d) => ({
-      value: d.date,
-      label: `${dmy(d.date)}${d.date === current ? ' (đang diễn ra, tạm tính)' : d.isFinal ? ' (đã chốt)' : ' (tạm tính)'}`,
-    }));
-  }, [datesQuery.data]);
+  // Chọn ngày -> ghi `?date=` lên URL (giữ `page`): tải lại / gửi link vẫn mở đúng ngày.
+  const pickDate = (d: string) => {
+    setDate(d);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('date', d);
+    router.replace(`?${params.toString()}`, { scroll: false });
+  };
 
   if (!allowed) return null;
 
@@ -174,14 +173,7 @@ function FanpageKpiReportPageContent() {
         </Col>
         <Col>
           <Space wrap>
-            <Select
-              style={{ minWidth: 170 }}
-              placeholder="Chọn ngày"
-              value={selectedDate ?? report?.date}
-              options={dateOptions}
-              onChange={setDate}
-              loading={datesQuery.isLoading}
-            />
+            <KpiDateFilter info={datesQuery.data} value={selectedDate ?? report?.date} onChange={pickDate} loading={reportQuery.isFetching} />
             <Button icon={<ReloadOutlined />} onClick={() => { void datesQuery.refetch(); void reportQuery.refetch(); }} loading={reportQuery.isFetching}>
               Làm mới
             </Button>

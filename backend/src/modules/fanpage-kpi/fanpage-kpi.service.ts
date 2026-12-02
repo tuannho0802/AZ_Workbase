@@ -401,6 +401,10 @@ export class FanpageKpiService {
     return this.getSettings();
   }
 
+  /**
+   * Các ngày KPI CÓ dữ liệu (mới nhất trước, tối đa ~3 năm) + `firstDate` = ngày có dữ liệu ĐẦU TIÊN -> bộ lọc ngày trên web
+   * chỉ cho chọn từ `firstDate` tới ngày KPI hiện tại (ngày ở giữa không có dữ liệu vẫn chọn được, báo "chưa quét").
+   */
   async listDates() {
     const rows = await this.dailyRepo
       .createQueryBuilder('d')
@@ -408,10 +412,15 @@ export class FanpageKpiService {
       .addSelect('MIN(d.is_final)', 'allFinal')
       .groupBy('d.report_date')
       .orderBy('d.report_date', 'DESC')
-      .limit(60)
+      .limit(1100)
       .getRawMany<{ date: string | Date; allFinal: number | string }>();
+    const first = await this.dailyRepo
+      .createQueryBuilder('d')
+      .select('MIN(d.report_date)', 'first')
+      .getRawOne<{ first: string | Date | null }>();
     return {
       currentKpiDate: kpiDateOf(new Date()),
+      firstDate: first?.first ? this.dateStr(first.first) : null,
       dates: rows.map((r) => ({
         date: this.dateStr(r.date),
         isFinal: Number(r.allFinal) === 1,

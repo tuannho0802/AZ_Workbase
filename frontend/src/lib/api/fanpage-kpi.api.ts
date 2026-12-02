@@ -79,6 +79,8 @@ export interface FanpageKpiReport {
 
 export interface FanpageKpiDates {
   currentKpiDate: string;
+  /** Ngày KPI có dữ liệu đầu tiên (null = chưa có ngày nào). Backend cũ không có -> lấy ngày cũ nhất trong `dates`. */
+  firstDate?: string | null;
   dates: { date: string; isFinal: boolean }[];
 }
 
