@@ -30,9 +30,10 @@ describe('GĐ4 - quyền khai báo đúng key đã seed', () => {
         expect(key(FanpageSnapshotsController, 'setTarget')).toBe('fanpage_metrics.manage');
         for (const n of ['list', 'targets', 'heatmap']) expect(key(FanpageSnapshotsController, n)).toBe('fanpages.view');
     });
-    it('số liệu định kỳ + bài đăng CHỈ XEM: không còn route nhập / sửa / xoá (kể cả Admin)', () => {
+    it('số liệu định kỳ + bài đăng CHỈ XEM: không còn route nhập / sửa / xoá (kể cả Admin), trừ ghi chú của bài', () => {
         const names = (C: { prototype: object }) => Object.getOwnPropertyNames(C.prototype).filter((x) => x !== 'constructor');
         expect(names(FanpageSnapshotsController).sort()).toEqual(['heatmap', 'list', 'setTarget', 'targets']);
-        expect(names(FanpagePostsController)).toEqual(['list']);
+        expect(names(FanpagePostsController).sort()).toEqual(['list', 'updateNote']);
+        expect(key(FanpagePostsController, 'updateNote')).toBe('fanpage_notes.manage');
     });
 });

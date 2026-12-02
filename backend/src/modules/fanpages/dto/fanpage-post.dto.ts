@@ -1,8 +1,16 @@
-import { IsString, IsNotEmpty, IsInt, Length, IsOptional, Matches, Max, Min, IsEmail, ValidateNested } from 'class-validator';
+import { IsString, IsNotEmpty, IsInt, Length, IsOptional, Matches, Max, MaxLength, Min, IsEmail, ValidateIf, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 // Bài đăng: CHỈ XEM (bot quét Facebook tạo / cập nhật) - không còn DTO thêm / sửa / dán nhiều link.
+// Ngoại lệ duy nhất: GHI CHÚ của bài (không phải số liệu) được sửa nhanh ngay trên bảng.
+export class UpdateFanpagePostNoteDto {
+    @ApiProperty({ example: 'Bài ghim đầu trang 3 ngày', nullable: true, description: 'Ghi chú của bài. Chuỗi rỗng / null = xoá ghi chú.' })
+    @ValidateIf((_o, v) => v !== null)
+    @IsString()
+    @MaxLength(5000, { message: 'Ghi chú tối đa 5000 ký tự' })
+    note: string | null;
+}
 
 export class FanpageLeadDto {
     @ApiProperty({ example: 'Nguyễn Văn A' })

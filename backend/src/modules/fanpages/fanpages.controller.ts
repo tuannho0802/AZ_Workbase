@@ -19,7 +19,7 @@ import { FanpageHistoryService } from './fanpage-history.service';
 import { FanpageActivityService } from './fanpage-activity.service';
 import { FanpageTodayService } from './fanpage-today.service';
 import { CreateFanpageDto, UpdateFanpageDto, FanpageQueryDto } from './dto/fanpage.dto';
-import { FanpageNoteDto, FanpageLeadDto, FanpageLeadsQueryDto } from './dto/fanpage-post.dto';
+import { FanpageNoteDto, FanpageLeadDto, FanpageLeadsQueryDto, UpdateFanpagePostNoteDto } from './dto/fanpage-post.dto';
 import { FanpageLeadsService } from './fanpage-leads.service';
 import { CreateFanpagePlatformDto, UpdateFanpagePlatformDto } from './dto/fanpage-platform.dto';
 import { CreateFanpageHealthStatusDto, UpdateFanpageHealthStatusDto } from './dto/fanpage-health-status.dto';
@@ -293,6 +293,19 @@ export class FanpagePostsController {
   @ApiOperation({ summary: 'Danh sách bài đăng của Page' })
   list(@Param('fanpageId', ParseIntPipe) fanpageId: number, @GetUser() user: FanpageCaller) {
     return this.service.list(fanpageId, user);
+  }
+
+  // Bài + số liệu CHỈ XEM; riêng ghi chú của bài sửa nhanh được (cùng quyền ghi chú của Page).
+  @Patch(':postId/note')
+  @RequirePermission('fanpage_notes.manage')
+  @ApiOperation({ summary: 'Sửa nhanh ghi chú của 1 bài đăng (không đụng số liệu / link / ngày)' })
+  updateNote(
+    @Param('fanpageId', ParseIntPipe) fanpageId: number,
+    @Param('postId', ParseIntPipe) postId: number,
+    @Body() dto: UpdateFanpagePostNoteDto,
+    @GetUser() user: FanpageCaller,
+  ) {
+    return this.service.updateNote(fanpageId, postId, dto.note, user);
   }
 }
 

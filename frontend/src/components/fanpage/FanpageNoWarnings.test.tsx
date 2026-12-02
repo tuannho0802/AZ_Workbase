@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
 import type { FanpageFlags } from '@/lib/api/fanpages.api';
 
@@ -10,6 +10,7 @@ import type { FanpageFlags } from '@/lib/api/fanpages.api';
  *  - `Instance created by useForm is not connected to any Form element` (gọi form.* khi <Form> chưa mount)
  * Test render rồi chờ 1 nhịp timer và yêu cầu console sạch; đồng thời khoá: Bài đăng + Số liệu CHỈ XEM (bot quét cập nhật).
  */
+const noteMut = { isPending: false, variables: undefined, mutateAsync: vi.fn().mockResolvedValue({}) };
 vi.mock('@/lib/hooks/useFanpages', () => {
     const mut = () => ({ isPending: false, mutateAsync: vi.fn().mockResolvedValue({}) });
     return {
@@ -22,6 +23,7 @@ vi.mock('@/lib/hooks/useFanpages', () => {
             isLoading: false,
         }),
         useFanpageTargets: () => ({ targets: [] }),
+        useUpdateFanpagePostNote: () => noteMut,
         useSetFanpageTarget: mut,
         useFanpageHistory: () => ({
             isLoading: false,
@@ -63,5 +65,26 @@ describe('Fanpage: không phát cảnh báo antd / rc-field-form', () => {
 
         const bad = logs.filter((l) => /Warning:|deprecated|not connected to any Form/.test(l));
         expect(bad).toEqual([]);
+    });
+
+    it('Ghi chú của bài: có quyền -> bấm bút sửa nhanh, Lưu gửi đúng ghi chú; không quyền -> chỉ xem', async () => {
+        const { unmount } = render(
+            <App>
+                <FanpagePostsTab fanpageId={1} canEditNote />
+            </App>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Thêm ghi chú' }));
+        const box = await screen.findByPlaceholderText('Ghi chú cho bài này (để trống = xoá)');
+        fireEvent.change(box, { target: { value: '  Ghim 3 ngày  ' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+        await waitFor(() => expect(noteMut.mutateAsync).toHaveBeenCalledWith({ postId: 1, note: 'Ghim 3 ngày' }));
+        unmount();
+
+        render(
+            <App>
+                <FanpagePostsTab fanpageId={1} />
+            </App>,
+        );
+        expect(screen.queryByRole('button', { name: /ghi chú/i })).toBeNull();
     });
 });

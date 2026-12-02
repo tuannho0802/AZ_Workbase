@@ -1,16 +1,23 @@
 'use client';
 
-import { Alert, Button, Empty, Space, Table, Tag, Tooltip } from 'antd';
-import { LinkOutlined, LockOutlined, RobotOutlined } from '@ant-design/icons';
+import { useState } from 'react';
+import { Alert, App, Button, Empty, Input, Popover, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { EditOutlined, LinkOutlined, LockOutlined, RobotOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import type { FanpagePost } from '@/lib/api/fanpages.api';
 import { fmtNum } from '@/lib/utils/fanpageMetrics';
-import { useFanpagePosts } from '@/lib/hooks/useFanpages';
+import { useFanpagePosts, useUpdateFanpagePostNote } from '@/lib/hooks/useFanpages';
+import { toastApiError } from '@/lib/utils/error-message.util';
 import { PostTitle } from './PostTitle';
+
+const { Text } = Typography;
+const NOTE_MAX = 5000;
 
 interface Props {
     fanpageId: number;
+    /** Được sửa ghi chú của bài không (= `flags.canManageNotes`, BE kiểm lại `fanpage_notes.manage`). */
+    canEditNote?: boolean;
     /** Lọc theo 1 ngày đăng (từ bấm ô heatmap). */
     dateFilter?: string | null;
     onClearDateFilter?: () => void;
@@ -25,11 +32,92 @@ const METRIC_COLS: Array<{ key: 'views' | 'likes' | 'comments' | 'shares'; title
 ];
 
 /**
+ * Ô Ghi chú của 1 bài: xem đủ nội dung (rê chuột / mở ô sửa), sửa nhanh tại chỗ bằng ô nhập nhiều dòng.
+ * Ctrl+Enter = lưu, Esc = huỷ, để trống = xoá ghi chú. Chỉ ghi chú - số liệu bài vẫn khoá.
+ */
+function PostNoteCell({ post, editable, saving, onSave }: { post: FanpagePost; editable: boolean; saving: boolean; onSave: (note: string | null) => Promise<boolean> }) {
+    const [open, setOpen] = useState(false);
+    const [draft, setDraft] = useState('');
+    const note = post.note ?? '';
+    const preview = note ? (
+        <Tooltip title={<span style={{ whiteSpace: 'pre-wrap' }}>{note}</span>}>
+            <Text ellipsis style={{ maxWidth: 200 }}>{note}</Text>
+        </Tooltip>
+    ) : (
+        <Text type="secondary">—</Text>
+    );
+    if (!editable) return preview;
+    const commit = async () => {
+        const next = draft.trim();
+        if (next === note.trim()) return setOpen(false);
+        if (await onSave(next || null)) setOpen(false);
+    };
+    return (
+        <Space size={4} align="center" wrap={false}>
+            {preview}
+            <Popover
+                open={open}
+                trigger="click"
+                placement="bottomRight"
+                onOpenChange={(o) => {
+                    if (o) setDraft(note);
+                    setOpen(o);
+                }}
+                title="Ghi chú bài đăng"
+                content={
+                    <Space orientation="vertical" style={{ width: 320 }}>
+                        <Input.TextArea
+                            autoFocus
+                            value={draft}
+                            maxLength={NOTE_MAX}
+                            showCount
+                            autoSize={{ minRows: 3, maxRows: 10 }}
+                            placeholder="Ghi chú cho bài này (để trống = xoá)"
+                            onChange={(e) => setDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void commit();
+                                if (e.key === 'Escape') setOpen(false);
+                            }}
+                        />
+                        <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>Ctrl+Enter để lưu</Text>
+                            <Space>
+                                <Button size="small" onClick={() => setOpen(false)} disabled={saving}>
+                                    Huỷ
+                                </Button>
+                                <Button size="small" type="primary" loading={saving} onClick={() => void commit()}>
+                                    Lưu
+                                </Button>
+                            </Space>
+                        </Space>
+                    </Space>
+                }
+            >
+                <Button type="text" size="small" icon={<EditOutlined />} aria-label={note ? 'Sửa ghi chú' : 'Thêm ghi chú'} />
+            </Popover>
+        </Space>
+    );
+}
+
+/**
  * Tab "Bài đăng" - CHỈ XEM với MỌI người (kể cả Admin): không thêm / dán link / sửa / xoá bài, không nhập số liệu.
+ * Ngoại lệ: ghi chú của từng bài sửa nhanh được (quyền ghi chú của Page).
  * Bài và số liệu (lượt xem, cảm xúc, bình luận, chia sẻ) do bot quét Facebook tạo / cập nhật để thông tin minh bạch.
  */
-export function FanpagePostsTab({ fanpageId, dateFilter, onClearDateFilter }: Props) {
+export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, onClearDateFilter }: Props) {
+    const { message } = App.useApp();
     const { posts: allPosts, isLoading } = useFanpagePosts(fanpageId);
+    const noteMut = useUpdateFanpagePostNote(fanpageId);
+    const saveNote = async (post: FanpagePost, note: string | null): Promise<boolean> => {
+        try {
+            await noteMut.mutateAsync({ postId: post.id, note });
+            message.success(note ? 'Đã lưu ghi chú' : 'Đã xoá ghi chú');
+            return true;
+        } catch (err) {
+            toastApiError(message, err, 'Không thể lưu ghi chú');
+            return false;
+        }
+    };
     const posts = dateFilter ? allPosts.filter((p) => p.postedDate === dateFilter) : allPosts;
 
     const columns: ColumnsType<FanpagePost> = [
@@ -78,15 +166,15 @@ export function FanpagePostsTab({ fanpageId, dateFilter, onClearDateFilter }: Pr
         {
             title: 'Ghi chú',
             dataIndex: 'note',
-            ellipsis: true,
-            render: (n: string | null) =>
-                n ? (
-                    <Tooltip title={<span style={{ whiteSpace: 'pre-wrap' }}>{n}</span>}>
-                        <span>{n}</span>
-                    </Tooltip>
-                ) : (
-                    '—'
-                ),
+            width: 240,
+            render: (_: string | null, p: FanpagePost) => (
+                <PostNoteCell
+                    post={p}
+                    editable={canEditNote}
+                    saving={noteMut.isPending && noteMut.variables?.postId === p.id}
+                    onSave={(note) => saveNote(p, note)}
+                />
+            ),
         },
         {
             title: 'Nguồn',
@@ -112,7 +200,7 @@ export function FanpagePostsTab({ fanpageId, dateFilter, onClearDateFilter }: Pr
                 showIcon
                 icon={<LockOutlined />}
                 title="Bài đăng và số liệu chỉ xem"
-                description="Bot quét Facebook tự tạo bài và cập nhật lượt xem, cảm xúc, bình luận, chia sẻ. Không ai (kể cả Admin) thêm, sửa hay xoá để số liệu minh bạch."
+                description={`Bot quét Facebook tự tạo bài và cập nhật lượt xem, cảm xúc, bình luận, chia sẻ. Không ai (kể cả Admin) thêm, sửa hay xoá để số liệu minh bạch.${canEditNote ? ' Riêng cột Ghi chú: bấm biểu tượng bút để ghi chú nhanh cho từng bài.' : ''}`}
             />
             {dateFilter && (
                 <Alert

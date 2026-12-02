@@ -548,6 +548,10 @@ export const fanpagesApi = {
     listPosts: async (fanpageId: number): Promise<FanpagePost[]> =>
         (await axiosInstance.get<FanpagePost[]>(`/fanpages/${fanpageId}/posts`)).data,
 
+    /** Sửa nhanh GHI CHÚ của bài (null / rỗng = xoá). Số liệu bài vẫn chỉ xem. Quyền: ghi chú của Page. */
+    updatePostNote: async (fanpageId: number, postId: number, note: string | null): Promise<FanpagePost> =>
+        (await axiosInstance.patch<FanpagePost>(`/fanpages/${fanpageId}/posts/${postId}/note`, { note })).data,
+
     // ── Ghi chú tiến trình ──
     listNotes: async (fanpageId: number): Promise<FanpageNote[]> =>
         (await axiosInstance.get<FanpageNote[]>(`/fanpages/${fanpageId}/notes`)).data,

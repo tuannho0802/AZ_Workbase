@@ -226,7 +226,14 @@ export const useFanpagePosts = (fanpageId: number | null) => {
     return { posts: data ?? EMPTY_POSTS, isLoading };
 };
 
-// Bài đăng CHỈ XEM (bot quét Facebook tạo / cập nhật) - không còn hook thêm / sửa / xoá bài.
+// Bài đăng CHỈ XEM (bot quét Facebook tạo / cập nhật) - không còn hook thêm / sửa / xoá bài. Riêng ghi chú của bài sửa được.
+export const useUpdateFanpagePostNote = (fanpageId: number) => {
+    const invalidate = useInvalidateFanpages();
+    return useMutation({
+        mutationFn: ({ postId, note }: { postId: number; note: string | null }) => fanpagesApi.updatePostNote(fanpageId, postId, note),
+        onSuccess: invalidate,
+    });
+};
 
 // ── Ghi chú ──
 export const useFanpageNotes = (fanpageId: number | null) => {

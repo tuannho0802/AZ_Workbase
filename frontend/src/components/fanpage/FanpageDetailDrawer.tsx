@@ -142,6 +142,7 @@ export function FanpageDetailDrawer({ fanpageId, onClose, onEdit }: Props) {
                             children: (
                                 <FanpagePostsTab
                                     fanpageId={fanpage.id}
+                                    canEditNote={!!fanpage.flags?.canManageNotes}
                                     dateFilter={postDate}
                                     onClearDateFilter={() => setDateState({ id: fanpageId, date: null })}
                                 />
