@@ -13,6 +13,8 @@ export interface RunPageSnapshot {
   totalViews: number;
   totalLikes: number;
   totalComments: number;
+  /** Có từ bản đọc lượt chia sẻ (lượt quét cũ không có). */
+  totalShares?: number;
   followers: number | null;
 }
 

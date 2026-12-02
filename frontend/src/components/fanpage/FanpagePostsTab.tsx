@@ -41,6 +41,13 @@ const POST_METRIC_COLS: Array<{ key: PostMetricKey; title: string }> = [
     { key: 'views', title: 'Lượt xem' },
 ];
 
+/** Số tương tác do bot quét reel (Báo cáo KPI Fanpage) - chỉ đọc. */
+const BOT_METRIC_COLS: Array<{ key: 'likes' | 'comments' | 'shares'; title: string }> = [
+    { key: 'likes', title: 'Cảm xúc' },
+    { key: 'comments', title: 'Bình luận' },
+    { key: 'shares', title: 'Chia sẻ' },
+];
+
 /** Ô số liệu bài sửa tại chỗ: có số -> hiện số; trống -> `＋` (nếu được sửa) hoặc `—`. Bấm mở ô nhập nhỏ. */
 function InlineMetric({ value, editable, saving, onSave }: { value: number | null; editable: boolean; saving: boolean; onSave: (v: number | null) => Promise<void> }) {
     const [open, setOpen] = useState(false);
@@ -163,7 +170,7 @@ export function FanpagePostsTab({ fanpageId, flags, dateFilter, onClearDateFilte
                         <span>
                             {p.title && <PostTitle text={p.title} strong />}
                             {p.source === 'bot' && (
-                                <Tooltip title="Bài do bot quét Facebook tạo (Báo cáo KPI Fanpage). Bot cập nhật lượt xem; bạn sửa tay thì bot không ghi đè nữa.">
+                                <Tooltip title="Bài do bot quét Facebook tạo (Báo cáo KPI Fanpage). Bot cập nhật lượt xem, cảm xúc, bình luận, chia sẻ; bạn sửa tay thì bot không ghi đè lượt xem nữa.">
                                     <Tag color="purple" icon={<RobotOutlined />} style={{ marginInlineStart: p.title ? 6 : 0 }}>Bot</Tag>
                                 </Tooltip>
                             )}
@@ -181,6 +188,7 @@ export function FanpagePostsTab({ fanpageId, flags, dateFilter, onClearDateFilte
             width: 110,
             render: (_: unknown, p: FanpagePost) => <PostTypeTag type={p.postType} />,
         },
+        // Lượt xem: nhập tay được (bot cũng điền khi bài chưa có số). Cảm xúc / bình luận / chia sẻ: CHỈ đọc, do bot quét reel.
         ...POST_METRIC_COLS.map((c) => ({
             title: c.title,
             dataIndex: c.key,
@@ -189,6 +197,20 @@ export function FanpagePostsTab({ fanpageId, flags, dateFilter, onClearDateFilte
             render: (v: number | null, p: FanpagePost) => (
                 <InlineMetric value={v} editable={flags.canManagePosts} saving={updateMut.isPending} onSave={(val) => saveMetric(p, c.key, val)} />
             ),
+        })),
+        ...BOT_METRIC_COLS.map((c) => ({
+            title: c.title,
+            dataIndex: c.key,
+            width: 84,
+            align: 'right' as const,
+            render: (v: number | null | undefined) =>
+                v == null ? (
+                    <Tooltip title="Bot chưa quét được số này (bài không có link reel, hoặc chưa chạy Quét bù số liệu ở Báo cáo KPI Fanpage).">
+                        <span style={{ opacity: 0.55 }}>—</span>
+                    </Tooltip>
+                ) : (
+                    fmtNum(v)
+                ),
         })),
         {
             title: 'Ghi chú',

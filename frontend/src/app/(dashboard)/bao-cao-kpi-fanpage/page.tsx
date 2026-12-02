@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Empty, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Empty, Row, Select, Space, Statistic, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { LineChartOutlined, ReloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
@@ -36,8 +36,22 @@ const clipColumns: ColumnsType<FanpageKpiClip> = [
     render: (t: string | null, c) => <PostTitle text={t} href={c.url} fallback={c.externalId} />,
   },
   { title: 'Lượt xem', dataIndex: 'views', align: 'right', width: 100, render: (v: number, c) => c.viewsText ?? fmt(v) },
-  { title: 'Thích', dataIndex: 'likes', align: 'right', width: 80, render: fmt },
-  { title: 'Bình luận', dataIndex: 'comments', align: 'right', width: 90, render: fmt },
+  { title: 'Cảm xúc', dataIndex: 'likes', align: 'right', width: 80, render: (v: number, c) => (c.missingEngagement ? <Text type="secondary">{fmt(v)}</Text> : fmt(v)) },
+  { title: 'Bình luận', dataIndex: 'comments', align: 'right', width: 90, render: (v: number, c) => (c.missingEngagement ? <Text type="secondary">{fmt(v)}</Text> : fmt(v)) },
+  {
+    title: 'Chia sẻ',
+    dataIndex: 'shares',
+    align: 'right',
+    width: 90,
+    render: (v: number | null | undefined, c) =>
+      c.missingEngagement || v == null ? (
+        <Tooltip title="Bot chưa đọc được số tương tác của reel này (dữ liệu quét bằng bot cũ). Bấm &quot;Quét bù số liệu&quot; ở thẻ Bot.">
+          <Tag color="warning" style={{ marginInlineEnd: 0 }}>thiếu</Tag>
+        </Tooltip>
+      ) : (
+        fmt(v)
+      ),
+  },
   {
     title: 'So với KPI',
     dataIndex: 'meetsViews',
@@ -111,8 +125,9 @@ function FanpageKpiReportPageContent() {
     },
     { title: 'Số lượng clip', dataIndex: 'clipCount', align: 'right', width: 96, render: fmt },
     { title: 'Lượt xem', dataIndex: 'totalViews', align: 'right', width: 96, render: fmt },
-    { title: 'Lượt thích', dataIndex: 'totalLikes', align: 'right', width: 96, render: fmt },
+    { title: 'Cảm xúc', dataIndex: 'totalLikes', align: 'right', width: 96, render: fmt },
     { title: 'Lượt bình luận', dataIndex: 'totalComments', align: 'right', width: 96, render: fmt },
+    { title: 'Lượt chia sẻ', dataIndex: 'totalShares', align: 'right', width: 96, render: fmt },
     { title: 'Follower mới', dataIndex: 'newFollowers', align: 'right', width: 96, render: fmt },
     {
       title: 'KPI',
@@ -126,6 +141,11 @@ function FanpageKpiReportPageContent() {
               <Tag color={r.passed ? 'success' : 'error'}>{r.passed ? 'Đạt' : 'Chưa đạt'}</Tag>
               {!r.isFinal && <Tag color="warning">tạm</Tag>}
               {report?.config.mode === 'page' && r.kpi.custom && <Tag color="blue">KPI riêng</Tag>}
+              {(r.missingClips ?? 0) + (r.missingPosts ?? 0) > 0 && (
+                <Tooltip title={`${r.missingClips ?? 0} clip / ${r.missingPosts ?? 0} bài đăng chưa có số cảm xúc / bình luận / chia sẻ. Bấm "Quét bù số liệu" ở thẻ Bot.`}>
+                  <Tag color="warning">thiếu số liệu</Tag>
+                </Tooltip>
+              )}
             </Space>
             <Text type="secondary" style={{ fontSize: 12 }}>{r.reason}</Text>
             <Text type="secondary" style={{ fontSize: 11 }}>KPI Page: {r.kpi.minClips} clip ≥ {fmt(r.kpi.minViews)} view</Text>
@@ -174,7 +194,12 @@ function FanpageKpiReportPageContent() {
         </Col>
       </Row>
 
-      <BotPanel canManage={canManage} selectedDate={selectedDate ?? report?.date} currentKpiDate={datesQuery.data?.currentKpiDate} />
+      <BotPanel
+        canManage={canManage}
+        selectedDate={selectedDate ?? report?.date}
+        currentKpiDate={datesQuery.data?.currentKpiDate}
+        missing={report && report.date === (selectedDate ?? report.date) ? report.summary.missing : undefined}
+      />
 
       <Tabs
         activeKey={tab}
@@ -209,7 +234,7 @@ function FanpageKpiReportPageContent() {
           dataSource={report?.rows ?? []}
           columns={columns}
           pagination={false}
-          scroll={{ x: 1080 }}
+          scroll={{ x: 1180 }}
           locale={{ emptyText: <Empty description="Chưa có Page Facebook nào trong module Fanpage" /> }}
           rowClassName={(r) => (focusPageId === r.fanpageId ? 'ant-table-row-selected' : '')}
           expandable={{
@@ -218,14 +243,15 @@ function FanpageKpiReportPageContent() {
             expandRowByClick: true,
             rowExpandable: (r) => r.clips.length > 0,
             expandedRowRender: (r) => (
-              <Table<FanpageKpiClip> size="small" rowKey="externalId" columns={clipColumns} dataSource={r.clips} pagination={false} scroll={{ x: 700 }} />
+              <Table<FanpageKpiClip> size="small" rowKey="externalId" columns={clipColumns} dataSource={r.clips} pagination={false} scroll={{ x: 800 }} />
             ),
           }}
         />
         <div style={{ padding: '10px 16px' }}>
           <Text type="secondary" style={{ fontSize: 12 }}>
             Bấm vào một dòng để xem chi tiết từng clip. Lượt xem Facebook chỉ hiện số làm tròn (ví dụ 1,8K), nên tổng lượt xem là số gần đúng.
-            Follower mới cần dữ liệu của ngày trước để so sánh.
+            Follower mới cần dữ liệu của ngày trước để so sánh. Cảm xúc / bình luận / chia sẻ bot đọc trên trang từng reel; reel
+            &quot;thiếu&quot; số liệu (quét bằng bot cũ) được cập nhật khi bấm &quot;Quét bù số liệu&quot;.
           </Text>
         </div>
       </Card>

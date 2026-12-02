@@ -108,7 +108,9 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 | POST | `/api/fanpage-kpi-bot/wait` | bot | Chờ tín hiệu (long-poll): như heartbeat nhưng giữ kết nối tối đa `waitSeconds` (5-55) giây, có yêu cầu Quét là trả `job` ngay |
 | POST | `/api/fanpage-kpi-bot/runs` | bot | Ghi lượt quét tự chạy (lịch / chạy tay) |
 | POST | `/api/fanpage-kpi-bot/runs/:id/finish` | bot | Báo kết quả lượt quét (bot bản mới 1.0.0 gửi kèm `pages` từng Page + `logs` nhật ký) |
-| POST | `/api/fanpage-kpi-bot/ingest` | bot | Gửi số liệu 1 ngày KPI; kèm `runId` thì số liệu trước → sau được ghi vào Chi tiết lượt quét |
+| POST | `/api/fanpage-kpi-bot/ingest` | bot | Gửi số liệu 1 ngày KPI; kèm `runId` thì số liệu trước → sau được ghi vào Chi tiết lượt quét. Clip có `shares` (chia sẻ, bot ≥ 1.1.0). `mode: "merge"` = quét bù: chỉ cập nhật / thêm clip gửi lên, không xoá clip khác |
+| GET | `/api/fanpage-kpi-bot/backfill-targets?date=` | bot | Quét bù số liệu 1 ngày: các reel cần đọc lại (clip của ngày + bài đăng có link reel), `missing` = số mục thiếu số tương tác |
+| POST | `/api/fanpage-kpi-bot/post-metrics` | bot | Quét bù: ghi lượt xem / cảm xúc / bình luận / chia sẻ cho bài đăng ngoài khung giờ ngày KPI |
 | GET | `/api/fanpage-kpi/bot` | Admin | Trạng thái bot + yêu cầu đang chờ + 30 lượt chạy gần nhất |
 | GET | `/api/fanpage-kpi/bot/runs/:id` | Admin | Chi tiết 1 lượt quét (bảng `fanpage_kpi_run_details`, giữ 90 ngày) |
 | GET | `/api/fanpage-kpi/bot/runs?page=1&limit=20` | Admin (view) | Lịch sử lượt quét, mới nhất trước, phân trang (mặc định 20/trang) + cài đặt giữ log |
@@ -117,5 +119,11 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 | GET/PUT | `/api/fanpage-kpi/bot/run-log-settings` | Admin (view / manage) | `{ cleanupEnabled, keepDays }`: cron tự dọn (mặc định **tắt**), giữ bao nhiêu ngày (mặc định **30**) |
 | GET | `/api/fanpage-kpi-cron/cleanup-runs` | Vercel Cron (`CRON_SECRET`) | Hằng ngày 03:30 VN: xoá log cũ hơn `keepDays` nếu đã bật cron, chưa bật thì trả `skipped: DISABLED` |
 | GET | `/api/fanpage-kpi/trend?from&to&fanpageId` | Admin | Thống kê tăng trưởng theo khoảng ngày KPI (tối đa 92 ngày) |
-| POST | `/api/fanpage-kpi/bot/scan` | Admin | Quét ngay: `{ mode: 'catchup' \| 'today' \| 'date', date? }` |
+| POST | `/api/fanpage-kpi/bot/scan` | Admin | Quét ngay: `{ mode: 'catchup' \| 'today' \| 'date' \| 'backfill', date? }` (`backfill` = quét bù số liệu reel của 1 ngày) |
+
+### Nâng cấp lên bản đọc chia sẻ + Quét bù số liệu (bot 1.1.0)
+1. Deploy backend **trước**, chạy migration `AddFanpageKpiShares1786520000000` (`cd backend && npm run migration:run` với biến DB_* production): thêm `fanpage_kpi_clips.shares`, `fanpage_kpi_daily.total_shares`, đảm bảo `fanpage_posts.likes/comments/shares`.
+2. Deploy frontend.
+3. Phát hành bot `bot-v1.1.0` (VPS tự cập nhật). Bot cũ vẫn gửi được (không có `shares` -> web báo "thiếu số liệu").
+4. Mở Báo cáo KPI Fanpage, chọn ngày có cảnh báo "còn thiếu số liệu tương tác" -> bấm **Quét bù số liệu ngày dd/mm**.
 | DELETE | `/api/fanpage-kpi/bot/scan` | Admin | Huỷ yêu cầu đang chờ |

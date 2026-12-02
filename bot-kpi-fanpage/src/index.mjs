@@ -3,6 +3,7 @@
 //   npm run now        chạy ngay, không chờ 9:00.
 //   npm run today      chạy ngay, gửi số TẠM TÍNH của ngày KPI hiện tại (9:00 hôm nay tới giờ).
 //   npm run now -- --date 2026-11-29   quét lại đúng 1 ngày KPI.
+//   npm run now -- --backfill 2026-12-01  quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI.
 //   npm run dry-run    chạy ngay, CHỈ in kết quả, không gửi lên web.
 // Muốn bấm "Quét ngay" từ web + tự quét theo lịch: dùng `npm run agent` (xem README).
 import { createApi } from './api.mjs';
@@ -17,7 +18,9 @@ const DRY = args.has('--dry-run');
 const NO_WAIT = args.has('--no-wait');
 const dateIdx = argv.indexOf('--date');
 const DATE = dateIdx >= 0 ? argv[dateIdx + 1] : undefined;
-const MODE = DATE ? 'date' : args.has('--today') ? 'today' : 'catchup';
+const bfIdx = argv.indexOf('--backfill');
+const BACKFILL = bfIdx >= 0 ? argv[bfIdx + 1] : undefined;
+const MODE = BACKFILL ? 'backfill' : DATE ? 'date' : args.has('--today') ? 'today' : 'catchup';
 
 async function main() {
   assertConfig();
@@ -36,8 +39,8 @@ async function main() {
       }
     }
     // Ghi lịch sử lên web (không bắt buộc - backend cũ chưa có API này thì bỏ qua).
-    if (!DRY) runId = await api.startRun({ source: 'manual', mode: MODE, ...(DATE ? { date: DATE } : {}) }).catch(() => null);
-    const result = await runScan({ api, mode: MODE, date: DATE, dryRun: DRY, log });
+    if (!DRY) runId = await api.startRun({ source: 'manual', mode: MODE, ...(BACKFILL || DATE ? { date: BACKFILL || DATE } : {}) }).catch(() => null);
+    const result = await runScan({ api, mode: MODE, date: BACKFILL || DATE, dryRun: DRY, log });
     if (runId) await api.finishRun(runId, result).catch(() => {});
   } catch (e) {
     const message = e instanceof NotLoggedInError ? e.message : String(e.message).slice(0, 900);

@@ -106,6 +106,7 @@ npm run login          # đăng nhập lại FB A (khi web báo "Facebook đã �
 npm run now            # quét 1 lần ngay (các ngày đã chốt còn thiếu) rồi thoát
 npm run today          # quét 1 lần số TẠM TÍNH hôm nay (9:00 tới giờ)
 npm run now -- --date 2026-11-29   # quét lại đúng 1 ngày KPI
+npm run now -- --backfill 2026-12-01   # quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI
 npm run dry-run        # quét thử, chỉ in kết quả, KHÔNG gửi lên web
 npm run scan-page -- "https://www.facebook.com/profile.php?id=..." [YYYY-MM-DD|today]  # thử 1 Page, không cần web
 ```
@@ -130,7 +131,8 @@ Agent không bật (máy tắt) thì yêu cầu nằm chờ, tối đa 24 giờ.
 4. **Chỉ mở reel khi thiếu dữ liệu**: video không có giờ đăng trong dữ liệu trang, hoặc clip trong khung giờ thiếu like / bình luận (`SCAN_OPEN_FOR_ENGAGEMENT`). Cách cũ mở TỪNG reel (~6-7 giây/reel) vẫn còn: tắt "Quét nhanh" trong giao diện bot hoặc `SCAN_MODE=full`.
 5. Không dùng class CSS (Facebook mã hoá kiểu `x1rg5ohu x1n2onr6`, đổi liên tục). Phần đọc giao diện chỉ dựa vào link `/reel/<id>`, `/videos/<id>`, `aria-label` và chữ hiển thị.
 6. Quét xong **mỗi Page là gửi ngay** số liệu Page đó lên web (`POST /fanpage-kpi-bot/ingest`); web tạo / cập nhật bài đăng ở module Fanpage.
-7. Mỗi Page có dòng **Chẩn đoán**, ví dụ `thấy: Reels 8, Video 0 · 7 lấy từ dữ liệu trang · mở 1 reel · 2 trong khung giờ · 3 cũ hơn`.
+7. Clip trong khung giờ được đọc đủ **3 thành phần tương tác**: cảm xúc (reaction), bình luận, **chia sẻ**. Danh sách Reels hầu như không có số chia sẻ nên bot mở trang reel của clip đó (ít clip/ngày). Trên trang reel, mỗi số lấy theo thứ tự: JSON trong script gần id reel nhất (`nearestEngagement` trong `src/fb-data.mjs`) -> `aria-label` -> chữ cạnh nút Thích / Bình luận / Chia sẻ. Không thấy số chia sẻ trên reel đã tải đúng = 0 (Facebook ẩn số khi chưa ai chia sẻ).
+8. Mỗi Page có dòng **Chẩn đoán**, ví dụ `thấy: Reels 8, Video 0 · 7 lấy từ dữ liệu trang · mở 1 reel · 2 trong khung giờ · 3 cũ hơn`.
 
 ### Soi 1 Page trên máy bot (chỉ đọc, không gửi gì lên web)
 - `npm run inspect-page -- "<link Page>" [--days 7]`: mỗi tab thấy bao nhiêu video, bao nhiêu % có giờ đăng / lượt xem / like / bình luận từ dữ liệu trang, trường nào đang có, rồi quét thử như bot và báo số giây. Báo cáo ghi vào `<dữ liệu>/inspect/`.
@@ -140,6 +142,13 @@ Agent không bật (máy tắt) thì yêu cầu nằm chờ, tối đa 24 giờ.
 - Kiểm tra cách quét nhanh với trình duyệt thật trên "Facebook giả" (không ra Internet): `CHROME_PATH=<chrome> npm run test:fast-scan -- --compare`.
 
 Facebook đổi tên trường dữ liệu thì: chạy `inspect-page` xem `Trường tìm thấy`, sửa `FIELD_KEYS` trong `src/fb-data.mjs`; trong lúc chờ sửa, tắt "Quét nhanh" để bot quay về cách cũ.
+
+### Quét bù số liệu reel 1 ngày (từ v1.1.0)
+Web tự phát hiện ngày KPI có clip / bài đăng **thiếu số chia sẻ** (dữ liệu quét bằng bot cũ, hoặc bài nhập tay chưa có số) và hiện nút **"Quét bù số liệu ngày dd/mm"**. Bot nhận lệnh (chế độ `backfill`):
+1. `GET /fanpage-kpi-bot/backfill-targets?date=` -> mọi clip của ngày + bài đăng (ngày đăng = ngày đó, link reel/video).
+2. **Mở thẳng từng reel** (không cuộn tab, nên ngày cũ vẫn quét được), đọc lại lượt xem / cảm xúc / bình luận / chia sẻ -> reel đổi số thì cập nhật.
+3. Reel trong khung giờ -> `ingest` với `mode: "merge"`: chỉ cập nhật / thêm đúng các clip này, không xoá clip khác, không đụng follower. Bài ngoài khung giờ -> `POST /fanpage-kpi-bot/post-metrics`.
+4. Reel không mở được thì giữ số cũ (không ghi 0).
 
 Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 

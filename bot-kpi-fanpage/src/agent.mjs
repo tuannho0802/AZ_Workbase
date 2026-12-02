@@ -134,7 +134,14 @@ async function execute({ mode, date, source, runId }) {
     return { status: 'failed', message };
   }
   busy = true;
-  const label = mode === 'date' ? `quét lại ngày ${date}` : mode === 'today' ? 'quét tạm tính hôm nay' : 'quét các ngày đã chốt còn thiếu';
+  const label =
+    mode === 'date'
+      ? `quét lại ngày ${date}`
+      : mode === 'backfill'
+        ? `quét bù số liệu reel (cảm xúc / bình luận / chia sẻ) ngày ${date}`
+        : mode === 'today'
+          ? 'quét tạm tính hôm nay'
+          : 'quét các ngày đã chốt còn thiếu';
   log(`== Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) ==`);
   progress = 'Đang chuẩn bị quét';
   // Đang quét: báo web định kỳ (chế độ tắt liên lạc thì không báo).
@@ -536,12 +543,13 @@ const routes = {
   },
 
   'POST /api/scan': async (b) => {
-    const mode = ['catchup', 'today', 'date'].includes(b.mode) ? b.mode : 'catchup';
-    if (mode === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '')) throw new UiError(400, 'Chọn ngày KPI');
+    const mode = ['catchup', 'today', 'date', 'backfill'].includes(b.mode) ? b.mode : 'catchup';
+    const needsDate = mode === 'date' || mode === 'backfill';
+    if (needsDate && !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '')) throw new UiError(400, 'Chọn ngày KPI');
     if (missingConfig().length) throw new UiError(400, 'Chưa cấu hình địa chỉ API + mã bí mật');
     if (!hasSession()) throw new UiError(400, `Chưa đăng nhập Facebook. ${HOW_TO_LOGIN}`);
     if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét, chờ lượt này xong');
-    pendingLocal = { mode, ...(mode === 'date' ? { date: b.date } : {}) };
+    pendingLocal = { mode, ...(needsDate ? { date: b.date } : {}) };
     wake();
     return { queued: true };
   },

@@ -8,6 +8,7 @@ import { test } from 'node:test';
 process.env.AZ_BOT_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-run-'));
 process.env.AZ_BOT_ENV_FILE = path.join(process.env.AZ_BOT_DATA, 'bot.env');
 const { runScan, zeroClipHint } = await import('./run.mjs');
+const { kpiWindow } = await import('./kpi-time.mjs');
 const { readState } = await import('./common.mjs');
 const { describeDiag } = await import('./facebook.mjs');
 
@@ -67,4 +68,57 @@ test('Page quét được nhưng gửi lỗi -> Page đó lỗi, Page khác vẫ
 test('gợi ý khi 0 clip', () => {
   assert.match(zeroClipHint(diag({ tabs: [{ tab: 'reels', listed: 0 }, { tab: 'videos', listed: 0 }] })), /không thấy video nào/);
   assert.match(zeroClipHint(diag({ older: 0, newer: 0, noPublishTime: 4 })), /không đọc được giờ đăng/);
+});
+
+test('quét bù số liệu 1 ngày: mở thẳng từng reel, clip trong khung -> ingest merge, bài ngoài khung -> post-metrics', async () => {
+  const date = '2026-11-29';
+  const { start } = kpiWindow(date);
+  const inWin = Math.floor(start.getTime() / 1000) + 3600;
+  const outWin = Math.floor(start.getTime() / 1000) - 3600;
+  const calls = [];
+  const api = {
+    backfillTargets: async (d) => {
+      calls.push(`targets ${d}`);
+      return {
+        date: d,
+        missing: 2,
+        pages: [
+          {
+            fanpageId: 1,
+            name: 'A',
+            url: 'https://www.facebook.com/a',
+            items: [
+              { externalId: '111111', url: 'https://www.facebook.com/reel/111111/', publishedAt: new Date(inWin * 1000).toISOString(), views: 900, likes: 1, comments: 0 },
+              { externalId: '222222', postId: 77, url: 'https://www.facebook.com/reel/222222/' },
+              { externalId: '333333', postId: 78, url: 'https://www.facebook.com/reel/333333/' },
+            ],
+          },
+          { fanpageId: 2, name: 'B', url: 'https://www.facebook.com/b', items: [] },
+        ],
+      };
+    },
+    ingest: async (payload) => {
+      calls.push(`ingest ${payload.date} ${payload.mode} ${payload.pages[0].clips.map((c) => `${c.externalId}:${c.views}/${c.likes}/${c.comments}/${c.shares}`).join(',')} followers=${payload.pages[0].followers ?? '-'}`);
+      return { isFinal: true, pages: [{ fanpageId: 1, sync: { postsCreated: 0, postsUpdated: 1, postsSkipped: 0, postsFilled: 0 } }] };
+    },
+    postMetrics: async (payload) => {
+      calls.push(`posts ${payload.fanpageId} ${payload.items.map((i) => `${i.postId}:${i.likes}/${i.shares}`).join(',')}`);
+      return { updated: payload.items.length };
+    },
+  };
+  const readVideo = async (_page, id) =>
+    id === '111111'
+      ? { loaded: true, publishTime: inWin, views: null, viewsText: null, likes: 15, comments: 2, shares: 4 }
+      : id === '222222'
+        ? { loaded: true, publishTime: outWin, views: 50, likes: 3, comments: 1, shares: 0 }
+        : { loaded: false };
+  const r = await runScan({ api, mode: 'backfill', date, runId: 'r9', log: () => {}, deps: { ...fakeBrowser, scanPage: null, readVideo, pause: async () => {} } });
+  assert.deepEqual(calls, [
+    'targets 2026-11-29',
+    // view không đọc được -> giữ số cũ 900, KHÔNG gửi follower
+    'ingest 2026-11-29 merge 111111:900/15/2/4 followers=-',
+    'posts 1 77:3/0',
+  ]);
+  assert.equal(r.status, 'success');
+  assert.match(r.message, /cập nhật 2\/3 reel, 1 reel không đọc được/);
 });

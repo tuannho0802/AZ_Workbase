@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Badge, Button, Card, Popconfirm, Space, Tooltip, Typography } from 'antd';
-import { CloudSyncOutlined, HistoryOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { CloudSyncOutlined, HistoryOutlined, SyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { fanpageKpiApi, type BotRun, type BotScanMode } from '@/lib/api/fanpage-kpi.api';
 import { hasGlobalErrorToast, getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { botRunTypeLabel, dmy, vnClock } from './kpi-format';
@@ -34,6 +34,8 @@ const windowText = (d: string) => `09:00 ${dmy(d)} → 09:00 ${dmy(nextDay(d))}`
  *  - ngày đang xem là ngày KPI hiện tại -> "Quét tạm tính ngày dd/mm" (số tới lúc quét);
  *  - ngày đã chốt -> "Quét lại ngày dd/mm" (ghi đè số liệu ngày đó);
  *  - "Quét bù ngày còn thiếu": như lịch tự chạy 9:00, bot tự tìm các ngày đã chốt chưa gửi.
+ *  - "Quét bù số liệu ngày dd/mm": bot mở lại từng reel của ngày đang xem, đọc lượt xem + cảm xúc + bình luận + chia sẻ
+ *    (cập nhật cả reel đã đổi số). Web PHÁT HIỆN ngày có clip / bài đăng thiếu số liệu (`missing`) -> hiện cảnh báo + nút.
  * Lịch sử chạy hiện NGÀY THẬT đã quét, mỗi lượt có nút "Chi tiết" (từng Page, số liệu trước → sau, nhật ký).
  * `canManage` = quyền fanpage_kpi.manage: có mới hiện nút quét / Huỷ yêu cầu (BE cũng chặn 403).
  */
@@ -41,12 +43,15 @@ export default function BotPanel({
   canManage = false,
   selectedDate,
   currentKpiDate,
+  missing,
 }: {
   canManage?: boolean;
   /** Ngày KPI đang xem ở bộ chọn ngày của trang (YYYY-MM-DD). */
   selectedDate?: string;
   /** Ngày KPI hiện tại theo server (sau 09:00 hôm nay = hôm nay, trước 09:00 = hôm qua). */
   currentKpiDate?: string;
+  /** Số clip / bài đăng của NGÀY ĐANG XEM còn thiếu số tương tác (báo cáo ngày đó). */
+  missing?: { clips: number; posts: number; pages: number };
 }) {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
@@ -108,6 +113,14 @@ export default function BotPanel({
     : isCurrent
       ? `Bot quét ngày KPI ${dmy(selectedDate, true)} (${windowText(selectedDate)}), lấy số liệu TỪ 09:00 TỚI LÚC QUÉT (tạm tính, chưa chốt).`
       : `Bot quét lại ngày KPI ${dmy(selectedDate, true)} (${windowText(selectedDate)}) và GHI ĐÈ số liệu cũ của ngày này.`;
+
+  // Quét bù số liệu reel của ngày đang xem (không áp cho ngày chưa bắt đầu).
+  const backfill: { mode: BotScanMode; date: string } | null = selectedDate && !isFuture ? { mode: 'backfill', date: selectedDate } : null;
+  const missingCount = (missing?.clips ?? 0) + (missing?.posts ?? 0);
+  const backfillLabel = selectedDate ? `Quét bù số liệu ngày ${dmy(selectedDate)}` : 'Quét bù số liệu';
+  const backfillConfirm = selectedDate
+    ? `Bot mở lại TỪNG REEL của ngày KPI ${dmy(selectedDate, true)} (clip đã quét + bài đăng có link reel), đọc lượt xem, cảm xúc, bình luận, chia sẻ và cập nhật nếu reel đã thay đổi. Không xoá clip, không đổi follower.`
+    : '';
 
   const hb = bot?.heartbeat;
   const badge = !bot ? (
@@ -189,6 +202,32 @@ export default function BotPanel({
         />
       )}
 
+      {missingCount > 0 && selectedDate && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={`Ngày ${dmy(selectedDate)} còn thiếu số liệu tương tác: ${missing!.clips} clip${missing!.posts ? ` + ${missing!.posts} bài đăng` : ''} ở ${missing!.pages} Page chưa có số cảm xúc / bình luận / chia sẻ`}
+          description="Dữ liệu này được quét bằng bot bản cũ (chưa đọc số chia sẻ) hoặc là bài nhập tay chưa có số. Bấm Quét bù để bot mở lại từng reel và cập nhật (cần bot v1.1.0 trở lên)."
+          action={
+            canManage && backfill ? (
+              <Popconfirm
+                title={backfillLabel}
+                description={<div style={{ maxWidth: 320 }}>{backfillConfirm}</div>}
+                okText="Quét bù"
+                cancelText="Không"
+                disabled={busy}
+                onConfirm={() => scan.mutate(backfill)}
+              >
+                <Button size="small" type="primary" icon={<SyncOutlined />} loading={scan.isPending} disabled={busy}>
+                  Quét bù {missingCount} mục
+                </Button>
+              </Popconfirm>
+            ) : undefined
+          }
+        />
+      )}
+
       {canManage && (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10, padding: '8px 12px', background: 'rgba(22,119,255,0.04)', borderRadius: 6 }}>
           <Text>
@@ -212,6 +251,21 @@ export default function BotPanel({
             <Button type="primary" size="small" icon={<ThunderboltOutlined />} loading={scan.isPending} disabled={!dayScan || busy}>
               {dayScanLabel}
             </Button>
+          </Popconfirm>
+          <Popconfirm
+            title={backfillLabel}
+            description={<div style={{ maxWidth: 320 }}>{backfillConfirm}</div>}
+            okText="Quét bù"
+            cancelText="Không"
+            disabled={!backfill || busy}
+            onConfirm={() => backfill && scan.mutate(backfill)}
+          >
+            <Tooltip title="Mở lại từng reel của ngày đang xem để lấy đủ lượt xem, cảm xúc, bình luận, chia sẻ (cập nhật reel đã thay đổi số).">
+              <Button size="small" icon={<SyncOutlined />} loading={scan.isPending} disabled={!backfill || busy} danger={missingCount > 0}>
+                {backfillLabel}
+                {missingCount > 0 ? ` (${missingCount} thiếu)` : ''}
+              </Button>
+            </Tooltip>
           </Popconfirm>
           <Tooltip title="Giống lịch tự chạy lúc 09:00: bot tự tìm các ngày KPI ĐÃ CHỐT chưa gửi (tối đa 7 ngày gần nhất) và quét bù. Không quét ngày đang diễn ra.">
             <Button size="small" icon={<HistoryOutlined />} disabled={busy} loading={scan.isPending} onClick={() => scan.mutate({ mode: 'catchup' })}>

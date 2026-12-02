@@ -105,6 +105,7 @@
         <label><input type="radio" name="sm" value="catchup" checked><span>Ngày còn thiếu</span></label>
         <label><input type="radio" name="sm" value="today"><span>Tạm tính hôm nay</span></label>
         <label><input type="radio" name="sm" value="date"><span>1 ngày</span></label>
+        <label><input type="radio" name="sm" value="backfill"><span>Bù số liệu reel 1 ngày</span></label>
       </div>
       <input type="date" id="scan-date" style="width:auto;display:none">
       <button class="primary" id="btn-scan">Quét ngay</button>
@@ -229,7 +230,7 @@ const vn = (iso) => iso ? new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asi
 const ago = (iso) => { if (!iso) return ''; const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000)); return s < 60 ? `${s} giây trước` : s < 3600 ? `${Math.round(s / 60)} phút trước` : `${Math.round(s / 3600)} giờ trước`; };
 const MODE = { prod: ['Production · VPS', 'prod'], local: ['Local test', 'local'], dev: ['Chạy tay (dev)', ''] };
 const SRC = { web: 'bấm trên web', schedule: 'theo lịch', manual: 'bấm ở đây' };
-const MODES = { catchup: 'ngày còn thiếu', today: 'tạm tính hôm nay', date: 'quét lại 1 ngày' };
+const MODES = { catchup: 'ngày còn thiếu', today: 'tạm tính hôm nay', date: 'quét lại 1 ngày', backfill: 'quét bù số liệu reel' };
 
 async function call(path, body) {
   const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', 'x-az-bot': '1' }, body: JSON.stringify(body) });
@@ -380,7 +381,7 @@ $('t-autostart').onchange = (e) => busy(e.target, async () => {
   try { const r = await call('/api/autostart', { enabled: want }); toast(r.state === 'on' ? 'Đã bật tự chạy khi khởi động' : 'Đã tắt tự chạy khi khởi động'); }
   finally { refreshAutostart(); }
 });
-document.querySelectorAll('input[name=sm]').forEach((r) => (r.onchange = () => ($('scan-date').style.display = r.value === 'date' && r.checked ? '' : 'none')));
+document.querySelectorAll('input[name=sm]').forEach((r) => (r.onchange = () => ($('scan-date').style.display = (r.value === 'date' || r.value === 'backfill') && r.checked ? '' : 'none')));
 $('btn-scan').onclick = () => busy($('btn-scan'), async () => {
   const mode = document.querySelector('input[name=sm]:checked').value;
   await call('/api/scan', { mode, date: $('scan-date').value }); toast('Đã bắt đầu quét'); refresh();

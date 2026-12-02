@@ -2,8 +2,10 @@
 // Dùng chung cho `npm start/now/dry-run` (index.mjs) và agent (agent.mjs, khi Admin bấm "Quét ngay" hoặc tới lịch).
 import { openBrowser } from './browser.mjs';
 import { config, readState, writeState } from './common.mjs';
-import { describeDiag, NotLoggedInError, scanPage } from './facebook.mjs';
-import { finalDatesToSend, kpiDateOf, kpiWindow } from './kpi-time.mjs';
+import { describeDiag, NotLoggedInError, readVideo, scanPage } from './facebook.mjs';
+import { finalDatesToSend, kpiDateOf, kpiWindow, parseCount } from './kpi-time.mjs';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Các ngày cần quét theo chế độ:
@@ -53,8 +55,9 @@ export async function runScan({
   onProgress = () => {},
   report = { pages: [] },
   // Cho test thay trình duyệt / hàm quét Facebook bằng bản giả.
-  deps = { openBrowser, scanPage },
+  deps = { openBrowser, scanPage, readVideo },
 }) {
+  if (mode === 'backfill') return runBackfill({ api, date, runId, dryRun, log, onProgress, report, deps });
   const now = new Date();
   const { finals, provisional } = planDates({ mode, date }, now);
   const allDates = [...finals, ...(provisional ? [provisional] : [])];
@@ -188,4 +191,120 @@ export async function runScan({
     pagesFailed: failed,
     pages: report.pages,
   };
+}
+
+/**
+ * QUÉT BÙ SỐ LIỆU 1 ngày KPI (nút "Quét bù số liệu ngày dd/mm" trên web):
+ *  - Web trả danh sách mục tiêu (`GET /fanpage-kpi-bot/backfill-targets?date=`): mọi clip đã có của ngày đó + bài đăng
+ *    module Fanpage có ngày đăng = ngày đó và link reel/video (kể cả bài nhập tay).
+ *  - Bot MỞ THẲNG từng reel (không cuộn tab -> ngày cũ vẫn quét được), đọc lại lượt xem + cảm xúc + bình luận + chia sẻ.
+ *  - Reel đăng trong khung giờ của ngày -> gửi `ingest` chế độ `merge` (chỉ cập nhật / thêm clip này, KHÔNG xoá clip khác,
+ *    không đụng follower). Bài ngoài khung giờ -> chỉ cập nhật số liệu bài đăng (`post-metrics`).
+ *  - Đọc không được 1 reel thì giữ nguyên số cũ của reel đó (không ghi 0).
+ */
+export async function runBackfill({ api, date, runId, dryRun = false, log = console.log, onProgress = () => {}, report = { pages: [] }, deps }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new Error(`Ngày không hợp lệ: ${date}`);
+  const h = config.startHour;
+  if (date > kpiDateOf(new Date(), h)) throw new Error(`Ngày KPI ${date} chưa bắt đầu.`);
+  const { start, end } = kpiWindow(date, h);
+  const targets = await api.backfillTargets(date);
+  const pages = (targets.pages || []).filter((p) => p.items?.length);
+  const total = pages.reduce((a, p) => a + p.items.length, 0);
+  log(`Quét bù số liệu ngày ${date}: ${total} reel / bài đăng ở ${pages.length} Page (${targets.missing ?? '?'} mục đang thiếu số liệu).`);
+  if (!total) {
+    const msg = `Ngày ${date} không có clip / bài đăng có link reel nào để quét bù.`;
+    log(msg);
+    return { status: 'success', message: msg, dates: [date], pagesOk: 0, pagesFailed: [], pages: [] };
+  }
+  const failed = [];
+  let updated = 0;
+  let unreadable = 0;
+  let done = 0;
+  const { page, close } = await deps.openBrowser();
+  try {
+    for (const p of pages) {
+      const t0 = Date.now();
+      log(`Quét bù "${p.name}" (${p.items.length} mục)...`);
+      const clips = [];
+      const postMetrics = [];
+      let errors = 0;
+      for (const it of p.items) {
+        done++;
+        onProgress(`Quét bù "${p.name}" (${done}/${total})`);
+        await (deps.pause ?? (() => sleep(1500 + Math.random() * 2000)))();
+        let m;
+        try {
+          m = await deps.readVideo(page, it.externalId);
+        } catch (e) {
+          if (e instanceof NotLoggedInError) throw e;
+          errors++;
+          log(`  ! Không mở được reel ${it.externalId}: ${String(e.message).split('\n')[0]}`);
+          continue;
+        }
+        if (!m.loaded) {
+          unreadable++;
+          log(`  ! Reel ${it.externalId}: không đọc được số liệu (reel bị xoá / ẩn?), giữ số cũ`);
+          continue;
+        }
+        const publishedAt = m.publishTime ? new Date(m.publishTime * 1000).toISOString() : it.publishedAt ?? null;
+        const views = m.views ?? parseCount(m.viewsText) ?? null;
+        const metrics = {
+          views: views ?? it.views ?? 0,
+          likes: m.likes ?? it.likes ?? 0,
+          comments: m.comments ?? it.comments ?? 0,
+          ...(m.shares != null ? { shares: m.shares } : {}),
+        };
+        log(
+          `  - ${it.externalId}: ${views != null ? `${views.toLocaleString('vi-VN')} view` : 'view giữ số cũ'}, ${metrics.likes} cảm xúc, ${metrics.comments} bình luận, ${m.shares ?? '?'} chia sẻ`,
+        );
+        const at = publishedAt ? new Date(publishedAt) : null;
+        if (at && at >= start && at < end) {
+          clips.push({
+            externalId: it.externalId,
+            url: it.url || `https://www.facebook.com/reel/${it.externalId}/`,
+            ...(it.title || m.title ? { title: String(it.title || m.title).slice(0, 500) } : {}),
+            publishedAt: at.toISOString(),
+            ...(m.viewsText || it.viewsText ? { viewsText: String(m.viewsText || it.viewsText).replace(/\s*(lượt xem|views?)\s*$/i, '').slice(0, 20) } : {}),
+            ...metrics,
+          });
+        } else if (it.postId) {
+          postMetrics.push({ postId: it.postId, ...(views != null ? { views } : {}), likes: metrics.likes, comments: metrics.comments, ...(m.shares != null ? { shares: m.shares } : {}) });
+        }
+      }
+      const pageReport = { fanpageId: p.fanpageId, name: String(p.name).slice(0, 200), ok: true, clipsFound: clips.length, durationMs: 0, perDate: [{ date, clips: clips.length, views: clips.reduce((a, c) => a + c.views, 0) }], diag: `quét bù: ${clips.length} clip trong khung giờ, ${postMetrics.length} bài ngoài khung giờ${errors ? `, ${errors} lỗi mở reel` : ''}`.slice(0, 500) };
+      report.pages.push(pageReport);
+      try {
+        if (dryRun) {
+          log(`  [dry-run] clips=${JSON.stringify(clips)} posts=${JSON.stringify(postMetrics)}`);
+        } else {
+          if (clips.length) {
+            const r = await api.ingest({ date, mode: 'merge', pages: [{ fanpageId: p.fanpageId, clips }], ...(runId ? { runId } : {}) });
+            const sync = r.pages?.[0]?.sync;
+            log(`  => Đã cập nhật ${clips.length} clip ngày ${date}${sync ? ` (bài đăng: +${sync.postsCreated} mới, ${sync.postsUpdated} cập nhật${sync.postsFilled ? `, bổ sung số cho ${sync.postsFilled} bài nhập tay` : ''})` : ''}`);
+          }
+          if (postMetrics.length) {
+            const r = await api.postMetrics({ fanpageId: p.fanpageId, items: postMetrics });
+            log(`  => Cập nhật số liệu ${r.updated ?? 0}/${postMetrics.length} bài đăng ngoài khung giờ`);
+          }
+        }
+        updated += clips.length + postMetrics.length;
+        if (errors && !clips.length && !postMetrics.length) {
+          Object.assign(pageReport, { ok: false, error: 'Không mở được reel nào' });
+          failed.push(p.name);
+        }
+      } catch (e) {
+        const error = `Gửi số liệu quét bù lỗi: ${String(e.message).split('\n')[0]}`;
+        Object.assign(pageReport, { ok: false, error: error.slice(0, 500) });
+        failed.push(p.name);
+        log(`  ! ${error}`);
+      }
+      pageReport.durationMs = Date.now() - t0;
+    }
+  } finally {
+    await close();
+  }
+  const pagesOk = pages.length - failed.length;
+  const message = `${dryRun ? 'Quét thử (không gửi) bù' : 'Quét bù'} số liệu ngày ${date}: cập nhật ${updated}/${total} reel${unreadable ? `, ${unreadable} reel không đọc được` : ''}${failed.length ? `, lỗi: ${failed.join(', ')}` : ''}`;
+  log(message);
+  return { status: failed.length && pagesOk === 0 ? 'failed' : 'success', message, dates: [date], pagesOk, pagesFailed: failed, pages: report.pages };
 }

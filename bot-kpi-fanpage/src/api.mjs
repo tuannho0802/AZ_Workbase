@@ -156,7 +156,21 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
     base,
     ping: () => call('/fanpage-kpi-bot/ping'),
     listPages: () => call('/fanpage-kpi-bot/pages').then((b) => b.pages),
-    ingest: (payload) => postCompat('/fanpage-kpi-bot/ingest', payload, ['runId']),
+    ingest: async (payload) => {
+      try {
+        return await postCompat('/fanpage-kpi-bot/ingest', payload, ['runId']);
+      } catch (e) {
+        // Backend bản cũ chưa có cột "chia sẻ" -> gửi lại không kèm `shares` (quét bù `mode: merge` thì KHÔNG hạ cấp:
+        // backend cũ sẽ ghi đè cả ngày bằng vài clip, mất dữ liệu).
+        if (payload.mode === 'merge' || !isUnknownField(e, ['shares'])) throw e;
+        const slim = { ...payload, pages: payload.pages.map((p) => ({ ...p, clips: p.clips.map(({ shares, ...c }) => c) })) };
+        return postCompat('/fanpage-kpi-bot/ingest', slim, ['runId']);
+      }
+    },
+    /** Quét bù: danh sách reel / bài đăng của 1 ngày KPI cần đọc lại số liệu. */
+    backfillTargets: (date) => call(`/fanpage-kpi-bot/backfill-targets?date=${encodeURIComponent(date)}`),
+    /** Quét bù: cập nhật số liệu bài đăng nằm ngoài khung giờ của ngày (không phải clip KPI). */
+    postMetrics: (payload) => post('/fanpage-kpi-bot/post-metrics', payload),
     heartbeat: (hb) => post('/fanpage-kpi-bot/heartbeat', hb),
     /**
      * CHỜ TÍN HIỆU (long-poll): web giữ kết nối tối đa `waitSeconds` giây, có lệnh "Quét" thì trả `job` ngay.

@@ -237,6 +237,10 @@ export interface FanpagePost {
     postedDate: string | null;
     note: string | null;
     views: number | null;
+    /** Cảm xúc / bình luận / chia sẻ do bot quét reel (chỉ đọc). null = chưa quét. Backend cũ không có. */
+    likes?: number | null;
+    comments?: number | null;
+    shares?: number | null;
     /** 'bot' = do bot quét Facebook (Báo cáo KPI Fanpage) tạo; người dùng sửa tay thì thành 'manual'. Thiếu = 'manual' (BE cũ). */
     source?: 'manual' | 'bot';
     externalId?: string | null;

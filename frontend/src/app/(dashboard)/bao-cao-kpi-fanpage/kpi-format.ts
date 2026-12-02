@@ -34,5 +34,6 @@ export function botRunTypeLabel(r: { mode: BotScanMode; date?: string; dates?: s
     return `Tạm tính ngày ${d ? dmy(d) : 'hiện tại'} (tới lúc quét)`;
   }
   if (r.mode === 'date') return `Quét lại ngày ${r.date ? dmy(r.date) : days}`;
+  if (r.mode === 'backfill') return `Quét bù số liệu reel ngày ${r.date ? dmy(r.date) : days}`;
   return days ? `Quét bù ngày đã chốt: ${days}` : 'Quét bù ngày đã chốt (không còn ngày thiếu)';
 }

@@ -34,10 +34,11 @@ try {
   console.log(`Tổng lượt xem  : ${sum('views').toLocaleString('vi-VN')}`);
   console.log(`Tổng lượt thích: ${sum('likes')}`);
   console.log(`Tổng bình luận : ${sum('comments')}`);
+  console.log(`Tổng chia sẻ   : ${clips.reduce((a, c) => a + (c.shares ?? 0), 0)} (${clips.filter((c) => c.shares == null).length} clip chưa đọc được)`);
   console.log(`Chẩn đoán      : ${describeDiag(diag)}`);
   console.log('=========================================');
   for (const c of clips) {
-    console.log(`- ${fmt(new Date(c.publishedAt))} | ${c.viewsText ?? c.views} view | ${c.likes} thích | ${c.comments} bình luận | ${c.title ?? ''}`);
+    console.log(`- ${fmt(new Date(c.publishedAt))} | ${c.viewsText ?? c.views} view | ${c.likes} thích | ${c.comments} bình luận | ${c.shares ?? '?'} chia sẻ | ${c.title ?? ''}`);
     console.log(`  ${c.url}`);
   }
 } finally {

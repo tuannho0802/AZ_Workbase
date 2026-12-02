@@ -15,13 +15,15 @@ import { FanpageActivityLog } from '../../database/entities/fanpage-activity-log
 import { normalizeFanpageUrl } from '../fanpages/fanpages.service';
 import { planPostSync, SyncClip, ExistingPost, vnDateOf } from './fanpage-kpi-sync.plan';
 
-export { planPostSync, videoIdOf, vnDateOf } from './fanpage-kpi-sync.plan';
-export type { SyncClip, ExistingPost, PostSyncPlan } from './fanpage-kpi-sync.plan';
+export { planPostSync, planPostMetrics, videoIdOf, vnDateOf } from './fanpage-kpi-sync.plan';
+export type { SyncClip, ExistingPost, PostSyncPlan, PostMetricPatch } from './fanpage-kpi-sync.plan';
 
 export interface KpiSyncResult {
   postsCreated: number;
   postsUpdated: number;
   postsSkipped: number;
+  /** Bài nhập tay được bot bổ sung cảm xúc / bình luận / chia sẻ (lượt quét cũ không có). */
+  postsFilled?: number;
   followers: 'saved' | 'skipped_manual' | 'none';
 }
 
@@ -36,7 +38,7 @@ export async function applyKpiSync(
   const postRepo = em.getRepository(FanpagePost);
   const existing = (await postRepo.find({
     where: { fanpageId: args.fanpageId },
-    select: ['id', 'url', 'title', 'postedDate', 'views', 'source', 'externalId'],
+    select: ['id', 'url', 'title', 'postedDate', 'views', 'likes', 'comments', 'shares', 'source', 'externalId'],
   })) as ExistingPost[];
   const plan = planPostSync(existing, args.clips);
   const now = args.scannedAt;
@@ -51,6 +53,9 @@ export async function applyKpiSync(
           title: c.title,
           postedDate: c.postedDate,
           views: c.views,
+          likes: c.likes,
+          comments: c.comments,
+          shares: c.shares,
           metricsUpdatedAt: now,
           source: 'bot',
           externalId: c.externalId,
@@ -62,7 +67,10 @@ export async function applyKpiSync(
     );
     createdIds = saved.map((p) => p.id);
   }
-  for (const u of plan.update) await postRepo.update(u.id, { ...u.patch, ...(u.patch.views !== undefined ? { metricsUpdatedAt: now } : {}) });
+  const touchesMetrics = (p: object) => ['views', 'likes', 'comments', 'shares'].some((k) => k in p);
+  for (const u of plan.update) await postRepo.update(u.id, { ...u.patch, ...(touchesMetrics(u.patch) ? { metricsUpdatedAt: now } : {}) });
+  // Bài nhập tay: chỉ ghi số liệu (source giữ 'manual', không đổi tiêu đề / ngày).
+  for (const f of plan.filled) await postRepo.update(f.id, { ...f.patch, metricsUpdatedAt: now });
 
   // Follower: mốc tại ngày quét (giờ VN). Dòng đã nhập tay -> giữ nguyên số của người dùng.
   let followers: KpiSyncResult['followers'] = 'none';
@@ -85,6 +93,7 @@ export async function applyKpiSync(
   const parts: string[] = [`${args.clips.length} clip`];
   if (plan.create.length) parts.push(`thêm ${plan.create.length} bài đăng`);
   if (plan.update.length) parts.push(`cập nhật ${plan.update.length} bài của bot`);
+  if (plan.filled.length) parts.push(`bổ sung số tương tác cho ${plan.filled.length} bài nhập tay`);
   if (plan.skipped.length) parts.push(`bỏ qua ${plan.skipped.length} bài đã nhập tay`);
   if (followers === 'saved') parts.push(`follower ${followerBefore != null && followerBefore !== args.followers ? `${n(followerBefore)} → ` : ''}${n(args.followers!)}`);
   if (followers === 'skipped_manual') parts.push('follower ngày này đã nhập tay nên giữ nguyên');
@@ -100,6 +109,7 @@ export async function applyKpiSync(
       clips: args.clips.length,
       createdPostIds: createdIds,
       updated: plan.update.map((u) => ({ id: u.id, before: u.before, after: u.patch })),
+      filled: plan.filled.map((f) => ({ id: f.id, before: f.before, after: f.patch })),
       skippedPostIds: plan.skipped.map((s) => s.id),
       followers: args.followers,
       followersBefore: followerBefore,
@@ -108,5 +118,5 @@ export async function applyKpiSync(
     },
   });
 
-  return { postsCreated: plan.create.length, postsUpdated: plan.update.length, postsSkipped: plan.skipped.length, followers };
+  return { postsCreated: plan.create.length, postsUpdated: plan.update.length, postsSkipped: plan.skipped.length, postsFilled: plan.filled.length, followers };
 }

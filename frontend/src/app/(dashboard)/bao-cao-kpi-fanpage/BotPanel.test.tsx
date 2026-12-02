@@ -49,6 +49,7 @@ describe('kpi-format', () => {
         expect(botRunTypeLabel({ mode: 'catchup', dates: [] })).toBe('Quét bù ngày đã chốt (không còn ngày thiếu)');
         expect(botRunTypeLabel({ mode: 'date', date: '2026-11-30' })).toBe('Quét lại ngày 30/11');
         expect(botRunTypeLabel({ mode: 'today', dates: ['2026-12-01'] })).toBe('Tạm tính ngày 01/12 (tới lúc quét)');
+        expect(botRunTypeLabel({ mode: 'backfill', date: '2026-12-01' })).toBe('Quét bù số liệu reel ngày 01/12');
         expect(dmy('2026-12-01', true)).toBe('01/12/2026');
         expect(vnClock('2026-12-01T02:32:05.000Z', true)).toBe('09:32 01/12');
     });
@@ -82,6 +83,12 @@ describe('BotPanel', () => {
         expect(screen.getAllByRole('button', { name: 'Xoá log' })).toHaveLength(2);
         // (header Collapse cũng là role button và chứa nút này -> lọc đúng nút theo chữ)
         expect(screen.getAllByRole('button').filter((b) => b.textContent?.trim() === 'Cài đặt log')).toHaveLength(1);
+    });
+    it('ngày đang xem thiếu số tương tác -> cảnh báo + nút "Quét bù số liệu" gửi mode backfill', async () => {
+        renderPanel({ canManage: true, selectedDate: '2026-12-01', currentKpiDate: '2026-12-02', missing: { clips: 24, posts: 2, pages: 13 } });
+        expect(await screen.findByText(/Ngày 01\/12 còn thiếu số liệu tương tác: 24 clip \+ 2 bài đăng ở 13 Page/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Quét bù 26 mục/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Quét bù số liệu ngày 01\/12 \(26 thiếu\)/ })).toBeInTheDocument();
     });
     it('chỉ có quyền xem -> không có nút quét', async () => {
         renderPanel({ canManage: false, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });

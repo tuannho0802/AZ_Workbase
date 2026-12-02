@@ -159,6 +159,15 @@ export class IngestClipDto {
   @IsInt()
   @Min(0)
   comments: number;
+
+  @ApiPropertyOptional({
+    example: 2,
+    description: 'Lượt chia sẻ. Bỏ trống = bot không đọc được (giữ số cũ nếu có, web báo thiếu số liệu)',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  shares?: number;
 }
 
 export class IngestPageDto {
@@ -209,6 +218,15 @@ export class IngestFanpageKpiDto {
   pages: IngestPageDto[];
 
   @ApiPropertyOptional({
+    enum: ['replace', 'merge'],
+    description:
+      'replace (mặc định) = danh sách clip gửi lên là TOÀN BỘ clip của (Page, ngày) - clip không có bị xoá. merge = quét bù: chỉ cập nhật / thêm các clip gửi lên, giữ clip khác',
+  })
+  @IsOptional()
+  @IsIn(['replace', 'merge'])
+  mode?: 'replace' | 'merge';
+
+  @ApiPropertyOptional({
     example: 'a1b2c3d4',
     description:
       'Id lượt quét (từ heartbeat job / POST runs) - có thì số liệu trước/sau được ghi vào "Chi tiết" của lượt đó',
@@ -220,20 +238,20 @@ export class IngestFanpageKpiDto {
 
 // ===== Cầu nối web <-> bot (heartbeat, Quét ngay, lịch sử chạy) =====
 
-const SCAN_MODES = ['catchup', 'today', 'date'] as const;
+const SCAN_MODES = ['catchup', 'today', 'date', 'backfill'] as const;
 
 export class RequestBotScanDto {
   @ApiProperty({
     enum: [...SCAN_MODES],
     description:
-      'catchup = quét các ngày đã chốt còn thiếu (như lịch 9:00); today = số tạm tính từ 9:00 hôm nay tới giờ; date = quét lại đúng 1 ngày KPI',
+      'catchup = quét các ngày đã chốt còn thiếu (như lịch 9:00); today = số tạm tính từ 9:00 hôm nay tới giờ; date = quét lại đúng 1 ngày KPI; backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI',
   })
   @IsIn([...SCAN_MODES])
-  mode: 'catchup' | 'today' | 'date';
+  mode: 'catchup' | 'today' | 'date' | 'backfill';
 
   @ApiPropertyOptional({
     example: '2026-11-29',
-    description: 'Bắt buộc khi mode = date',
+    description: 'Bắt buộc khi mode = date / backfill',
   })
   @IsOptional()
   @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
@@ -294,7 +312,7 @@ export class BotStartRunDto {
 
   @ApiProperty({ enum: [...SCAN_MODES] })
   @IsIn([...SCAN_MODES])
-  mode: 'catchup' | 'today' | 'date';
+  mode: 'catchup' | 'today' | 'date' | 'backfill';
 
   @ApiPropertyOptional({ example: '2026-11-29' })
   @IsOptional()
@@ -488,3 +506,53 @@ export class UpdateRunLogSettingsDto {
   keepDays?: number;
 }
 
+
+// ===== Quét bù số liệu reel 1 ngày (bot) =====
+export class BotBackfillTargetsQueryDto {
+  @ApiProperty({ example: '2026-12-01', description: 'Ngày KPI cần quét bù' })
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  date: string;
+}
+
+export class BotPostMetricItemDto {
+  @ApiProperty({ example: 77, description: 'id bài đăng (module Fanpage) - lấy từ backfill-targets' })
+  @IsInt()
+  @Min(1)
+  postId: number;
+
+  @ApiPropertyOptional({ example: 1800, description: 'Bỏ trống = bot không đọc được lượt xem' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  views?: number;
+
+  @ApiProperty({ example: 12 })
+  @IsInt()
+  @Min(0)
+  likes: number;
+
+  @ApiProperty({ example: 3 })
+  @IsInt()
+  @Min(0)
+  comments: number;
+
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  shares?: number;
+}
+
+export class BotPostMetricsDto {
+  @ApiProperty({ example: 12 })
+  @IsInt()
+  @Min(1)
+  fanpageId: number;
+
+  @ApiProperty({ type: [BotPostMetricItemDto] })
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => BotPostMetricItemDto)
+  items: BotPostMetricItemDto[];
+}

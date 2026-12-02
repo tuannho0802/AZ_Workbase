@@ -19,7 +19,7 @@ export const BOT_RUN_STALE_MS = 3 * 60 * 60 * 1000;
 export const BOT_REQUEST_EXPIRE_MS = 24 * 60 * 60 * 1000;
 const MIN_ONLINE_MS = 3 * 60 * 1000;
 
-export type BotScanMode = 'catchup' | 'today' | 'date';
+export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill';
 export type BotRunSource = 'web' | 'schedule' | 'manual';
 export type BotRunStatus = 'running' | 'success' | 'failed';
 
@@ -190,7 +190,7 @@ export function queueScan(
   const req: BotScanRequest = {
     id: newId(),
     mode: input.mode,
-    ...(input.mode === 'date' && input.date ? { date: input.date } : {}),
+    ...((input.mode === 'date' || input.mode === 'backfill') && input.date ? { date: input.date } : {}),
     requestedAt: now.toISOString(),
     requestedBy: input.requestedBy,
   };

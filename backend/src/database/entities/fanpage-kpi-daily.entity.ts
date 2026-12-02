@@ -53,6 +53,10 @@ export class FanpageKpiDaily {
   @Column({ name: 'total_comments', type: 'int', unsigned: true, default: 0 })
   totalComments: number;
 
+  /** Tổng lượt chia sẻ (clip chưa đọc được số chia sẻ tính 0). */
+  @Column({ name: 'total_shares', type: 'int', unsigned: true, default: 0 })
+  totalShares: number;
+
   /** Tổng follower lúc quét. null = bot không đọc được. */
   @Column({ type: 'int', unsigned: true, nullable: true, default: null })
   followers: number | null;

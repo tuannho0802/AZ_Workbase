@@ -23,6 +23,8 @@ export const FIELD_KEYS = {
   likes: ['reaction_count', 'reactors', 'unified_reactors', 'like_count', 'likers', 'top_reactions'],
   /** Bình luận: số, hoặc object có `count` / `total_count`. */
   comments: ['total_comment_count', 'comment_count', 'comments_count', 'comments', 'comment_rendering_instance'],
+  /** Lượt chia sẻ: số, object có `count`, hoặc chữ làm tròn ("1,2K"). */
+  shares: ['share_count', 'reshare_count', 'shares_count', 'i18n_share_count', 'share_count_reduced'],
   /** Tiêu đề / mô tả. */
   title: ['message', 'title', 'description', 'savable_description', 'name'],
 };
@@ -70,7 +72,7 @@ function countOf(v) {
         if (c != null) return c;
       }
     }
-    for (const k of ['i18n_reaction_count', 'i18n_count', 'count_reduced']) {
+    for (const k of ['i18n_reaction_count', 'i18n_share_count', 'i18n_count', 'count_reduced']) {
       if (typeof v[k] === 'string') return parseCount(v[k]);
     }
   }
@@ -125,6 +127,8 @@ function factsOf(o) {
     for (const k of FIELD_KEYS.viewsText) if (f.viewsText == null && typeof node[k] === 'string') f.viewsText = node[k];
     for (const k of FIELD_KEYS.likes) if (f.likes == null && k in node) f.likes = countOf(node[k]);
     for (const k of FIELD_KEYS.comments) if (f.comments == null && k in node) f.comments = countOf(node[k]);
+    for (const k of FIELD_KEYS.shares)
+      if (f.shares == null && k in node) f.shares = typeof node[k] === 'string' && !/^\d+$/.test(node[k]) ? parseCount(node[k]) : countOf(node[k]);
     for (const k of FIELD_KEYS.title) if (f.title == null && k in node) f.title = textOf(node[k]);
     for (const [k, v] of Object.entries(node)) {
       if (!isObj(v) || Array.isArray(v)) continue;
@@ -142,7 +146,7 @@ function factsOf(o) {
 }
 
 /**
- * Duyệt cây JSON, gom số liệu theo id video vào `into` (Map id -> {publishTime, views, viewsText, likes, comments, title}).
+ * Duyệt cây JSON, gom số liệu theo id video vào `into` (Map id -> {publishTime, views, viewsText, likes, comments, shares, title}).
  * Cùng 1 id xuất hiện nhiều chỗ -> GỘP (chỗ nào có trường nào thì lấy, không ghi đè giá trị đã có).
  * `stats` (tuỳ chọn) đếm số lần thấy mỗi loại trường - dùng cho `npm run inspect-page`.
  */
@@ -180,3 +184,50 @@ export function harvestTexts(texts, into = new Map(), stats = null) {
 /** Chuỗi có khả năng chứa dữ liệu video (lọc nhanh trước khi parse JSON lớn). */
 export const mayHaveVideoData = (text) =>
   typeof text === 'string' && [...FIELD_KEYS.time, ...FIELD_KEYS.views].some((k) => text.includes(`"${k}"`));
+
+/**
+ * Trang /reel/<id>/: số cảm xúc / bình luận / chia sẻ thường nằm trong object `feedback` ở XA node video (không lọt vào
+ * 1-2 tầng của `factsOf`). Đọc thẳng chuỗi script: với mỗi loại số, lấy giá trị nằm GẦN chỗ xuất hiện id video nhất
+ * (trang reel có thể kèm reel gợi ý khác -> không lấy số đầu tiên gặp). Chuỗi JSON bị escape (\\") cũng đọc được.
+ * Trả { likes, comments, shares, publishTime } (thiếu = null).
+ */
+export const ENGAGEMENT_PATTERNS = {
+  likes: [/"reaction_count":\{"count":(\d+)/g, /"unified_reactors":\{"count":(\d+)/g, /"reactors":\{"count":(\d+)/g, /"i18n_reaction_count":"([^"]+)"/g],
+  comments: [/"total_comment_count":(\d+)/g, /"comments":\{"total_count":(\d+)/g, /"comment_count":\{"total_count":(\d+)/g, /"i18n_comment_count":"([^"]+)"/g],
+  shares: [/"share_count":\{"count":(\d+)/g, /"reshare_count":(\d+)/g, /"share_count":(\d+)/g, /"i18n_share_count":"([^"]+)"/g, /"share_count_reduced":"([^"]+)"/g],
+  publishTime: [/"publish_time":(\d{10})/g, /"creation_time":(\d{10})/g],
+};
+
+export function nearestEngagement(text, vid) {
+  const out = { likes: null, comments: null, shares: null, publishTime: null };
+  if (!text || !vid) return out;
+  const src = String(text).replace(/\\+"/g, '"');
+  const idPos = [];
+  for (let i = src.indexOf(vid); i >= 0; i = src.indexOf(vid, i + vid.length)) idPos.push(i);
+  if (!idPos.length) return out;
+  const dist = (at) => {
+    // Tìm nhị phân vị trí id gần nhất (script trang reel có thể dài vài MB).
+    let lo = 0;
+    let hi = idPos.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (idPos[mid] < at) lo = mid + 1;
+      else hi = mid;
+    }
+    return Math.min(Math.abs(idPos[lo] - at), lo > 0 ? Math.abs(idPos[lo - 1] - at) : Infinity);
+  };
+  for (const [key, patterns] of Object.entries(ENGAGEMENT_PATTERNS)) {
+    let best = null;
+    for (const re of patterns) {
+      for (const m of src.matchAll(re)) {
+        const raw = m[1];
+        const v = /^\d+$/.test(raw) ? Number(raw) : parseCount(raw);
+        if (v == null) continue;
+        const d = dist(m.index);
+        if (!best || d < best.d) best = { v, d };
+      }
+    }
+    if (best) out[key] = best.v;
+  }
+  return out;
+}

@@ -8,13 +8,16 @@ import {
   HttpStatus,
   Param,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { timingSafeEqual } from 'crypto';
 import { FanpageKpiService } from './fanpage-kpi.service';
 import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
 import {
+  BotBackfillTargetsQueryDto,
   BotFinishRunDto,
+  BotPostMetricsDto,
   BotHeartbeatDto,
   BotStartRunDto,
   BotWaitDto,
@@ -75,6 +78,33 @@ export class FanpageKpiBotController {
   ) {
     this.assertSecret(secret);
     return this.service.ingest(dto);
+  }
+
+  @Get('backfill-targets')
+  @ApiOperation({
+    summary:
+      'Quét bù số liệu 1 ngày KPI: các reel (clip của ngày + bài đăng có link reel) để bot mở lại đọc lượt xem / cảm xúc / bình luận / chia sẻ.',
+  })
+  backfillTargets(
+    @Headers('x-bot-secret') secret: string | undefined,
+    @Query() query: BotBackfillTargetsQueryDto,
+  ) {
+    this.assertSecret(secret);
+    return this.service.backfillTargets(query.date);
+  }
+
+  @Post('post-metrics')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Quét bù: ghi số liệu bot đọc được cho bài đăng nằm ngoài khung giờ ngày KPI. Bài nhập tay chỉ được điền lượt xem khi trống.',
+  })
+  postMetrics(
+    @Headers('x-bot-secret') secret: string | undefined,
+    @Body() dto: BotPostMetricsDto,
+  ) {
+    this.assertSecret(secret);
+    return this.service.applyPostMetrics(dto);
   }
 
   @Get('ping')

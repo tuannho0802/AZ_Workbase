@@ -20,6 +20,10 @@ export interface SyncClip {
   title?: string | null;
   publishedAt: string;
   views: number;
+  /** Cảm xúc / bình luận / chia sẻ. null/undefined = bot không đọc được -> không đụng số đang có. */
+  likes?: number | null;
+  comments?: number | null;
+  shares?: number | null;
 }
 
 export interface ExistingPost {
@@ -28,17 +32,53 @@ export interface ExistingPost {
   title: string | null;
   postedDate: string | null;
   views: number | null;
+  likes?: number | null;
+  comments?: number | null;
+  shares?: number | null;
   source: 'manual' | 'bot';
   externalId: string | null;
 }
 
+export type PostMetricPatch = Partial<Pick<FanpagePost, 'views' | 'likes' | 'comments' | 'shares'>>;
+type PostPatch = Partial<Pick<FanpagePost, 'title' | 'postedDate' | 'views' | 'likes' | 'comments' | 'shares'>>;
+type PostBefore = Pick<ExistingPost, 'title' | 'postedDate' | 'views' | 'likes' | 'comments' | 'shares'>;
+
 export interface PostSyncPlan {
-  create: Array<{ externalId: string; url: string; title: string | null; postedDate: string; views: number }>;
-  update: Array<{ id: number; patch: Partial<Pick<FanpagePost, 'title' | 'postedDate' | 'views'>>; before: Pick<ExistingPost, 'title' | 'postedDate' | 'views'> }>;
-  /** Bài đã có nhưng nhập tay -> không đụng. */
+  create: Array<{ externalId: string; url: string; title: string | null; postedDate: string; views: number; likes: number | null; comments: number | null; shares: number | null }>;
+  update: Array<{ id: number; patch: PostPatch; before: PostBefore }>;
+  /** Bài NHẬP TAY được bot bổ sung số tương tác (và lượt xem khi bài chưa có số) - không đụng tiêu đề / ngày / số người dùng nhập. */
+  filled: Array<{ id: number; externalId: string; patch: PostMetricPatch; before: PostBefore }>;
+  /** Bài nhập tay đã có đủ số -> không đụng. */
   skipped: Array<{ id: number; externalId: string }>;
   /** Bài bot đã có và không đổi gì. */
   unchanged: number;
+}
+
+const beforeOf = (p: ExistingPost): PostBefore => ({
+  title: p.title,
+  postedDate: p.postedDate,
+  views: p.views,
+  likes: p.likes ?? null,
+  comments: p.comments ?? null,
+  shares: p.shares ?? null,
+});
+
+/**
+ * Số liệu bot đọc được của 1 reel -> phần cần ghi vào 1 bài đăng:
+ *  - cảm xúc / bình luận / chia sẻ: luôn theo bot (người dùng không nhập các số này), chỉ khi bot đọc được và số khác;
+ *  - lượt xem: bài của bot -> theo bot; bài nhập tay -> chỉ điền khi bài CHƯA có số (không ghi đè số người dùng nhập).
+ */
+export function planPostMetrics(
+  post: Pick<ExistingPost, 'source' | 'views' | 'likes' | 'comments' | 'shares'>,
+  m: { views?: number | null; likes?: number | null; comments?: number | null; shares?: number | null },
+): PostMetricPatch {
+  const patch: PostMetricPatch = {};
+  if (m.views != null && (post.source === 'bot' ? (post.views ?? null) !== m.views : post.views == null && m.views > 0)) patch.views = m.views;
+  for (const k of ['likes', 'comments', 'shares'] as const) {
+    const v = m[k];
+    if (v != null && (post[k] ?? null) !== v) patch[k] = v;
+  }
+  return patch;
 }
 
 const clipUrl = (c: SyncClip): string => c.url || `https://www.facebook.com/reel/${c.externalId}/`;
@@ -53,7 +93,7 @@ export function planPostSync(existing: ExistingPost[], clips: SyncClip[]): PostS
     const key = postUrlKey(p.url);
     if (!byUrl.has(key)) byUrl.set(key, p);
   }
-  const plan: PostSyncPlan = { create: [], update: [], skipped: [], unchanged: 0 };
+  const plan: PostSyncPlan = { create: [], update: [], filled: [], skipped: [], unchanged: 0 };
   const seen = new Set<string>();
   for (const c of clips) {
     if (seen.has(c.externalId)) continue;
@@ -63,18 +103,19 @@ export function planPostSync(existing: ExistingPost[], clips: SyncClip[]): PostS
     const postedDate = vnDateOf(c.publishedAt);
     const title = clipTitle(c);
     if (!found) {
-      plan.create.push({ externalId: c.externalId, url, title, postedDate, views: c.views });
+      plan.create.push({ externalId: c.externalId, url, title, postedDate, views: c.views, likes: c.likes ?? null, comments: c.comments ?? null, shares: c.shares ?? null });
       continue;
     }
+    const metrics = planPostMetrics(found, c);
     if (found.source !== 'bot') {
-      plan.skipped.push({ id: found.id, externalId: c.externalId });
+      if (Object.keys(metrics).length) plan.filled.push({ id: found.id, externalId: c.externalId, patch: metrics, before: beforeOf(found) });
+      else plan.skipped.push({ id: found.id, externalId: c.externalId });
       continue;
     }
-    const patch: PostSyncPlan['update'][number]['patch'] = {};
-    if ((found.views ?? null) !== c.views) patch.views = c.views;
+    const patch: PostPatch = { ...metrics };
     if (title && found.title !== title) patch.title = title;
     if (found.postedDate !== postedDate) patch.postedDate = postedDate;
-    if (Object.keys(patch).length) plan.update.push({ id: found.id, patch, before: { title: found.title, postedDate: found.postedDate, views: found.views } });
+    if (Object.keys(patch).length) plan.update.push({ id: found.id, patch, before: beforeOf(found) });
     else plan.unchanged++;
   }
   return plan;

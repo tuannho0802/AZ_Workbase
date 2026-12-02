@@ -24,8 +24,12 @@ export interface FanpageKpiClip {
   publishedAt: string;
   views: number;
   viewsText: string | null;
+  /** Cảm xúc (reaction). */
   likes: number;
   comments: number;
+  /** null = bot chưa đọc được số chia sẻ (thiếu số liệu, cần Quét bù). Backend cũ không có trường này. */
+  shares?: number | null;
+  missingEngagement?: boolean;
   meetsViews: boolean;
 }
 
@@ -42,8 +46,12 @@ export interface FanpageKpiRow {
   totalViews: number;
   totalLikes: number;
   totalComments: number;
+  totalShares?: number;
   followers: number | null;
   newFollowers: number | null;
+  /** Clip / bài đăng (ngày đăng = ngày này, link reel) còn thiếu số tương tác -> cần "Quét bù số liệu". */
+  missingClips?: number;
+  missingPosts?: number;
   kpi: KpiThreshold & { custom: boolean };
   passed: boolean;
   qualifiedClips: number;
@@ -56,7 +64,16 @@ export interface FanpageKpiReport {
   window: { start: string; end: string };
   isFinal: boolean;
   config: FanpageKpiConfig;
-  summary: { pages: number; scannedPages: number; passedPages: number; totalClips: number; totalViews: number };
+  summary: {
+    pages: number;
+    scannedPages: number;
+    passedPages: number;
+    totalClips: number;
+    totalViews: number;
+    totalShares?: number;
+    /** Phát hiện thiếu số liệu tương tác (cảm xúc / bình luận / chia sẻ) của ngày. Backend cũ không có. */
+    missing?: { clips: number; posts: number; pages: number };
+  };
   rows: FanpageKpiRow[];
 }
 
@@ -88,7 +105,8 @@ export interface UpdateFanpageKpiSettingsPayload {
 }
 
 // ===== Bot quét Facebook (agent chạy trên máy văn phòng, gọi ra backend bằng heartbeat) =====
-export type BotScanMode = 'catchup' | 'today' | 'date';
+/** backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI. */
+export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill';
 export interface BotUserRef { id: number; name: string }
 export interface BotScanRequest {
   id: string;
@@ -146,6 +164,7 @@ export interface RunPageSnapshot {
   totalViews: number;
   totalLikes: number;
   totalComments: number;
+  totalShares?: number;
   followers: number | null;
 }
 export interface RunIngestPage {
@@ -157,7 +176,7 @@ export interface RunIngestPage {
   clipsAdded: number;
   clipsRemoved: number;
   skippedOutsideWindow: number;
-  sync: { postsCreated: number; postsUpdated: number; postsSkipped: number; followers: 'saved' | 'skipped_manual' | 'none' };
+  sync: { postsCreated: number; postsUpdated: number; postsSkipped: number; postsFilled?: number; followers: 'saved' | 'skipped_manual' | 'none' };
 }
 export interface RunIngest {
   date: string;

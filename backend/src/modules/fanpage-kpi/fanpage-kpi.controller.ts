@@ -170,10 +170,11 @@ export class FanpageKpiController {
     @Body() dto: RequestBotScanDto,
     @GetUser() user: { id: number; name?: string } | undefined,
   ) {
-    if (dto.mode === 'date' && !dto.date)
-      throw new BadRequestException('Chọn ngày KPI cần quét lại');
+    const needsDate = dto.mode === 'date' || dto.mode === 'backfill';
+    if (needsDate && !dto.date)
+      throw new BadRequestException(dto.mode === 'backfill' ? 'Chọn ngày KPI cần quét bù số liệu' : 'Chọn ngày KPI cần quét lại');
     return this.botControl.requestScan(
-      { mode: dto.mode, ...(dto.mode === 'date' ? { date: dto.date } : {}) },
+      { mode: dto.mode, ...(needsDate ? { date: dto.date } : {}) },
       user ? { id: user.id, name: user.name ?? '' } : null,
     );
   }

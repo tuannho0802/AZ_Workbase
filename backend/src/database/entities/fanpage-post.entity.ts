@@ -40,10 +40,20 @@ export class FanpagePost {
     @Column({ type: 'text', nullable: true })
     note: string | null;
 
-    // Số liệu bài (C4) - CHỈ giữ lượt xem (nhập tay, NULL = chưa nhập, khác 0). `metricsUpdatedAt` = lần cuối sửa số này.
-    // Cột `likes`/`comments`/`shares` cũ vẫn còn trong DB (nullable), đã bỏ khỏi entity/API - DROP ở migration riêng (PLAN GĐ8).
+    // Số liệu bài (C4) - lượt xem (nhập tay hoặc bot, NULL = chưa có, khác 0). `metricsUpdatedAt` = lần cuối số liệu đổi.
     @Column({ type: 'int', unsigned: true, nullable: true, default: null })
     views: number | null;
+
+    // Tương tác do BOT quét reel (Báo cáo KPI Fanpage): cảm xúc / bình luận / chia sẻ. Chỉ đọc trên web (không nhập tay).
+    // NULL = bot chưa quét được. Bot ghi cả cho bài nhập tay (các số này người dùng không nhập).
+    @Column({ type: 'int', unsigned: true, nullable: true, default: null })
+    likes: number | null;
+
+    @Column({ type: 'int', unsigned: true, nullable: true, default: null })
+    comments: number | null;
+
+    @Column({ type: 'int', unsigned: true, nullable: true, default: null })
+    shares: number | null;
 
     @Column({ name: 'metrics_updated_at', type: 'datetime', precision: 6, nullable: true, default: null })
     metricsUpdatedAt: Date | null;
@@ -56,7 +66,10 @@ export class FanpagePost {
     @JoinColumn({ name: 'post_type_id' })
     postType: FanpagePostType | null;
 
-    /** 'bot' = do bot quét Facebook (Báo cáo KPI Fanpage) tạo; bot chỉ cập nhật lượt xem bài CỦA BOT, bài nhập tay thì bỏ qua. */
+    /**
+     * 'bot' = do bot quét Facebook (Báo cáo KPI Fanpage) tạo; bot cập nhật mọi số liệu bài CỦA BOT. Bài nhập tay: bot chỉ
+     * ghi cảm xúc / bình luận / chia sẻ, và lượt xem khi bài chưa có số (không ghi đè số người dùng nhập).
+     */
     @Column({ type: 'varchar', length: 10, default: 'manual' })
     source: 'manual' | 'bot';
 

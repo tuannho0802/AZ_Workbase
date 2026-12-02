@@ -53,9 +53,14 @@ export class FanpageKpiClip {
   })
   viewsText: string | null;
 
+  /** Cảm xúc (reaction: Thích, Yêu thích, Haha...). */
   @Column({ type: 'int', unsigned: true, default: 0 })
   likes: number;
 
   @Column({ type: 'int', unsigned: true, default: 0 })
   comments: number;
+
+  /** Lượt chia sẻ. NULL = bot CHƯA đọc được (dữ liệu bot cũ / reel lỗi) -> web báo thiếu số liệu, có nút "Quét bù". */
+  @Column({ type: 'int', unsigned: true, nullable: true, default: null })
+  shares: number | null;
 }

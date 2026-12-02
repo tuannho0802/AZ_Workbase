@@ -89,8 +89,15 @@ const ingestColumns: ColumnsType<RunIngestPage> = [
     ),
   },
   { title: 'Lượt xem', width: 160, render: (_, p) => <Change before={p.before} after={p.after} field="totalViews" /> },
-  { title: 'Thích', width: 120, render: (_, p) => <Change before={p.before} after={p.after} field="totalLikes" /> },
+  { title: 'Cảm xúc', width: 120, render: (_, p) => <Change before={p.before} after={p.after} field="totalLikes" /> },
   { title: 'Bình luận', width: 120, render: (_, p) => <Change before={p.before} after={p.after} field="totalComments" /> },
+  {
+    title: 'Chia sẻ',
+    width: 120,
+    // Lượt quét bằng bot cũ không có số chia sẻ.
+    render: (_, p) =>
+      p.after.totalShares === undefined ? '—' : <Change before={p.before && p.before.totalShares !== undefined ? p.before : null} after={p.after} field="totalShares" />,
+  },
   { title: 'Follower', width: 150, render: (_, p) => <Change before={p.before} after={p.after} field="followers" /> },
   { title: 'Follower mới', dataIndex: 'newFollowers', align: 'right', width: 100, render: (v: number | null) => fmtNum(v) },
   {
@@ -98,7 +105,7 @@ const ingestColumns: ColumnsType<RunIngestPage> = [
     width: 200,
     render: (_, p) => (
       <Text type="secondary" style={{ fontSize: 12 }}>
-        {p.sync.postsCreated} bài mới · {p.sync.postsUpdated} cập nhật{p.sync.postsSkipped ? ` · bỏ qua ${p.sync.postsSkipped} bài nhập tay` : ''}
+        {p.sync.postsCreated} bài mới · {p.sync.postsUpdated} cập nhật{p.sync.postsFilled ? ` · bổ sung số cho ${p.sync.postsFilled} bài nhập tay` : ''}{p.sync.postsSkipped ? ` · bỏ qua ${p.sync.postsSkipped} bài nhập tay` : ''}
         {p.sync.followers === 'saved' ? ' · đã ghi follower' : p.sync.followers === 'skipped_manual' ? ' · follower nhập tay, không ghi đè' : ''}
       </Text>
     ),

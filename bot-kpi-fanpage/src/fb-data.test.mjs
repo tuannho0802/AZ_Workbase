@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { harvestTexts, harvestVideos, mayHaveVideoData, parseFbPayload } from './fb-data.mjs';
+import { harvestTexts, harvestVideos, mayHaveVideoData, nearestEngagement, parseFbPayload } from './fb-data.mjs';
 
 test('tách phản hồi: tiền tố for (;;); và nhiều object nối theo dòng (GraphQL streaming)', () => {
   assert.deepEqual(parseFbPayload('for (;;);{"a":1}'), [{ a: 1 }]);
@@ -66,4 +66,24 @@ test('id chung chung không phải video (Page, User...) -> bỏ qua; lọc nhan
   assert.equal(m.size, 0);
   assert.equal(mayHaveVideoData('{"publish_time":1}'), true);
   assert.equal(mayHaveVideoData('{"foo":1}'), false);
+});
+
+test('số chia sẻ trong node reel: share_count object / số / chữ làm tròn', () => {
+  const m = harvestVideos({
+    a: { __typename: 'Video', id: '3333333', publish_time: 1764565200, feedback: { share_count: { count: 7 } } },
+    b: { __typename: 'Video', id: '4444444', publish_time: 1764565200, i18n_share_count: '1,2K' },
+  });
+  assert.equal(m.get('3333333').shares, 7);
+  assert.equal(m.get('4444444').shares, 1200);
+});
+
+test('trang reel: lấy cảm xúc / bình luận / chia sẻ GẦN id reel nhất (bỏ qua reel gợi ý), đọc được JSON bị escape', () => {
+  const other = '{"video":{"id":"9999999"},"feedback":{"reaction_count":{"count":500},"share_count":{"count":90},"total_comment_count":80}}';
+  const mine = '{"video":{"id":"1712374920486450"},"publish_time":1764565200,"feedback":{"reaction_count":{"count":12},"share_count":{"count":3},"total_comment_count":4}}';
+  const r = nearestEngagement(other + 'x'.repeat(5000) + mine, '1712374920486450');
+  assert.deepEqual(r, { likes: 12, comments: 4, shares: 3, publishTime: 1764565200 });
+  const escaped = mine.replace(/"/g, '\\"');
+  assert.deepEqual(nearestEngagement(escaped, '1712374920486450'), r);
+  assert.equal(nearestEngagement('{"i18n_share_count":"1,5K"} 1712374920486450', '1712374920486450').shares, 1500);
+  assert.deepEqual(nearestEngagement('không có gì', '123456'), { likes: null, comments: null, shares: null, publishTime: null });
 });

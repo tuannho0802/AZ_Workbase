@@ -10,7 +10,7 @@
 //    Chỉ ĐỌC (lắng nghe trình duyệt), không gửi request riêng, không bấm gì. Không dùng class CSS (bị mã hoá, đổi liên tục):
 //    DOM chỉ dựa vào link /reel/<id>, /videos/<id>, aria-label và chữ hiển thị.
 import { config } from './common.mjs';
-import { FIELD_KEYS, harvestTexts, mayHaveVideoData } from './fb-data.mjs';
+import { FIELD_KEYS, harvestTexts, mayHaveVideoData, nearestEngagement } from './fb-data.mjs';
 import { BARE_COUNT_RE, parseCount, reelsTabUrl, videoIdFromUrl, videosTabUrl } from './kpi-time.mjs';
 import { HOW_TO_LOGIN } from './paths.mjs';
 
@@ -167,34 +167,95 @@ async function blockHeavyResources(page) {
   return () => page.unroute('**/*', handler).catch(() => {});
 }
 
-/** Mở 1 video, đọc giờ đăng (giây Unix), like, bình luận. */
+/**
+ * Mở 1 reel, đọc giờ đăng (giây Unix) + 3 thành phần tương tác: cảm xúc (reaction), bình luận, chia sẻ (+ lượt xem nếu có).
+ * Thứ tự ưu tiên mỗi số: JSON trong script của trang (gần id reel nhất - xem `nearestEngagement`) -> aria-label nút
+ * (Thích / Bình luận / Chia sẻ) -> chữ hiển thị cạnh nút trên thanh tương tác của reel. Không dựa class CSS.
+ * Trả thêm `likes/comments/shares` dạng số (null = không đọc được) và `loaded` = trang reel đã tải đúng (có giờ đăng / số).
+ */
 export async function readVideo(page, id) {
   await page.goto(`https://www.facebook.com/reel/${id}/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await sleep(3000);
   await assertLoggedIn(page);
-  return page.evaluate((vid) => {
-    const src = [...document.scripts].map((s) => s.textContent || '').filter((t) => t.includes(vid)).join('\n');
+  const raw = await page.evaluate((vid) => {
+    const scripts = [...document.scripts].map((s) => s.textContent || '').filter((t) => t.includes(vid));
+    const src = scripts.join('\n');
     const idPos = [...src.matchAll(new RegExp(vid, 'g'))].map((m) => m.index);
     let best = null;
     for (const m of src.matchAll(/publish_time\\*"?:(\d{10})/g)) {
       const dist = idPos.length ? Math.min(...idPos.map((i) => Math.abs(i - m.index))) : 0;
       if (!best || dist < best.dist) best = { t: Number(m[1]), dist };
     }
+    const COUNT = '([\\d.,]+\\s*(?:K|N|Tr|M|triệu|nghìn)?)';
     const labels = [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label') || '');
-    const num = (re) => {
-      const l = labels.find((x) => re.test(x));
-      const m = l && l.match(/([\d.,]+\s*(?:K|N|Tr|M)?)\s*(?:cảm xúc|bình luận|reactions?|comments?)/i);
-      return m ? m[1] : null;
+    // aria-label kiểu "Thích, 12 cảm xúc" / "12 lượt chia sẻ" / "Comment, 5 comments".
+    const fromLabels = (re) => {
+      for (const l of labels) {
+        const m = l.match(re);
+        if (m) return m[1];
+      }
+      return null;
     };
-    // Lượt xem ngay trên trang reel (dự phòng khi ô ở danh sách không có số).
-    const viewsM = (document.body.innerText || '').match(/([\d.,]+\s*(?:K|N|Tr|M)?)\s*(?:lượt xem|views)/i);
+    // Thanh tương tác của reel: nút có aria-label đúng bằng "Thích"/"Bình luận"/"Chia sẻ", con số nằm cạnh nút
+    // (trong nút hoặc phần tử anh em). Lấy chữ chỉ gồm con số gần nhất.
+    const numRe = /^[\d.,]+\s*(K|N|Tr|M)?$/i;
+    const fromButton = (nameRe) => {
+      for (const el of document.querySelectorAll('[aria-label]')) {
+        if (!nameRe.test((el.getAttribute('aria-label') || '').trim())) continue;
+        let box = el;
+        for (let i = 0; i < 3 && box; i++, box = box.parentElement) {
+          const t = [...box.querySelectorAll('span, div')]
+            .filter((x) => !x.children.length)
+            .map((x) => (x.textContent || '').trim())
+            .find((x) => numRe.test(x));
+          if (t) return t;
+        }
+      }
+      return null;
+    };
+    const body = document.body.innerText || '';
+    const fromText = (re) => body.match(re)?.[1] ?? null;
+    const viewsM = body.match(new RegExp(COUNT + '\\s*(?:lượt xem|views)', 'i'));
     return {
+      scripts: scripts.map((t) => (t.length > 3_000_000 ? '' : t)).filter(Boolean),
       publishTime: best ? best.t : null,
-      likesText: num(/^(Thích|Like),/i),
-      commentsText: num(/^(Bình luận|Comment),/i),
+      likesText:
+        fromLabels(new RegExp(COUNT + '\\s*(?:cảm xúc|reactions?)', 'i')) ||
+        fromButton(/^(Thích|Like|Cảm xúc|React)$/i),
+      commentsText:
+        fromLabels(new RegExp(COUNT + '\\s*(?:bình luận|comments?)', 'i')) ||
+        fromButton(/^(Bình luận|Comment)$/i) ||
+        fromText(new RegExp(COUNT + '\\s*(?:bình luận|comments?)\\b', 'i')),
+      sharesText:
+        fromLabels(new RegExp(COUNT + '\\s*(?:lượt chia sẻ|chia sẻ|shares?)', 'i')) ||
+        fromButton(/^(Chia sẻ|Share)$/i) ||
+        fromText(new RegExp(COUNT + '\\s*(?:lượt chia sẻ|shares?)\\b', 'i')),
       viewsText: viewsM ? viewsM[1] : null,
     };
   }, id);
+  const fromJson = nearestEngagement(raw.scripts.join('\n'), id);
+  const harvested = harvestTexts(raw.scripts.filter((t) => t.trim().startsWith('{'))).get(id) ?? {};
+  const publishTime = raw.publishTime ?? fromJson.publishTime ?? harvested.publishTime ?? null;
+  const pick = (json, text, h) => json ?? parseCount(text) ?? h ?? null;
+  const likes = pick(fromJson.likes, raw.likesText, harvested.likes);
+  const comments = pick(fromJson.comments, raw.commentsText, harvested.comments);
+  let shares = pick(fromJson.shares, raw.sharesText, harvested.shares);
+  const loaded = publishTime != null || likes != null || comments != null;
+  // Facebook ẩn con số khi reel CHƯA có lượt chia sẻ nào (nút "Chia sẻ" trơn). Trang đã tải đúng mà không có số -> 0.
+  if (shares == null && loaded) shares = 0;
+  return {
+    publishTime,
+    likesText: raw.likesText,
+    commentsText: raw.commentsText,
+    sharesText: raw.sharesText,
+    viewsText: raw.viewsText,
+    views: harvested.views ?? null,
+    title: harvested.title ?? null,
+    likes,
+    comments,
+    shares,
+    loaded,
+  };
 }
 
 /**
@@ -286,12 +347,13 @@ export async function scanPage(
         }
         diag.inWindow++;
         // Clip trong khung giờ mà dữ liệu trang thiếu like / bình luận -> mở reel lấy cho đủ (ít clip/ngày nên nhanh).
-        if (data && openForEngagement && (data.likes == null || data.comments == null) && !info.likesText) {
+        // Danh sách Reels gần như không bao giờ có số chia sẻ -> clip trong khung giờ thường được mở 1 lần (ít clip/ngày).
+        if (data && openForEngagement && (data.likes == null || data.comments == null || data.shares == null) && info.likes == null) {
           await humanPause();
           try {
             const more = await readVideo(page, v.id);
             diag.opened++;
-            info = { ...info, likesText: more.likesText, commentsText: more.commentsText, viewsText: more.viewsText };
+            info = { ...more, publishTime: info.publishTime };
           } catch (e) {
             if (e instanceof NotLoggedInError) throw e;
             diag.readErrors++;
@@ -306,8 +368,11 @@ export async function scanPage(
           publishedAt: at.toISOString(),
           views,
           viewsText: viewsText ? viewsText.replace(/\s*(lượt xem|views?)\s*$/i, '').slice(0, 20) : undefined,
-          likes: data?.likes ?? parseCount(info.likesText) ?? 0,
-          comments: data?.comments ?? parseCount(info.commentsText) ?? 0,
+          // Số mở thẳng trang reel (info) mới hơn / đầy đủ hơn số trong danh sách (data).
+          likes: info.likes ?? data?.likes ?? parseCount(info.likesText) ?? 0,
+          comments: info.comments ?? data?.comments ?? parseCount(info.commentsText) ?? 0,
+          // Chỉ gửi khi đọc được thật (thiếu -> web đánh dấu "thiếu số liệu" để quét bù sau).
+          ...((info.shares ?? data?.shares) != null ? { shares: info.shares ?? data.shares } : {}),
         });
       }
     }
