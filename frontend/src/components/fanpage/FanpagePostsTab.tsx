@@ -13,6 +13,8 @@ import { PostTitle } from './PostTitle';
 
 const { Text } = Typography;
 const NOTE_MAX = 5000;
+/** Bề rộng phần xem trước ghi chú trong ô (dài hơn thì "…", rê chuột xem đủ). */
+const NOTE_PREVIEW_WIDTH = 110;
 
 interface Props {
     fanpageId: number;
@@ -40,8 +42,8 @@ function PostNoteCell({ post, editable, saving, onSave }: { post: FanpagePost; e
     const [draft, setDraft] = useState('');
     const note = post.note ?? '';
     const preview = note ? (
-        <Tooltip title={<span style={{ whiteSpace: 'pre-wrap' }}>{note}</span>}>
-            <Text ellipsis style={{ maxWidth: 200 }}>{note}</Text>
+        <Tooltip title={<span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{note}</span>}>
+            <Text ellipsis style={{ maxWidth: NOTE_PREVIEW_WIDTH }}>{note}</Text>
         </Tooltip>
     ) : (
         <Text type="secondary">—</Text>
@@ -65,13 +67,13 @@ function PostNoteCell({ post, editable, saving, onSave }: { post: FanpagePost; e
                 }}
                 title="Ghi chú bài đăng"
                 content={
-                    <Space orientation="vertical" style={{ width: 320 }}>
+                    <Space orientation="vertical" size={8} style={{ width: 300 }}>
                         <Input.TextArea
                             autoFocus
                             value={draft}
                             maxLength={NOTE_MAX}
-                            showCount
-                            autoSize={{ minRows: 3, maxRows: 10 }}
+                            autoSize={{ minRows: 3, maxRows: 8 }}
+                            style={{ wordBreak: 'break-word' }}
                             placeholder="Ghi chú cho bài này (để trống = xoá)"
                             onChange={(e) => setDraft(e.target.value)}
                             onKeyDown={(e) => {
@@ -79,9 +81,12 @@ function PostNoteCell({ post, editable, saving, onSave }: { post: FanpagePost; e
                                 if (e.key === 'Escape') setOpen(false);
                             }}
                         />
-                        <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                            <Text type="secondary" style={{ fontSize: 12 }}>Ctrl+Enter để lưu</Text>
-                            <Space>
+                        {/* Bộ đếm ký tự nằm chung hàng với nút (không dùng showCount của antd: nó đè lên nút Huỷ / Lưu). */}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>
+                                {draft.length}/{NOTE_MAX} · Ctrl+Enter để lưu
+                            </Text>
+                            <Space size={6}>
                                 <Button size="small" onClick={() => setOpen(false)} disabled={saving}>
                                     Huỷ
                                 </Button>
@@ -89,7 +94,7 @@ function PostNoteCell({ post, editable, saving, onSave }: { post: FanpagePost; e
                                     Lưu
                                 </Button>
                             </Space>
-                        </Space>
+                        </div>
                     </Space>
                 }
             >
@@ -166,7 +171,7 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
         {
             title: 'Ghi chú',
             dataIndex: 'note',
-            width: 240,
+            width: 160,
             render: (_: string | null, p: FanpagePost) => (
                 <PostNoteCell
                     post={p}
