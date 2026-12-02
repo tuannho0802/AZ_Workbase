@@ -46,7 +46,6 @@ import {
   FanpagesController,
   FanpageStatsController,
   FanpageSnapshotsController,
-  FanpageMetricsController,
   FanpagePostsController,
   FanpageNotesController,
   FanpageLeadsController,
@@ -68,7 +67,6 @@ import {
     FanpagesController,
     FanpageStatsController,
     FanpageSnapshotsController,
-    FanpageMetricsController,
     FanpagePostsController,
     FanpageNotesController,
     FanpageLeadsController, // sau FanpagesController (xem chú thích ở controller)

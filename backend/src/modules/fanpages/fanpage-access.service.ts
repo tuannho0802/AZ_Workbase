@@ -20,14 +20,13 @@ export interface FanpageCaller {
 export interface FanpageFlags {
   canEdit: boolean;
   canDelete: boolean;
-  canManagePosts: boolean;
-  canDeletePosts: boolean;
   canManageNotes: boolean;
   canDeleteNotes: boolean;
-  /** Nhập/sửa số liệu định kỳ (GĐ4) - key `fanpage_metrics.manage`. */
+  /**
+   * Đặt mục tiêu follower theo tháng - key `fanpage_metrics.manage`. Số liệu (follower, lượt xem, bài đăng) là CHỈ XEM với
+   * mọi người: không còn cờ thêm / sửa / xoá bài hay nhập / xoá số liệu.
+   */
   canManageMetrics: boolean;
-  /** Xoá số liệu định kỳ (GĐ4) - key `fanpage_metrics.delete`. */
-  canDeleteMetrics: boolean;
   /** Xuất Excel (GĐ6) - key `fanpages.export`. */
   canExport: boolean;
 }
@@ -35,12 +34,9 @@ export interface FanpageFlags {
 export const FANPAGE_FLAG_KEYS: Array<[keyof FanpageFlags, string]> = [
   ['canEdit', 'fanpages.edit'],
   ['canDelete', 'fanpages.delete'],
-  ['canManagePosts', 'fanpage_posts.manage'],
-  ['canDeletePosts', 'fanpage_posts.delete'],
   ['canManageNotes', 'fanpage_notes.manage'],
   ['canDeleteNotes', 'fanpage_notes.delete'],
   ['canManageMetrics', 'fanpage_metrics.manage'],
-  ['canDeleteMetrics', 'fanpage_metrics.delete'],
   ['canExport', 'fanpages.export'],
 ];
 

@@ -46,10 +46,11 @@ describe('Quyền khai báo trên route (mọi route phải có @RequirePermissi
 
 describe('GĐ6 - quyền khai báo (B4, B5, A4, E5a)', () => {
     const k = (C: { prototype: unknown }, n: string) => Reflect.getMetadata('permission', (C.prototype as Record<string, object>)[n]);
-    it('export = fanpages.export; rankings = fanpage_rankings.view; bulk = fanpage_posts.manage', () => {
+    it('export = fanpages.export; rankings = fanpage_rankings.view; bài đăng chỉ còn xem', () => {
         expect(k(FanpagesController, 'exportExcel')).toBe('fanpages.export');
         expect(k(FanpageStatsController, 'rankingsReport')).toBe('fanpage_rankings.view');
-        expect(k(FanpagePostsController, 'bulkCreate')).toBe('fanpage_posts.manage');
+        expect(k(FanpagePostsController, 'list')).toBe('fanpages.view');
+        expect((FanpagePostsController.prototype as unknown as Record<string, unknown>).bulkCreate).toBeUndefined();
     });
     it('Loại bài: xem = fanpages.view; sửa/khoá = fanpage_post_types.manage; KHÔNG có route xoá', () => {
         expect(k(FanpagePostTypesController, 'findAll')).toBe('fanpages.view');

@@ -200,7 +200,7 @@ export function FanpageStatsTab({ enabled, onOpenDetail }: Props) {
                 ) : (
                     <Space orientation="vertical" style={{ width: '100%' }}>
                         {topQ.data.postsWithoutMetrics > 0 && (
-                            <Text type="secondary">{topQ.data.postsWithoutMetrics} bài trong kỳ chưa nhập số liệu nên không xuất hiện ở đây.</Text>
+                            <Text type="secondary">{topQ.data.postsWithoutMetrics} bài trong kỳ bot chưa quét được lượt xem nên không xuất hiện ở đây.</Text>
                         )}
                         <Table<TopPostRow>
                             size="small"
@@ -209,7 +209,7 @@ export function FanpageStatsTab({ enabled, onOpenDetail }: Props) {
                             dataSource={topQ.data.posts}
                             pagination={false}
                             scroll={{ x: 'max-content' }}
-                            locale={{ emptyText: <Empty description="Chưa có bài nào được nhập số liệu" /> }}
+                            locale={{ emptyText: <Empty description="Chưa có bài nào có lượt xem (bot quét)" /> }}
                         />
                     </Space>
                 )}

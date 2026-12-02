@@ -40,12 +40,11 @@ export class FanpagePost {
     @Column({ type: 'text', nullable: true })
     note: string | null;
 
-    // Số liệu bài (C4) - lượt xem (nhập tay hoặc bot, NULL = chưa có, khác 0). `metricsUpdatedAt` = lần cuối số liệu đổi.
+    // Số liệu bài - lượt xem do bot quét (NULL = chưa có, khác 0; số nhập tay cũ được bot ghi đè). `metricsUpdatedAt` = lần cuối số liệu đổi.
     @Column({ type: 'int', unsigned: true, nullable: true, default: null })
     views: number | null;
 
-    // Tương tác do BOT quét reel (Báo cáo KPI Fanpage): cảm xúc / bình luận / chia sẻ. Chỉ đọc trên web (không nhập tay).
-    // NULL = bot chưa quét được. Bot ghi cả cho bài nhập tay (các số này người dùng không nhập).
+    // Tương tác do BOT quét reel (Báo cáo KPI Fanpage): cảm xúc / bình luận / chia sẻ. Chỉ đọc trên web. NULL = bot chưa quét được.
     @Column({ type: 'int', unsigned: true, nullable: true, default: null })
     likes: number | null;
 
@@ -67,8 +66,8 @@ export class FanpagePost {
     postType: FanpagePostType | null;
 
     /**
-     * 'bot' = do bot quét Facebook (Báo cáo KPI Fanpage) tạo; bot cập nhật mọi số liệu bài CỦA BOT. Bài nhập tay: bot chỉ
-     * ghi cảm xúc / bình luận / chia sẻ, và lượt xem khi bài chưa có số (không ghi đè số người dùng nhập).
+     * 'bot' = do bot quét Facebook (Báo cáo KPI Fanpage) tạo; 'manual' = bài nhập tay CŨ (trước khi khoá số liệu). Web không
+     * còn cho thêm / sửa / xoá bài; bot cập nhật mọi số liệu (lượt xem, cảm xúc, bình luận, chia sẻ) của cả 2 loại.
      */
     @Column({ type: 'varchar', length: 10, default: 'manual' })
     source: 'manual' | 'bot';

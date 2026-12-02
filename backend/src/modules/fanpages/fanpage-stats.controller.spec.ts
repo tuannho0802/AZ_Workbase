@@ -2,7 +2,6 @@ import 'reflect-metadata';
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { FanpagesModule } from './fanpages.module';
 import {
-    FanpageMetricsController,
     FanpagePostsController,
     FanpageSnapshotsController,
     FanpageStatsController,
@@ -20,17 +19,20 @@ describe('GĐ4 - thứ tự đăng ký controller (X18)', () => {
 });
 
 describe('GĐ4 - quyền khai báo đúng key đã seed', () => {
-    it.each([[FanpageStatsController], [FanpageSnapshotsController], [FanpageMetricsController]])('%p: mọi route có @RequirePermission', (C) => {
+    it.each([[FanpageStatsController], [FanpageSnapshotsController]])('%p: mọi route có @RequirePermission', (C) => {
         const proto = C.prototype as unknown as Record<string, object>;
         for (const n of Object.getOwnPropertyNames(proto).filter((x) => x !== 'constructor')) {
             expect(Reflect.getMetadata(PERMISSION_KEY, proto[n])).toEqual(expect.any(String));
         }
     });
-    it('stats = fanpage_stats.view; nhập = fanpage_metrics.manage; xoá = fanpage_metrics.delete; xem = fanpages.view', () => {
+    it('stats = fanpage_stats.view; mục tiêu = fanpage_metrics.manage; xem = fanpages.view', () => {
         for (const n of ['growth', 'posts', 'topPosts']) expect(key(FanpageStatsController, n)).toBe('fanpage_stats.view');
-        for (const n of ['upsert', 'setTarget']) expect(key(FanpageSnapshotsController, n)).toBe('fanpage_metrics.manage');
-        expect(key(FanpageSnapshotsController, 'removeSnapshot')).toBe('fanpage_metrics.delete');
+        expect(key(FanpageSnapshotsController, 'setTarget')).toBe('fanpage_metrics.manage');
         for (const n of ['list', 'targets', 'heatmap']) expect(key(FanpageSnapshotsController, n)).toBe('fanpages.view');
-        for (const n of ['grid', 'bulk']) expect(key(FanpageMetricsController, n)).toBe('fanpage_metrics.manage');
+    });
+    it('số liệu định kỳ + bài đăng CHỈ XEM: không còn route nhập / sửa / xoá (kể cả Admin)', () => {
+        const names = (C: { prototype: object }) => Object.getOwnPropertyNames(C.prototype).filter((x) => x !== 'constructor');
+        expect(names(FanpageSnapshotsController).sort()).toEqual(['heatmap', 'list', 'setTarget', 'targets']);
+        expect(names(FanpagePostsController)).toEqual(['list']);
     });
 });

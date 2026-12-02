@@ -46,7 +46,7 @@ type PostBefore = Pick<ExistingPost, 'title' | 'postedDate' | 'views' | 'likes' 
 export interface PostSyncPlan {
   create: Array<{ externalId: string; url: string; title: string | null; postedDate: string; views: number; likes: number | null; comments: number | null; shares: number | null }>;
   update: Array<{ id: number; patch: PostPatch; before: PostBefore }>;
-  /** Bài NHẬP TAY được bot bổ sung số tương tác (và lượt xem khi bài chưa có số) - không đụng tiêu đề / ngày / số người dùng nhập. */
+  /** Bài NHẬP TAY (cũ) được bot cập nhật số liệu - không đụng tiêu đề / ngày đăng người dùng đã ghi. */
   filled: Array<{ id: number; externalId: string; patch: PostMetricPatch; before: PostBefore }>;
   /** Bài nhập tay đã có đủ số -> không đụng. */
   skipped: Array<{ id: number; externalId: string }>;
@@ -65,15 +65,15 @@ const beforeOf = (p: ExistingPost): PostBefore => ({
 
 /**
  * Số liệu bot đọc được của 1 reel -> phần cần ghi vào 1 bài đăng:
- *  - cảm xúc / bình luận / chia sẻ: luôn theo bot (người dùng không nhập các số này), chỉ khi bot đọc được và số khác;
- *  - lượt xem: bài của bot -> theo bot; bài nhập tay -> chỉ điền khi bài CHƯA có số (không ghi đè số người dùng nhập).
+ * Số liệu bài CHỈ do bot ghi (web không còn cho nhập / sửa tay, kể cả Admin) -> mọi số (lượt xem, cảm xúc, bình luận,
+ * chia sẻ) theo bot, cả với bài nhập tay CŨ, chỉ khi bot đọc được và số khác. `source` vẫn giữ để biết bài do ai tạo.
  */
 export function planPostMetrics(
   post: Pick<ExistingPost, 'source' | 'views' | 'likes' | 'comments' | 'shares'>,
   m: { views?: number | null; likes?: number | null; comments?: number | null; shares?: number | null },
 ): PostMetricPatch {
   const patch: PostMetricPatch = {};
-  if (m.views != null && (post.source === 'bot' ? (post.views ?? null) !== m.views : post.views == null && m.views > 0)) patch.views = m.views;
+  if (m.views != null && (post.views ?? null) !== m.views && (post.source === 'bot' || m.views > 0)) patch.views = m.views;
   for (const k of ['likes', 'comments', 'shares'] as const) {
     const v = m[k];
     if (v != null && (post[k] ?? null) !== v) patch[k] = v;

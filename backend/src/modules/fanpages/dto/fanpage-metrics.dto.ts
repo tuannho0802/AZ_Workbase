@@ -1,4 +1,4 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, Length, Matches, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsInt, IsOptional, Matches, Max, Min, ValidateIf } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { FANPAGE_HEATMAP_MAX_WEEKS, FANPAGE_STATS_MAX_COMPARE, METRIC_MAX_VALUE } from '../helpers/fanpage-metrics.helper';
@@ -12,88 +12,6 @@ const toIdArray = ({ value }: { value: unknown }): unknown => {
     const parts = (Array.isArray(value) ? value : String(value).split(',')).map((s) => String(s).trim()).filter((s) => s !== '');
     return parts.map(Number);
 };
-
-/** 2 chỉ số nhập tay (Follow kênh, Lượt xem kênh). `undefined` = giữ nguyên giá trị cũ, `null` = xoá giá trị đó (ô để trống ở lưới thì KHÔNG gửi). */
-export class MetricValuesDto {
-    @ApiPropertyOptional({ description: 'Số follower/like Page' })
-    @IsOptional()
-    @ValidateIf((_o, v) => v !== null)
-    @IsInt({ message: 'Followers phải là số nguyên' })
-    @Min(0, { message: 'Followers không được âm' })
-    @Max(METRIC_MAX_VALUE, { message: 'Followers quá lớn' })
-    followers?: number | null;
-
-    @ApiPropertyOptional({ description: 'Lượt xem KÊNH trong cả kỳ (1 ngày / tuần / tháng / nhiều ngày)' })
-    @IsOptional()
-    @ValidateIf((_o, v) => v !== null)
-    @IsInt({ message: 'Lượt xem phải là số nguyên' })
-    @Min(0, { message: 'Lượt xem không được âm' })
-    @Max(METRIC_MAX_VALUE, { message: 'Lượt xem quá lớn' })
-    views?: number | null;
-
-    @ApiPropertyOptional()
-    @IsOptional()
-    @ValidateIf((_o, v) => v !== null)
-    @IsString()
-    @Length(0, 255, { message: 'Ghi chú tối đa 255 ký tự' })
-    note?: string | null;
-}
-
-export class UpsertSnapshotDto extends MetricValuesDto {
-    @ApiPropertyOptional({
-        example: '2026-11-03',
-        nullable: true,
-        description:
-            'Ngày ĐẦU của kỳ Lượt xem (ngày CUỐI = `:date`/`date`). Bỏ trống/null/bằng ngày cuối = kỳ 1 ngày; undefined khi sửa = giữ kỳ cũ. Kỳ nhiều ngày bắt buộc có Lượt xem; không được trùng kỳ khác đã nhập Lượt xem.',
-    })
-    @IsOptional()
-    @ValidateIf((_o, v) => v !== null)
-    @Matches(DATE_RE, { message: DATE_MSG })
-    periodStart?: string | null;
-
-    @ApiPropertyOptional({
-        description:
-            '`updatedAt` của dòng lúc bạn đọc (null = lúc đọc CHƯA có dòng). Có gửi và dòng đã bị người khác sửa -> 409 (X24). Bỏ trống = ghi đè.',
-        nullable: true,
-    })
-    @IsOptional()
-    @ValidateIf((_o, v) => v !== null)
-    @IsString()
-    expectedUpdatedAt?: string | null;
-
-    @ApiPropertyOptional({ description: 'true = vẫn lưu dù followers giảm >50% so với lần nhập trước (đã xác nhận không gõ nhầm)' })
-    @IsOptional()
-    @IsBoolean()
-    confirmDrop?: boolean;
-}
-
-export class BulkSnapshotRowDto extends UpsertSnapshotDto {
-    @ApiProperty()
-    @IsInt()
-    @Min(1)
-    fanpageId: number;
-}
-
-export class BulkSnapshotDto {
-    @ApiProperty({ example: '2026-11-12', description: 'Ngày số liệu (YYYY-MM-DD, giờ VN) áp cho mọi dòng' })
-    @Matches(DATE_RE, { message: DATE_MSG })
-    date: string;
-
-    @ApiProperty({ type: [BulkSnapshotRowDto] })
-    @IsArray()
-    @ArrayMinSize(1, { message: 'Cần ít nhất 1 dòng' })
-    @ArrayMaxSize(200, { message: 'Tối đa 200 dòng mỗi lần lưu' })
-    @ValidateNested({ each: true })
-    @Type(() => BulkSnapshotRowDto)
-    rows: BulkSnapshotRowDto[];
-}
-
-export class GridQueryDto {
-    @ApiPropertyOptional({ example: '2026-11-12', description: 'Ngày số liệu muốn nhập. Mặc định: hôm nay.' })
-    @IsOptional()
-    @Matches(DATE_RE, { message: DATE_MSG })
-    date?: string;
-}
 
 export class SnapshotListQueryDto {
     @ApiPropertyOptional({ example: '2026-08-01' })

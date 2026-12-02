@@ -54,18 +54,15 @@ export interface FanpageUserBrief {
 export interface FanpageFlags {
     canEdit: boolean;
     canDelete: boolean;
-    canManagePosts: boolean;
-    canDeletePosts: boolean;
     canManageNotes: boolean;
     canDeleteNotes: boolean;
+    /** Chỉ còn nghĩa "đặt mục tiêu follower theo tháng". Số liệu + bài đăng CHỈ XEM với mọi người (bot quét cập nhật). */
     canManageMetrics?: boolean;
-    canDeleteMetrics?: boolean;
     canExport?: boolean;
 }
 
 export const METRIC_KEYS = ['followers', 'views'] as const;
 export type MetricKey = (typeof METRIC_KEYS)[number];
-export type PostMetricKey = 'views';
 
 /** Follower nhập tay mới nhất + chênh lệch so với lần nhập trước (kèm số ngày cách nhau). */
 export interface LatestMetric {
@@ -146,7 +143,6 @@ export interface FanpageTodayItem {
     posts30d: number;
     cadence: FanpageCadence;
     isTracked: boolean;
-    canManagePosts: boolean;
 }
 
 export interface FanpageTodayResponse {
@@ -326,21 +322,6 @@ export interface CreateFanpagePayload {
 
 export type UpdateFanpagePayload = Partial<CreateFanpagePayload>;
 
-export type BulkSkipReason = 'invalid_url' | 'too_long' | 'duplicate_in_batch' | 'duplicate_existing';
-
-/** `POST /fanpages/:id/posts/bulk` (B4). */
-export interface BulkPostsPayload {
-    urls: string[];
-    postedDate?: string | null;
-    postTypeId?: number | null;
-}
-
-export interface BulkPostsResponse {
-    requested: number;
-    created: Array<{ id: number; url: string; postedDate: string | null }>;
-    skipped: Array<{ url: string; reason: BulkSkipReason; existingPostId?: number; existingPostedDate?: string | null }>;
-}
-
 /** `GET /fanpages/stats/rankings` (B5, PLAN 3.8) - chỉ cột đóng góp dữ liệu, không khách/tiền. */
 export interface RankingRow {
     userId: number;
@@ -365,15 +346,6 @@ export interface RankingsResponse {
     nonOwnerPosts: number;
 }
 
-export interface FanpagePostPayload {
-    postTypeId?: number | null;
-    url: string;
-    title?: string | null;
-    postedDate?: string | null;
-    note?: string | null;
-    views?: number | null;
-}
-
 // ── Số liệu định kỳ / thống kê (GĐ4) ──
 export interface FanpageSnapshot {
     id: number;
@@ -385,55 +357,12 @@ export interface FanpageSnapshot {
     followers: number | null;
     views: number | null;
     note: string | null;
-    /** 'bot' = follower do bot quét ghi (Báo cáo KPI Fanpage); người dùng sửa tay thì thành 'manual'. Thiếu = 'manual'. */
+    /** 'bot' = follower do bot quét ghi (Báo cáo KPI Fanpage); 'manual' = số nhập tay CŨ (trước khi khoá số liệu). */
     source?: 'manual' | 'bot';
     createdBy: FanpageUserRef | null;
     updatedBy: FanpageUserRef | null;
     createdAt: string;
-    /** Gửi lại làm `expectedUpdatedAt` khi sửa (X24). */
     updatedAt: string;
-}
-
-/** `undefined` = giữ nguyên, `null` = xoá giá trị đó. */
-export interface SnapshotPayload {
-    followers?: number | null;
-    views?: number | null;
-    /** Ngày đầu kỳ. Bỏ qua = giữ kỳ cũ; null = về kỳ 1 ngày; ngày = kỳ nhiều ngày (bắt buộc có `views`). */
-    periodStart?: string | null;
-    note?: string | null;
-    expectedUpdatedAt?: string | null;
-    confirmDrop?: boolean;
-}
-
-export interface BulkSnapshotRow extends SnapshotPayload {
-    fanpageId: number;
-}
-
-export interface BulkRowError {
-    fanpageId: number;
-    code: 'NO_ACCESS' | 'INVALID' | 'STALE' | 'SUSPICIOUS_DROP' | 'OVERLAP';
-    message: string;
-    currentUpdatedAt?: string | null;
-}
-
-export interface BulkSaveResponse {
-    date: string;
-    saved: Array<{ fanpageId: number; updatedAt: string }>;
-    errors: BulkRowError[];
-}
-
-export interface FanpageGridRow {
-    fanpageId: number;
-    name: string;
-    url: string;
-    platform: { id: number; name: string; color: string };
-    current: (Pick<FanpageSnapshot, 'followers' | 'views' | 'periodStart' | 'note'> & { updatedAt: string }) | null;
-    previous: (Pick<FanpageSnapshot, 'followers' | 'views'> & { date: string }) | null;
-}
-
-export interface FanpageGridResponse {
-    date: string;
-    rows: FanpageGridRow[];
 }
 
 export interface FanpageTarget {
@@ -638,19 +567,6 @@ export const fanpagesApi = {
     listPosts: async (fanpageId: number): Promise<FanpagePost[]> =>
         (await axiosInstance.get<FanpagePost[]>(`/fanpages/${fanpageId}/posts`)).data,
 
-    createPost: async (fanpageId: number, data: FanpagePostPayload): Promise<FanpagePost> =>
-        (await axiosInstance.post<FanpagePost>(`/fanpages/${fanpageId}/posts`, data)).data,
-
-    updatePost: async (fanpageId: number, postId: number, data: Partial<FanpagePostPayload>): Promise<FanpagePost> =>
-        (await axiosInstance.patch<FanpagePost>(`/fanpages/${fanpageId}/posts/${postId}`, data)).data,
-
-    bulkCreatePosts: async (fanpageId: number, data: BulkPostsPayload): Promise<BulkPostsResponse> =>
-        (await axiosInstance.post<BulkPostsResponse>(`/fanpages/${fanpageId}/posts/bulk`, data)).data,
-
-    removePost: async (fanpageId: number, postId: number): Promise<void> => {
-        await axiosInstance.delete(`/fanpages/${fanpageId}/posts/${postId}`);
-    },
-
     // ── Ghi chú tiến trình ──
     listNotes: async (fanpageId: number): Promise<FanpageNote[]> =>
         (await axiosInstance.get<FanpageNote[]>(`/fanpages/${fanpageId}/notes`)).data,
@@ -727,13 +643,6 @@ export const fanpagesApi = {
     listSnapshots: async (fanpageId: number): Promise<FanpageSnapshot[]> =>
         (await axiosInstance.get<FanpageSnapshot[]>(`/fanpages/${fanpageId}/snapshots`)).data,
 
-    upsertSnapshot: async (fanpageId: number, date: string, data: SnapshotPayload): Promise<FanpageSnapshot> =>
-        (await axiosInstance.put<FanpageSnapshot>(`/fanpages/${fanpageId}/snapshots/${date}`, data)).data,
-
-    removeSnapshot: async (fanpageId: number, date: string): Promise<void> => {
-        await axiosInstance.delete(`/fanpages/${fanpageId}/snapshots/${date}`);
-    },
-
     listTargets: async (fanpageId: number): Promise<FanpageTarget[]> =>
         (await axiosInstance.get<FanpageTarget[]>(`/fanpages/${fanpageId}/targets`)).data,
 
@@ -743,12 +652,6 @@ export const fanpagesApi = {
 
     heatmap: async (fanpageId: number, weeks = 12): Promise<HeatmapResponse> =>
         (await axiosInstance.get<HeatmapResponse>(`/fanpages/${fanpageId}/heatmap`, { params: { weeks } })).data,
-
-    grid: async (date: string): Promise<FanpageGridResponse> =>
-        (await axiosInstance.get<FanpageGridResponse>('/fanpage-metrics/grid', { params: { date } })).data,
-
-    bulkSave: async (data: { date: string; rows: BulkSnapshotRow[] }): Promise<BulkSaveResponse> =>
-        (await axiosInstance.put<BulkSaveResponse>('/fanpage-metrics/bulk', data)).data,
 
     statsGrowth: async (params: StatsRange & { groupBy?: 'week' | 'month'; pageIds?: number[] }): Promise<GrowthResponse> =>
         (

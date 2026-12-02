@@ -20,8 +20,6 @@ export interface FanpageTodayItem {
     posts30d: number;
     cadence: CadenceResult;
     isTracked: boolean;
-    /** Người xem được thêm bài cho Page này không (BE tính theo scope `fanpage_posts.manage`) - FE ẩn nút \"+ Thêm bài\" theo đây. */
-    canManagePosts: boolean;
 }
 
 export interface FanpageTodayResponse extends TodayGroups<FanpageTodayItem> {
@@ -45,7 +43,7 @@ export class FanpageTodayService {
         private readonly insights: FanpageInsightsService,
     ) { }
 
-    private toItem(page: Fanpage, ins: PageInsights, canManagePosts: boolean): FanpageTodayItem {
+    private toItem(page: Fanpage, ins: PageInsights): FanpageTodayItem {
         const platform = page.platform;
         const health = page.healthStatus;
         return {
@@ -60,7 +58,6 @@ export class FanpageTodayService {
             posts30d: ins.posts30d,
             cadence: ins.cadence,
             isTracked: ins.isTracked,
-            canManagePosts,
         };
     }
 
@@ -71,7 +68,7 @@ export class FanpageTodayService {
         const pages = await this.scoped.load(user, scopes, { archived: 'false' });
         // Không cần đếm ghi chú -> mỗi lô chỉ 1 SQL.
         const map = await this.insights.forPages(pages, today, { withNotes: false });
-        const items = pages.map((p) => this.toItem(p, map.get(p.id) as PageInsights, this.access.flagsFor(p, user.id, scopes).canManagePosts));
+        const items = pages.map((p) => this.toItem(p, map.get(p.id) as PageInsights));
         const g = groupToday(items);
         return {
             today,

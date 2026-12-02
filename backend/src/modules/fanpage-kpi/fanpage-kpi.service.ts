@@ -174,7 +174,7 @@ export class FanpageKpiService {
             merged.clips.map((c) => ({ ...c, dailyId: daily!.id })),
           );
         }
-        // Liên kết sang Fanpage: clip -> bài đăng (bài nhập tay chỉ được bổ sung số tương tác), follower -> Số liệu,
+        // Liên kết sang Fanpage: clip -> bài đăng (bài nhập tay cũ: chỉ cập nhật số liệu), follower -> Số liệu,
         // ghi Nhật ký cập nhật (nguồn: bot). Quét bù chỉ đồng bộ các clip vừa đọc lại; không đụng follower.
         const sync = await applyKpiSync(em, {
           fanpageId: page.fanpageId,

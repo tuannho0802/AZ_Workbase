@@ -32,11 +32,24 @@ const seedSource = fs
   .map((n) => fs.readFileSync(path.join(MIGRATIONS_DIR, n), 'utf8'))
   .join('\n');
 
+/** Key bị gỡ khi số liệu Fanpage chuyển sang CHỈ XEM (bot là nguồn duy nhất). */
+const REMOVED_KEYS = ['fanpage_posts.manage', 'fanpage_posts.delete', 'fanpage_metrics.delete'];
+
 describe('Fanpage: hợp đồng permission key', () => {
   it('tìm thấy key trong controller (tránh test rỗng vì đổi cấu trúc file)', () => {
-    expect(fanpageKeys.length).toBeGreaterThanOrEqual(15);
+    expect(fanpageKeys.length).toBeGreaterThanOrEqual(12);
     expect(fanpageKeys).toContain('fanpages.view');
     expect(fanpageKeys).toContain('fanpage_rankings.view');
+  });
+
+  it('số liệu + bài đăng CHỈ XEM: không còn dùng key nhập / sửa / xoá bài và xoá số liệu, và có migration gỡ các key đó', () => {
+    for (const k of REMOVED_KEYS) expect(fanpageKeys).not.toContain(k);
+    const removal = fs
+      .readdirSync(MIGRATIONS_DIR)
+      .filter((n) => /RemoveFanpageManualDataPermissions/.test(n))
+      .map((n) => fs.readFileSync(path.join(MIGRATIONS_DIR, n), 'utf8'))
+      .join('\n');
+    for (const k of REMOVED_KEYS) expect(removal).toContain(`'${k}'`);
   });
 
   it.each(fanpageKeys)('%s đã được seed trong migration Seed*Fanpage*', (key) => {

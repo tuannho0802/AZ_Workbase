@@ -21,7 +21,7 @@ import { FanpageHistoryService } from './fanpage-history.service';
 import { FanpageActivityService } from './fanpage-activity.service';
 import { FanpageTodayService } from './fanpage-today.service';
 import { CreateFanpageDto, UpdateFanpageDto, FanpageQueryDto } from './dto/fanpage.dto';
-import { BulkCreateFanpagePostsDto, CreateFanpagePostDto, UpdateFanpagePostDto, FanpageNoteDto, FanpageLeadDto, FanpageLeadsQueryDto } from './dto/fanpage-post.dto';
+import { FanpageNoteDto, FanpageLeadDto, FanpageLeadsQueryDto } from './dto/fanpage-post.dto';
 import { FanpageLeadsService } from './fanpage-leads.service';
 import { CreateFanpagePlatformDto, UpdateFanpagePlatformDto } from './dto/fanpage-platform.dto';
 import { CreateFanpageHealthStatusDto, UpdateFanpageHealthStatusDto } from './dto/fanpage-health-status.dto';
@@ -31,15 +31,12 @@ import { FanpageUtmsService } from './fanpage-utms.service';
 import { FanpageOutcomesService } from './fanpage-outcomes.service';
 import { OutcomeCustomersQueryDto, OutcomesQueryDto, SetFanpageUtmsDto } from './dto/fanpage-utm.dto';
 import {
-  BulkSnapshotDto,
-  GridQueryDto,
-  GrowthQueryDto,
-  HeatmapQueryDto,
-  SetTargetDto,
-  SnapshotListQueryDto,
-  StatsRangeQueryDto,
-  TopPostsQueryDto,
-  UpsertSnapshotDto,
+    GrowthQueryDto,
+    HeatmapQueryDto,
+    SetTargetDto,
+    SnapshotListQueryDto,
+    StatsRangeQueryDto,
+    TopPostsQueryDto,
 } from './dto/fanpage-metrics.dto';
 import type { FanpageCaller } from './fanpage-access.service';
 
@@ -237,6 +234,11 @@ export class FanpageStatsController {
   }
 }
 
+/**
+ * Số liệu định kỳ (follower, lượt xem kênh) và bài đăng (link, lượt xem, cảm xúc, bình luận, chia sẻ) là CHỈ XEM với MỌI
+ * người (kể cả Admin / Root Admin): không còn route nhập / sửa / xoá. Nguồn dữ liệu duy nhất là bot quét Facebook
+ * (Báo cáo KPI Fanpage) -> số liệu minh bạch, không ai can thiệp. Mục tiêu tháng (kế hoạch, không phải số đo) vẫn đặt được.
+ */
 @ApiTags('Fanpage - Số liệu định kỳ')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -252,25 +254,6 @@ export class FanpageSnapshotsController {
   @ApiOperation({ summary: 'Số liệu định kỳ của Page (mới nhất trước, tối đa 400 dòng)' })
   list(@Param('fanpageId', ParseIntPipe) fanpageId: number, @Query() query: SnapshotListQueryDto, @GetUser() user: FanpageCaller) {
     return this.metrics.list(fanpageId, user, query);
-  }
-
-  @Put('snapshots/:date')
-  @RequirePermission('fanpage_metrics.manage')
-  @ApiOperation({ summary: 'Nhập/sửa số liệu 1 ngày (upsert; trường bỏ trống giữ nguyên, null = xoá)' })
-  upsert(
-    @Param('fanpageId', ParseIntPipe) fanpageId: number,
-    @Param('date') date: string,
-    @Body() dto: UpsertSnapshotDto,
-    @GetUser() user: FanpageCaller,
-  ) {
-    return this.metrics.upsert(fanpageId, date, dto, user);
-  }
-
-  @Delete('snapshots/:date')
-  @RequirePermission('fanpage_metrics.delete')
-  @ApiOperation({ summary: 'Xoá số liệu 1 ngày (mặc định chỉ Admin)' })
-  removeSnapshot(@Param('fanpageId', ParseIntPipe) fanpageId: number, @Param('date') date: string, @GetUser() user: FanpageCaller) {
-    return this.metrics.remove(fanpageId, date, user);
   }
 
   @Get('targets')
@@ -300,28 +283,6 @@ export class FanpageSnapshotsController {
   }
 }
 
-@ApiTags('Fanpage - Lưới nhập số liệu')
-@ApiBearerAuth()
-@UseGuards(JwtAuthGuard, PermissionGuard)
-@Controller('fanpage-metrics')
-export class FanpageMetricsController {
-  constructor(private readonly service: FanpageMetricsService) {}
-
-  @Get('grid')
-  @RequirePermission('fanpage_metrics.manage')
-  @ApiOperation({ summary: 'Lưới nhập nhanh: Page đang theo dõi người gọi được nhập, kèm số đã nhập hôm đó + lần trước' })
-  grid(@Query() query: GridQueryDto, @GetUser() user: FanpageCaller) {
-    return this.service.grid(user, query.date);
-  }
-
-  @Put('bulk')
-  @RequirePermission('fanpage_metrics.manage')
-  @ApiOperation({ summary: 'Lưu nhiều dòng số liệu cùng ngày; lỗi trả theo TỪNG dòng, dòng hợp lệ vẫn lưu' })
-  bulk(@Body() dto: BulkSnapshotDto, @GetUser() user: FanpageCaller) {
-    return this.service.bulk(dto, user);
-  }
-}
-
 @ApiTags('Fanpage - Bài đăng')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -334,39 +295,6 @@ export class FanpagePostsController {
   @ApiOperation({ summary: 'Danh sách bài đăng của Page' })
   list(@Param('fanpageId', ParseIntPipe) fanpageId: number, @GetUser() user: FanpageCaller) {
     return this.service.list(fanpageId, user);
-  }
-
-  @Post()
-  @RequirePermission('fanpage_posts.manage')
-  @ApiOperation({ summary: 'Thêm bài đăng (ghi tay)' })
-  create(@Param('fanpageId', ParseIntPipe) fanpageId: number, @Body() dto: CreateFanpagePostDto, @GetUser() user: FanpageCaller) {
-    return this.service.create(fanpageId, dto, user);
-  }
-
-  @Post('bulk')
-  @RequirePermission('fanpage_posts.manage')
-  @ApiOperation({ summary: 'Dán nhiều link bài (tối đa 50): phần hợp lệ tạo 1 transaction, link sai/trùng trả theo từng dòng' })
-  bulkCreate(@Param('fanpageId', ParseIntPipe) fanpageId: number, @Body() dto: BulkCreateFanpagePostsDto, @GetUser() user: FanpageCaller) {
-    return this.service.bulkCreate(fanpageId, dto, user);
-  }
-
-  @Patch(':postId')
-  @RequirePermission('fanpage_posts.manage')
-  @ApiOperation({ summary: 'Sửa bài đăng' })
-  update(
-    @Param('fanpageId', ParseIntPipe) fanpageId: number,
-    @Param('postId', ParseIntPipe) postId: number,
-    @Body() dto: UpdateFanpagePostDto,
-    @GetUser() user: FanpageCaller,
-  ) {
-    return this.service.update(fanpageId, postId, dto, user);
-  }
-
-  @Delete(':postId')
-  @RequirePermission('fanpage_posts.delete')
-  @ApiOperation({ summary: 'Xoá bài đăng (mặc định chỉ Admin)' })
-  remove(@Param('fanpageId', ParseIntPipe) fanpageId: number, @Param('postId', ParseIntPipe) postId: number, @GetUser() user: FanpageCaller) {
-    return this.service.remove(fanpageId, postId, user);
   }
 }
 

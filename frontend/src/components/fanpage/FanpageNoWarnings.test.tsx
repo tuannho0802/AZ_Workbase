@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { App } from 'antd';
 import type { FanpageFlags } from '@/lib/api/fanpages.api';
 
@@ -8,7 +8,7 @@ import type { FanpageFlags } from '@/lib/api/fanpages.api';
  *  - `[antd: Timeline] items.children is deprecated` (đổi sang `content`)
  *  - `[antd: Modal] maskClosable is deprecated` (đổi sang `mask.closable`)
  *  - `Instance created by useForm is not connected to any Form element` (gọi form.* khi <Form> chưa mount)
- * Test mở các modal thêm/sửa rồi chờ 1 nhịp timer (cảnh báo useForm bắn bằng setTimeout) và yêu cầu console sạch.
+ * Test render rồi chờ 1 nhịp timer và yêu cầu console sạch; đồng thời khoá: Bài đăng + Số liệu CHỈ XEM (bot quét cập nhật).
  */
 vi.mock('@/lib/hooks/useFanpages', () => {
     const mut = () => ({ isPending: false, mutateAsync: vi.fn().mockResolvedValue({}) });
@@ -17,18 +17,11 @@ vi.mock('@/lib/hooks/useFanpages', () => {
             posts: [{ id: 1, fanpageId: 1, url: 'https://x.com/a', title: 'T', postedDate: '2026-11-01', postTypeId: null, note: null, createdAt: '2026-11-01T00:00:00Z', createdBy: null, metrics: {} }],
             isLoading: false,
         }),
-        useFanpagePostTypes: () => ({ postTypes: [] }),
-        useBulkCreateFanpagePosts: mut,
-        useCreateFanpagePost: mut,
-        useUpdateFanpagePost: mut,
-        useDeleteFanpagePost: mut,
         useFanpageSnapshots: () => ({
             snapshots: [{ id: 1, snapshotDate: '2026-11-01', followers: 10, periodStart: null, views: 1, note: null, updatedAt: 'x' }],
             isLoading: false,
         }),
         useFanpageTargets: () => ({ targets: [] }),
-        useUpsertFanpageSnapshot: mut,
-        useDeleteFanpageSnapshot: mut,
         useSetFanpageTarget: mut,
         useFanpageHistory: () => ({
             isLoading: false,
@@ -41,13 +34,13 @@ import { FanpagePostsTab } from './FanpagePostsTab';
 import { FanpageSnapshotsTab } from './FanpageSnapshotsTab';
 import { FanpageHistoryTab } from './FanpageHistoryTab';
 
-const flags = { canManagePosts: true, canManageMetrics: true, canEdit: true, canDelete: true } as unknown as FanpageFlags;
+const flags = { canManageMetrics: true, canEdit: true, canDelete: true } as unknown as FanpageFlags;
 const tick = () => new Promise((r) => setTimeout(r, 150));
 
 describe('Fanpage: không phát cảnh báo antd / rc-field-form', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('Lịch sử, Bài đăng, Số liệu: render + mở modal thêm/sửa không có warning', async () => {
+    it('Lịch sử, Bài đăng, Số liệu: render không có warning; Bài đăng + Số liệu CHỈ XEM (không nút thêm / sửa / xoá, kể cả Admin)', async () => {
         const logs: string[] = [];
         const grab = (...a: unknown[]) => void logs.push(a.map(String).join(' '));
         vi.spyOn(console, 'error').mockImplementation(grab);
@@ -55,22 +48,18 @@ describe('Fanpage: không phát cảnh báo antd / rc-field-form', () => {
 
         render(
             <App>
-                <FanpagePostsTab fanpageId={1} flags={flags} />
+                <FanpagePostsTab fanpageId={1} />
                 <FanpageSnapshotsTab fanpageId={1} flags={flags} archived={false} />
                 <FanpageHistoryTab fanpageId={1} />
             </App>,
         );
 
-        for (const name of [/Thêm bài đăng/, /Thêm số liệu/]) {
-            fireEvent.click(screen.getAllByRole('button', { name })[0]);
-            await waitFor(() => expect(screen.getAllByRole('dialog').length).toBeGreaterThan(0));
-            await tick();
-        }
-        // Mở thêm modal "Sửa" của từng bảng.
-        for (const btn of document.querySelectorAll('button .anticon-edit')) {
-            fireEvent.click(btn.closest('button') as HTMLElement);
-            await tick();
-        }
+        await tick();
+        // Số liệu minh bạch: không còn nút thêm / dán link / sửa / xoá bài hay số liệu.
+        expect(screen.queryByRole('button', { name: /Thêm bài đăng|Dán nhiều link|Thêm số liệu/ })).toBeNull();
+        expect(document.querySelectorAll('button .anticon-edit, button .anticon-delete')).toHaveLength(0);
+        expect(screen.getByText('Bài đăng và số liệu chỉ xem')).toBeInTheDocument();
+        expect(screen.getByText('Số liệu chỉ xem')).toBeInTheDocument();
 
         const bad = logs.filter((l) => /Warning:|deprecated|not connected to any Form/.test(l));
         expect(bad).toEqual([]);

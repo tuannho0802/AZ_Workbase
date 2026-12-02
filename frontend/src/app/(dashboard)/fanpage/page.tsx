@@ -28,7 +28,6 @@ import { CadenceBadge } from '@/components/fanpage/CadenceBadge';
 import { FanpageFollowerCell } from '@/components/fanpage/FanpageFollowerCell';
 import { FanpageKpiCards, type KpiFilter } from '@/components/fanpage/FanpageKpiCards';
 import { FanpageTodayTab } from '@/components/fanpage/FanpageTodayTab';
-import { FanpageMetricsGridTab } from '@/components/fanpage/FanpageMetricsGridTab';
 import { FanpageStatsTab } from '@/components/fanpage/FanpageStatsTab';
 import { FanpageFormModal } from '@/components/fanpage/FanpageFormModal';
 import { FanpageBotScan } from '@/components/fanpage/FanpageBotScan';
@@ -44,8 +43,9 @@ import { toastApiError } from '@/lib/utils/error-message.util';
 const { Title, Text } = Typography;
 const { useBreakpoint } = Grid;
 
-type TabKey = 'today' | 'list' | 'metrics' | 'stats' | 'archived';
-const TAB_KEYS: TabKey[] = ['today', 'list', 'metrics', 'stats', 'archived'];
+// Không còn tab "Nhập số liệu": follower / lượt xem / bài đăng CHỈ XEM, do bot quét Facebook cập nhật.
+type TabKey = 'today' | 'list' | 'stats' | 'archived';
+const TAB_KEYS: TabKey[] = ['today', 'list', 'stats', 'archived'];
 const KPI_KEYS: KpiFilter[] = ['all', 'silent', 'at_risk', 'orphan'];
 
 const MAX_OWNER_TAGS = 2;
@@ -79,11 +79,9 @@ function FanpagePageContent() {
     // Người chỉ thấy Page của mình vào thẳng "Hôm nay"; Manager/Admin vào "Danh sách" (có thẻ KPI).
     const defaultTab: TabKey = viewScope === 'own' ? 'today' : 'list';
     const tabParam = searchParams.get('tab');
-    // Tab nhập số liệu / thống kê chỉ hiện khi có quyền BE tương ứng (cùng key với @RequirePermission) - không để lộ rồi báo 403.
-    const canMetrics = can('fanpage_metrics.manage');
+    // Tab thống kê chỉ hiện khi có quyền BE tương ứng (cùng key với @RequirePermission) - không để lộ rồi báo 403.
     const canStats = can('fanpage_stats.view');
-    const tabAllowed = (k: string | null): k is TabKey =>
-        TAB_KEYS.includes(k as TabKey) && (k !== 'metrics' || canMetrics) && (k !== 'stats' || canStats);
+    const tabAllowed = (k: string | null): k is TabKey => TAB_KEYS.includes(k as TabKey) && (k !== 'stats' || canStats);
     const tab: TabKey = tabAllowed(tabParam) ? tabParam : defaultTab;
     const kpiParam = searchParams.get('kpi');
     const kpi: KpiFilter = KPI_KEYS.includes(kpiParam as KpiFilter) ? (kpiParam as KpiFilter) : 'all';
@@ -155,8 +153,6 @@ function FanpagePageContent() {
     const [healthOpen, setHealthOpen] = useState(false);
     const [postTypesOpen, setPostTypesOpen] = useState(false);
     const [exporting, setExporting] = useState(false);
-    // Lưới nhập còn thay đổi chưa lưu -> hỏi trước khi rời tab.
-    const [metricsDirty, setMetricsDirty] = useState(false);
 
     // Link từ thông báo nhắc việc: /fanpage?id=<id> -> mở Drawer. Đặt state ngay lúc render (derived, không qua effect),
     // rồi effect chỉ bỏ `id` khỏi URL để đóng Drawer + Back không mở lại.
@@ -440,22 +436,7 @@ function FanpagePageContent() {
 
             <Tabs
                 activeKey={tab}
-                onChange={(k) => {
-                    const go = () => {
-                        setMetricsDirty(false);
-                        setParams({ tab: k === defaultTab ? undefined : k, kpi: undefined });
-                    };
-                    if (tab === 'metrics' && metricsDirty && k !== 'metrics') {
-                        modal.confirm({
-                            title: 'Rời tab sẽ bỏ các số liệu chưa lưu',
-                            okText: 'Rời tab',
-                            cancelText: 'Ở lại',
-                            onOk: go,
-                        });
-                        return;
-                    }
-                    go();
-                }}
+                onChange={(k) => setParams({ tab: k === defaultTab ? undefined : k, kpi: undefined })}
                 destroyOnHidden
                 items={[
                     {
@@ -474,15 +455,6 @@ function FanpagePageContent() {
                             </>
                         ),
                     },
-                    ...(canMetrics
-                        ? [
-                            {
-                                key: 'metrics',
-                                label: 'Nhập số liệu',
-                                children: <FanpageMetricsGridTab enabled={canView && tab === 'metrics'} onDirtyChange={setMetricsDirty} />,
-                            },
-                        ]
-                        : []),
                     ...(canStats
                         ? [
                             {

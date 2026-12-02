@@ -27,13 +27,13 @@ const page = (id: number) =>
 
 describe('FanpageTodayService', () => {
     const user = { id: 1, role: 'employee' } as any;
-    let access: { resolveScopes: jest.Mock; flagsFor: jest.Mock };
+    let access: { resolveScopes: jest.Mock };
     let scoped: { load: jest.Mock };
     let ins: { forPages: jest.Mock };
     let service: FanpageTodayService;
 
     beforeEach(() => {
-        access = { resolveScopes: jest.fn().mockResolvedValue({ view: 'own' }), flagsFor: jest.fn().mockReturnValue({ canManagePosts: true }) };
+        access = { resolveScopes: jest.fn().mockResolvedValue({ view: 'own' }) };
         scoped = { load: jest.fn().mockResolvedValue([page(1), page(2), page(3), page(4)]) };
         ins = {
             forPages: jest.fn().mockResolvedValue(
@@ -60,13 +60,6 @@ describe('FanpageTodayService', () => {
         await service.today(user);
         expect(scoped.load).toHaveBeenCalledWith(user, expect.anything(), { archived: 'false' });
         expect(ins.forPages).toHaveBeenCalledWith(expect.any(Array), expect.any(String), { withNotes: false });
-    });
-
-    it('canManagePosts lấy theo flags của từng Page', async () => {
-        access.flagsFor.mockImplementation((p: { id: number }) => ({ canManagePosts: p.id === 1 }));
-        const out = await service.today(user);
-        expect(out.needAction[0].canManagePosts).toBe(true);
-        expect(out.ok[0].canManagePosts).toBe(false);
     });
 
     it('countNeedAction = đúng độ dài nhóm needAction của today() (X2/X16)', async () => {

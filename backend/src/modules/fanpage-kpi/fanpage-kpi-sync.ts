@@ -93,7 +93,7 @@ export async function applyKpiSync(
   const parts: string[] = [`${args.clips.length} clip`];
   if (plan.create.length) parts.push(`thêm ${plan.create.length} bài đăng`);
   if (plan.update.length) parts.push(`cập nhật ${plan.update.length} bài của bot`);
-  if (plan.filled.length) parts.push(`bổ sung số tương tác cho ${plan.filled.length} bài nhập tay`);
+  if (plan.filled.length) parts.push(`cập nhật số liệu ${plan.filled.length} bài nhập tay cũ`);
   if (plan.skipped.length) parts.push(`bỏ qua ${plan.skipped.length} bài đã nhập tay`);
   if (followers === 'saved') parts.push(`follower ${followerBefore != null && followerBefore !== args.followers ? `${n(followerBefore)} → ` : ''}${n(args.followers!)}`);
   if (followers === 'skipped_manual') parts.push('follower ngày này đã nhập tay nên giữ nguyên');

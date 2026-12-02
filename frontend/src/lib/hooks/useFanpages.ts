@@ -15,17 +15,12 @@ import {
     FanpagePlatform,
     FanpagePlatformPayload,
     FanpagePost,
-    FanpagePostPayload,
     FanpagePostType,
     FanpagePostTypePayload,
-    BulkPostsPayload,
     FanpageUserBrief,
     OutcomeCustomersParams,
-    BulkSnapshotRow,
-    FanpageGridResponse,
     FanpageSnapshot,
     FanpageTarget,
-    SnapshotPayload,
     StatsRange,
     UpdateFanpagePayload,
 } from '../api/fanpages.api';
@@ -51,7 +46,6 @@ export const fanpageKeys = {
     snapshots: (id: number | null) => [...KEY, 'snapshots', id] as const,
     targets: (id: number | null) => [...KEY, 'targets', id] as const,
     heatmap: (id: number | null, weeks: number) => [...KEY, 'heatmap', id, weeks] as const,
-    grid: (date: string) => [...KEY, 'grid', date] as const,
     stats: (kind: string, params: unknown) => [...KEY, 'stats', kind, params] as const,
 };
 
@@ -246,30 +240,7 @@ export const useFanpagePosts = (fanpageId: number | null) => {
     return { posts: data ?? EMPTY_POSTS, isLoading };
 };
 
-// Mutation bài đăng/ghi chú invalidate cả KEY gốc để cột đếm ở danh sách cập nhật theo.
-export const useCreateFanpagePost = (fanpageId: number) => {
-    const invalidate = useInvalidateFanpagesAndBadge();
-    return useMutation({ mutationFn: (data: FanpagePostPayload) => fanpagesApi.createPost(fanpageId, data), onSuccess: invalidate });
-};
-
-export const useBulkCreateFanpagePosts = (fanpageId: number) => {
-    const invalidate = useInvalidateFanpagesAndBadge();
-    return useMutation({ mutationFn: (data: BulkPostsPayload) => fanpagesApi.bulkCreatePosts(fanpageId, data), onSuccess: invalidate });
-};
-
-export const useUpdateFanpagePost = (fanpageId: number) => {
-    const invalidate = useInvalidateFanpagesAndBadge();
-    return useMutation({
-        mutationFn: ({ postId, data }: { postId: number; data: Partial<FanpagePostPayload> }) =>
-            fanpagesApi.updatePost(fanpageId, postId, data),
-        onSuccess: invalidate,
-    });
-};
-
-export const useDeleteFanpagePost = (fanpageId: number) => {
-    const invalidate = useInvalidateFanpagesAndBadge();
-    return useMutation({ mutationFn: (postId: number) => fanpagesApi.removePost(fanpageId, postId), onSuccess: invalidate });
-};
+// Bài đăng CHỈ XEM (bot quét Facebook tạo / cập nhật) - không còn hook thêm / sửa / xoá bài.
 
 // ── Ghi chú ──
 export const useFanpageNotes = (fanpageId: number | null) => {
@@ -459,18 +430,6 @@ export const useFanpageHeatmap = (fanpageId: number | null, weeks = 12) =>
         staleTime: 30 * 1000,
     });
 
-/** Lưới nhập: staleTime 0 để mở lại luôn thấy số mới nhất của đồng nghiệp (X24). */
-export const useFanpageGrid = (date: string, enabled = true) => {
-    const { data, isLoading, isFetching } = useQuery<FanpageGridResponse>({
-        queryKey: fanpageKeys.grid(date),
-        queryFn: () => fanpagesApi.grid(date),
-        enabled,
-        staleTime: 0,
-        placeholderData: keepPreviousData,
-    });
-    return { grid: data, isLoading, isFetching };
-};
-
 export const useFanpageStatsGrowth = (params: StatsRange & { groupBy?: 'week' | 'month'; pageIds?: number[] }, enabled = true) =>
     useQuery({
         queryKey: fanpageKeys.stats('growth', params),
@@ -536,24 +495,7 @@ export const useSetFanpagePrimaryUtm = () => {
     return useMutation({ mutationFn: ({ id, utmId }: { id: number; utmId: number }) => fanpagesApi.setPrimaryUtm(id, utmId), onSuccess: invalidate });
 };
 
-export const useBulkSaveSnapshots = () => {
-    const invalidate = useInvalidateFanpages();
-    return useMutation({ mutationFn: (data: { date: string; rows: BulkSnapshotRow[] }) => fanpagesApi.bulkSave(data), onSuccess: invalidate });
-};
-
-export const useUpsertFanpageSnapshot = (fanpageId: number) => {
-    const invalidate = useInvalidateFanpages();
-    return useMutation({
-        mutationFn: ({ date, data }: { date: string; data: SnapshotPayload }) => fanpagesApi.upsertSnapshot(fanpageId, date, data),
-        onSuccess: invalidate,
-    });
-};
-
-export const useDeleteFanpageSnapshot = (fanpageId: number) => {
-    const invalidate = useInvalidateFanpages();
-    return useMutation({ mutationFn: (date: string) => fanpagesApi.removeSnapshot(fanpageId, date), onSuccess: invalidate });
-};
-
+// Số liệu định kỳ CHỈ XEM (bot ghi follower) - không còn hook nhập / sửa / xoá; chỉ còn đặt mục tiêu tháng.
 export const useSetFanpageTarget = (fanpageId: number) => {
     const invalidate = useInvalidateFanpages();
     return useMutation({

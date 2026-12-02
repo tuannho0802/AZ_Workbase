@@ -38,10 +38,10 @@ describe('fanpage-kpi-sync: đồng bộ clip bot -> bài đăng Fanpage', () =>
     ]);
   });
 
-  it('bài NHẬP TAY đã có (khác dạng link: m.facebook, tham số theo dõi, link watch), bot không có số mới -> bỏ qua, không đụng', () => {
+  it('bài NHẬP TAY đã có (khác dạng link: m.facebook, tham số theo dõi, link watch), số đã khớp bot -> bỏ qua, không đụng', () => {
     const existing = [
-      post({ id: 1, url: 'https://m.facebook.com/reel/1111111?mibextid=abc', views: 10 }),
-      post({ id: 2, url: 'https://www.facebook.com/watch/?v=2222222', views: 20 }),
+      post({ id: 1, url: 'https://m.facebook.com/reel/1111111?mibextid=abc', views: 1000 }),
+      post({ id: 2, url: 'https://www.facebook.com/watch/?v=2222222', views: 1000 }),
     ];
     const plan = planPostSync(existing, [clip('1111111'), clip('2222222')]);
     expect(plan.create).toHaveLength(0);
@@ -76,7 +76,7 @@ describe('fanpage-kpi-sync: đồng bộ clip bot -> bài đăng Fanpage', () =>
     expect(plan.update[0].patch).toEqual({ likes: 10 });
   });
 
-  it('bài NHẬP TAY trùng reel: bot bổ sung số tương tác + lượt xem khi bài chưa có số, KHÔNG ghi đè lượt xem đã nhập', () => {
+  it('bài NHẬP TAY (cũ) trùng reel: bot cập nhật cả lượt xem lẫn số tương tác (số liệu chỉ do bot ghi)', () => {
     const existing = [
       post({ id: 1, url: 'https://www.facebook.com/reel/1111111' }),
       post({ id: 2, url: 'https://www.facebook.com/reel/2222222', views: 50 }),
@@ -85,13 +85,13 @@ describe('fanpage-kpi-sync: đồng bộ clip bot -> bài đăng Fanpage', () =>
     expect(plan.update).toHaveLength(0);
     expect(plan.filled).toEqual([
       { id: 1, externalId: '1111111', patch: { views: 1800, likes: 12, comments: 3, shares: 0 }, before: { title: null, postedDate: null, views: null, likes: null, comments: null, shares: null } },
-      { id: 2, externalId: '2222222', patch: { likes: 1, comments: 0, shares: 4 }, before: { title: null, postedDate: null, views: 50, likes: null, comments: null, shares: null } },
+      { id: 2, externalId: '2222222', patch: { views: 1800, likes: 1, comments: 0, shares: 4 }, before: { title: null, postedDate: null, views: 50, likes: null, comments: null, shares: null } },
     ]);
   });
 
-  it('planPostMetrics: bài bot lấy theo bot; bài nhập tay chỉ điền lượt xem khi trống; không đổi thì patch rỗng', () => {
+  it('planPostMetrics: mọi số theo bot (cả bài nhập tay cũ); không đổi thì patch rỗng', () => {
     expect(planPostMetrics({ source: 'bot', views: 10, likes: 1, comments: 1, shares: 1 }, { views: 20, likes: 1, comments: 2, shares: 1 })).toEqual({ views: 20, comments: 2 });
-    expect(planPostMetrics({ source: 'manual', views: 10, likes: null, comments: null, shares: null }, { views: 20, likes: 1, comments: 0, shares: 0 })).toEqual({ likes: 1, comments: 0, shares: 0 });
+    expect(planPostMetrics({ source: 'manual', views: 10, likes: null, comments: null, shares: null }, { views: 20, likes: 1, comments: 0, shares: 0 })).toEqual({ views: 20, likes: 1, comments: 0, shares: 0 });
     expect(planPostMetrics({ source: 'manual', views: null }, { views: 20, likes: 1, comments: 0 })).toEqual({ views: 20, likes: 1, comments: 0 });
     expect(planPostMetrics({ source: 'bot', views: 20, likes: 1, comments: 0, shares: 0 }, { views: 20, likes: 1, comments: 0, shares: 0 })).toEqual({});
   });

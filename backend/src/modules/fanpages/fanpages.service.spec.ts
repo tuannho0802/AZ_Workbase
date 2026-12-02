@@ -40,12 +40,9 @@ function build(over: { scopes?: Record<string, string | null>; binary?: boolean 
   const flagScopes = {
     canEdit: null,
     canDelete: null,
-    canManagePosts: null,
-    canDeletePosts: null,
     canManageNotes: null,
     canDeleteNotes: null,
     canManageMetrics: null,
-    canDeleteMetrics: null,
     canExport: null,
   };
   const access = {
