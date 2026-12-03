@@ -2,28 +2,29 @@
 
 import { ConfigProvider, theme as antdTheme } from 'antd';
 import viVN from 'antd/locale/vi_VN';
-import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
 import { DEFAULT_PRIMARY_COLOR, isHexColor } from '@/lib/user-settings/colors';
 import { fontStackFor, parseCustomFontKey } from '@/lib/user-settings/fonts';
 import { loadCustomFont } from '@/lib/user-settings/custom-font-loader';
+import { SHELL_COLORS } from '@/lib/user-settings/theme-mode';
+import { useMounted, useResolvedThemeMode } from '@/lib/hooks/useResolvedThemeMode';
 import '@/lib/user-settings/web-fonts';
 
 /**
- * Áp cài đặt hiển thị cá nhân cho TOÀN APP: màu chủ đạo, font chữ, sáng/tối (antd darkAlgorithm).
- * Thay cho <ConfigProvider> cố định trước đây ở root layout (mặc định y hệt cũ: #1890ff, bo góc 6, Arial).
+ * Áp cài đặt hiển thị cá nhân cho TOÀN APP: màu chủ đạo, font chữ, Sáng/Tối/Theo hệ thống (antd darkAlgorithm).
+ * Mặc định y hệt cấu hình cũ (#1890ff, bo góc 6, Arial).
  *
- * Lần render đầu (SSR + hydrate) luôn dùng mặc định rồi mới áp cài đặt đã lưu (localStorage) sau khi mount -
- * tránh lệch HTML giữa server và client (hydration mismatch).
+ * - antd: lần render đầu (SSR + hydrate) dùng mặc định rồi mới áp cài đặt sau khi mount - tránh hydration mismatch.
+ * - Phần ngoài antd (`<html>`: data-theme, color-scheme, biến CSS --az-bg/--az-text/--az-font): script chống nháy
+ *   (`lib/user-settings/boot-script.ts`) đã gắn TRƯỚC lần vẽ đầu; provider này chỉ cập nhật lại khi người dùng đổi
+ *   cài đặt hoặc khi hệ điều hành đổi Sáng/Tối (chế độ "Theo hệ thống").
  */
-const noopSubscribe = () => () => {};
-
 export function AppThemeProvider({ children }: { children: ReactNode }) {
-  const { themeMode, primaryColor, fontFamily } = useUiPrefsStore();
-  // false khi SSR/hydrate, true sau khi đã ở client (không setState trong effect).
-  const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
-
-  const dark = mounted && themeMode === 'dark';
+  const { primaryColor, fontFamily } = useUiPrefsStore();
+  const mounted = useMounted();
+  const mode = useResolvedThemeMode();
+  const dark = mode === 'dark';
   const color = mounted && isHexColor(primaryColor) ? primaryColor : DEFAULT_PRIMARY_COLOR;
   const fontKey = mounted ? fontFamily : 'default';
   const stack = fontStackFor(fontKey);
@@ -34,16 +35,18 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     if (id !== null) void loadCustomFont(id);
   }, [fontKey]);
 
-  // Phần ngoài antd (body, thanh cuộn): font + nền + color-scheme theo chế độ.
+  // Đồng bộ phần ngoài antd (cùng biến CSS với script chống nháy).
   useEffect(() => {
     if (!mounted) return;
     const root = document.documentElement;
-    root.dataset.theme = dark ? 'dark' : 'light';
-    root.style.colorScheme = dark ? 'dark' : 'light';
-    document.body.style.fontFamily = stack;
-    document.body.style.background = dark ? '#000' : '';
-    document.body.style.color = dark ? 'rgba(255,255,255,0.85)' : '';
-  }, [mounted, dark, stack]);
+    const shell = SHELL_COLORS[mode];
+    root.dataset.theme = mode;
+    root.style.colorScheme = mode;
+    root.style.setProperty('--az-bg', shell.bg);
+    root.style.setProperty('--az-text', shell.text);
+    root.style.setProperty('--az-text-secondary', shell.textSecondary);
+    root.style.setProperty('--az-font', stack);
+  }, [mounted, mode, stack]);
 
   const themeConfig = useMemo(
     () => ({

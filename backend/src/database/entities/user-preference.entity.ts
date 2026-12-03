@@ -1,8 +1,8 @@
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, OneToOne, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import { User } from './user.entity';
 
-/** Chế độ giao diện sáng/tối. */
-export type ThemeMode = 'light' | 'dark';
+/** Chế độ giao diện: Sáng / Tối / Theo hệ thống (Windows/macOS/điện thoại - PLAN_USER_SETTINGS_V2 GĐ A). */
+export type ThemeMode = 'light' | 'dark' | 'system';
 
 /**
  * Cấu hình Sidebar riêng của từng người (xem `sanitizeSidebarConfig` ở UserPreferencesService).

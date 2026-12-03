@@ -24,7 +24,9 @@ export function useUserPreferencesSync(userId: number | undefined) {
     queryKey: [...USER_PREFERENCES_QUERY_KEY, userId],
     queryFn: userPreferencesApi.get,
     enabled: !!userId,
-    staleTime: 5 * 60 * 1000,
+    // 15 phút như /users/me (ME_MAX_AGE_MS) + được lưu cache localStorage (query-persist) -> F5 trong 15 phút không gọi API.
+    // Cài đặt chỉ đổi khi chính user lưu (cập nhật cache ngay); đổi từ máy khác sẽ thấy sau tối đa 15 phút.
+    staleTime: 15 * 60 * 1000,
   });
 
   useEffect(() => {

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { SidebarConfig, UserPreference } from '../../database/entities/user-preference.entity';
+import { SidebarConfig, ThemeMode, UserPreference } from '../../database/entities/user-preference.entity';
 import { UserCustomFont } from '../../database/entities/user-custom-font.entity';
 import { UpdateUserPreferencesDto } from './dto/update-user-preferences.dto';
 import {
@@ -13,10 +13,11 @@ import {
   SIDEBAR_GROUP_NAME_MAX,
   SIDEBAR_MAX_GROUPS,
   SIDEBAR_MAX_KEYS,
+  THEME_MODES,
 } from './user-preferences.constants';
 
 export interface UserPreferencesView {
-  themeMode: 'light' | 'dark';
+  themeMode: ThemeMode;
   primaryColor: string | null;
   fontFamily: string;
   sidebarConfig: SidebarConfig | null;
@@ -177,7 +178,7 @@ export class UserPreferencesService {
 
   private toView(pref: UserPreference | null, fonts: CustomFontView[]): UserPreferencesView {
     return {
-      themeMode: pref?.themeMode === 'dark' ? 'dark' : 'light',
+      themeMode: (THEME_MODES as readonly string[]).includes(pref?.themeMode ?? '') ? (pref!.themeMode as ThemeMode) : 'light',
       primaryColor: pref?.primaryColor ?? null,
       fontFamily: pref?.fontFamily ?? 'default',
       sidebarConfig: pref?.sidebarConfig ?? null,

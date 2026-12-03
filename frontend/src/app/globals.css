@@ -1,8 +1,14 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Nền/chữ/font của phần NGOÀI antd - giá trị thật do script chống nháy (lib/user-settings/boot-script.ts) và
+     AppThemeProvider gắn theo Cài đặt (Sáng/Tối/Theo hệ thống). Đây chỉ là giá trị dự phòng = chế độ Sáng mặc định. */
+  --az-bg: #ffffff;
+  --az-text: #171717;
+  --az-text-secondary: rgba(0, 0, 0, 0.65);
+  --az-font: Arial, Helvetica, sans-serif;
+  --background: var(--az-bg);
+  --foreground: var(--az-text);
 }
 
 @theme inline {
@@ -12,17 +18,13 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* (Đã bỏ khối @media (prefers-color-scheme: dark) mặc định của template: nó làm nền TỐI theo hệ điều hành dù người dùng
+   chọn Sáng. Chế độ "Theo hệ thống" giờ là lựa chọn riêng trong Cài đặt.) */
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--az-bg);
+  color: var(--az-text);
+  font-family: var(--az-font);
 }
 
 /* CRM Table Responsive Overrides */

@@ -1,19 +1,41 @@
 'use client';
 
 import { Button, Card, ColorPicker, Space, Tooltip, Typography, theme } from 'antd';
-import { CheckOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons';
+import { CheckOutlined, DesktopOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons';
+import { usePrefersDark } from '@/lib/hooks/useResolvedThemeMode';
 import type { ThemeMode } from '@/lib/api/user-preferences.api';
 import { DEFAULT_PRIMARY_COLOR, PRESET_PRIMARY_COLORS } from '@/lib/user-settings/colors';
 
 const { Text } = Typography;
 
-/** Ô chọn chế độ Sáng/Tối dạng thẻ có hình minh hoạ nhỏ. */
-function ModeCard({ mode, selected, onClick }: { mode: ThemeMode; selected: boolean; onClick: () => void }) {
-    const { token } = theme.useToken();
-    const dark = mode === 'dark';
+const MODE_META: Record<ThemeMode, { label: string; icon: React.ReactNode }> = {
+    light: { label: 'Sáng (Light)', icon: <SunOutlined /> },
+    dark: { label: 'Tối (Dark)', icon: <MoonOutlined /> },
+    system: { label: 'Theo hệ thống', icon: <DesktopOutlined /> },
+};
+
+/** Hình minh hoạ 1 giao diện thu nhỏ (sidebar + vài dòng) theo nền sáng/tối. */
+function MiniScreen({ dark, primary, style }: { dark: boolean; primary: string; style?: React.CSSProperties }) {
     const bg = dark ? '#141414' : '#ffffff';
     const panel = dark ? '#1f1f1f' : '#f5f5f5';
-    const line = dark ? '#434343' : '#d9d9d9';
+    return (
+        <div style={{ background: bg, display: 'flex', overflow: 'hidden', ...style }}>
+            <div style={{ width: 34, background: '#001529', flexShrink: 0 }} />
+            <div style={{ flex: 1, padding: 8, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                <div style={{ height: 10, width: '60%', borderRadius: 3, background: primary }} />
+                <div style={{ height: 8, borderRadius: 3, background: panel }} />
+                <div style={{ height: 8, width: '80%', borderRadius: 3, background: panel }} />
+                <div style={{ height: 8, width: '70%', borderRadius: 3, background: panel }} />
+            </div>
+        </div>
+    );
+}
+
+/** Ô chọn chế độ Sáng / Tối / Theo hệ thống dạng thẻ có hình minh hoạ nhỏ. */
+function ModeCard({ mode, selected, onClick }: { mode: ThemeMode; selected: boolean; onClick: () => void }) {
+    const { token } = theme.useToken();
+    const meta = MODE_META[mode];
+    const frame: React.CSSProperties = { height: 84, borderRadius: 6, border: `1px solid ${token.colorBorder}`, overflow: 'hidden' };
     return (
         <div
             role="radio"
@@ -29,19 +51,19 @@ function ModeCard({ mode, selected, onClick }: { mode: ThemeMode; selected: bool
                 border: `2px solid ${selected ? token.colorPrimary : token.colorBorderSecondary}`,
             }}
         >
-            <div style={{ height: 84, borderRadius: 6, background: bg, display: 'flex', overflow: 'hidden', border: `1px solid ${line}` }}>
-                <div style={{ width: 34, background: '#001529' }} />
-                <div style={{ flex: 1, padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ height: 10, width: '60%', borderRadius: 3, background: token.colorPrimary }} />
-                    <div style={{ height: 8, borderRadius: 3, background: panel }} />
-                    <div style={{ height: 8, width: '80%', borderRadius: 3, background: panel }} />
-                    <div style={{ height: 8, width: '70%', borderRadius: 3, background: panel }} />
+            {mode === 'system' ? (
+                // Nửa trái Sáng, nửa phải Tối.
+                <div style={{ ...frame, position: 'relative' }}>
+                    <MiniScreen dark={false} primary={token.colorPrimary} style={{ position: 'absolute', inset: 0 }} />
+                    <MiniScreen dark primary={token.colorPrimary} style={{ position: 'absolute', inset: 0, clipPath: 'polygon(55% 0, 100% 0, 100% 100%, 45% 100%)' }} />
                 </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+            ) : (
+                <MiniScreen dark={mode === 'dark'} primary={token.colorPrimary} style={frame} />
+            )}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 4 }}>
                 <Space size={6}>
-                    {dark ? <MoonOutlined /> : <SunOutlined />}
-                    <Text strong>{dark ? 'Tối (Dark)' : 'Sáng (Light)'}</Text>
+                    {meta.icon}
+                    <Text strong>{meta.label}</Text>
                 </Space>
                 {selected && <CheckOutlined style={{ color: token.colorPrimary }} />}
             </div>
@@ -62,15 +84,23 @@ export function AppearanceSettings({
     onChange: (p: { themeMode?: ThemeMode; primaryColor?: string | null }) => void;
 }) {
     const { token } = theme.useToken();
+    const prefersDark = usePrefersDark();
     const current = (primaryColor ?? DEFAULT_PRIMARY_COLOR).toLowerCase();
     const isPreset = PRESET_PRIMARY_COLORS.some((c) => c.color === current);
     return (
         <Space orientation="vertical" size={16} style={{ width: '100%' }}>
             <Card size="small" title="Chế độ hiển thị">
                 <Space wrap size={16}>
-                    <ModeCard mode="light" selected={themeMode === 'light'} onClick={() => !saving && onChange({ themeMode: 'light' })} />
-                    <ModeCard mode="dark" selected={themeMode === 'dark'} onClick={() => !saving && onChange({ themeMode: 'dark' })} />
+                    {(['light', 'dark', 'system'] as const).map((m) => (
+                        <ModeCard key={m} mode={m} selected={themeMode === m} onClick={() => !saving && onChange({ themeMode: m })} />
+                    ))}
                 </Space>
+                {themeMode === 'system' && (
+                    <Text type="secondary" style={{ display: 'block', marginTop: 10, fontSize: 12 }}>
+                        Đang dùng: <b>{prefersDark ? 'Tối' : 'Sáng'}</b> theo cài đặt của máy (Windows / macOS / điện thoại). Đổi chế độ
+                        của máy là giao diện tự đổi theo, không cần tải lại trang.
+                    </Text>
+                )}
             </Card>
 
             <Card size="small" title="Màu chủ đạo" extra={primaryColor && <Button size="small" onClick={() => onChange({ primaryColor: null })}>Về mặc định</Button>}>

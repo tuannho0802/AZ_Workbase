@@ -26,6 +26,8 @@ describe('query-persist', () => {
     expect(isPersistableQueryKey(['media-sources', true])).toBe(true);
     expect(isPersistableQueryKey(['guides', 'list'])).toBe(true);
     expect(isPersistableQueryKey(['users', 'me'])).toBe(true);
+    expect(isPersistableQueryKey(['me', 'preferences', 7])).toBe(true);
+    expect(isPersistableQueryKey(['me', 'fonts'])).toBe(false);
     expect(isPersistableQueryKey(['my-permissions'])).toBe(true);
     expect(isPersistableQueryKey(['customers', { page: 1 }])).toBe(false);
     expect(isPersistableQueryKey(['periodic-tasks', {}])).toBe(false);

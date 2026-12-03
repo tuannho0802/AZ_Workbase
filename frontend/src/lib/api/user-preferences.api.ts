@@ -1,7 +1,8 @@
 import axiosInstance from './axios-instance';
 import type { SidebarConfig } from '@/lib/user-settings/sidebar';
 
-export type ThemeMode = 'light' | 'dark';
+/** 'system' = theo Sáng/Tối của hệ điều hành (PLAN_USER_SETTINGS_V2 GĐ A). */
+export type ThemeMode = 'light' | 'dark' | 'system';
 
 export interface CustomFont {
   id: number;

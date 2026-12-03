@@ -19,7 +19,7 @@ Mọi người đăng nhập đều dùng được, không cần quyền gì th�
 
 ## Giao diện & màu
 
-1. **Chế độ hiển thị**: bấm thẻ **Sáng (Light)** hoặc **Tối (Dark)**. Áp dụng ngay.
+1. **Chế độ hiển thị**: bấm thẻ **Sáng (Light)**, **Tối (Dark)** hoặc **Theo hệ thống** (tự đổi theo chế độ Sáng/Tối của Windows, macOS hay điện thoại - đổi trên máy là giao diện đổi theo ngay). Áp dụng ngay, và mở lại trang (F5) cũng không còn chớp trắng ở chế độ Tối.
 2. **Màu chủ đạo**: bấm 1 ô màu gợi ý, hoặc **Màu khác...** để chọn màu tuỳ ý. Màu này dùng cho nút chính, liên kết, mục đang chọn...
 3. **Về mặc định**: đưa màu về xanh dương như ban đầu.
 

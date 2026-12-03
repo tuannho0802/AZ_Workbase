@@ -40,6 +40,8 @@ export function isPersistableQueryKey(key: QueryKey): boolean {
   if (root === 'roles') return second === 'colors';
   if (root === 'guides') return second === 'list';
   if (root === 'users') return second === 'me';
+  // Cài đặt giao diện của tôi (PLAN_USER_SETTINGS_V2 GĐ 0): chỉ đổi khi chính user bấm lưu -> lưu như /users/me để F5 không gọi lại.
+  if (root === 'me') return second === 'preferences';
   return false;
 }
 

@@ -22,6 +22,8 @@ const CSP_ENFORCE = process.env.CSP_ENFORCE === 'true';
 const csp = [
   "default-src 'self'",
   // Next.js chèn inline script (hydration) và chưa dùng nonce -> cần 'unsafe-inline'.
+  // Script chống nháy theme (frontend/src/lib/user-settings/boot-script.ts) cũng là inline - nếu siết CSP bỏ
+  // 'unsafe-inline' thì phải chuyển cả 2 sang nonce, không thì F5 ở chế độ Tối sẽ chớp trắng trở lại.
   // 'unsafe-eval' chỉ ở dev (React refresh/HMR).
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
   // antd CSS-in-JS chèn <style> inline.

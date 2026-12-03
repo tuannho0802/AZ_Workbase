@@ -10,7 +10,7 @@ export class UpdateUserPreferencesDto {
   @ApiPropertyOptional({ enum: THEME_MODES })
   @IsOptional()
   @IsIn(THEME_MODES as unknown as string[])
-  themeMode?: 'light' | 'dark';
+  themeMode?: 'light' | 'dark' | 'system';
 
   @ApiPropertyOptional({ nullable: true, example: '#1677ff' })
   @IsOptional()

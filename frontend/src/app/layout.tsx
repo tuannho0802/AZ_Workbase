@@ -5,6 +5,7 @@ import './globals.css';
 import { AntdAppProvider } from '@/components/common/AntdAppProvider';
 import { AppThemeProvider } from '@/components/providers/AppThemeProvider';
 import { BotIdClient } from 'botid/client';
+import { THEME_BOOT_SCRIPT } from '@/lib/user-settings/boot-script';
 
 // M0 (PLAN_MOBILE_SIDEBAR.md): viewport tường minh + `viewportFit: 'cover'` để dùng được safe-area
 // (`env(safe-area-inset-*)`) trên thiết bị tai thỏ. KHÔNG đặt maximumScale/userScalable - giữ khả năng phóng to (a11y).
@@ -38,7 +39,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="vi">
+    // suppressHydrationWarning: script chống nháy bên dưới gắn data-theme/style lên <html> TRƯỚC khi React hydrate.
+    <html lang="vi" suppressHydrationWarning>
+      <head>
+        {/* Chống nháy (PLAN_USER_SETTINGS_V2 GĐ A): áp Sáng/Tối + font đã lưu ngay khung hình đầu - xem boot-script.ts */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body suppressHydrationWarning>
         <BotIdClient protect={PROTECTED_ROUTES} />
         {/* Theme theo Cài đặt cá nhân (màu / font / sáng-tối) - mặc định y hệt cấu hình cũ (#1890ff, bo góc 6). */}

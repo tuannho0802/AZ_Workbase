@@ -39,6 +39,7 @@ import logo from '../../app/logo.png';
 import { HorizontalScrollHint } from '@/components/common/HorizontalScrollHint';
 import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
 import { useUserPreferencesSync } from '@/lib/hooks/useUserPreferencesSync';
+import { useResolvedThemeMode } from '@/lib/hooks/useResolvedThemeMode';
 import { resolveSidebar } from '@/lib/user-settings/sidebar';
 
 dayjs.locale('vi');
@@ -115,7 +116,7 @@ export default function DashboardLayout({
   // Cài đặt cá nhân: đồng bộ từ BE (màu/font/sáng-tối áp ở AppThemeProvider; sidebar áp ngay dưới đây).
   useUserPreferencesSync(user?.id);
   const sidebarConfig = useUiPrefsStore((s) => s.sidebarConfig);
-  const isDark = useUiPrefsStore((s) => s.themeMode === 'dark');
+  const isDark = useResolvedThemeMode() === 'dark';
   // Màu nền/chữ/viền của khung dashboard lấy từ theme antd -> tự đổi theo Sáng/Tối và màu chủ đạo.
   const { token } = theme.useToken();
   // Nhóm sidebar đang mở (khi bật "Nhóm menu") - mặc định mở nhóm chứa trang hiện tại.
@@ -376,9 +377,10 @@ export default function DashboardLayout({
   // HYDRATION SHIELD: Wait for Zustand to load from cookies
   if (!isHydrated || !isAuthenticated || mustChangePassword) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center bg-gray-50">
+      // Màu theo biến CSS của script chống nháy -> đang ở chế độ Tối thì màn chờ cũng tối, không chớp trắng.
+      <div className="flex h-screen w-screen flex-col items-center justify-center" style={{ background: 'var(--az-bg)' }}>
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-        <div className="mt-4 text-gray-600 font-medium">
+        <div className="mt-4 font-medium" style={{ color: 'var(--az-text-secondary)' }}>
           {!isHydrated ? 'Đang đồng bộ dữ liệu...' : 'Đang chuyển hướng...'}
         </div>
       </div>

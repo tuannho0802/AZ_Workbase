@@ -20,7 +20,8 @@ export const BUILTIN_FONT_KEYS = [
   'georgia',
 ] as const;
 
-export const THEME_MODES = ['light', 'dark'] as const;
+/** 'system' = theo chế độ Sáng/Tối của hệ điều hành (không cần migration - cột VARCHAR(10) sẵn có). */
+export const THEME_MODES = ['light', 'dark', 'system'] as const;
 
 /** Giới hạn font tự upload. */
 export const CUSTOM_FONT_MAX_BYTES = 2 * 1024 * 1024;

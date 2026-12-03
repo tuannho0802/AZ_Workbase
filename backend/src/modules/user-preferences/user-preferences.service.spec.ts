@@ -88,6 +88,13 @@ describe('UserPreferencesService', () => {
     expect(out.themeMode).toBe('dark');
   });
 
+  it("chế độ 'Theo hệ thống' (system) được lưu và trả lại đúng; giá trị lạ trong DB -> 'light'", async () => {
+    prefRepo.findOne.mockResolvedValueOnce(null);
+    await expect(service.updateMine(4, { themeMode: 'system' })).resolves.toMatchObject({ themeMode: 'system' });
+    prefRepo.findOne.mockResolvedValueOnce({ userId: 4, themeMode: 'neon', primaryColor: null, fontFamily: 'default', sidebarConfig: null });
+    await expect(service.getMine(4)).resolves.toMatchObject({ themeMode: 'light' });
+  });
+
   it('font không có trong danh sách / font tự upload của người khác -> 400', async () => {
     await expect(service.updateMine(1, { fontFamily: 'comic-sans' })).rejects.toThrow(BadRequestException);
     await expect(service.updateMine(1, { fontFamily: 'custom:99' })).rejects.toThrow(BadRequestException);

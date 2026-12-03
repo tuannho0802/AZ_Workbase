@@ -63,13 +63,19 @@ Dark mode cho đúng; C trước D vì 2 giai đoạn dùng chung 1 migration).
 |---|---|---|---|
 | Tổng màu hex trong `style` (background/color/border) | 333 | 92 | Gồm cả màu NGỮ NGHĨA (xanh/đỏ trạng thái) - phần lớn GIỮ ĐƯỢC ở Dark |
 | Nền sáng (`background: '#f…'/'#e…'/'#fff'`) | 23 | 18 | **Hỏng chắc chắn ở Dark** (mảng trắng giữa nền tối) |
-| Chữ tối (`color: '#0…'`-`'#5…'`) | 98 | - | Chữ xám đậm/đen → **khó đọc trên nền tối** |
+| Chữ tối (`color: '#0…'`-`'#5…'`) | 98 | - | Chữ xám đậm/đen → **khó đọc trên nền tối** (⚠️ đếm thừa - xem ghi chú GĐ 0 bên dưới) |
 | Viền sáng (`border…: '#f…'/'#e…'/'#d…'`) | 32 | - | Viền chói trên nền tối |
 | Class Tailwind màu sáng (`bg-white`, `bg-gray-*`, `text-gray-*`) | 10 | - | vd màn chờ "Đang đồng bộ dữ liệu..." (`bg-gray-50`) |
 | `globals.css` | 12 mã hex | 1 | `:root --background`, `.customer-table`, hint cuộn ngang... |
 
 File nhiều nhất: `duyet-phep/page.tsx` (36), `chia-data/page.tsx` (27), `components/customers/StatModals.tsx` (15),
 `nghi-phep/page.tsx` (11), `(auth)/account-status/page.tsx` (11), `NotificationRow.tsx` (9), `users/page.tsx` (9).
+
+> **Số liệu CHUẨN (GĐ 0, đo theo độ sáng thật - `node frontend/scripts/find-hardcoded-colors.mjs`):**
+> **nền sáng 25 · chữ tối 31 · viền sáng 36 - trong 46 file.** Cách đếm theo ký tự đầu mã hex ở bảng trên tính nhầm
+> màu trạng thái (`#1677ff`, `#52c41a`… vẫn đọc tốt trên nền tối) nên "chữ tối 98" bị thổi phồng. Script mới phân loại
+> theo relative luminance WCAG: nền L ≥ 0.80, chữ L ≤ 0.13, viền L ≥ 0.60. Top: `duyet-phep` (12), `chia-data` (10),
+> `nghi-phep` (5), Trang chủ (4), `users` (3), `AuditDiffViewer` (3), `PeriodicTasksCalendarView` (3).
 
 ### 1.4 Ràng buộc kỹ thuật đã xác minh
 
@@ -252,8 +258,10 @@ Xuất/nhập (#11) **không thêm API** - xuất từ store FE, nhập qua `PUT
   3. Biểu đồ recharts: lưới/trục/tooltip lấy `colorBorderSecondary`, `colorTextSecondary`, `colorBgElevated`.
   4. Ảnh/logo nền trong suốt: kiểm tra độ nổi trên nền tối (logo footer).
   5. Độ tương phản chữ ≥ **4.5:1** (WCAG AA) ở cả 2 chế độ - kiểm bằng DevTools/axe trên các trang đại diện.
-- Test bánh cóc GĐ 0 cập nhật baseline giảm dần sau mỗi đợt; mục tiêu cuối: **nền sáng = 0, viền sáng = 0**, chữ tối
-  chỉ còn chỗ có lý do (ghi chú `// dark-ok: …`).
+- Test bánh cóc GĐ 0 cập nhật baseline giảm dần sau mỗi đợt (test đỏ cả khi TĂNG lẫn khi GIẢM mà quên hạ baseline);
+  mục tiêu cuối: **nền sáng = 0, viền sáng = 0**, chữ tối chỉ còn chỗ có lý do (ghi chú `dark-ok: …` trên cùng dòng).
+- Lưu ý: màu tím đậm `#722ed1` dùng làm MÀU CHỮ bị đếm là "chữ tối" (L≈0.10, chỉ ~3:1 trên nền tối) - đúng, cần đổi
+  sang token/màu sáng hơn ở Dark.
 - **Kiểm tra mỗi đợt:** chụp 1366px + 390px × Sáng/Tối cho từng trang; mở mọi Modal/Drawer chính; không có mảng trắng,
   chữ đọc được, không đổi logic.
 
@@ -481,8 +489,17 @@ và xác nhận; patch đã push lên `main`; mục 12 được đánh dấu.
 
 ## 12. Tiến độ
 
-- [ ] GĐ 0 - Nền tảng (bảng token, script đếm màu, test bánh cóc, quyết định gộp `/users/me`)
-- [ ] GĐ A - #2 Chống nháy · #3 Theo hệ thống
+- [x] GĐ 0 - Nền tảng (2026-12-03): `lib/user-settings/theme-tokens.ts` (bảng hex → token), `scripts/find-hardcoded-colors.mjs`
+  (+ `.d.mts`), test bánh cóc `lib/user-settings/hardcoded-colors.test.ts` (BASELINE 25/31/36).
+  **Quyết định gộp `/users/me`: KHÔNG gộp** - thay bằng đưa `['me','preferences']` vào whitelist `query-persist`
+  + staleTime 15 phút (bằng ME_MAX_AGE_MS) → F5 trong 15 phút **0 request** (đo bằng Playwright), không phải sửa BE,
+  không ghép module users với user-preferences.
+- [x] GĐ A - #2 Chống nháy · #3 Theo hệ thống (2026-12-03): `lib/user-settings/boot-script.ts` (script inline trong
+  `<head>`, `<html suppressHydrationWarning>`), biến CSS `--az-bg/--az-text/--az-text-secondary/--az-font` ở `globals.css`
+  (bỏ khối `prefers-color-scheme` cũ), màn chờ dashboard theo biến CSS; `lib/user-settings/theme-mode.ts`
+  (`resolveThemeMode`, `SHELL_COLORS`) + `lib/hooks/useResolvedThemeMode.ts`; BE `THEME_MODES` thêm 'system'
+  (không migration) + DTO spec; thẻ "Theo hệ thống" ở Cài đặt. Trang /login, /register… giữ Sáng (đăng xuất xoá cài
+  đặt - đúng thiết kế). Kiểm: khung hình đầu sau F5 đã Tối + đúng font, đổi chế độ máy → app đổi không F5, 0 cảnh báo hydration.
 - [ ] GĐ B - #1 Dark mode: [ ] B1 · [ ] B2 · [ ] B3 · [ ] B4 · [ ] B5 · [ ] B6 · [ ] B7
 - [ ] GĐ C - #4 Cỡ chữ + mật độ (migration `1786525000000`)
 - [ ] GĐ D - #5 Sidebar theme · #6 Ẩn mục · #7 Yêu thích · #8 Nhớ mở/đóng nhóm
