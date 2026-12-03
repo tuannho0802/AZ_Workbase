@@ -33,6 +33,7 @@ import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
 import Image from 'next/image';
 import logo from '../../app/logo.png';
+import { HorizontalScrollHint } from '@/components/common/HorizontalScrollHint';
 
 dayjs.locale('vi');
 
@@ -590,6 +591,9 @@ export default function DashboardLayout({
             {children}
           </div>
         </Content>
+
+        {/* Bảng bị tràn ngang -> chỉ dẫn "Shift + lăn chuột để cuộn ngang" ở góc phải trên (mọi trang, không sửa từng bảng). */}
+        <HorizontalScrollHint />
 
         {/* Modal chi tiết thông báo thủ công - mở qua useNotificationUiStore */}
         <NotificationDetailModal />

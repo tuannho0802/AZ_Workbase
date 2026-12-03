@@ -133,189 +133,192 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
     const td: React.CSSProperties = { border, padding: '4px 6px', verticalAlign: 'middle', wordBreak: 'break-word' };
 
     return (
-        <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', minWidth: dayColumn ? 1120 : 1040, borderCollapse: 'collapse', fontSize: 13 }}>
-                <thead>
-                    <tr>
-                        {headers.map((h) => (
-                            <th key={h} style={th}>{h}</th>
-                        ))}
-                    </tr>
-                </thead>
-                <tbody>
-                    {blocks.map((block) =>
-                        block.groups.map((g, gIdx) =>
-                        g.tasks.map((task, idx) => {
-                            const chain = chains?.get(task.id);
-                            const statusColor = resolveEntityColor(task.status?.color);
-                            const secondary = task.secondaryAssignees ?? [];
-                            return (
-                                <tr key={task.id}>
-                                    {block.dayKey && gIdx === 0 && idx === 0 && (
-                                        <td rowSpan={block.count} style={{ ...td, textAlign: 'center', minWidth: 120, background: token.colorFillQuaternary }}>
-                                            <div style={{ fontWeight: 700 }}>{formatDayLabel(block.dayKey).weekday}</div>
-                                            <div style={{ whiteSpace: 'nowrap' }}>{formatDayLabel(block.dayKey).date}</div>
-                                            {block.dayKey === todayKey && <Tag color="blue" style={{ margin: '4px 0 0' }}>Hôm nay</Tag>}
-                                            <div style={{ color: token.colorTextSecondary, fontSize: 12 }}>
-                                                {block.groups.reduce((n, grp) => n + grp.tasks.filter((t) => t.status?.isDoneState).length, 0)}/{block.count} đã xong
-                                            </div>
-                                        </td>
-                                    )}
-                                    {idx === 0 && (
-                                        <td rowSpan={g.tasks.length} style={{ ...td, background: sheetNameColor(g.assigneeId), color: '#fff', fontWeight: 700, textAlign: 'center', minWidth: 90, fontSize: 12 }}>
-                                            {g.assigneeName.toUpperCase()}
-                                        </td>
-                                    )}
-                                    <td style={{ ...td, background: getTaskCardBackground(task.color), minWidth: 200 }}>
-                                        <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                                            <div style={{ flex: 1, minWidth: 120 }}>
-                                                <InlineTextCell
-                                                    value={task.title}
-                                                    editable={isEditable(task)}
-                                                    label="tên công việc"
-                                                    placeholder="Nhập tên công việc"
-                                                    multiline
-                                                    required
-                                                    maxLength={255}
-                                                    onSave={(v) => save(task, { title: v })}
-                                                    renderView={(v) => <Text strong style={{ whiteSpace: 'pre-wrap' }}>{v}</Text>}
-                                                />
-                                            </div>
-                                            {task.isLocked && (
-                                                <Tooltip title="Đã khoá">
-                                                    <LockOutlined aria-label="Đã khoá" style={{ color: token.colorTextSecondary }} />
-                                                </Tooltip>
-                                            )}
-                                            {chain && resolveChainTask && <TaskChainBadge chain={chain} currentTaskId={task.id} resolveTask={resolveChainTask} />}
-                                        </div>
-                                        <InlineTextCell
-                                            value={task.description}
-                                            editable={isEditable(task)}
-                                            label="mô tả"
-                                            placeholder="Thêm mô tả…"
-                                            multiline
-                                            onSave={(v) => save(task, { description: v })}
-                                            renderView={(v) => (
-                                                <ClampedText text={v} lines={3} style={{ color: token.colorTextSecondary, fontSize: 12 }}>
-                                                    <LinkifiedText text={v} />
-                                                </ClampedText>
-                                            )}
-                                        />
-                                        {secondary.length > 0 && (
-                                            <div style={{ color: token.colorTextSecondary, fontSize: 12, marginTop: 2 }}>
-                                                <span style={{ fontWeight: 600, color: token.colorText }}>Phụ trách phụ:</span>{' '}
-                                                <span style={{ fontWeight: 500 }}>{secondary.map((u) => u.name).join(', ')}</span>
-                                            </div>
+        // data-hscroll-hint / data-hscroll-body: bảng tràn ngang -> hiện chỉ dẫn "Shift + lăn chuột" (HorizontalScrollHint ở layout).
+        <div data-hscroll-hint>
+            <div data-hscroll-body style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', minWidth: dayColumn ? 1120 : 1040, borderCollapse: 'collapse', fontSize: 13 }}>
+                    <thead>
+                        <tr>
+                            {headers.map((h) => (
+                                <th key={h} style={th}>{h}</th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {blocks.map((block) =>
+                            block.groups.map((g, gIdx) =>
+                            g.tasks.map((task, idx) => {
+                                const chain = chains?.get(task.id);
+                                const statusColor = resolveEntityColor(task.status?.color);
+                                const secondary = task.secondaryAssignees ?? [];
+                                return (
+                                    <tr key={task.id}>
+                                        {block.dayKey && gIdx === 0 && idx === 0 && (
+                                            <td rowSpan={block.count} style={{ ...td, textAlign: 'center', minWidth: 120, background: token.colorFillQuaternary }}>
+                                                <div style={{ fontWeight: 700 }}>{formatDayLabel(block.dayKey).weekday}</div>
+                                                <div style={{ whiteSpace: 'nowrap' }}>{formatDayLabel(block.dayKey).date}</div>
+                                                {block.dayKey === todayKey && <Tag color="blue" style={{ margin: '4px 0 0' }}>Hôm nay</Tag>}
+                                                <div style={{ color: token.colorTextSecondary, fontSize: 12 }}>
+                                                    {block.groups.reduce((n, grp) => n + grp.tasks.filter((t) => t.status?.isDoneState).length, 0)}/{block.count} đã xong
+                                                </div>
+                                            </td>
                                         )}
-                                    </td>
-                                    <td style={{ ...td, background: statusColor, color: '#fff', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase', minWidth: 116 }}>
-                                        <InlineStatusSelect
-                                            current={task.status}
-                                            statuses={statuses}
-                                            editable={isEditable(task) && statuses.length > 0}
-                                            onSave={(statusId) => save(task, { statusId })}
-                                        />
-                                    </td>
-                                    <td style={{ ...td, minWidth: 110, maxWidth: 160 }}>
-                                        <InlineTextCell
-                                            value={task.productLink}
-                                            editable={isEditable(task)}
-                                            label="link sản phẩm"
-                                            placeholder="Dán link sản phẩm…"
-                                            maxLength={1000}
-                                            validate={validateProductLink}
-                                            onSave={(v) => save(task, { productLink: v === '' ? null : v })}
-                                            renderView={(v) => {
-                                                const url = safeHttpUrl(v); // chỉ hiện dạng link khi hợp lệ
-                                                return url ? (
-                                                    <a href={url} target="_blank" rel="noopener noreferrer" title={url} style={{ textDecoration: 'underline' }}>
-                                                        {linkLabel(url)}
-                                                    </a>
-                                                ) : (
-                                                    <span style={{ wordBreak: 'break-all' }}>{v}</span> // link cũ không hợp lệ: hiện chữ thường (không href) để người dùng sửa
-                                                );
-                                            }}
-                                        />
-                                    </td>
-                                    <td style={{ ...td, minWidth: 140, maxWidth: 220 }}>
-                                        <InlineTextCell
-                                            value={task.note}
-                                            editable={isEditable(task)}
-                                            label="ghi chú"
-                                            placeholder="Thêm ghi chú…"
-                                            multiline
-                                            onSave={(v) => save(task, { note: v })}
-                                            renderView={(v) => (
-                                                <ClampedText text={v} lines={4}>
-                                                    <LinkifiedText text={v} />
-                                                </ClampedText>
-                                            )}
-                                        />
-                                    </td>
-                                    <td style={{ ...td, minWidth: 170, maxWidth: 230 }}>
-                                        <TaskFeedbackCell task={task} />
-                                    </td>
-                                    {!dayColumn && (
-                                        <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>
-                                            <InlineDateCell
-                                                value={task.periodStartDate}
+                                        {idx === 0 && (
+                                            <td rowSpan={g.tasks.length} style={{ ...td, background: sheetNameColor(g.assigneeId), color: '#fff', fontWeight: 700, textAlign: 'center', minWidth: 90, fontSize: 12 }}>
+                                                {g.assigneeName.toUpperCase()}
+                                            </td>
+                                        )}
+                                        <td style={{ ...td, background: getTaskCardBackground(task.color), minWidth: 200 }}>
+                                            <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                                                <div style={{ flex: 1, minWidth: 120 }}>
+                                                    <InlineTextCell
+                                                        value={task.title}
+                                                        editable={isEditable(task)}
+                                                        label="tên công việc"
+                                                        placeholder="Nhập tên công việc"
+                                                        multiline
+                                                        required
+                                                        maxLength={255}
+                                                        onSave={(v) => save(task, { title: v })}
+                                                        renderView={(v) => <Text strong style={{ whiteSpace: 'pre-wrap' }}>{v}</Text>}
+                                                    />
+                                                </div>
+                                                {task.isLocked && (
+                                                    <Tooltip title="Đã khoá">
+                                                        <LockOutlined aria-label="Đã khoá" style={{ color: token.colorTextSecondary }} />
+                                                    </Tooltip>
+                                                )}
+                                                {chain && resolveChainTask && <TaskChainBadge chain={chain} currentTaskId={task.id} resolveTask={resolveChainTask} />}
+                                            </div>
+                                            <InlineTextCell
+                                                value={task.description}
                                                 editable={isEditable(task)}
-                                                label="ngày thực hiện"
-                                                onSave={(v) => saveStartDate(task, v)}
-                                            />
-                                            <TaskTimeLog task={task} />
-                                        </td>
-                                    )}
-                                    <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
-                                            <InlineDateCell
-                                                value={task.periodEndDate}
-                                                editable={isEditable(task)}
-                                                label="ngày deadline"
-                                                disabledDate={(d) => d.isBefore(dayjs(task.periodStartDate), 'day')}
-                                                onSave={(v) => save(task, { periodEndDate: v })}
-                                            />
-                                            <InlineTimeCell
-                                                value={task.periodEndTime ? task.periodEndTime.slice(0, 5) : '23:59'}
-                                                editable={isEditable(task)}
-                                                label="giờ deadline"
-                                                onSave={(v) => save(task, { periodEndTime: v })}
+                                                label="mô tả"
+                                                placeholder="Thêm mô tả…"
+                                                multiline
+                                                onSave={(v) => save(task, { description: v })}
                                                 renderView={(v) => (
-                                                    <Tag color="red" variant="filled" style={{ marginInlineEnd: 0, fontWeight: 600 }}>
-                                                        {v}
-                                                    </Tag>
+                                                    <ClampedText text={v} lines={3} style={{ color: token.colorTextSecondary, fontSize: 12 }}>
+                                                        <LinkifiedText text={v} />
+                                                    </ClampedText>
                                                 )}
                                             />
-                                        </div>
-                                    </td>
-                                    <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}><TaskState task={task} /></td>
-                                    <td style={{ ...td, minWidth: 120 }}>
-                                        <TaskActionsBar
-                                            task={task}
-                                            canEdit={actions.canEdit}
-                                            canEditLocked={actions.canEditLocked}
-                                            canApprove={actions.canApprove}
-                                            canDelete={actions.canDelete}
-                                            onLink={actions.onLink}
-                                            onChecklist={actions.onChecklist}
-                                            onCustomers={actions.onCustomers}
-                                            onAudit={actions.onAudit}
-                                            onEdit={actions.onEdit}
-                                            onLock={actions.onLock}
-                                            onUnlock={actions.onUnlock}
-                                            onDelete={actions.onDelete}
-                                            unlockLoading={actions.isUnlocking(task.id)}
-                                            wrap
-                                            iconOnly={iconActions}
-                                        />
-                                    </td>
-                                </tr>
-                            );
-                        }),
-                        ),
-                    )}
-                </tbody>
-            </table>
+                                            {secondary.length > 0 && (
+                                                <div style={{ color: token.colorTextSecondary, fontSize: 12, marginTop: 2 }}>
+                                                    <span style={{ fontWeight: 600, color: token.colorText }}>Phụ trách phụ:</span>{' '}
+                                                    <span style={{ fontWeight: 500 }}>{secondary.map((u) => u.name).join(', ')}</span>
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td style={{ ...td, background: statusColor, color: '#fff', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase', minWidth: 116 }}>
+                                            <InlineStatusSelect
+                                                current={task.status}
+                                                statuses={statuses}
+                                                editable={isEditable(task) && statuses.length > 0}
+                                                onSave={(statusId) => save(task, { statusId })}
+                                            />
+                                        </td>
+                                        <td style={{ ...td, minWidth: 110, maxWidth: 160 }}>
+                                            <InlineTextCell
+                                                value={task.productLink}
+                                                editable={isEditable(task)}
+                                                label="link sản phẩm"
+                                                placeholder="Dán link sản phẩm…"
+                                                maxLength={1000}
+                                                validate={validateProductLink}
+                                                onSave={(v) => save(task, { productLink: v === '' ? null : v })}
+                                                renderView={(v) => {
+                                                    const url = safeHttpUrl(v); // chỉ hiện dạng link khi hợp lệ
+                                                    return url ? (
+                                                        <a href={url} target="_blank" rel="noopener noreferrer" title={url} style={{ textDecoration: 'underline' }}>
+                                                            {linkLabel(url)}
+                                                        </a>
+                                                    ) : (
+                                                        <span style={{ wordBreak: 'break-all' }}>{v}</span> // link cũ không hợp lệ: hiện chữ thường (không href) để người dùng sửa
+                                                    );
+                                                }}
+                                            />
+                                        </td>
+                                        <td style={{ ...td, minWidth: 140, maxWidth: 220 }}>
+                                            <InlineTextCell
+                                                value={task.note}
+                                                editable={isEditable(task)}
+                                                label="ghi chú"
+                                                placeholder="Thêm ghi chú…"
+                                                multiline
+                                                onSave={(v) => save(task, { note: v })}
+                                                renderView={(v) => (
+                                                    <ClampedText text={v} lines={4}>
+                                                        <LinkifiedText text={v} />
+                                                    </ClampedText>
+                                                )}
+                                            />
+                                        </td>
+                                        <td style={{ ...td, minWidth: 170, maxWidth: 230 }}>
+                                            <TaskFeedbackCell task={task} />
+                                        </td>
+                                        {!dayColumn && (
+                                            <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                                                <InlineDateCell
+                                                    value={task.periodStartDate}
+                                                    editable={isEditable(task)}
+                                                    label="ngày thực hiện"
+                                                    onSave={(v) => saveStartDate(task, v)}
+                                                />
+                                                <TaskTimeLog task={task} />
+                                            </td>
+                                        )}
+                                        <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
+                                                <InlineDateCell
+                                                    value={task.periodEndDate}
+                                                    editable={isEditable(task)}
+                                                    label="ngày deadline"
+                                                    disabledDate={(d) => d.isBefore(dayjs(task.periodStartDate), 'day')}
+                                                    onSave={(v) => save(task, { periodEndDate: v })}
+                                                />
+                                                <InlineTimeCell
+                                                    value={task.periodEndTime ? task.periodEndTime.slice(0, 5) : '23:59'}
+                                                    editable={isEditable(task)}
+                                                    label="giờ deadline"
+                                                    onSave={(v) => save(task, { periodEndTime: v })}
+                                                    renderView={(v) => (
+                                                        <Tag color="red" variant="filled" style={{ marginInlineEnd: 0, fontWeight: 600 }}>
+                                                            {v}
+                                                        </Tag>
+                                                    )}
+                                                />
+                                            </div>
+                                        </td>
+                                        <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}><TaskState task={task} /></td>
+                                        <td style={{ ...td, minWidth: 120 }}>
+                                            <TaskActionsBar
+                                                task={task}
+                                                canEdit={actions.canEdit}
+                                                canEditLocked={actions.canEditLocked}
+                                                canApprove={actions.canApprove}
+                                                canDelete={actions.canDelete}
+                                                onLink={actions.onLink}
+                                                onChecklist={actions.onChecklist}
+                                                onCustomers={actions.onCustomers}
+                                                onAudit={actions.onAudit}
+                                                onEdit={actions.onEdit}
+                                                onLock={actions.onLock}
+                                                onUnlock={actions.onUnlock}
+                                                onDelete={actions.onDelete}
+                                                unlockLoading={actions.isUnlocking(task.id)}
+                                                wrap
+                                                iconOnly={iconActions}
+                                            />
+                                        </td>
+                                    </tr>
+                                );
+                            }),
+                            ),
+                        )}
+                    </tbody>
+                </table>
+            </div>
         </div>
     );
 }

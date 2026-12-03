@@ -75,8 +75,10 @@ const components: Components = {
     ul: ({ children }) => <ul style={{ paddingLeft: 24, margin: '8px 0', listStyle: 'disc' }}>{children}</ul>,
     ol: ({ children }) => <ol style={{ paddingLeft: 24, margin: '8px 0', listStyle: 'decimal' }}>{children}</ol>,
     table: ({ children }) => (
-        <div style={{ overflowX: 'auto', margin: '12px 0' }}>
-            <table style={{ borderCollapse: 'collapse', minWidth: '50%' }}>{children}</table>
+        <div data-hscroll-hint style={{ margin: '12px 0' }}>
+            <div data-hscroll-body style={{ overflowX: 'auto' }}>
+                <table style={{ borderCollapse: 'collapse', minWidth: '50%' }}>{children}</table>
+            </div>
         </div>
     ),
     th: ({ children }) => <th style={{ border: '1px solid #e8e8e8', padding: '6px 10px', background: '#fafafa', textAlign: 'left' }}>{children}</th>,
