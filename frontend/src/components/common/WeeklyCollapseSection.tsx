@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Collapse, Badge, Tag, Typography, Table, Pagination, Empty, Alert } from 'antd';
 import type { TableProps } from 'antd';
+import { MobileRecordList } from './MobileRecordList';
 import dayjs from 'dayjs';
 import { getWeekStart } from '@/lib/utils/week';
 
@@ -222,11 +223,21 @@ export function WeeklyCollapseSection<T>({
             ),
             children: isMobile ? (
               <>
-                {pagedRecords.map((r, i) => (
-                  <div key={resolveRowKey(r, rowKey, i)}>
-                    {renderMobileCard?.(r)}
-                  </div>
-                ))}
+                {renderMobileCard ? (
+                  pagedRecords.map((r, i) => (
+                    <div key={resolveRowKey(r, rowKey, i)}>
+                      {renderMobileCard(r)}
+                    </div>
+                  ))
+                ) : (
+                  // Không có thẻ riêng -> tự dựng thẻ từ `columns` (MobileRecordList) thay vì bảng cuộn ngang.
+                  <MobileRecordList<T>
+                    columns={columns ?? []}
+                    dataSource={pagedRecords}
+                    rowKey={(r) => resolveRowKey(r, rowKey, pagedRecords.indexOf(r))}
+                    emptyText={emptyText}
+                  />
+                )}
                 {weekPaginationNode}
               </>
             ) : (

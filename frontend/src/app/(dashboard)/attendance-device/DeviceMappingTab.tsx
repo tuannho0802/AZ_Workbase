@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { Table, Button, Tag, Space, Modal, App, Alert, Popconfirm, DatePicker, Radio } from 'antd';
+import { MobileRecordList } from '@/components/common/MobileRecordList';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { LinkOutlined, DisconnectOutlined, SyncOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import {
@@ -57,6 +59,7 @@ function presetToRange(preset: Exclude<SyncPreset, 'custom' | 'all'>): { from: s
 }
 
 export default function DeviceMappingTab() {
+  const isMobile = useIsMobile();
   const { can } = useMyPermissions();
   const canManage = can('attendance.manage');
   const { message, modal } = App.useApp();
@@ -279,13 +282,17 @@ export default function DeviceMappingTab() {
           </Button>}
       </div>
 
-      <Table
-        rowKey="uid"
-        loading={isLoading}
-        columns={columns}
-        dataSource={deviceUsers || []}
-        pagination={false}
-      />
+      {isMobile ? (
+        <MobileRecordList<DeviceUser> rowKey="uid" loading={isLoading} columns={columns} dataSource={deviceUsers || []} headerKey="name" subKey="userId" emptyText="Chưa có user nào trên máy" pageSize={20} />
+      ) : (
+        <Table
+          rowKey="uid"
+          loading={isLoading}
+          columns={columns}
+          dataSource={deviceUsers || []}
+          pagination={false}
+        />
+      )}
 
       <Modal
         title={`Gán nhân viên hệ thống cho user "${mappingTarget?.name}" (mã máy: ${mappingTarget?.userId})`}

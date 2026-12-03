@@ -14,6 +14,7 @@ import { AttendanceStatus, AttendanceSummaryRow } from '@/lib/types/zk-device.ty
 // ở CustomerFilters.tsx.
 import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';
 import { UserMiniCard } from './UserMiniCard';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import ExportPeriodModal from './ExportPeriodModal';
 
 const { RangePicker } = DatePicker;
@@ -29,6 +30,7 @@ const STATUS_CONFIG: Record<AttendanceStatus, { text: string; color: string }> =
 };
 
 export default function AttendanceSummaryTab() {
+  const isMobile = useIsMobile();
   const { message } = App.useApp();
   const { users } = useUsersList();
   const [page, setPage] = useState(1);
@@ -229,6 +231,7 @@ export default function AttendanceSummaryTab() {
           xác định tuần. rowKey giữ nguyên logic cũ (không dùng thẳng
           `${r.userId}_${r.date}` vì device user chưa map có userId=null). */}
       <WeeklyCollapseSection<AttendanceSummaryRow>
+        isMobile={isMobile}
         records={data?.data || []}
         getDate={(r) => r.date}
         rowKey={(r: AttendanceSummaryRow) =>

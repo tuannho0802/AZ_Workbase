@@ -293,7 +293,47 @@ body {
  * -> đệm 2 lần (36px mỗi bên) trên màn 390px. Bỏ lớp đệm thừa của trang (chỉ phần tử con TRỰC TIẾP của vùng nội dung).
  */
 @media (max-width: 767px) {
-  .dash-content > div[style*='padding: 24px'] {
+  .dash-content > div[style*='padding: 24px'],
+  .dash-content > div.p-6 {
     padding: 0 !important;
   }
+}
+
+/*
+ * Hàng nút cuối thẻ (mobile card): lưới 2 cột, mọi nút giãn đủ ô - không còn 4 nút chen 1 hàng bị tràn/khuất.
+ * Nút nằm trong wrapper (Badge, Tooltip span...) cũng giãn theo.
+ */
+.m-card-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.m-card-actions > *,
+.m-card-actions > * > .ant-btn,
+.m-card-actions > .ant-btn {
+  width: 100%;
+  min-width: 0;
+}
+.m-card-actions > :only-child {
+  grid-column: 1 / -1;
+}
+/* MobileRecordList: nút thao tác lấy từ cột "Thao tác" của bảng (thường bọc <Space> + size small) -> trải phẳng
+   thành ô lưới và nâng lên cỡ thường cho dễ bấm. */
+.m-card-actions--fill > .ant-space,
+.m-card-actions--fill > .ant-space > .ant-space-item,
+.m-card-actions--fill .ant-space-compact {
+  display: contents;
+}
+/* Dạng flex-wrap: 1 nút -> đủ hàng; 2 nút -> mỗi nút nửa hàng; 3 nút -> 2 + 1 đủ hàng. */
+.m-card-actions.m-card-actions--fill {
+  display: flex;
+  flex-wrap: wrap;
+}
+.m-card-actions--fill .ant-btn {
+  flex: 1 1 calc(50% - 4px);
+  min-width: 0;
+}
+.m-card-actions--fill .ant-btn-sm {
+  height: 32px;
+  font-size: 14px;
 }

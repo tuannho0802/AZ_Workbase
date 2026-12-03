@@ -34,8 +34,10 @@ import {
 import { LeaveType } from '@/lib/api/leave-types.api';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
+import { MobileRecordList } from '@/components/common/MobileRecordList';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 
-const { Title, Text } = Typography;
+const { Title, Text, Paragraph } = Typography;
 
 /**
  * Ký hiệu chấm công tương ứng (xem AttendanceMonthlyTab.tsx) - CHỈ để hiển
@@ -200,6 +202,8 @@ export default function LeaveTypesPage() {
         );
     };
 
+    const isMobile = useIsMobile();
+
     const columns = [
         {
             title: 'Loại phép',
@@ -318,13 +322,16 @@ export default function LeaveTypesPage() {
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     marginBottom: 16,
+                    flexWrap: 'wrap',
+                    gap: 12,
                 }}
             >
-                <div>
+                <div style={{ flex: '1 1 320px', minWidth: 0 }}>
                     <Title level={4} style={{ margin: 0 }}>
                         Quản lý Loại đơn nghỉ phép
                     </Title>
-                    <Text type="secondary">
+                    {/* Mô tả dài: mobile thu gọn 2 dòng + "Xem thêm" (trước: chiếm gần hết màn hình, đẩy nút Thêm sang cạnh). */}
+                    <Paragraph type="secondary" style={{ margin: 0 }} ellipsis={isMobile ? { rows: 2, expandable: 'collapsible', symbol: (open: boolean) => (open ? 'Thu gọn' : 'Xem thêm') } : false}>
                         Danh sách loại phép hiển thị trong dropdown "Loại phép" khi tạo đơn nghỉ phép. Loại phép
                         hệ thống (Phép năm, Nghỉ ốm, Thai sản, Nghỉ không lương, Nghỉ bù, Gặp khách, Đi trễ) chỉ
                         sửa được tên/màu/mô tả/hưởng lương, không xoá được. Loại phép tuỳ chỉnh có thể xoá, nhưng
@@ -332,10 +339,10 @@ export default function LeaveTypesPage() {
                         Cờ "Hưởng lương" quyết định ký hiệu hiển thị ở bảng Tổng hợp chấm công: hưởng lương ⇒{' '}
                         <Text code>P</Text> (cả ngày) / <Text code>X/2</Text> (nửa ngày); không lương ⇒{' '}
                         <Text code>KL</Text> (cả ngày) / <Text code>1/2K</Text> (nửa ngày).
-                    </Text>
+                    </Paragraph>
                 </div>
                 {canManage && (
-                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal} block={isMobile}>
                         Thêm loại phép mới
                     </Button>
                 )}
@@ -369,13 +376,18 @@ export default function LeaveTypesPage() {
                 ]}
             />
 
-            <Table
-                rowKey="id"
-                loading={isLoading}
-                columns={columns}
-                dataSource={filteredLeaveTypes}
-                pagination={false}
-            />
+            {isMobile ? (
+                <MobileRecordList<LeaveType> rowKey="id" loading={isLoading} columns={columns} dataSource={filteredLeaveTypes} subKey="code" emptyText="Không có loại phép nào" />
+            ) : (
+                <Table
+                    rowKey="id"
+                    loading={isLoading}
+                    columns={columns}
+                    dataSource={filteredLeaveTypes}
+                    pagination={false}
+                    scroll={{ x: 'max-content' }}
+                />
+            )}
 
             {/* Modal Thêm/Sửa */}
             <Modal

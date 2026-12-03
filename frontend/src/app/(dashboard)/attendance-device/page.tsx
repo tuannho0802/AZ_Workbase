@@ -28,7 +28,7 @@ export default function AttendanceDevicePage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
         <Title level={4} style={{ margin: 0 }}>Máy chấm công</Title>
         <Space>
           <ApiOutlined style={{ color: statusLoading ? '#bfbfbf' : status?.connected ? '#52c41a' : '#ff4d4f' }} />

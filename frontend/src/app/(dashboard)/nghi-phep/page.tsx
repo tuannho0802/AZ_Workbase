@@ -464,8 +464,8 @@ export default function LeaveRequestsPage() {
 
   return (
     <div className="p-6">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">📅 Đơn nghỉ phép của tôi</h1>
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-4 md:mb-6">
+        <h1 className="text-xl md:text-2xl font-bold m-0">📅 Đơn nghỉ phép của tôi</h1>
         <Button
           type="primary"
           icon={<PlusOutlined />}

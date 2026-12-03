@@ -18,6 +18,7 @@ import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 // trước đây FE chưa có chỗ nào truyền lên.
 import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';
 import { UserMiniCard } from './UserMiniCard';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import ExportPeriodModal from './ExportPeriodModal';
 
 const { RangePicker } = DatePicker;
@@ -42,6 +43,7 @@ const RANGE_PRESETS = [
 ];
 
 export default function AttendanceLogsTab() {
+  const isMobile = useIsMobile();
   const { message } = App.useApp();
   const { users } = useUsersList();
   // ⚠️ FIX BUG THẬT (rà soát permission 2026-09): comment cũ ở đây ghi
@@ -355,6 +357,7 @@ export default function AttendanceLogsTab() {
           Collapse, vẫn giữ phân trang thật) - `recordTime` là field ngày
           dùng để xác định tuần. */}
       <WeeklyLazySection<AttendanceLog>
+        isMobile={isMobile}
         weeks={data?.weeks ?? []}
         fetchWeek={fetchWeek}
         resetKey={`${JSON.stringify(logsQuery)}|${dataUpdatedAt}`}

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Collapse, Badge, Tag, Typography, Table, Pagination, Empty, Spin, Alert } from 'antd';
+import { MobileRecordList } from './MobileRecordList';
 import type { TableProps } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
@@ -96,7 +97,10 @@ function WeekPanelBody<T>({
   if (isMobile) {
     return (
       <Spin spinning={isFetching}>
-        {rows.map((r, i) => {
+        {!renderMobileCard ? (
+          // Không có thẻ riêng -> tự dựng thẻ từ `columns` (MobileRecordList) thay vì để trống.
+          <MobileRecordList<T> columns={columns ?? []} dataSource={rows} rowKey={(r) => (typeof rowKey === 'function' ? rowKey(r) : ((r as Record<PropertyKey, unknown>)[rowKey as PropertyKey] as React.Key) ?? rows.indexOf(r))} />
+        ) : rows.map((r, i) => {
           const k =
             typeof rowKey === 'function'
               ? rowKey(r)

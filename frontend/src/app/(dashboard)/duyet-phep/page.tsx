@@ -187,33 +187,17 @@ function PendingMobileCard({
         )}
       </div>
 
-      {/* Actions */}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <AttachmentsViewerButton requestId={record.id} size="small" count={record.attachmentCount} />
-        <Button
-          type="primary"
-          size="small"
-          icon={<CheckOutlined />}
-          style={{ flex: 1 }}
-          onClick={() => onApprove(record.id)}
-        >
+      {/* Actions - mobile: lưới 2 cột (Duyệt | Từ chối, rồi Đính kèm | Sửa) - trước đây 4 nút 1 hàng bị tràn, mất nút Sửa. */}
+      <div className="m-card-actions">
+        <Button type="primary" icon={<CheckOutlined />} onClick={() => onApprove(record.id)}>
           Duyệt
         </Button>
-        <Button
-          danger
-          size="small"
-          icon={<CloseOutlined />}
-          style={{ flex: 1 }}
-          onClick={() => onReject(record.id)}
-        >
+        <Button danger icon={<CloseOutlined />} onClick={() => onReject(record.id)}>
           Từ chối
         </Button>
+        <AttachmentsViewerButton requestId={record.id} size="middle" count={record.attachmentCount} />
         {canEdit && (
-          <Button
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => onEdit(record)}
-          >
+          <Button icon={<EditOutlined />} onClick={() => onEdit(record)}>
             Sửa
           </Button>
         )}
@@ -308,15 +292,15 @@ function HistoryMobileCard({
         )}
       </div>
 
-      <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
-        <AttachmentsViewerButton requestId={record.id} size="small" count={record.attachmentCount} />
+      <div className="m-card-actions" style={{ marginTop: 10 }}>
+        <AttachmentsViewerButton requestId={record.id} size="middle" count={record.attachmentCount} />
         {canEdit && (record.status === 'pending' || record.status === 'approved') && (
-          <Button size="small" icon={<EditOutlined />} onClick={() => onEdit(record)}>
+          <Button icon={<EditOutlined />} onClick={() => onEdit(record)}>
             Sửa
           </Button>
         )}
         {canDelete && (
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => onTrash(record.id)}>
+          <Button danger icon={<DeleteOutlined />} onClick={() => onTrash(record.id)}>
             Huỷ
           </Button>
         )}
@@ -378,10 +362,10 @@ function TrashMobileCard({
           </Text>
         )}
       </div>
-      <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
-        <AttachmentsViewerButton requestId={record.id} size="small" count={record.attachmentCount} />
+      <div className="m-card-actions" style={{ marginTop: 10 }}>
+        <AttachmentsViewerButton requestId={record.id} size="middle" count={record.attachmentCount} />
         {canDelete && (
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => onHardDelete(record.id)}>
+          <Button danger icon={<DeleteOutlined />} onClick={() => onHardDelete(record.id)}>
             Xoá vĩnh viễn
           </Button>
         )}
@@ -1446,7 +1430,7 @@ export default function ApprovalPage() {
   return (
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">✅ Quản lý Nghỉ phép</h1>
+        <h1 className="text-xl md:text-2xl font-bold">✅ Quản lý Nghỉ phép</h1>
       </div>
 
       <Tabs
