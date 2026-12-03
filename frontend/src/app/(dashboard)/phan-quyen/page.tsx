@@ -203,6 +203,17 @@ function RolePermissionsEditor({
       ),
   );
 
+  // Số quyền khác so với lúc mở (thêm/bỏ tick hoặc đổi phạm vi) - hiện trên thanh Lưu cố định để biết còn thay đổi chưa lưu.
+  const dirtyCount = useMemo(() => {
+    const initial = new Map(
+      initialPermissions.filter((e) => e.scope !== 'none').map((e) => [e.permissionKey, e.scope as PermissionScope | null]),
+    );
+    let n = 0;
+    for (const [k, v] of checked) if (!initial.has(k) || initial.get(k) !== v) n++;
+    for (const k of initial.keys()) if (!checked.has(k)) n++;
+    return n;
+  }, [checked, initialPermissions]);
+
   const grouped = useMemo(() => {
     const byResource = new Map<string, Permission[]>();
     for (const p of allPermissions) {
@@ -353,13 +364,44 @@ function RolePermissionsEditor({
 
   return (
     <>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
-        {canManage && (
+      {/* Thanh Lưu CỐ ĐỊNH (sticky) ở đầu vùng cuộn của Drawer: cuộn xuống tới quyền nào cũng bấm Lưu được ngay,
+          không phải cuộn ngược lên. Kèm số thay đổi chưa lưu. */}
+      {canManage && (
+        // Style INLINE (không để ở globals.css) - tránh trường hợp CSS toàn cục chưa được nạp lại (cache dev server)
+        // làm thanh mất sticky. top = -24px = padding body Drawer -> dính sát mép trên vùng cuộn.
+        <div
+          className="perm-save-bar"
+          data-dirty={dirtyCount > 0 ? 'true' : 'false'}
+          style={{
+            position: 'sticky',
+            top: -24,
+            zIndex: 5,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            marginBottom: 16,
+            padding: '10px 12px',
+            borderRadius: 8,
+            background: dirtyCount > 0 ? '#fffbe6' : '#fff',
+            border: `1px solid ${dirtyCount > 0 ? '#ffe58f' : '#f0f0f0'}`,
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
+          }}
+        >
+          <span style={{ fontSize: 13, color: dirtyCount > 0 ? '#ad6800' : 'rgba(0, 0, 0, 0.45)' }}>
+            {dirtyCount > 0 ? (
+              <>
+                <b>{dirtyCount}</b> thay đổi chưa lưu
+              </>
+            ) : (
+              'Chưa có thay đổi'
+            )}
+          </span>
           <Button type="primary" icon={<SaveOutlined />} loading={isSaving} onClick={handleSave}>
             Lưu thay đổi
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       {draftSourceLabel && (
         <Alert
@@ -402,6 +444,9 @@ function RolePermissionsEditor({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    // Màn hẹp: bộ chọn phạm vi xuống dòng dưới thay vì bóp tên/mô tả quyền thành từng chữ 1 dòng.
+                    flexWrap: 'wrap',
+                    gap: 8,
                     padding: '10px 12px',
                     marginBottom: 6,
                     borderRadius: 8,
@@ -411,7 +456,7 @@ function RolePermissionsEditor({
                   }}
                 >
                   <div
-                    style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: canManage ? 'pointer' : 'default', flex: 1, minWidth: 0 }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: canManage ? 'pointer' : 'default', flex: '1 1 220px', minWidth: 0 }}
                     onClick={() => toggle(p, !isChecked)}
                   >
                     <Checkbox
@@ -437,6 +482,7 @@ function RolePermissionsEditor({
                   {isChecked && p.supportsScope && (
                     <Segmented
                       size="small"
+                      style={{ marginInlineStart: 'auto' }}
                       options={SCOPE_OPTIONS}
                       value={scope ?? 'own'}
                       disabled={!canManage}
