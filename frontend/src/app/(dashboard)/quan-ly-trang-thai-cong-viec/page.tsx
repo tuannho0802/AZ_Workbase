@@ -18,6 +18,8 @@ import {
     ColorPicker,
     Switch,
     Tooltip,
+    Card,
+    Empty,
 } from 'antd';
 import {
     PlusOutlined,
@@ -36,8 +38,9 @@ import {
 import { PeriodicTaskStatus } from '@/lib/api/periodic-task-statuses.api';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 
-const { Title, Text } = Typography;
+const { Title, Text, Paragraph } = Typography;
 
 /**
  * Trang quản trị "Trạng thái Công việc định kỳ" - mirror ĐÚNG cấu trúc
@@ -213,6 +216,8 @@ export default function PeriodicTaskStatusesPage() {
         );
     };
 
+    const isMobile = useIsMobile();
+
     const columns = [
         {
             title: 'Trạng thái',
@@ -347,15 +352,16 @@ export default function PeriodicTaskStatusesPage() {
                     <Title level={4} style={{ margin: 0 }}>
                         Quản lý Trạng thái Công việc định kỳ
                     </Title>
-                    <Text type="secondary">
+                    {/* Mô tả dài: mobile thu gọn 2 dòng + "Xem thêm". */}
+                    <Paragraph type="secondary" style={{ margin: 0 }} ellipsis={isMobile ? { rows: 2, expandable: 'collapsible', symbol: (open: boolean) => (open ? 'Thu gọn' : 'Xem thêm') } : false}>
                         Danh sách trạng thái hiển thị trong dropdown "Trạng thái" khi thêm/sửa Công việc định kỳ. 3
                         trạng thái hệ thống mặc định (Chưa hoàn thành/Hoàn thành/Không hoàn thành) chỉ sửa được tên/
                         màu/mô tả, không xoá được. Trạng thái tuỳ chỉnh có thể xoá, nhưng nếu đang có Task dùng sẽ
                         cần chọn trạng thái thay thế để chuyển dữ liệu trước khi xoá.
-                    </Text>
+                    </Paragraph>
                 </div>
                 {canManage && (
-                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal} block={isMobile}>
                         Thêm trạng thái mới
                     </Button>
                 )}
@@ -379,6 +385,59 @@ export default function PeriodicTaskStatusesPage() {
                 ]}
             />
 
+            {isMobile ? (
+                // Mobile: mỗi trạng thái 1 thẻ - đủ thông tin của 9 cột bảng, có nhãn, nút Sửa/Xoá to rõ (trước: bảng cuộn ngang).
+                <Space orientation="vertical" size={10} style={{ width: '100%' }}>
+                    {!isLoading && filteredStatuses.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có trạng thái nào" />}
+                    {filteredStatuses.map((record) => {
+                        const field = (label: string, node: React.ReactNode) => (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '3px 0' }}>
+                                <Text type="secondary" style={{ fontSize: 12 }}>
+                                    {label}
+                                </Text>
+                                <span>{node}</span>
+                            </div>
+                        );
+                        return (
+                            <Card key={record.id} size="small" loading={isLoading}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                                    <Space size={6}>
+                                        <Tag color={record.color} style={{ marginRight: 0 }}>
+                                            {record.name}
+                                        </Tag>
+                                        {record.isSystem && <LockOutlined style={{ color: '#faad14' }} />}
+                                    </Space>
+                                    {record.code && <Text code>{record.code}</Text>}
+                                </div>
+                                {record.description && (
+                                    <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 6 }} ellipsis={{ rows: 2 }}>
+                                        {record.description}
+                                    </Paragraph>
+                                )}
+                                {field('Tính % hoàn thành', record.isDoneState ? <Tag color="success" style={{ marginInlineEnd: 0 }}>Hoàn thành</Tag> : <Tag style={{ marginInlineEnd: 0 }}>Chưa tính</Tag>)}
+                                {field('Tình trạng', record.stateLabel ? <Tag color={record.stateColor || record.color} style={{ marginRight: 0 }}>{record.stateLabel}</Tag> : <Tag style={{ marginRight: 0 }}>{record.isDoneState ? 'Tự động: Đã xong' : 'Tự động theo deadline'}</Tag>)}
+                                {field('Ghi log giờ', record.isTimeTracked ? <Tag color="geekblue" style={{ marginRight: 0 }}>Bật</Tag> : record.isDoneState ? <Tag color="geekblue" style={{ marginRight: 0 }}>Tự động</Tag> : <Text type="secondary">Tắt</Text>)}
+                                {field('Đang dùng', record.inUseCount > 0 ? <Tag color="blue" style={{ marginInlineEnd: 0 }}>{record.inUseCount} Task</Tag> : <Text type="secondary">0</Text>)}
+                                {field('Thứ tự hiển thị', record.sortOrder)}
+                                {(canManage || (canDelete && !record.isSystem)) && (
+                                    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                                        {canManage && (
+                                            <Button style={{ flex: 1 }} icon={<EditOutlined />} onClick={() => openEditModal(record)}>
+                                                Sửa
+                                            </Button>
+                                        )}
+                                        {canDelete && !record.isSystem && (
+                                            <Button style={{ flex: 1 }} danger icon={<DeleteOutlined />} onClick={() => openDeleteModal(record)}>
+                                                Xoá
+                                            </Button>
+                                        )}
+                                    </div>
+                                )}
+                            </Card>
+                        );
+                    })}
+                </Space>
+            ) : (
             <Table
                 rowKey="id"
                 loading={isLoading}
@@ -387,6 +446,7 @@ export default function PeriodicTaskStatusesPage() {
                 pagination={false}
                 scroll={{ x: 'max-content' }}
             />
+            )}
 
             {/* Modal Thêm/Sửa */}
             <Modal

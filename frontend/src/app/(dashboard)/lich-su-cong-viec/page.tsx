@@ -214,12 +214,15 @@ export default function TaskHistoryPage() {
   // Giờ chỉ tải khi đổi trang/số tuần-mỗi-trang/user; bộ lọc chỉ áp dụng khi bấm "Lọc"/Enter/Reset (đã có sẵn).
   const fetchLogsRef = useRef(fetchLogs);
   fetchLogsRef.current = fetchLogs; // luôn là bản mới nhất (bộ lọc hiện tại) khi effect/timeout chạy
+  // FIX: thêm `canViewAudit` vào deps - trước đây nếu quyền (my-permissions) tải về SAU lần render đầu (vừa đăng nhập /
+  // cache trống) thì effect đã chạy lúc can()=false và không chạy lại -> trang báo "Chưa có lịch sử" tới khi bấm Lọc.
+  const canViewAudit = !permissionsLoading && can('periodic_tasks.audit_view');
   useEffect(() => {
-    if (user && can('periodic_tasks.audit_view')) {
+    if (user && canViewAudit) {
       fetchLogsRef.current(page, weeksPerPage);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, weeksPerPage, user]);
+  }, [page, weeksPerPage, user, canViewAudit]);
 
   // ── Handlers ───────────────────────────────────────────────────────────
   // [AGENT] OLD CODE: const handleSearch = () => { setPage(1); fetchLogs(1, weeksPerPage); };

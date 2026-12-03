@@ -21,6 +21,8 @@ import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { CHART_MAX_USERS } from '@/components/periodic-tasks/performanceChartConfig';
 const PerformanceStackedChart = dynamic(() => import('@/components/periodic-tasks/PerformanceStackedChart').then((m) => m.PerformanceStackedChart), { ssr: false, loading: () => <ChartSkeleton height={360} /> });
 import { PerformanceUserTasksDrawer } from '@/components/periodic-tasks/PerformanceUserTasksDrawer';
+import { PerformanceMobileList } from '@/components/periodic-tasks/PerformanceMobileList';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { OwnPerformanceDetail } from '@/components/periodic-tasks/OwnPerformanceDetail';
 import { MetricTasksModal } from '@/components/periodic-tasks/MetricTasksModal';
 import { PeriodTypeTag } from '@/components/periodic-tasks/PeriodTypeTag';
@@ -208,6 +210,8 @@ export default function TaskPerformancePage() {
     if (clamped) message.warning(`Khoảng ngày tối đa ${MAX_TASK_RANGE_DAYS} ngày - đã tự cắt bớt ngày kết thúc.`);
     setDateRange(range);
   };
+
+  const isMobile = useIsMobile();
 
   const columns: ColumnsType<PerformanceUserRow> = [
     {
@@ -678,6 +682,10 @@ export default function TaskPerformancePage() {
       )}
 
       <Card size="small" variant="outlined">
+        {/* Mobile: thẻ theo nhân viên (bảng 14 cột trên màn hẹp chỉ còn thấy 2 cột cố định). */}
+        {isMobile ? (
+          <PerformanceMobileList rows={filteredRows} loading={isLoading} onOpen={(r) => setDrawerUser({ id: r.userId, name: r.userName })} />
+        ) : (
         <Table<PerformanceUserRow>
           rowKey="userId"
           size="middle"
@@ -688,6 +696,7 @@ export default function TaskPerformancePage() {
           pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false, showTotal: (t) => `${t} nhân viên` }}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có Task nào trong khoảng đã chọn" /> }}
         />
+        )}
         <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 12 }}>
           <InfoCircleOutlined /> Hiệu suất tính theo người Phụ trách chính. Task được coi là hoàn thành khi chuyển sang In review hoặc Hoàn thành;
           bị tính muộn nếu việc đó xảy ra sau kỳ hạn + {LATE_GRACE_DAYS} ngày. Task chưa xong nhưng còn trong {LATE_GRACE_DAYS} ngày ân hạn

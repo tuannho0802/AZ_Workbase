@@ -587,7 +587,9 @@ export default function DashboardLayout({
             minHeight: '280px'
           }}
         >
-          <div style={{ padding: isMobile ? 12 : 24 }}>
+          {/* `dash-content`: trên mobile, trang nào tự bọc thêm `padding: 24` (khoảng 18 trang) sẽ bị bỏ lớp đệm
+              thừa đó (globals.css) - trước đây đệm 2 lần (12 + 24px mỗi bên) làm khung nội dung hẹp hẳn lại. */}
+          <div className="dash-content" style={{ padding: isMobile ? 12 : 24 }}>
             {children}
           </div>
         </Content>
