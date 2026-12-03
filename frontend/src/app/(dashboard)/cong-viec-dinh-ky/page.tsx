@@ -30,6 +30,7 @@ import {
 } from 'antd';
 import {
     PlusOutlined,
+    UserOutlined,
     DeleteOutlined,
     SearchOutlined,
     SettingOutlined,
@@ -1335,9 +1336,38 @@ function PeriodicTasksPageContent() {
     ];
 
     const filterColStyle: React.CSSProperties | undefined = isMobile && !filtersOpen ? { display: 'none' } : undefined;
-    const mobileActiveFilterCount =
-        [periodType, statusId, assigneeId, primaryAssigneeId, secondaryAssigneeId, departmentId].filter((v) => v !== undefined && v !== null).length +
-        (overdueOnly ? 1 : 0);
+    // Mobile: số lọc ĐANG BẬT trong bảng "Lọc" (Của tôi / Quá hạn / Khoảng thời gian luôn hiện riêng nên không đếm).
+    const mobileFilterPanelCount = [periodType, statusId, primaryAssigneeId, secondaryAssigneeId, departmentId].filter(
+        (v) => v !== undefined && v !== null,
+    ).length;
+    const clearPanelFilters = () => {
+        setPeriodType(undefined);
+        setStatusId(undefined);
+        setPrimaryAssigneeId(undefined);
+        setSecondaryAssigneeId(undefined);
+        setDepartmentId(undefined);
+    };
+    // "Của tôi (chính + phụ)": bật thì bỏ lọc Phụ trách chính/phụ (2 chế độ loại trừ nhau).
+    const toggleMine = () => {
+        if (!user) return;
+        if (assigneeId === user.id) {
+            setAssigneeId(undefined);
+        } else {
+            setAssigneeId(user.id);
+            setPrimaryAssigneeId(undefined);
+            setSecondaryAssigneeId(undefined);
+        }
+    };
+    // Mobile: chuyển chế độ xem dạng icon TRÊN, chữ DƯỚI (trước: icon + chữ 1 hàng bị cắt thành "...").
+    const viewLabel = (text: string, icon: React.ReactNode, mobileText = text) =>
+        isMobile ? (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1.2, padding: '4px 0' }}>
+                <span style={{ fontSize: 16 }}>{icon}</span>
+                <span style={{ fontSize: 11 }}>{mobileText}</span>
+            </div>
+        ) : (
+            text
+        );
 
     return (
         <TaskFeedbackProvider limit={feedbackLimit}>
@@ -1364,12 +1394,12 @@ function PeriodicTasksPageContent() {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: isMobile ? '100%' : undefined }}>
                     {canManageStatuses && (
                         <Button style={isMobile ? { flex: 1 } : undefined} icon={<SettingOutlined />} onClick={() => router.push('/quan-ly-trang-thai-cong-viec')}>
-                            Quản lý Trạng thái
+                            {isMobile ? 'Trạng thái' : 'Quản lý Trạng thái'}
                         </Button>
                     )}
                     {canCreate && (
                         <Button style={isMobile ? { flex: 1 } : undefined} type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-                            Tạo Công việc mới
+                            {isMobile ? 'Tạo công việc' : 'Tạo Công việc mới'}
                         </Button>
                     )}
                 </div>
@@ -1386,18 +1416,59 @@ function PeriodicTasksPageContent() {
                             onChange={(e) => setSearchInput(e.target.value)}
                         />
                         {isMobile && (
-                            <Badge count={mobileActiveFilterCount} size="small" offset={[-4, 4]}>
+                            <Badge count={mobileFilterPanelCount} size="small" offset={[-4, 4]}>
                                 <Button
                                     icon={<FilterOutlined />}
                                     type={filtersOpen ? 'primary' : 'default'}
                                     aria-label="Bộ lọc"
                                     aria-expanded={filtersOpen}
                                     onClick={() => setFiltersOpen((v) => !v)}
-                                />
+                                >
+                                    Lọc
+                                </Button>
                             </Badge>
                         )}
                     </div>
                 </Col>
+                {/* Mobile: 3 lọc dùng nhiều nhất luôn hiện (không phải mở Bộ lọc): Của tôi / Quá hạn / Khoảng thời gian. */}
+                {isMobile && (
+                    <Col span={24}>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                            <Button
+                                type={user && assigneeId === user.id ? 'primary' : 'default'}
+                                icon={<UserOutlined />}
+                                aria-pressed={!!user && assigneeId === user.id}
+                                onClick={toggleMine}
+                            >
+                                Của tôi
+                            </Button>
+                            <Button
+                                danger
+                                type={overdueOnly ? 'primary' : 'default'}
+                                icon={<FlagFilled />}
+                                aria-pressed={overdueOnly}
+                                onClick={() => setOverdueOnly((v) => !v)}
+                            >
+                                Quá hạn
+                            </Button>
+                            <Select
+                                style={{ flex: 1, minWidth: 0 }}
+                                aria-label="Khoảng thời gian"
+                                value={activeQuickRange ?? 'custom'}
+                                onChange={(k: QuickRangeKey | 'custom') => k !== 'custom' && setDateRange(getQuickRange(k))}
+                                popupMatchSelectWidth={false}
+                                options={[
+                                    ...QUICK_RANGES.map(({ key, label }) => ({ value: key, label })),
+                                    {
+                                        value: 'custom',
+                                        disabled: true,
+                                        label: `${dateRange[0].format('DD/MM')} – ${dateRange[1].format('DD/MM')}`,
+                                    },
+                                ]}
+                            />
+                        </div>
+                    </Col>
+                )}
                 <Col xs={12} sm={6} md={4} style={filterColStyle}>
                     <Select
                         allowClear
@@ -1424,21 +1495,12 @@ function PeriodicTasksPageContent() {
                         }))}
                     />
                 </Col>
-                <Col xs={12} sm={6} md={4} style={filterColStyle}>
+                <Col xs={12} sm={6} md={4} style={isMobile ? { display: 'none' } : undefined}>
                     <Tooltip title="Công việc mình phụ trách (chính hoặc phụ). Chọn Phụ trách chính/phụ ở bên cạnh sẽ tắt chế độ này.">
                         <Button
                             block
                             type={user && assigneeId === user.id ? 'primary' : 'default'}
-                            onClick={() => {
-                                if (!user) return;
-                                if (assigneeId === user.id) {
-                                    setAssigneeId(undefined);
-                                } else {
-                                    setAssigneeId(user.id);
-                                    setPrimaryAssigneeId(undefined);
-                                    setSecondaryAssigneeId(undefined);
-                                }
-                            }}
+                            onClick={toggleMine}
                         >
                             Của tôi (chính + phụ)
                         </Button>
@@ -1491,7 +1553,7 @@ function PeriodicTasksPageContent() {
                         }))}
                     />
                 </Col>
-                <Col xs={12} sm={6} md={4} style={filterColStyle}>
+                <Col xs={12} sm={6} md={4} style={isMobile ? { display: 'none' } : undefined}>
                     <Tooltip title="Chỉ hiện Công việc chưa hoàn thành đã quá hạn kỳ từ 3 ngày trở lên (hoặc đã có dấu quá hạn). Áp dụng cho mọi chế độ xem.">
                         <Button
                             block
@@ -1515,8 +1577,26 @@ function PeriodicTasksPageContent() {
                         onChange={(vals) => setDateRange(vals as [Dayjs | null, Dayjs | null] | null)}
                     />
                 </Col>
-                <Col span={24}>
-                    <Space size={8} wrap={!isMobile} style={isMobile ? { overflowX: 'auto', maxWidth: '100%', paddingBottom: 4 } : undefined}>
+                {isMobile && filtersOpen && (
+                    <Col span={24}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>
+                                {mobileFilterPanelCount ? `Đang lọc ${mobileFilterPanelCount} mục` : 'Chưa lọc thêm mục nào'}
+                            </Text>
+                            <Space size={6}>
+                                <Button size="small" disabled={!mobileFilterPanelCount} onClick={clearPanelFilters}>
+                                    Xoá lọc
+                                </Button>
+                                <Button size="small" type="primary" onClick={() => setFiltersOpen(false)}>
+                                    Xong
+                                </Button>
+                            </Space>
+                        </div>
+                    </Col>
+                )}
+                {/* Mobile dùng ô chọn Khoảng thời gian ở hàng lọc nhanh phía trên (trước: dải nút cuộn ngang bị cắt). */}
+                <Col span={24} style={isMobile ? { display: 'none' } : undefined}>
+                    <Space size={8} wrap>
                         <span style={{ color: 'rgba(0,0,0,0.45)', fontSize: 13, whiteSpace: 'nowrap' }}>Lọc nhanh:</span>
                         {QUICK_RANGES.map(({ key, label }) => (
                             <Button
@@ -1536,7 +1616,7 @@ function PeriodicTasksPageContent() {
                 (giải quyết đúng phản ánh "khó kiểm tra ngày giờ" ở bảng gốc),
                 người dùng tự đổi sang 'table' nếu muốn giao diện quen thuộc. */}
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: isMobile ? 8 : 12, marginBottom: isMobile ? 12 : 16 }}>
-            <div style={isMobile ? { width: '100%', overflowX: 'auto' } : undefined}>
+            <div style={isMobile ? { width: '100%' } : undefined}>
             <Segmented
                 block={isMobile}
                 value={view}
@@ -1555,11 +1635,13 @@ function PeriodicTasksPageContent() {
                     }
                 }}
                 options={[
-                    { label: 'Bảng', value: 'table', icon: <TableOutlined /> },
-                    { label: isMobile ? 'Ngày' : 'Xem theo Ngày', value: 'agenda', icon: <UnorderedListOutlined /> },
-                    { label: 'Kanban', value: 'kanban', icon: <AppstoreOutlined /> },
-                    { label: isMobile ? 'Lịch' : 'Lịch tháng', value: 'calendar', icon: <CalendarOutlined /> },
-                    ...(canTrash ? [{ label: isMobile ? 'Rác' : 'Thùng rác', value: 'trash', icon: <DeleteOutlined /> }] : []),
+                    { label: viewLabel('Bảng', <TableOutlined />), value: 'table', icon: isMobile ? undefined : <TableOutlined /> },
+                    { label: viewLabel('Xem theo Ngày', <UnorderedListOutlined />, 'Theo ngày'), value: 'agenda', icon: isMobile ? undefined : <UnorderedListOutlined /> },
+                    { label: viewLabel('Kanban', <AppstoreOutlined />), value: 'kanban', icon: isMobile ? undefined : <AppstoreOutlined /> },
+                    { label: viewLabel('Lịch tháng', <CalendarOutlined />, 'Lịch'), value: 'calendar', icon: isMobile ? undefined : <CalendarOutlined /> },
+                    ...(canTrash
+                        ? [{ label: viewLabel('Thùng rác', <DeleteOutlined />, 'Thùng rác'), value: 'trash', icon: isMobile ? undefined : <DeleteOutlined /> }]
+                        : []),
                 ]}
             />
             </div>
@@ -1582,7 +1664,7 @@ function PeriodicTasksPageContent() {
                         size="small"
                         value={feedbackLimit}
                         onChange={setFeedbackLimit}
-                        style={{ width: 104 }}
+                        style={{ width: 120 }}
                         options={FEEDBACK_LIMIT_OPTIONS.map((n) => ({ value: n, label: `${n} gần nhất` }))}
                         aria-label="Số feedback gần nhất hiển thị"
                     />

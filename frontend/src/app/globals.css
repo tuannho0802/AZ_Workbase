@@ -251,3 +251,39 @@ body {
   [data-hscroll] { padding-top: 0; }
   [data-hscroll]::before { display: none; }
 }
+
+/*
+ * Công việc định kỳ - nút thao tác trên thẻ mobile (PeriodicTaskMobileList): lưới 3 cột, nút CÓ CHỮ, giãn đều.
+ * TaskActionsBar render <Space> -> ép thành grid; `.ant-space-item` dùng display: contents để chính các nút là ô lưới
+ * (không dùng :has vì bộ xử lý CSS của dự án bỏ selector này). Checklist (dùng nhiều nhất, có số "0/4") chiếm trọn
+ * hàng đầu để không bị cắt chữ.
+ */
+.pt-mobile-actions .ant-space {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px !important;
+  width: 100%;
+}
+.pt-mobile-actions .ant-space-item {
+  display: contents;
+}
+.pt-mobile-actions .ant-space > .ant-space-item > *,
+.pt-mobile-actions .ant-space .ant-btn {
+  min-width: 0;
+  width: 100%;
+}
+.pt-mobile-actions .ant-space .ant-btn {
+  padding-inline: 2px !important;
+  font-size: 12.5px !important;
+  gap: 4px !important;
+  justify-content: center;
+}
+.pt-mobile-actions .ant-space .pt-checklist-btn {
+  grid-column: 1 / -1;
+  order: -1;
+}
+.pt-mobile-actions .ant-btn > span:not(.anticon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

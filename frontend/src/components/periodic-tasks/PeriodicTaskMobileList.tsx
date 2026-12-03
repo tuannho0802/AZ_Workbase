@@ -268,8 +268,9 @@ export function PeriodicTaskMobileList({
                     <TaskFeedbackCell task={task} compact />
                 </div>
 
-                {/* Thao tác: luôn dạng icon + xuống dòng, size middle cho ngón tay */}
-                <div style={{ borderTop: `1px solid ${token.colorBorderSecondary}`, paddingTop: 8 }}>
+                {/* Thao tác: lưới 3 cột, mỗi nút CÓ CHỮ (trước chỉ icon -> khó biết nút nào làm gì), cao vừa ngón tay.
+                    Bố cục lưới: class `pt-mobile-actions` trong globals.css. */}
+                <div className="pt-mobile-actions" style={{ borderTop: `1px solid ${token.colorBorderSecondary}`, paddingTop: 8 }}>
                     <TaskActionsBar
                         task={task}
                         canEdit={actions.canEdit}
@@ -287,7 +288,7 @@ export function PeriodicTaskMobileList({
                         unlockLoading={actions.isUnlocking(task.id)}
                         size="middle"
                         wrap
-                        iconOnly
+                        iconOnly={false}
                     />
                 </div>
             </div>

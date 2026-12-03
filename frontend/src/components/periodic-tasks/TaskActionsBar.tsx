@@ -211,6 +211,7 @@ export function TaskActionsBar({
                 <Tooltip title={`Đã hoàn thành ${checklistProgress.done}/${checklistProgress.total} mục checklist`}>
                     <Button
                         size={size}
+                        className="pt-checklist-btn"
                         color={getChecklistTone(checklistProgress)}
                         variant="outlined"
                         icon={<CheckSquareOutlined />}
@@ -222,7 +223,7 @@ export function TaskActionsBar({
             ) : (
                 tip(
                     'Checklist',
-                    <Button size={size} icon={<CheckSquareOutlined />} onClick={() => onChecklist(task)}>
+                    <Button size={size} className="pt-checklist-btn" icon={<CheckSquareOutlined />} onClick={() => onChecklist(task)}>
                         {lbl('Checklist')}
                     </Button>,
                 )
