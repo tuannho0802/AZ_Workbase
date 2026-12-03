@@ -367,9 +367,11 @@ export default function UsersPage() {
   // Assistant/Manager cũng thấy được tab "Danh sách nhân viên" nên chỉ cần
   // đẩy về khi thực sự không xem được tab list (về lý thuyết không còn xảy
   // ra nữa vì canAccessPage đã lọc từ trước, giữ lại cho chắc/phòng hờ).
+  // FIX: chờ quyền tải xong - trước đây lúc `my-permissions` còn đang tải, `can()` trả false nên tab bị đẩy
+  // sang "Chờ duyệt" và KHÔNG quay lại "Danh sách nhân viên" khi quyền về (người dùng phải tự bấm lại tab).
   useEffect(() => {
-    if (user && !canSeeFullList) setActiveTab('pending');
-  }, [user, canSeeFullList]);
+    if (user && !permissionsLoading && !canSeeFullList) setActiveTab('pending');
+  }, [user, permissionsLoading, canSeeFullList]);
 
   const openEdit = (record: any) => {
     setEditingUser(record);
@@ -758,14 +760,15 @@ export default function UsersPage() {
         // đang xem danh sách chờ duyệt sẽ không hợp ngữ cảnh).
         canSeeFullList && activeTab === 'list' ? (
           <Space>
-            <Button icon={<ReloadOutlined />} onClick={() => window.location.reload()}>Làm mới</Button>
+            {/* Mobile: rút gọn nút (icon "Làm mới", chữ "Thêm") - trước đây 2 nút đầy đủ đè tiêu đề thẻ còn "Q..". */}
+            <Button icon={<ReloadOutlined />} onClick={() => window.location.reload()} title="Làm mới" aria-label="Làm mới">{isMobile ? null : 'Làm mới'}</Button>
             {canManage && (
               <Button
                 type="primary"
                 icon={<UserAddOutlined />}
                 onClick={() => { setEditingUser(null); form.resetFields(); setIsModalOpen(true); }}
               >
-                Thêm nhân viên
+                {isMobile ? 'Thêm' : 'Thêm nhân viên'}
               </Button>
             )}
           </Space>

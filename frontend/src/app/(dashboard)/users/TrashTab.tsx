@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Table, Button, Space, App, Modal, Typography, Spin, Tag } from 'antd';
+import { Button, Space, App, Modal, Typography, Spin, Tag } from 'antd';
 import { UndoOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { usersApi, TrashedUser } from '@/lib/api/users.api';
@@ -12,6 +12,7 @@ import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';
 import { usePositions } from '@/lib/hooks/usePositions';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Text, Paragraph } = Typography;
 
@@ -206,7 +207,7 @@ export const TrashTab = ({ onCountChange, onRestored }: Props) => {
           },
         ]}
       />
-      <Table
+      <ResponsiveTable
         columns={columns}
         dataSource={filteredTrashedUsers}
         rowKey="id"

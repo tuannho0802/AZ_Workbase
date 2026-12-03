@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Space, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Space, Tag } from 'antd';
 import { LockOutlined, ReloadOutlined, SafetyOutlined, StopOutlined, UnlockOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { securityApi, type IpBlockItem } from '@/lib/api/security.api';
@@ -13,8 +13,8 @@ import { IpWithFlag } from '@/components/security/IpWithFlag';
 import { IpBanModal } from '@/components/security/IpBanModal';
 import { LoginIpBlacklistSection, BLACKLIST_QUERY_KEY } from './LoginIpBlacklistSection';
 import { LoginIpWhitelistSection, WHITELIST_QUERY_KEY } from './LoginIpWhitelistSection';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
-const { Text } = Typography;
 
 const QUERY_KEY = ['security-ip-blocks'];
 
@@ -175,7 +175,7 @@ export const LoginIpBlocksTab = () => {
                     Làm mới
                 </Button>
             </div>
-            <Table<IpBlockItem>
+            <ResponsiveTable<IpBlockItem>
                 rowKey="id"
                 columns={columns}
                 dataSource={data?.items ?? []}

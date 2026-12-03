@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Card, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space, Statistic, Switch, Table, Tag, Typography } from 'antd';
+import { App, Button, Card, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space, Statistic, Switch, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { securityApi, type SecurityConfigValues, type SecurityEvent } from '@/lib/api/security.api';
@@ -11,6 +11,7 @@ import { getActionMeta } from '@/lib/api/audit-meta';
 import { IpWithFlag } from '@/components/security/IpWithFlag';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -172,9 +173,13 @@ export default function SecurityActivityPage() {
           />
           <Button onClick={() => { void events.refetch(); void summary.refetch(); }} loading={events.isFetching}>Làm mới</Button>
         </Space>
-        <Table<SecurityEvent>
+        <ResponsiveTable<SecurityEvent>
           rowKey="id" columns={columns} dataSource={events.data?.data ?? []} loading={events.isLoading}
           scroll={{ x: 'max-content' }}
+          // Mobile: cột "Sự kiện" (dataIndex 'action') làm tiêu đề thẻ, KHÔNG phải hàng nút thao tác.
+          mobileHeaderKey="action"
+          mobileSubKey="createdAt"
+          mobileActionKey="__none__"
           pagination={{
             current: page, pageSize, total: events.data?.total ?? 0, showSizeChanger: true,
             showTotal: (t) => `Tổng ${t} sự kiện`,

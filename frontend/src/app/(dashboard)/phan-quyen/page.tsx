@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Table, Button, Tag, Space, Modal, Form, Input, App,
+  Button, Tag, Space, Modal, Form, Input, App,
   Popconfirm, Typography, Drawer, Segmented, Empty, Spin,
   Alert, Checkbox,
 } from 'antd';
@@ -24,8 +24,10 @@ import { PositionOverridesPanel } from './PositionOverridesPanel';
 import { ColorPickerField } from '@/components/common/ColorPickerField';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { RESOURCE_LABEL } from '@/lib/permissions/resource-labels';
+import { PageHeader } from '@/components/common/PageHeader';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
-const { Title, Text, Paragraph } = Typography;
+const { Title, Text } = Typography;
 
 const SCOPE_LABEL: Record<PermissionScope, string> = {
   own: 'Chỉ của mình',
@@ -683,23 +685,17 @@ export default function PhanQuyenPage() {
 
   return (
     <div style={{ padding: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <div>
-          <Title level={4} style={{ margin: 0 }}>
-            Phân quyền
-          </Title>
-          <Paragraph type="secondary" style={{ marginBottom: 0 }}>
-            Tạo Role tuỳ chỉnh và chỉnh ma trận quyền theo từng permission. Thay đổi ở đây ảnh hưởng
-            trực tiếp tới API (chặn/không chặn) - Sidebar và các nút bấm tương ứng cũng tự ẩn/hiện
-            theo trong tối đa 60 giây (không cần deploy lại).
-          </Paragraph>
-        </div>
-        {canManage && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            Tạo Role mới
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Phân quyền"
+        description={<>Tạo Role tuỳ chỉnh và chỉnh ma trận quyền theo từng permission. Thay đổi ở đây ảnh hưởng trực tiếp tới API (chặn/không chặn) - Sidebar và các nút bấm tương ứng cũng tự ẩn/hiện theo trong tối đa 60 giây (không cần deploy lại).</>}
+        extra={
+          canManage && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+              Tạo Role mới
+            </Button>
+          )
+        }
+      />
 
       {!canManage && (
         <Alert
@@ -710,7 +706,7 @@ export default function PhanQuyenPage() {
         />
       )}
 
-      <Table
+      <ResponsiveTable
         rowKey="id"
         loading={isLoading}
         columns={columns}

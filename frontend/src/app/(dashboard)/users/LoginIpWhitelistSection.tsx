@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Card, Input, Space, Table, Typography } from 'antd';
+import { App, Button, Card, Input, Space, Typography } from 'antd';
 import { DeleteOutlined, PlusOutlined, SafetyOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
@@ -9,6 +9,7 @@ import { IpWithFlag } from '@/components/security/IpWithFlag';
 import { securityApi, type IpWhitelistItem } from '@/lib/api/security.api';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { formatAgo } from '@/lib/utils/format-ago';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Text } = Typography;
 
@@ -122,7 +123,7 @@ export const LoginIpWhitelistSection = () => {
                         <Button onClick={() => setIp(data.myIp as string)}>Dùng IP hiện tại của tôi ({data.myIp})</Button>
                     )}
                 </Space>
-                <Table<IpWhitelistItem>
+                <ResponsiveTable<IpWhitelistItem>
                     rowKey="id"
                     size="small"
                     loading={isLoading}

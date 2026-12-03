@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-    Table,
     Button,
     Tag,
     Space,
@@ -33,8 +32,10 @@ import {
 import { CustomerStatus } from '@/lib/api/customer-statuses.api';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
+import { PageHeader } from '@/components/common/PageHeader';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 export default function CustomerStatusesPage() {
     const { can, isLoading: permissionsLoading } = useMyPermissions();
@@ -265,31 +266,19 @@ export default function CustomerStatusesPage() {
 
     return (
         <div style={{ padding: 24 }}>
-            <div
-                style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: 16,
-                }}
-            >
-                <div>
-                    <Title level={4} style={{ margin: 0 }}>
-                        Quản lý Status khách
-                    </Title>
-                    <Text type="secondary">
-                        Danh sách trạng thái hiển thị trong dropdown "Trạng thái" khi thêm/sửa khách hàng. Trạng
-                        thái hệ thống (9 trạng thái mặc định) chỉ sửa được tên/màu/mô tả, không xoá được. Trạng
-                        thái tuỳ chỉnh có thể xoá, nhưng nếu đang có khách hàng dùng sẽ cần chọn trạng thái thay
-                        thế để chuyển dữ liệu trước khi xoá.
-                    </Text>
-                </div>
-                {canManage && (
-                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-                        Thêm trạng thái mới
-                    </Button>
-                )}
-            </div>
+            <PageHeader
+              title="Quản lý Status khách"
+              description={<>Danh sách trạng thái hiển thị trong dropdown "Trạng thái" khi thêm/sửa khách hàng. Trạng thái hệ thống (9 trạng thái mặc định) chỉ sửa được tên/màu/mô tả, không xoá được. Trạng thái tuỳ chỉnh có thể xoá, nhưng nếu đang có khách hàng dùng sẽ cần chọn trạng thái thay thế để chuyển dữ liệu trước khi xoá.</>}
+              extra={
+                <>
+                    {canManage && (
+                        <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+                            Thêm trạng thái mới
+                        </Button>
+                    )}
+                </>
+              }
+            />
 
             <ListFilterBar
                 searchValue={searchText}
@@ -309,7 +298,7 @@ export default function CustomerStatusesPage() {
                 ]}
             />
 
-            <Table
+            <ResponsiveTable
                 rowKey="id"
                 loading={isLoading}
                 columns={columns}

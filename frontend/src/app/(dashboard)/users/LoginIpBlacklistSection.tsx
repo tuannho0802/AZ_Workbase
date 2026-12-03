@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Card, Space, Table, Tag, Typography } from 'antd';
+import { App, Button, Card, Space, Tag, Typography } from 'antd';
 import { PlusOutlined, StopOutlined, UnlockOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
@@ -11,6 +11,7 @@ import { formatBanRemaining } from '@/components/security/ipBanDurations';
 import { securityApi, type IpBlacklistItem } from '@/lib/api/security.api';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { formatAgo } from '@/lib/utils/format-ago';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Text } = Typography;
 
@@ -90,7 +91,7 @@ export const LoginIpBlacklistSection = () => {
                         Chặn IP mới
                     </Button>
                 </div>
-                <Table<IpBlacklistItem>
+                <ResponsiveTable<IpBlacklistItem>
                     rowKey="id"
                     size="small"
                     loading={isLoading}

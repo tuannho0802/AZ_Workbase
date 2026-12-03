@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Table, Button, Tag, Space, Modal, Form, Input, Select, App, Typography } from 'antd';
+import { Button, Tag, Space, Modal, Form, Input, Select, App, Typography } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useDepartments } from '@/lib/hooks/useDepartments';
@@ -19,8 +19,10 @@ import { ColorPickerField } from '@/components/common/ColorPickerField';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { Department } from '@/lib/api/departments.api';
 import { Position } from '@/lib/api/positions.api';
+import { PageHeader } from '@/components/common/PageHeader';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 /**
  * "Quản lý phụ trách" (Assignment Group Config) - thay hardcode dò tên
@@ -256,30 +258,19 @@ export default function AssignmentGroupsPage() {
 
   return (
     <div style={{ padding: 24 }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 16,
-        }}
-      >
-        <div>
-          <Title level={4} style={{ margin: 0 }}>
-            Quản lý phụ trách
-          </Title>
-          <Text type="secondary">
-            Cấu hình danh sách nhân sự hợp lệ cho các dropdown "phụ trách" (Sales phụ trách, Marketing
-            phụ trách, Nhân viên Content...) theo Phòng ban (bắt buộc) + Vị trí (tuỳ chọn) - không cần
-            sửa code khi tổ chức thay đổi.
-          </Text>
-        </div>
-              {canCreate && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-            Thêm nhóm phụ trách
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Quản lý phụ trách"
+        description={<>Cấu hình danh sách nhân sự hợp lệ cho các dropdown "phụ trách" (Sales phụ trách, Marketing phụ trách, Nhân viên Content...) theo Phòng ban (bắt buộc) + Vị trí (tuỳ chọn) - không cần sửa code khi tổ chức thay đổi.</>}
+        extra={
+          <>
+                  {canCreate && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+                Thêm nhóm phụ trách
+              </Button>
+            )}
+          </>
+        }
+      />
 
       <ListFilterBar
         searchValue={searchText}
@@ -309,7 +300,7 @@ export default function AssignmentGroupsPage() {
         ]}
       />
 
-      <Table rowKey="id" loading={isLoading} columns={columns} dataSource={filteredConfigs} pagination={false} />
+      <ResponsiveTable rowKey="id" loading={isLoading} columns={columns} dataSource={filteredConfigs} pagination={false} />
 
       <Modal
         title={editing ? `Sửa "${editing.name}"` : 'Thêm nhóm phụ trách mới'}

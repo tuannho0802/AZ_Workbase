@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Table, Button, Space, App, Modal, Form, Select, Input, Typography, Spin, Tag,
+  Button, Space, App, Modal, Form, Select, Input, Typography, Spin, Tag,
 } from 'antd';
 import { CheckOutlined, CloseOutlined, MailOutlined, PhoneOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -15,6 +15,7 @@ import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Text, Paragraph } = Typography;
 
@@ -234,7 +235,7 @@ export const PendingApprovalsTab = ({ onCountChange }: Props) => {
           },
         ]}
       />
-      <Table
+      <ResponsiveTable
         columns={columns}
         dataSource={filteredPendingUsers}
         rowKey="id"

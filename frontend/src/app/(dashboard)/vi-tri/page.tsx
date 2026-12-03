@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-    Table,
     Button,
     Tag,
     Space,
@@ -29,8 +28,10 @@ import { ListFilterBar } from '@/components/common/ListFilterBar';
 import { ColorPickerField } from '@/components/common/ColorPickerField';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { Department } from '@/lib/api/departments.api';
+import { PageHeader } from '@/components/common/PageHeader';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 export default function PositionsPage() {
     const { can, isLoading: permissionsLoading } = useMyPermissions();
@@ -251,30 +252,19 @@ export default function PositionsPage() {
 
     return (
         <div style={{ padding: 24 }}>
-            <div
-                style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: 16,
-                }}
-            >
-                <div>
-                    <Title level={4} style={{ margin: 0 }}>
-                        Quản lý Vị trí
-                    </Title>
-                    <Text type="secondary">
-                        Vị trí (vd: Content, Editor, Media, HR, Director...) gắn thêm cho nhân viên bên
-                        cạnh Role - dùng để override quyền chi tiết hơn và ẩn/hiện field, tab dữ liệu
-                        Khách hàng riêng theo từng Vị trí.
-                    </Text>
-                </div>
-                {canManage && (
-                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-                        Thêm vị trí
-                    </Button>
-                )}
-            </div>
+            <PageHeader
+              title="Quản lý Vị trí"
+              description={<>Vị trí (vd: Content, Editor, Media, HR, Director...) gắn thêm cho nhân viên bên cạnh Role - dùng để override quyền chi tiết hơn và ẩn/hiện field, tab dữ liệu Khách hàng riêng theo từng Vị trí.</>}
+              extra={
+                <>
+                    {canManage && (
+                        <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+                            Thêm vị trí
+                        </Button>
+                    )}
+                </>
+              }
+            />
 
             <ListFilterBar
                 searchValue={searchText}
@@ -304,7 +294,7 @@ export default function PositionsPage() {
                 ]}
             />
 
-            <Table
+            <ResponsiveTable
                 rowKey="id"
                 loading={isLoading}
                 columns={columns}

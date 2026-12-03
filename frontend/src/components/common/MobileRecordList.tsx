@@ -110,7 +110,7 @@ export function MobileRecordList<T>({
                         onClick={onCardClick ? () => onCardClick(record) : undefined}
                     >
                         {(head || sub) && (
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 6 }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 6 }}>
                                 <div style={{ minWidth: 0, fontWeight: 600 }}>{head ? cellValue(head.c, record, idx) : null}</div>
                                 {sub && <div style={{ flexShrink: 0 }}>{cellValue(sub.c, record, idx)}</div>}
                             </div>

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-    Table,
     Button,
     Tag,
     Space,
@@ -40,8 +39,10 @@ import { resolveEntityColor } from '@/lib/utils/entityColor';
 // (Manager)" của bảng danh sách phòng ban, thay vì tự vẽ span+Tag rời rạc -
 // theo đúng yêu cầu đồng bộ UI 1 chỗ cho nhiều nơi hiển thị nhân viên.
 import { UserMiniCard } from '../attendance-device/UserMiniCard';
+import { PageHeader } from '@/components/common/PageHeader';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 interface DeptUserPreview {
     id: number;
@@ -344,29 +345,19 @@ export default function DepartmentsPage() {
 
     return (
         <div style={{ padding: 24 }}>
-            <div
-                style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: 16,
-                }}
-            >
-                <div>
-                    <Title level={4} style={{ margin: 0 }}>
-                        Quản lý phòng ban
-                    </Title>
-                    <Text type="secondary">
-                        Gán "Quản lý" (Manager) cho từng phòng ban để xác định phạm vi xem/thao tác dữ
-                        liệu theo phòng ban ở các module khác (Khách hàng, Chấm công, Nghỉ phép...).
-                    </Text>
-                </div>
-                {canManage && (
-                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-                        Thêm phòng ban
-                    </Button>
-                )}
-            </div>
+            <PageHeader
+              title="Quản lý phòng ban"
+              description={<>Gán "Quản lý" (Manager) cho từng phòng ban để xác định phạm vi xem/thao tác dữ liệu theo phòng ban ở các module khác (Khách hàng, Chấm công, Nghỉ phép...).</>}
+              extra={
+                <>
+                    {canManage && (
+                        <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+                            Thêm phòng ban
+                        </Button>
+                    )}
+                </>
+              }
+            />
 
             <ListFilterBar
                 searchValue={searchText}
@@ -386,7 +377,7 @@ export default function DepartmentsPage() {
                 ]}
             />
 
-            <Table rowKey="id" loading={isLoading} columns={columns} dataSource={filteredDepartments} pagination={false} />
+            <ResponsiveTable rowKey="id" loading={isLoading} columns={columns} dataSource={filteredDepartments} pagination={false} />
 
             {/* Modal Tạo / Sửa phòng ban */}
             <Modal
