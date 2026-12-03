@@ -44,6 +44,9 @@ import {
 import dayjs, { Dayjs } from 'dayjs';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
+import { useQuery } from '@tanstack/react-query';
+import { periodicTasksApi } from '@/lib/api/periodic-tasks.api';
+import { periodicTaskDeleteAccess } from '@/lib/utils/periodicTaskDeleteAccess';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { useDepartments } from '@/lib/hooks/useDepartments';
 import { usePeriodicTaskAssignScope } from '@/lib/hooks/usePeriodicTaskAssignScope';
@@ -265,15 +268,26 @@ function PeriodicTasksPageContent() {
 
     const canCreate = can('periodic_tasks.create');
     const canEdit = can('periodic_tasks.edit');
-    // Xoá THEO SCOPE (đổi 2026-09-24, trước đây chỉ Admin): scope 'own' chỉ
-    // hiện nút Xoá ở Task do MÌNH TẠO hoặc mình Phụ trách CHÍNH - khớp
-    // `PeriodicTaskAccessHelper.canDelete()` ở BE (BE vẫn là chốt chặn thật).
-    const canDelete = (task: PeriodicTask): boolean => {
-        if (!can('periodic_tasks.delete')) return false;
-        const s = scope('periodic_tasks.delete');
-        if (s === 'all' || s === 'department') return true;
-        return !!user && (task.createdById === user.id || task.primaryAssigneeId === user.id);
-    };
+    // Xoá THEO SCOPE - mirror ĐÚNG BE (`PeriodicTasksService.remove()`), xem `periodicTaskDeleteAccess`:
+    //  - own: chỉ Task do MÌNH TẠO hoặc mình Phụ trách CHÍNH;
+    //  - department: chỉ Task thuộc phòng ban mình ở / quản lý (trước đây FE cho hiện nút ở MỌI Task -> bấm bị BE từ chối);
+    //  - all / Admin: mọi Task.
+    // Có quyền xoá nhưng Task ngoài phạm vi -> nút Xoá mờ + lý do (trước đây nút biến mất, dễ tưởng lỗi phân quyền).
+    const deleteScope = scope('periodic_tasks.delete');
+    const { data: deleteScopeDeptIds } = useQuery({
+        queryKey: ['periodic-tasks', 'managed-departments'],
+        queryFn: periodicTasksApi.getManagedDepartmentIds,
+        enabled: can('periodic_tasks.delete') && deleteScope === 'department',
+        staleTime: 5 * 60 * 1000,
+    });
+    const canDelete = (task: PeriodicTask): boolean | string =>
+        periodicTaskDeleteAccess(task, {
+            hasPermission: can('periodic_tasks.delete'),
+            scope: deleteScope,
+            userId: user?.id,
+            isAdminRole: user?.role === 'admin',
+            scopeDepartmentIds: deleteScopeDeptIds,
+        });
     const canManageStatuses = can('periodic_task_statuses.view');
     // Thùng rác (xoá vĩnh viễn Task đã xoá mềm) - 1 permission nhị phân, mặc định chỉ Admin.
     const canTrash = can('periodic_tasks.trash_manage');

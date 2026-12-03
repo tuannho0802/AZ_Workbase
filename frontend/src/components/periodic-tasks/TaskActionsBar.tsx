@@ -131,8 +131,12 @@ export interface TaskActionsBarProps {
     canEdit: boolean;
     canEditLocked: boolean;
     canApprove: boolean;
-    /** boolean, hoặc hàm theo từng Task (xoá theo scope 'own' cần biết Task của ai). */
-    canDelete: boolean | ((task: PeriodicTask) => boolean);
+    /**
+     * boolean, hoặc hàm theo từng Task (xoá theo scope cần biết Task của ai / phòng ban nào).
+     * Hàm trả CHUỖI = có quyền xoá nhưng không xoá được Task này -> nút Xoá mờ, rê chuột xem lý do
+     * (xem `periodicTaskDeleteAccess`).
+     */
+    canDelete: boolean | ((task: PeriodicTask) => boolean | string);
     onLink: (task: PeriodicTask) => void;
     onChecklist: (task: PeriodicTask) => void;
     /** Mở modal "Khách hàng liên quan". Nút chỉ hiện khi có prop này VÀ `task.customerCount > 0`. */
@@ -269,14 +273,28 @@ export function TaskActionsBar({
                     )
                 ))}
             {canApprove && (renderOverdue ? renderOverdue(task, size, iconOnly) : <OverdueMarkButton task={task} size={size} iconOnly={iconOnly} />)}
-            {(typeof canDelete === 'function' ? canDelete(task) : canDelete) && (
-                tip(
+            {(() => {
+                const del = typeof canDelete === 'function' ? canDelete(task) : canDelete;
+                if (del === false) return null;
+                if (typeof del === 'string') {
+                    // Có quyền xoá nhưng Task ngoài phạm vi xoá: nút mờ + lý do (bọc span để Tooltip vẫn bắt chuột khi nút disabled).
+                    return (
+                        <Tooltip title={del}>
+                            <span style={{ display: 'inline-block', cursor: 'not-allowed' }}>
+                                <Button size={size} danger disabled icon={<DeleteOutlined />} aria-label="Xoá (không đủ phạm vi)" style={{ pointerEvents: 'none' }}>
+                                    {lbl('Xoá')}
+                                </Button>
+                            </span>
+                        </Tooltip>
+                    );
+                }
+                return tip(
                     'Xoá',
                     <Button size={size} danger icon={<DeleteOutlined />} onClick={() => onDelete(task)}>
                         {lbl('Xoá')}
                     </Button>,
-                )
-            )}
+                );
+            })()}
         </Space>
     );
 }
