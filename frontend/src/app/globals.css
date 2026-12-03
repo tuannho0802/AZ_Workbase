@@ -337,3 +337,32 @@ body {
   height: 32px;
   font-size: 14px;
 }
+
+/* Khối cuộn ngang gọn cho Segmented/nhóm nút dài trên màn hẹp (thay vì bị cắt mép). */
+.m-hscroll {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.m-hscroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Radio.Button nhiều lựa chọn: mobile xếp thành lưới đều nhau thay vì gãy dòng lệch (vd "Người nhận" ở Gửi thông báo). */
+@media (max-width: 767px) {
+  .m-radio-stack.ant-radio-group {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .m-radio-stack .ant-radio-button-wrapper {
+    text-align: center;
+    border-radius: 6px !important;
+    border-inline-start-width: 1px;
+  }
+  .m-radio-stack .ant-radio-button-wrapper::before {
+    display: none;
+  }
+}

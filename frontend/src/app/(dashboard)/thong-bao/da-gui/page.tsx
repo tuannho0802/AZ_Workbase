@@ -28,11 +28,14 @@ import type { ColumnsType } from 'antd/es/table';
 import {
   DeleteOutlined,
   EditOutlined,
+  EyeOutlined,
   PlusOutlined,
   SaveOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
+import { MobileRecordList } from '@/components/common/MobileRecordList';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
@@ -187,6 +190,8 @@ export default function SentBroadcastsPage() {
       onOk: () => handleDelete(item),
     });
   };
+
+  const isMobile = useIsMobile();
 
   const columns: ColumnsType<BroadcastListItem> = useMemo(
     () => [
@@ -389,15 +394,68 @@ export default function SentBroadcastsPage() {
       </Card>
 
       <Card>
-        <Table<BroadcastListItem>
-          rowKey="id"
-          columns={columns}
-          dataSource={items}
-          loading={list.isLoading}
-          pagination={false}
-          locale={{ emptyText: <Empty description="Chưa gửi thông báo nào" /> }}
-          onRow={(record) => ({ onClick: () => openDetail(record), style: { cursor: 'pointer' } })}
-        />
+        {isMobile ? (
+          // Mobile: thẻ từng thông báo (tiêu đề nằm trên cùng, bấm thẻ để xem chi tiết) thay vì bảng cuộn ngang
+          // mà cột Tiêu đề bị đẩy khuất bên phải.
+          <MobileRecordList<BroadcastListItem>
+            rowKey="id"
+            columns={columns}
+            dataSource={items}
+            loading={list.isLoading}
+            headerKey="title"
+            subKey="audience"
+            emptyText="Chưa gửi thông báo nào"
+            onCardClick={openDetail}
+            renderActions={(record) => (
+              <>
+                <Button
+                  icon={<EyeOutlined />}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openDetail(record);
+                  }}
+                >
+                  Chi tiết
+                </Button>
+                {canEdit && (
+                  <Button
+                    icon={<EditOutlined />}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openDetail(record);
+                      setEditing(true);
+                      editForm.setFieldsValue({ title: record.title, body: record.body });
+                    }}
+                  >
+                    Sửa
+                  </Button>
+                )}
+                {canDelete && (
+                  <Button
+                    danger
+                    icon={<DeleteOutlined />}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      confirmDelete(record);
+                    }}
+                  >
+                    Xoá
+                  </Button>
+                )}
+              </>
+            )}
+          />
+        ) : (
+          <Table<BroadcastListItem>
+            rowKey="id"
+            columns={columns}
+            dataSource={items}
+            loading={list.isLoading}
+            pagination={false}
+            locale={{ emptyText: <Empty description="Chưa gửi thông báo nào" /> }}
+            onRow={(record) => ({ onClick: () => openDetail(record), style: { cursor: 'pointer' } })}
+          />
+        )}
         {list.hasNextPage && (
           <div style={{ marginTop: 16, textAlign: 'center' }}>
             <Button loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>

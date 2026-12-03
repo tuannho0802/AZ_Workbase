@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { Table, Tag, Typography, Space, Button, Empty } from 'antd';
 import { LinkOutlined, TeamOutlined, CrownOutlined, UserOutlined } from '@ant-design/icons';
 import { useAuthStore } from '@/lib/stores/auth.store';
+import { MobileRecordList } from '@/components/common/MobileRecordList';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { useManagedByMe, useAllLinkGroups, useGroupCustomerCounts } from '@/lib/hooks/useLinkGroups';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { GroupManagersModal } from '@/components/link-groups/GroupManagersModal';
@@ -90,6 +92,8 @@ export default function MyManagedLinkGroupsPage() {
       return true;
     });
   }, [rows, searchText, filterCategory, filterRole, currentUser]);
+
+  const isMobile = useIsMobile();
 
   const columns = [
     {
@@ -231,8 +235,28 @@ export default function MyManagedLinkGroupsPage() {
         ]}
       />
 
+      {isMobile ? (
+        // Mobile: thẻ từng nhóm (bảng 7 cột trước đây bóp chữ thành từng chữ/dòng).
+        <MobileRecordList<(typeof rows)[number]>
+          rowKey="groupId"
+          loading={isLoading || loadingAll}
+          columns={columns}
+          dataSource={filteredRows}
+          headerKey="groupName"
+          subKey="category"
+          pageSize={20}
+          emptyText={
+            searchText || filterCategory || filterRole
+              ? 'Không tìm thấy nhóm nào khớp bộ lọc'
+              : currentUser?.role === 'admin'
+              ? 'Chưa có nhóm liên kết nào trong hệ thống'
+              : 'Bạn chưa được gán làm Quản lý chính hoặc phụ của nhóm nào - liên hệ admin nếu cần được gán'
+          }
+        />
+      ) : (
       <Table
         rowKey="groupId"
+        scroll={{ x: 'max-content' }}
         loading={isLoading || loadingAll}
         columns={columns}
         dataSource={filteredRows}
@@ -251,6 +275,7 @@ export default function MyManagedLinkGroupsPage() {
           ),
         }}
       />
+      )}
 
       <GroupManagersModal
         open={!!managingGroup}

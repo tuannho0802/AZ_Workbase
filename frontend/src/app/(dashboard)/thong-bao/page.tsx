@@ -83,7 +83,10 @@ export default function NotificationsPage() {
             borderBottom: '1px solid #f0f0f0',
           }}
         >
-          <Segmented<ViewFilter> value={view} onChange={setView} options={VIEW_OPTIONS} />
+          {/* Mobile: 5 lựa chọn không vừa 1 hàng -> cho cuộn ngang trong khung, không bị cắt mất "Thông báo"/"Đã ẩn". */}
+          <div className="m-hscroll">
+            <Segmented<ViewFilter> value={view} onChange={setView} options={VIEW_OPTIONS} />
+          </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             {!hiddenView && (
               <>

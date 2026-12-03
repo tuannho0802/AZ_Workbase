@@ -106,6 +106,7 @@ export function BroadcastComposeFields({ state }: { state: BroadcastComposeState
 
       <Form.Item label="Người nhận">
         <Radio.Group
+          className="m-radio-stack"
           value={audienceType}
           onChange={(e) => {
             setAudienceType(e.target.value);
