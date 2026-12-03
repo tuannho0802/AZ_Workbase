@@ -4,12 +4,13 @@ import dynamic from 'next/dynamic';
 import { ChartSkeleton } from '@/components/common/ChartSkeleton';
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { App, Table, Card, Typography, Select, Space, Button, Alert, Tag, Input, Tooltip, Avatar, DatePicker, Tabs } from 'antd';
+import { App, Card, Typography, Select, Space, Button, Alert, Tag, Input, Tooltip, Avatar, DatePicker, Tabs } from 'antd';
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table';
 import { customersApi } from '@/lib/api/customers.api';
 import { Customer } from '@/lib/types/customer.types';
 import dayjs, { Dayjs } from 'dayjs';
-import { ReloadOutlined, WarningOutlined, ClearOutlined } from '@ant-design/icons';
+import { ReloadOutlined, WarningOutlined, ClearOutlined, FilterOutlined } from '@ant-design/icons';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';
 import { useCustomerStatuses } from '@/lib/hooks/useCustomerStatuses';
@@ -24,6 +25,7 @@ import { useAssignmentGroupUsers } from '@/lib/hooks/useAssignmentGroups';
 import { linkGroupsApi, LinkGroup } from '@/lib/api/link-groups.api';
 // [AGENT] OLD CODE (giữ để rollback): import { InvalidDataStatsTab, type OpenListOptions } from '@/components/customers/InvalidDataStatsTab';
 import type { OpenListOptions } from '@/components/customers/InvalidDataStatsTab';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 const InvalidDataStatsTab = dynamic(() => import('@/components/customers/InvalidDataStatsTab').then((m) => m.InvalidDataStatsTab), { ssr: false, loading: () => <ChartSkeleton height={400} /> });
 
 const { Title, Text } = Typography;
@@ -149,6 +151,8 @@ export default function InvalidDataReportPage() {
 
   const [data, setData] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
+  const isMobile = useIsMobile();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   // ⚠️ MỚI (yêu cầu người dùng): mặc định mở trang / F5 luôn vào thẳng view
   // "Trùng số điện thoại" (loại hay dùng nhất để rà soát), thay vì
   // "future_date" như trước.
@@ -703,6 +707,10 @@ export default function InvalidDataReportPage() {
     !!search || !!status || !!salesUserId || !!marketingUserId || !!creatorId || !!joinedGroups || !!groupId ||
     !!inputDateFrom || !!inputDateTo || !!createdAtFrom || !!createdAtTo;
 
+  // Đếm bộ lọc phụ đang bật (không tính Loại kiểm tra/Tìm kiếm - 2 ô luôn hiện) cho nút "Bộ lọc (N)" trên mobile.
+  const activeFilterCount = [status, salesUserId, marketingUserId, creatorId, joinedGroups, groupId, inputDateFrom || inputDateTo, createdAtFrom || createdAtTo].filter(Boolean).length;
+  const showAdvancedFilters = filtersOpen;
+
   const listCard = (
     <Card
       title={
@@ -730,147 +738,152 @@ export default function InvalidDataReportPage() {
             options={TYPE_OPTIONS}
           />
         </div>
-        <div>
-          <div className="mb-1"><Text strong>Trạng thái</Text></div>
-          <Select
-            value={status}
-            onChange={handleStatusChange}
-            allowClear
-            placeholder="Tất cả trạng thái"
-            style={{ width: 200 }}
-            // ⚠️ MỚI (yêu cầu người dùng: "các trạng thái này phải có
-            // color tag") - `label` là 1 React node (Tag đã tô đúng màu
-            // từ /quan-ly-status-khach), KHÔNG phải string - Select hiển
-            // thị y nguyên node này CẢ ở dropdown lẫn ở ô đã chọn (không
-            // cần optionRender/labelRender riêng vì Select không bật
-            // showSearch ở đây, không cần label dạng string để filter).
-            options={allCustomerStatuses.map((s) => ({
-              value: s.code,
-              label: <Tag color={s.color} style={{ margin: 0 }}>{s.name}</Tag>,
-            }))}
-          />
-        </div>
-        <div>
-          <div className="mb-1"><Text strong>Sales phụ trách</Text></div>
-          <Select
-            value={salesUserId}
-            onChange={handleSalesUserChange}
-            allowClear
-            showSearch={{ optionFilterProp: 'label' }}
-            placeholder="Chọn Sales"
-            style={{ width: 200 }}
-            optionLabelProp="label"
-            optionRender={renderUserOption}
-            popupMatchSelectWidth={false}
-            options={salesUsers.map((u) => ({ value: u.id, label: u.name, user: u }))}
-          />
-        </div>
-        <div>
-          <div className="mb-1"><Text strong>Marketing phụ trách</Text></div>
-          <Select
-            value={marketingUserId}
-            onChange={handleMarketingUserChange}
-            allowClear
-            showSearch={{ optionFilterProp: 'label' }}
-            placeholder="Chọn Marketing"
-            style={{ width: 200 }}
-            optionLabelProp="label"
-            optionRender={renderUserOption}
-            popupMatchSelectWidth={false}
-            options={marketingUsers.map((u) => ({ value: u.id, label: u.name, user: u }))}
-          />
-        </div>
-        <div>
-          <div className="mb-1"><Text strong>Người tạo</Text></div>
-          <Select
-            value={creatorId}
-            onChange={handleCreatorChange}
-            allowClear
-            showSearch={{ optionFilterProp: 'label' }}
-            placeholder="Chọn người tạo"
-            style={{ width: 200 }}
-            optionLabelProp="label"
-            optionRender={renderUserOption}
-            popupMatchSelectWidth={false}
-            options={creatorUsers.map((u) => ({ value: u.id, label: u.name, user: u }))}
-          />
-        </div>
-        <div>
-          <div className="mb-1">
-            <Tooltip
-              title={
-                isDuplicateView
-                  ? 'Ở báo cáo Trùng SĐT/Email: chỉ cần trong cụm trùng có ÍT NHẤT 1 khách thoả điều kiện nhóm thì hiện cả cụm (đủ mọi khách trong cụm).'
-                  : undefined
+        {/* Mobile: 8 bộ lọc phụ xếp dọc dài cả màn hình -> gom sau nút "Bộ lọc" (mặc định đóng, mở lại khi đang có lọc). */}
+        {(!isMobile || showAdvancedFilters) && (
+          <>
+          <div>
+            <div className="mb-1"><Text strong>Trạng thái</Text></div>
+            <Select
+              value={status}
+              onChange={handleStatusChange}
+              allowClear
+              placeholder="Tất cả trạng thái"
+              style={{ width: 200 }}
+              // ⚠️ MỚI (yêu cầu người dùng: "các trạng thái này phải có
+              // color tag") - `label` là 1 React node (Tag đã tô đúng màu
+              // từ /quan-ly-status-khach), KHÔNG phải string - Select hiển
+              // thị y nguyên node này CẢ ở dropdown lẫn ở ô đã chọn (không
+              // cần optionRender/labelRender riêng vì Select không bật
+              // showSearch ở đây, không cần label dạng string để filter).
+              options={allCustomerStatuses.map((s) => ({
+                value: s.code,
+                label: <Tag color={s.color} style={{ margin: 0 }}>{s.name}</Tag>,
+              }))}
+            />
+          </div>
+          <div>
+            <div className="mb-1"><Text strong>Sales phụ trách</Text></div>
+            <Select
+              value={salesUserId}
+              onChange={handleSalesUserChange}
+              allowClear
+              showSearch={{ optionFilterProp: 'label' }}
+              placeholder="Chọn Sales"
+              style={{ width: 200 }}
+              optionLabelProp="label"
+              optionRender={renderUserOption}
+              popupMatchSelectWidth={false}
+              options={salesUsers.map((u) => ({ value: u.id, label: u.name, user: u }))}
+            />
+          </div>
+          <div>
+            <div className="mb-1"><Text strong>Marketing phụ trách</Text></div>
+            <Select
+              value={marketingUserId}
+              onChange={handleMarketingUserChange}
+              allowClear
+              showSearch={{ optionFilterProp: 'label' }}
+              placeholder="Chọn Marketing"
+              style={{ width: 200 }}
+              optionLabelProp="label"
+              optionRender={renderUserOption}
+              popupMatchSelectWidth={false}
+              options={marketingUsers.map((u) => ({ value: u.id, label: u.name, user: u }))}
+            />
+          </div>
+          <div>
+            <div className="mb-1"><Text strong>Người tạo</Text></div>
+            <Select
+              value={creatorId}
+              onChange={handleCreatorChange}
+              allowClear
+              showSearch={{ optionFilterProp: 'label' }}
+              placeholder="Chọn người tạo"
+              style={{ width: 200 }}
+              optionLabelProp="label"
+              optionRender={renderUserOption}
+              popupMatchSelectWidth={false}
+              options={creatorUsers.map((u) => ({ value: u.id, label: u.name, user: u }))}
+            />
+          </div>
+          <div>
+            <div className="mb-1">
+              <Tooltip
+                title={
+                  isDuplicateView
+                    ? 'Ở báo cáo Trùng SĐT/Email: chỉ cần trong cụm trùng có ÍT NHẤT 1 khách thoả điều kiện nhóm thì hiện cả cụm (đủ mọi khách trong cụm).'
+                    : undefined
+                }
+              >
+                <Text strong>Nhóm cụ thể</Text>
+              </Tooltip>
+            </div>
+            <Select
+              value={groupId}
+              onChange={handleGroupChange}
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder="Tất cả nhóm"
+              style={{ width: 220 }}
+              popupMatchSelectWidth={false}
+              options={groupOptions}
+              notFoundContent="Không có nhóm nào"
+            />
+          </div>
+          <div>
+            <div className="mb-1"><Text strong>Đã tham gia nhóm</Text></div>
+            <Select
+              value={joinedGroups}
+              onChange={handleJoinedGroupsChange}
+              allowClear
+              placeholder={groupId ? 'Đã joined nhóm này' : 'Tất cả'}
+              style={{ width: 200 }}
+              options={
+                groupId
+                  ? [
+                      { value: 'joined', label: 'Đã joined nhóm này' },
+                      { value: 'not_joined', label: 'Chưa joined nhóm này' },
+                    ]
+                  : [
+                      { value: 'joined', label: 'Đã joined ít nhất 1 nhóm' },
+                      { value: 'not_joined', label: 'Chưa joined nhóm nào' },
+                    ]
               }
-            >
-              <Text strong>Nhóm cụ thể</Text>
-            </Tooltip>
+            />
           </div>
-          <Select
-            value={groupId}
-            onChange={handleGroupChange}
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            placeholder="Tất cả nhóm"
-            style={{ width: 220 }}
-            popupMatchSelectWidth={false}
-            options={groupOptions}
-            notFoundContent="Không có nhóm nào"
-          />
-        </div>
-        <div>
-          <div className="mb-1"><Text strong>Đã tham gia nhóm</Text></div>
-          <Select
-            value={joinedGroups}
-            onChange={handleJoinedGroupsChange}
-            allowClear
-            placeholder={groupId ? 'Đã joined nhóm này' : 'Tất cả'}
-            style={{ width: 200 }}
-            options={
-              groupId
-                ? [
-                    { value: 'joined', label: 'Đã joined nhóm này' },
-                    { value: 'not_joined', label: 'Chưa joined nhóm này' },
-                  ]
-                : [
-                    { value: 'joined', label: 'Đã joined ít nhất 1 nhóm' },
-                    { value: 'not_joined', label: 'Chưa joined nhóm nào' },
-                  ]
-            }
-          />
-        </div>
-        <div>
-          <div className="mb-1">
-            <Tooltip title="Lọc theo Ngày nhập (inputDate - ngày người nhập tự chọn)">
-              <Text strong>Ngày nhập</Text>
-            </Tooltip>
+          <div>
+            <div className="mb-1">
+              <Tooltip title="Lọc theo Ngày nhập (inputDate - ngày người nhập tự chọn)">
+                <Text strong>Ngày nhập</Text>
+              </Tooltip>
+            </div>
+            <DatePicker.RangePicker
+              value={[inputDateFrom, inputDateTo]}
+              onChange={handleInputDateRangeChange}
+              format="DD/MM/YYYY"
+              placeholder={['Từ ngày', 'Đến ngày']}
+              style={{ width: 240 }}
+              allowClear
+            />
           </div>
-          <DatePicker.RangePicker
-            value={[inputDateFrom, inputDateTo]}
-            onChange={handleInputDateRangeChange}
-            format="DD/MM/YYYY"
-            placeholder={['Từ ngày', 'Đến ngày']}
-            style={{ width: 240 }}
-            allowClear
-          />
-        </div>
-        <div>
-          <div className="mb-1">
-            <Tooltip title="Lọc theo Ngày nhập THỰC TẾ (createdAt - lúc bản ghi được tạo trong hệ thống, có giờ:phút)">
-              <Text strong>Ngày nhập thực tế</Text>
-            </Tooltip>
+          <div>
+            <div className="mb-1">
+              <Tooltip title="Lọc theo Ngày nhập THỰC TẾ (createdAt - lúc bản ghi được tạo trong hệ thống, có giờ:phút)">
+                <Text strong>Ngày nhập thực tế</Text>
+              </Tooltip>
+            </div>
+            <DatePicker.RangePicker
+              value={[createdAtFrom, createdAtTo]}
+              onChange={handleCreatedAtRangeChange}
+              format="DD/MM/YYYY"
+              placeholder={['Từ ngày', 'Đến ngày']}
+              style={{ width: 240 }}
+              allowClear
+            />
           </div>
-          <DatePicker.RangePicker
-            value={[createdAtFrom, createdAtTo]}
-            onChange={handleCreatedAtRangeChange}
-            format="DD/MM/YYYY"
-            placeholder={['Từ ngày', 'Đến ngày']}
-            style={{ width: 240 }}
-            allowClear
-          />
-        </div>
+          </>
+        )}
         <div>
           <div className="mb-1"><Text strong>Tìm kiếm</Text></div>
           <Input.Search
@@ -882,7 +895,12 @@ export default function InvalidDataReportPage() {
             onSearch={handleSearch}
           />
         </div>
-        <Space>
+        <Space wrap>
+          {isMobile && (
+            <Button icon={<FilterOutlined />} type={showAdvancedFilters ? 'primary' : 'default'} ghost={showAdvancedFilters} onClick={() => setFiltersOpen((v) => !v)}>
+              {showAdvancedFilters ? 'Ẩn bộ lọc' : `Bộ lọc${activeFilterCount ? ` (${activeFilterCount})` : ''}`}
+            </Button>
+          )}
           {hasActiveFilters && (
             <Button icon={<ClearOutlined />} onClick={handleResetFilters}>
               Xóa bộ lọc
@@ -927,7 +945,7 @@ export default function InvalidDataReportPage() {
         )
       )}
 
-      <Table
+      <ResponsiveTable
         columns={columns}
         dataSource={data}
         rowKey="id"

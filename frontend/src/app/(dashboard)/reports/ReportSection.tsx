@@ -3,11 +3,12 @@
 import dynamic from 'next/dynamic';
 import { ChartSkeleton } from '@/components/common/ChartSkeleton';
 import { useState, type ReactNode } from 'react';
-import { Table, Segmented, Select, Empty, Card, Switch, Typography } from 'antd';
+import { Segmented, Select, Empty, Card, Switch, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { BarChartOutlined, PieChartOutlined, TableOutlined } from '@ant-design/icons';
 // [AGENT] OLD CODE (giữ để rollback): import { ReportChart, ChartType, ChartSeries } from './ReportChart';
 import type { ChartType, ChartSeries } from './ReportChart';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 // `as typeof import(...)` chỉ là kiểu (bị xoá khi build, KHÔNG kéo recharts): dynamic() làm mất tham số generic <T> của ReportChart.
 const ReportChart = dynamic(() => import('./ReportChart').then((m) => m.ReportChart), {
   ssr: false,
@@ -183,7 +184,7 @@ export function ReportSection<T extends object>({
       </div>
 
       {view === 'table' ? (
-        <Table
+        <ResponsiveTable
           rowKey={rowKey}
           loading={loading}
           columns={columns}

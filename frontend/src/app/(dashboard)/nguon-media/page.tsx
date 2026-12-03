@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Table,
   Button,
   Tag,
   Space,
@@ -13,7 +12,6 @@ import {
   InputNumber,
   App,
   Popconfirm,
-  Typography,
   Alert,
   ColorPicker,
 } from 'antd';
@@ -36,8 +34,9 @@ import {
 import { MediaSource } from '@/lib/api/media-sources.api';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
+import { PageHeader } from '@/components/common/PageHeader';
 
-const { Title, Text } = Typography;
 
 export default function MediaSourcesPage() {
   const { can, isLoading: permissionsLoading } = useMyPermissions();
@@ -219,23 +218,19 @@ export default function MediaSourcesPage() {
 
   return (
     <div style={{ padding: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <div>
-          <Title level={4} style={{ margin: 0 }}>
-            Quản lý nguồn khách hàng
-          </Title>
-          <Text type="secondary">
-            Danh sách nguồn hiển thị trong dropdown "Nguồn" khi thêm khách hàng mới. Nguồn bị khoá
-            sẽ không xuất hiện trong dropdown thêm mới, nhưng khách hàng cũ dùng nguồn đó vẫn hiển
-            thị bình thường.
-          </Text>
-        </div>
-        {canManage && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-            Thêm nguồn mới
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Quản lý nguồn khách hàng"
+        description={<>Danh sách nguồn hiển thị trong dropdown "Nguồn" khi thêm khách hàng mới. Nguồn bị khoá sẽ không xuất hiện trong dropdown thêm mới, nhưng khách hàng cũ dùng nguồn đó vẫn hiển thị bình thường.</>}
+        extra={
+          <>
+            {canManage && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+                Thêm nguồn mới
+              </Button>
+            )}
+          </>
+        }
+      />
 
       <ListFilterBar
         searchValue={searchText}
@@ -255,7 +250,7 @@ export default function MediaSourcesPage() {
         ]}
       />
 
-      <Table
+      <ResponsiveTable
         rowKey="id"
         loading={isLoading}
         columns={columns}

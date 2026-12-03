@@ -55,6 +55,7 @@ import ReportNameFilter from './ReportNameFilter';
 import { ReportUserOption, ReportUserSelect } from './ReportUserSelect';
 import ReportCustomersModal, { type CustomerDrill } from './ReportCustomersModal';
 import { CHART_COLORS } from './chartColors';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Text } = Typography;
 
@@ -430,7 +431,7 @@ export default function UtmQualityReportTab({ query, onQueryChange }: Props) {
   const expandedRow = (r: UtmQualityRow) => (
     <Row gutter={[16, 12]}>
       <Col xs={24} xl={12}>
-        <Table<UtmParticipant>
+        <ResponsiveTable<UtmParticipant>
           size="small"
           rowKey="userId"
           pagination={false}
@@ -441,7 +442,7 @@ export default function UtmQualityReportTab({ query, onQueryChange }: Props) {
         />
       </Col>
       <Col xs={24} xl={12}>
-        <Table<UtmParticipant>
+        <ResponsiveTable<UtmParticipant>
           size="small"
           rowKey="userId"
           pagination={false}
@@ -895,7 +896,7 @@ export default function UtmQualityReportTab({ query, onQueryChange }: Props) {
                 {(data?.bySales.length ?? 0) === 0 ? (
                   <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có số liệu" />
                 ) : (
-                  <Table<UtmPersonRow> size="small" rowKey="userId" dataSource={data?.bySales ?? []} columns={personColumns('salesUserId', 'Sales', '(Chưa có Sales)')} pagination={{ pageSize: 8, hideOnSinglePage: true }} scroll={{ x: 760 }} style={{ marginTop: 8 }} />
+                  <ResponsiveTable<UtmPersonRow> size="small" rowKey="userId" dataSource={data?.bySales ?? []} columns={personColumns('salesUserId', 'Sales', '(Chưa có Sales)')} pagination={{ pageSize: 8, hideOnSinglePage: true }} scroll={{ x: 760 }} style={{ marginTop: 8 }} />
                 )}
               </Card>
             </Col>
@@ -905,7 +906,7 @@ export default function UtmQualityReportTab({ query, onQueryChange }: Props) {
                 {(data?.byMarketing.length ?? 0) === 0 ? (
                   <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có số liệu" />
                 ) : (
-                  <Table<UtmPersonRow> size="small" rowKey="userId" dataSource={data?.byMarketing ?? []} columns={personColumns('marketingUserId', 'Marketing', '(Chưa gán Marketing)')} pagination={{ pageSize: 8, hideOnSinglePage: true }} scroll={{ x: 760 }} style={{ marginTop: 8 }} />
+                  <ResponsiveTable<UtmPersonRow> size="small" rowKey="userId" dataSource={data?.byMarketing ?? []} columns={personColumns('marketingUserId', 'Marketing', '(Chưa gán Marketing)')} pagination={{ pageSize: 8, hideOnSinglePage: true }} scroll={{ x: 760 }} style={{ marginTop: 8 }} />
                 )}
               </Card>
             </Col>
@@ -924,7 +925,7 @@ export default function UtmQualityReportTab({ query, onQueryChange }: Props) {
                 <Text type="secondary" style={{ fontSize: 12 }}>Ẩn UTM đã khoá</Text>
               </span>
             </div>
-            <Table<UtmQualityRow>
+            <ResponsiveTable<UtmQualityRow>
               rowKey="utmId"
               size="small"
               loading={loading}

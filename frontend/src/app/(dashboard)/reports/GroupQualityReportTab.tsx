@@ -42,6 +42,7 @@ import ReportNameFilter from './ReportNameFilter';
 import { ReportColorTagSelect, ReportUserOption } from './ReportUserSelect';
 import ReportCustomersModal, { type CustomerDrill } from './ReportCustomersModal';
 import { CHART_COLORS } from './chartColors';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Text } = Typography;
 
@@ -608,7 +609,7 @@ export default function GroupQualityReportTab({ query, onQueryChange }: Props) {
                 {(data?.bySales.length ?? 0) === 0 ? (
                   <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có số liệu" />
                 ) : (
-                  <Table<GroupSalesRow> size="small" rowKey="userId" dataSource={data?.bySales ?? []} columns={salesColumns} pagination={{ pageSize: 8, hideOnSinglePage: true }} scroll={{ x: 620 }} style={{ marginTop: 8 }} />
+                  <ResponsiveTable<GroupSalesRow> size="small" rowKey="userId" dataSource={data?.bySales ?? []} columns={salesColumns} pagination={{ pageSize: 8, hideOnSinglePage: true }} scroll={{ x: 620 }} style={{ marginTop: 8 }} />
                 )}
               </Card>
             </Col>
@@ -623,7 +624,7 @@ export default function GroupQualityReportTab({ query, onQueryChange }: Props) {
                 <Text type="secondary" style={{ fontSize: 12 }}>Ẩn nhóm trống</Text>
               </span>
             </div>
-            <Table<GroupQualityRow>
+            <ResponsiveTable<GroupQualityRow>
               rowKey="groupId"
               size="small"
               loading={loading}

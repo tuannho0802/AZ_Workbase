@@ -1,6 +1,7 @@
 'use client';
 
-import { Card, Empty, Pagination, Space, Typography, theme } from 'antd';
+import { Button, Card, Empty, Pagination, Space, Typography, theme } from 'antd';
+import { DownOutlined, UpOutlined } from '@ant-design/icons';
 import type { ColumnsType, ColumnType } from 'antd/es/table';
 import { useState, type Key, type ReactNode } from 'react';
 
@@ -32,6 +33,10 @@ export interface MobileRecordListProps<T> {
     pageSize?: number;
     /** Bấm vào thẻ (vd mở chi tiết) - nút trong hàng thao tác nên tự `stopPropagation`. */
     onCardClick?: (record: T) => void;
+    /** Nội dung mở rộng (tương đương `expandable.expandedRowRender` của bảng) - hiện sau nút "Xem chi tiết". */
+    renderExpanded?: (record: T, index: number) => ReactNode;
+    /** Chỉ cho mở rộng dòng thoả điều kiện (tương đương `expandable.rowExpandable`). */
+    rowExpandable?: (record: T) => boolean;
 }
 
 const colKey = <T,>(c: ColumnType<T>, i: number): string =>
@@ -65,10 +70,23 @@ export function MobileRecordList<T>({
     emptyText = 'Không có dữ liệu',
     pageSize,
     onCardClick,
+    renderExpanded,
+    rowExpandable,
 }: MobileRecordListProps<T>) {
     const { token } = theme.useToken();
     const [page, setPage] = useState(1);
-    const cols = (columns as ColumnType<T>[]).map((c, i) => ({ c, k: colKey(c, i) }));
+    const [open, setOpen] = useState<Set<Key>>(() => new Set());
+    // Cột nhóm (children) -> trải phẳng, nhãn = "Nhóm · Cột con". Bỏ cột rỗng tiêu đề kiểu `Table.EXPAND_COLUMN`/selection.
+    const flat: ColumnType<T>[] = [];
+    const walk = (list: ColumnsType<T>, prefix?: ReactNode) =>
+        list.forEach((c) => {
+            const g = c as ColumnType<T> & { children?: ColumnsType<T> };
+            if (!c || typeof c !== 'object') return;
+            if (g.children?.length) walk(g.children, g.title as ReactNode);
+            else flat.push(prefix ? { ...g, title: <>{prefix} · {g.title as ReactNode}</> } : g);
+        });
+    walk(columns);
+    const cols = flat.map((c, i) => ({ c, k: colKey(c, i) }));
     const head = cols.find((x) => x.k === (headerKey ?? cols[0]?.k));
     const sub = subKey ? cols.find((x) => x.k === subKey) : undefined;
     const action = cols.find((x) => x.k === actionKey);
@@ -109,6 +127,32 @@ export function MobileRecordList<T>({
                                 <div style={{ flex: '1 1 auto', textAlign: 'right', minWidth: 0, wordBreak: 'break-word' }}>{cellValue(c, record, idx)}</div>
                             </div>
                         ))}
+                        {renderExpanded && (!rowExpandable || rowExpandable(record)) && (() => {
+                            const k = keyOf(record);
+                            const isOpen = open.has(k);
+                            return (
+                                <div style={{ marginTop: 6 }}>
+                                    <Button
+                                        type="link"
+                                        size="small"
+                                        style={{ padding: 0 }}
+                                        icon={isOpen ? <UpOutlined /> : <DownOutlined />}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setOpen((prev) => {
+                                                const next = new Set(prev);
+                                                if (next.has(k)) next.delete(k);
+                                                else next.add(k);
+                                                return next;
+                                            });
+                                        }}
+                                    >
+                                        {isOpen ? 'Thu gọn' : 'Xem chi tiết'}
+                                    </Button>
+                                    {isOpen && <div style={{ marginTop: 6, overflowX: 'auto' }}>{renderExpanded(record, idx)}</div>}
+                                </div>
+                            );
+                        })()}
                         {actions ? (
                             <div className="m-card-actions m-card-actions--fill" style={{ marginTop: 8 }}>
                                 {actions}

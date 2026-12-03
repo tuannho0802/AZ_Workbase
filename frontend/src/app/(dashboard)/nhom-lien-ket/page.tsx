@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Table,
   Button,
   Tag,
   Space,
@@ -47,8 +46,10 @@ import { GroupManagersModal } from '@/components/link-groups/GroupManagersModal'
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useAssignmentGroupUsers } from '@/lib/hooks/useAssignmentGroups';
 import { SalesUserSelect, type UserOption } from '@/components/customers/SalesUserSelect';
+import { PageHeader } from '@/components/common/PageHeader';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 export default function LinkGroupsAdminPage() {
   const { can, isLoading: permissionsLoading } = useMyPermissions();
@@ -529,23 +530,19 @@ export default function LinkGroupsAdminPage() {
 
   return (
     <div style={{ padding: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <div>
-          <Title level={4} style={{ margin: 0 }}>
-            Quản lý nhóm liên kết (Zalo/Facebook/Threads...)
-          </Title>
-          <Text type="secondary">
-            Category là nền tảng (Zalo, Facebook, Instagram, Threads...). Mỗi Category có nhiều Group
-            (nhóm cụ thể, mỗi nhóm 1 URL riêng). Tên Category nên đặt TRÙNG với tên trong "Quản lý
-            nguồn" để checklist "đã join nhóm" tự lọc đúng khi thêm khách hàng theo nguồn tương ứng.
-          </Text>
-        </div>
-        {canManage && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateCategory}>
-            Thêm category mới
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Quản lý nhóm liên kết (Zalo/Facebook/Threads...)"
+        description={<>Category là nền tảng (Zalo, Facebook, Instagram, Threads...). Mỗi Category có nhiều Group (nhóm cụ thể, mỗi nhóm 1 URL riêng). Tên Category nên đặt TRÙNG với tên trong "Quản lý nguồn" để checklist "đã join nhóm" tự lọc đúng khi thêm khách hàng theo nguồn tương ứng.</>}
+        extra={
+          <>
+            {canManage && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={openCreateCategory}>
+                Thêm category mới
+              </Button>
+            )}
+          </>
+        }
+      />
 
       <ListFilterBar
         searchValue={groupSearch}
@@ -565,7 +562,7 @@ export default function LinkGroupsAdminPage() {
         ]}
       />
 
-      <Table
+      <ResponsiveTable
         rowKey="id"
         loading={loadingCategories || loadingGroups}
         columns={categoryColumns}
@@ -575,7 +572,7 @@ export default function LinkGroupsAdminPage() {
           expandedRowKeys: expandedCategoryIds,
           onExpandedRowsChange: (keys) => setManualExpandedIds(keys as number[]),
           expandedRowRender: (record: LinkCategory) => (
-            <Table
+            <ResponsiveTable
               rowKey="id"
               size="small"
               columns={groupColumns}

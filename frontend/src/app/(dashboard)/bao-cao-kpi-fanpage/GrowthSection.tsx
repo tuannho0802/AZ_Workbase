@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Card, Col, Empty, Row, Segmented, Select, Space, Statistic, Table, Tooltip, Typography } from 'antd';
+import { Alert, Card, Col, Empty, Row, Segmented, Select, Space, Statistic, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   Bar,
@@ -18,6 +18,7 @@ import {
 } from 'recharts';
 import { fanpageKpiApi, type TrendDay, type TrendPage } from '@/lib/api/fanpage-kpi.api';
 import { dmy, fmtNum } from './kpi-format';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Text } = Typography;
 
@@ -255,7 +256,7 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
       </Row>
 
       <Card size="small" title="Tăng trưởng từng Page" styles={{ body: { padding: 0 } }}>
-        <Table<TrendPage>
+        <ResponsiveTable<TrendPage>
           rowKey="fanpageId"
           size="small"
           loading={query.isLoading}

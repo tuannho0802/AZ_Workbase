@@ -366,3 +366,9 @@ body {
     display: none;
   }
 }
+
+/* PageHeader (mobile): nút ở header giãn đủ ô lưới. */
+.page-header-extra--mobile > * {
+  width: 100%;
+  min-width: 0;
+}

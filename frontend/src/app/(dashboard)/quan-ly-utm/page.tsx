@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { ChartSkeleton } from '@/components/common/ChartSkeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, App, Button, DatePicker, Empty, Popconfirm, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, DatePicker, Empty, Popconfirm, Space, Tabs, Tag, Tooltip, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import type { ColumnsType } from 'antd/es/table';
@@ -53,6 +53,7 @@ import { toastApiError } from '@/lib/utils/error-message.util';
 import { sumColumnWidths } from '@/lib/utils/table-width.util';
 import { BulkActionBar } from '@/components/common/BulkActionBar';
 import { summarizeBulkResult, type BulkResultLike } from '@/lib/utils/bulk-result.util';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Title, Text } = Typography;
 
@@ -557,7 +558,7 @@ export default function QuanLyUtmPage() {
             <Text type="secondary">Bạn không có quyền khoá/xoá các UTM đã chọn</Text>
           )}
         </BulkActionBar>
-        <Table<UtmView>
+        <ResponsiveTable<UtmView>
           rowKey="id"
           loading={loading}
           columns={columns}

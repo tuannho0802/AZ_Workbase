@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Alert, Button, Card, Col, Empty, Row, Segmented, Select, Space, Spin, Statistic, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Col, Empty, Row, Segmented, Select, Space, Spin, Statistic, Tag, Tooltip, Typography } from 'antd';
 import { ClearOutlined, ReloadOutlined, WarningOutlined } from '@ant-design/icons';
 import {
   Area,
@@ -42,6 +42,7 @@ import { rateColor, rateTextColor } from '@/lib/utils/rateColor';
 import ReportCustomersModal, { type CustomerDrill } from './ReportCustomersModal';
 import { CHART_COLORS } from './chartColors';
 import MarketingBreakdownTable from './MarketingBreakdownTable';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Text } = Typography;
 
@@ -469,7 +470,7 @@ export default function MarketingReportTab({ query, onQueryChange }: Props) {
                         <Bar dataKey="revenue" name="Doanh thu" fill={COLORS.gold} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                       </BarChart>
                     </ResponsiveContainer>
-                    <Table
+                    <ResponsiveTable
                       size="small"
                       pagination={false}
                       rowKey="source"

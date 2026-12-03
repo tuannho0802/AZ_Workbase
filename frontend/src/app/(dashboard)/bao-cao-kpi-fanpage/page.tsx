@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Empty, Row, Space, Statistic, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Col, Empty, Row, Space, Statistic, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { LineChartOutlined, ReloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
@@ -14,6 +14,7 @@ import KpiSettingsModal from './KpiSettingsModal';
 import BotPanel from './BotPanel';
 import GrowthSection from './GrowthSection';
 import KpiDateFilter from './KpiDateFilter';
+import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Title, Text } = Typography;
 
@@ -105,9 +106,10 @@ function FanpageKpiReportPageContent() {
   if (!allowed) return null;
 
   const columns: ColumnsType<FanpageKpiRow> = [
-    { title: 'Ngày', width: 64, render: () => (report ? dmy(report.date) : '') },
+    { title: 'Ngày', key: 'date', width: 64, render: () => (report ? dmy(report.date) : '') },
     { title: 'Người phụ trách', dataIndex: 'ownerNames', width: 150, render: (n: string[]) => n.join(', ') || '—' },
     {
+      key: 'page',
       title: 'Link Page',
       dataIndex: 'pageName',
       width: 150,
@@ -220,13 +222,15 @@ function FanpageKpiReportPageContent() {
         <div style={{ padding: '10px 16px' }}>
           <Text type="secondary">{ruleText}</Text>
         </div>
-        <Table<FanpageKpiRow>
+        <ResponsiveTable<FanpageKpiRow>
           rowKey="fanpageId"
           loading={reportQuery.isLoading}
           dataSource={report?.rows ?? []}
           columns={columns}
           pagination={false}
           scroll={{ x: 1180 }}
+          mobileHeaderKey="page"
+          mobileHideKeys={['date']}
           locale={{ emptyText: <Empty description="Chưa có Page Facebook nào trong module Fanpage" /> }}
           rowClassName={(r) => (focusPageId === r.fanpageId ? 'ant-table-row-selected' : '')}
           expandable={{
@@ -235,7 +239,7 @@ function FanpageKpiReportPageContent() {
             expandRowByClick: true,
             rowExpandable: (r) => r.clips.length > 0,
             expandedRowRender: (r) => (
-              <Table<FanpageKpiClip> size="small" rowKey="externalId" columns={clipColumns} dataSource={r.clips} pagination={false} scroll={{ x: 800 }} />
+              <ResponsiveTable<FanpageKpiClip> size="small" rowKey="externalId" columns={clipColumns} dataSource={r.clips} pagination={false} scroll={{ x: 800 }} />
             ),
           }}
         />
