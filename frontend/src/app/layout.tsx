@@ -1,10 +1,9 @@
 import type { Viewport } from 'next';
-import { ConfigProvider } from 'antd';
-import viVN from 'antd/locale/vi_VN';
 import 'antd/dist/reset.css';
 import 'flag-icons/css/flag-icons.min.css';
 import './globals.css';
 import { AntdAppProvider } from '@/components/common/AntdAppProvider';
+import { AppThemeProvider } from '@/components/providers/AppThemeProvider';
 import { BotIdClient } from 'botid/client';
 
 // M0 (PLAN_MOBILE_SIDEBAR.md): viewport tường minh + `viewportFit: 'cover'` để dùng được safe-area
@@ -42,19 +41,12 @@ export default function RootLayout({
     <html lang="vi">
       <body suppressHydrationWarning>
         <BotIdClient protect={PROTECTED_ROUTES} />
-        <ConfigProvider
-          locale={viVN}
-          theme={{
-            token: {
-              colorPrimary: '#1890ff',
-              borderRadius: 6,
-            },
-          }}
-        >
+        {/* Theme theo Cài đặt cá nhân (màu / font / sáng-tối) - mặc định y hệt cấu hình cũ (#1890ff, bo góc 6). */}
+        <AppThemeProvider>
           <AntdAppProvider>
             {children}
           </AntdAppProvider>
-        </ConfigProvider>
+        </AppThemeProvider>
       </body>
     </html>
   );

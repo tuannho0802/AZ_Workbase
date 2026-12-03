@@ -4,6 +4,7 @@ import Cookies from 'js-cookie';
 import { User } from '../types/auth.types';
 import axiosInstance from '../api/axios-instance';
 import { clearPersistedQueryCache } from '../query-persist';
+import { useUiPrefsStore } from './ui-prefs.store';
 
 interface AuthState {
   user: User | null;
@@ -127,6 +128,7 @@ export const useAuthStore = create<AuthState>()(
           });
           setSessionCookie(false);
           clearPersistedQueryCache(); // không để cache danh mục của user cũ lại trên máy
+          useUiPrefsStore.getState().reset(); // giao diện (màu/font/sáng-tối/sidebar) của user cũ cũng không giữ lại
         }
       },
 
@@ -139,6 +141,7 @@ export const useAuthStore = create<AuthState>()(
         });
         setSessionCookie(false);
         clearPersistedQueryCache();
+        useUiPrefsStore.getState().reset();
       },
 
       setHydrated: (state) => {

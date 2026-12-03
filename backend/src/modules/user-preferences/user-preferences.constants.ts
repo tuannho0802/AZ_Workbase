@@ -1,0 +1,37 @@
+/**
+ * Khoá font chữ có sẵn (khớp `FONT_OPTIONS` ở FE: frontend/src/lib/user-settings/fonts.ts).
+ * 'default' = font mặc định hiện tại của hệ thống. Font tự upload dùng dạng 'custom:<id>'.
+ */
+export const BUILTIN_FONT_KEYS = [
+  'default',
+  'system-ui',
+  'be-vietnam-pro',
+  'inter',
+  'roboto',
+  'open-sans',
+  'nunito',
+  'montserrat',
+  'lexend',
+  'noto-sans',
+  'mulish',
+  'quicksand',
+  'merriweather',
+  'times',
+  'georgia',
+] as const;
+
+export const THEME_MODES = ['light', 'dark'] as const;
+
+/** Giới hạn font tự upload. */
+export const CUSTOM_FONT_MAX_BYTES = 2 * 1024 * 1024;
+export const CUSTOM_FONT_MAX_PER_USER = 5;
+
+/** Giới hạn cấu hình Sidebar (chống payload rác). */
+export const SIDEBAR_MAX_KEYS = 120;
+export const SIDEBAR_MAX_GROUPS = 20;
+export const SIDEBAR_GROUP_NAME_MAX = 40;
+export const NAV_KEY_PATTERN = /^[a-z0-9][a-z0-9-]{0,59}$/;
+export const GROUP_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
+
+/** Màu #RGB / #RRGGBB / #RRGGBBAA. */
+export const HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;

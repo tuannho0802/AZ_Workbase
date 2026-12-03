@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { SearchOutlined } from '@ant-design/icons';
+import { theme } from 'antd';
 import { useCommandPaletteStore } from '@/lib/stores/command-palette.store';
 
 const noopSubscribe = () => () => {};
@@ -18,6 +19,8 @@ export function HeaderSearchTrigger() {
   // Server render luôn "Ctrl"; client đọc nền tảng sau hydrate (không lệch hydration).
   const isMac = useSyncExternalStore(noopSubscribe, isMacClient, () => false);
   const shortcut = isMac ? '⌘ K' : 'Ctrl + K';
+  // Màu theo theme antd (Sáng/Tối ở trang Cài đặt) thay vì mã màu sáng cố định.
+  const { token } = theme.useToken();
 
   return (
     <button
@@ -26,7 +29,7 @@ export function HeaderSearchTrigger() {
       aria-label={`Tìm trang nhanh (${shortcut})`}
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+K Meta+K"
-      className="hover:border-[#91caff] hover:bg-white"
+      className="hover:border-[#91caff]"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -34,10 +37,10 @@ export function HeaderSearchTrigger() {
         height: 36,
         minWidth: 36,
         padding: '0 10px',
-        border: '1px solid #e2e8f0',
+        border: `1px solid ${token.colorBorder}`,
         borderRadius: 8,
-        background: '#f8fafc',
-        color: '#94a3b8',
+        background: token.colorFillQuaternary,
+        color: token.colorTextTertiary,
         cursor: 'pointer',
         transition: 'border-color 0.2s, background 0.2s',
       }}

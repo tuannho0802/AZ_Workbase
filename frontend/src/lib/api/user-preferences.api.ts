@@ -1,0 +1,38 @@
+import axiosInstance from './axios-instance';
+import type { SidebarConfig } from '@/lib/user-settings/sidebar';
+
+export type ThemeMode = 'light' | 'dark';
+
+export interface CustomFont {
+  id: number;
+  name: string;
+  fileName: string;
+  format: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface UserPreferences {
+  themeMode: ThemeMode;
+  primaryColor: string | null;
+  fontFamily: string;
+  sidebarConfig: SidebarConfig | null;
+  customFonts: CustomFont[];
+}
+
+export type UpdateUserPreferencesPayload = Partial<Pick<UserPreferences, 'themeMode' | 'primaryColor' | 'fontFamily' | 'sidebarConfig'>>;
+
+/** Cài đặt hiển thị CÁ NHÂN - BE: UserPreferencesController (`/me/preferences`, `/me/fonts`). */
+export const userPreferencesApi = {
+  get: async () => (await axiosInstance.get<UserPreferences>('/me/preferences')).data,
+  update: async (payload: UpdateUserPreferencesPayload) => (await axiosInstance.put<UserPreferences>('/me/preferences', payload)).data,
+  reset: async () => (await axiosInstance.delete<UserPreferences>('/me/preferences')).data,
+  uploadFont: async (file: File, name?: string) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (name) fd.append('name', name);
+    return (await axiosInstance.post<CustomFont>('/me/fonts', fd, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+  },
+  getFontFile: async (id: number) => (await axiosInstance.get<ArrayBuffer>(`/me/fonts/${id}/file`, { responseType: 'arraybuffer' })).data,
+  deleteFont: async (id: number) => (await axiosInstance.delete<{ success: true }>(`/me/fonts/${id}`)).data,
+};

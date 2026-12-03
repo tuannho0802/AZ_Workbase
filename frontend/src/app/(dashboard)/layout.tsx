@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { Layout, Menu, Avatar, Dropdown, Button, Tag, Drawer } from 'antd';
+import { Layout, Menu, Avatar, Dropdown, Button, Tag, Drawer, theme } from 'antd';
+import type { MenuProps } from 'antd';
 import {
   LogoutOutlined,
   UserOutlined,
@@ -11,6 +12,8 @@ import {
   MenuOutlined,
   HomeOutlined,
   CalendarOutlined,
+  SettingOutlined,
+  AppstoreOutlined,
 } from '@ant-design/icons';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { getVisibleNavItems, NAV_ITEMS } from '@/lib/nav-config';
@@ -34,6 +37,9 @@ import 'dayjs/locale/vi';
 import Image from 'next/image';
 import logo from '../../app/logo.png';
 import { HorizontalScrollHint } from '@/components/common/HorizontalScrollHint';
+import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
+import { useUserPreferencesSync } from '@/lib/hooks/useUserPreferencesSync';
+import { resolveSidebar } from '@/lib/user-settings/sidebar';
 
 dayjs.locale('vi');
 
@@ -106,6 +112,14 @@ export default function DashboardLayout({
   const { can } = useMyPermissions();
   const { getRoleColor } = useRoleColorMap();
   const [selectedKey, setSelectedKey] = useState('customers');
+  // Cài đặt cá nhân: đồng bộ từ BE (màu/font/sáng-tối áp ở AppThemeProvider; sidebar áp ngay dưới đây).
+  useUserPreferencesSync(user?.id);
+  const sidebarConfig = useUiPrefsStore((s) => s.sidebarConfig);
+  const isDark = useUiPrefsStore((s) => s.themeMode === 'dark');
+  // Màu nền/chữ/viền của khung dashboard lấy từ theme antd -> tự đổi theo Sáng/Tối và màu chủ đạo.
+  const { token } = theme.useToken();
+  // Nhóm sidebar đang mở (khi bật "Nhóm menu") - mặc định mở nhóm chứa trang hiện tại.
+  const [openGroupKeys, setOpenGroupKeys] = useState<string[] | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   // S1 (PLAN_MOBILE_SIDEBAR.md): < 992px -> Sidebar cố định được thay bằng Drawer mở từ nút hamburger ở Header.
   const isMobile = useIsMobile();
@@ -327,6 +341,8 @@ export default function DashboardLayout({
       newKey = 'fanpage';
     } else if (pathname.includes('/huong-dan')) {
       newKey = 'huong-dan';
+    } else if (pathname.includes('/cai-dat')) {
+      newKey = 'cai-dat';
     }
     
     setSelectedKey(newKey);
@@ -375,33 +391,54 @@ export default function DashboardLayout({
   };
 
   // Menu dùng CHUNG cho Sider (desktop) và Drawer (mobile) - cùng `getVisibleNavItems` nên 2 nơi luôn khớp nhau.
+  // Thứ tự / nhóm theo Cài đặt cá nhân (resolveSidebar) - chỉ SẮP XẾP các mục đã lọc quyền, không làm lộ mục bị ẩn.
+  const toMenuItem = (item: ReturnType<typeof getVisibleNavItems>[number]) => ({
+    key: item.key,
+    icon: item.icon,
+    label: (
+      <CountBadge {...getNavBadgeProps(item.key, badgeCounts)}>
+        {item.label}
+      </CountBadge>
+    ),
+    onClick: () => handleNavigate(item.path),
+  });
+  const resolvedSidebar = resolveSidebar(getVisibleNavItems(user?.role, can, user?.isRootAdmin), sidebarConfig);
+  const groupKeyOfSelected =
+    resolvedSidebar.mode === 'groups'
+      ? resolvedSidebar.groups.find((g) => g.items.some((i) => i.key === selectedKey))?.id
+      : undefined;
+  const menuItems: MenuProps['items'] = [
+    {
+      key: 'home',
+      icon: <HomeOutlined />,
+      label: 'Trang chủ',
+      onClick: () => handleNavigate('/'),
+    },
+    // Toàn bộ mục còn lại lấy từ nav-config.tsx - CÙNG 1 nguồn với
+    // trang chủ (/) - sửa role-gate hay thêm/bớt mục chỉ cần sửa 1
+    // chỗ duy nhất, không lệch giữa sidebar và trang chủ.
+    ...(resolvedSidebar.mode === 'flat'
+      ? resolvedSidebar.items.map(toMenuItem)
+      : resolvedSidebar.groups.map((g) => ({
+          key: `grp:${g.id}`,
+          icon: <AppstoreOutlined />,
+          label: g.name,
+          children: g.items.map(toMenuItem),
+        }))),
+  ];
   const navMenu = (
     <Menu
       theme="dark"
       mode="inline"
       selectedKeys={[selectedKey]}
       style={isMobile ? { borderInlineEnd: 0 } : undefined}
-      items={[
-        {
-          key: 'home',
-          icon: <HomeOutlined />,
-          label: 'Trang chủ',
-          onClick: () => handleNavigate('/'),
-        },
-        // Toàn bộ mục còn lại lấy từ nav-config.tsx - CÙNG 1 nguồn với
-        // trang chủ (/) - sửa role-gate hay thêm/bớt mục chỉ cần sửa 1
-        // chỗ duy nhất, không lệch giữa sidebar và trang chủ.
-        ...getVisibleNavItems(user?.role, can, user?.isRootAdmin).map((item) => ({
-          key: item.key,
-          icon: item.icon,
-          label: (
-            <CountBadge {...getNavBadgeProps(item.key, badgeCounts)}>
-              {item.label}
-            </CountBadge>
-          ),
-          onClick: () => handleNavigate(item.path),
-        })),
-      ]}
+      {...(resolvedSidebar.mode === 'groups' && !(collapsed && !isMobile)
+        ? {
+            openKeys: openGroupKeys ?? (groupKeyOfSelected ? [`grp:${groupKeyOfSelected}`] : []),
+            onOpenChange: (keys: string[]) => setOpenGroupKeys(keys),
+          }
+        : {})}
+      items={menuItems}
     />
   );
 
@@ -413,7 +450,8 @@ export default function DashboardLayout({
           collapsible 
           collapsed={collapsed} 
           onCollapse={setCollapsed}
-          width={220}
+          // Bật "Nhóm menu" (Cài đặt) -> rộng hơn chút cho tên nhóm + mũi tên không bị cắt.
+          width={resolvedSidebar.mode === 'groups' ? 240 : 220}
           collapsedWidth={64}
           trigger={null}
         >
@@ -460,12 +498,12 @@ export default function DashboardLayout({
           // chữ không set màu riêng nên mặc định đen -> chữ đen trên nền
           // tối. Dùng inline `style` để CHẮC CHẮN thắng mọi CSS khác.
           style={{
-            background: '#fff',
+            background: token.colorBgContainer,
             paddingInline: isMobile ? 12 : 24,
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            borderBottom: '1px solid #eef0f2',
+            borderBottom: `1px solid ${token.colorBorderSecondary}`,
             boxShadow: '0 1px 3px rgba(15,23,42,0.04)',
             position: 'relative',
             zIndex: 1,
@@ -487,8 +525,8 @@ export default function DashboardLayout({
                 height: isMobile ? 32 : 40,
                 flexShrink: 0,
                 borderRadius: 10,
-                background: '#f0f7ff',
-                color: '#1890ff',
+                background: token.colorPrimaryBg,
+                color: token.colorPrimary,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -499,7 +537,7 @@ export default function DashboardLayout({
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25, minWidth: 0 }}>
               {!isMobile && (
-                <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: 0.6, color: '#94a3b8', textTransform: 'uppercase' }}>
+                <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: 0.6, color: token.colorTextTertiary, textTransform: 'uppercase' }}>
                   AZWorkbase
                 </span>
               )}
@@ -507,7 +545,7 @@ export default function DashboardLayout({
                 style={{
                   fontSize: isMobile ? 16 : 17,
                   fontWeight: 600,
-                  color: '#0f172a',
+                  color: token.colorText,
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -524,14 +562,14 @@ export default function DashboardLayout({
             {/* Nút "Xem hướng dẫn trang này" - tự ẩn nếu bài chưa có/không thuộc đối tượng của người xem (PLAN_GUIDES_CONTENT §2.4) */}
             <PageGuideButton navKey={selectedKey} />
             {!isMobile && todayLabel && (
-              <span style={{ fontSize: 13, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 13, color: token.colorTextTertiary, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <CalendarOutlined />
                 {todayLabel}
               </span>
             )}
             {/* Chuông thông báo (Notification Phase 4) - polling 60s + toast */}
             <NotificationBell />
-            {!isMobile && <div style={{ width: 1, height: 28, background: '#eef0f2' }} />}
+            {!isMobile && <div style={{ width: 1, height: 28, background: token.colorBorderSecondary }} />}
             <Dropdown
               // Mobile không có hover -> mở bằng chạm.
               trigger={isMobile ? ['click'] : ['hover']}
@@ -549,6 +587,13 @@ export default function DashboardLayout({
                       ]
                     : []),
                   {
+                    key: 'settings',
+                    icon: <SettingOutlined />,
+                    label: 'Cài đặt giao diện',
+                    onClick: () => router.push('/cai-dat'),
+                  },
+                  { type: 'divider' as const },
+                  {
                     key: 'logout',
                     icon: <LogoutOutlined />,
                     label: 'Đăng xuất',
@@ -565,7 +610,7 @@ export default function DashboardLayout({
                 />
                 {!isMobile && (
                 <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25 }}>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a' }}>{user?.name}</span>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: token.colorText }}>{user?.name}</span>
                   <Tag
                     color={getRoleColor(user?.role)}
                     style={{ margin: 0, fontSize: 11, lineHeight: '16px', padding: '0 6px' }}
@@ -582,7 +627,7 @@ export default function DashboardLayout({
         <Content 
           className={`${isMobile ? 'm-2' : 'm-6'} overflow-auto`}
           style={{ 
-            background: '#fff', 
+            background: token.colorBgContainer,
             borderRadius: '8px',
             minHeight: '280px'
           }}
@@ -605,8 +650,8 @@ export default function DashboardLayout({
 
         <Footer
           style={{
-            background: '#fafbfc',
-            borderTop: '1px solid #eef0f2',
+            background: isDark ? token.colorBgLayout : '#fafbfc',
+            borderTop: `1px solid ${token.colorBorderSecondary}`,
             padding: isMobile ? '12px 12px' : '18px 24px',
             display: 'flex',
             alignItems: 'center',
@@ -618,15 +663,15 @@ export default function DashboardLayout({
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <BrandMark size={30} />
             <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>AZWorkbase</span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: token.colorTextSecondary }}>AZWorkbase</span>
               {!isMobile && (
-                <span style={{ fontSize: 12, color: '#94a3b8' }}>
+                <span style={{ fontSize: 12, color: token.colorTextTertiary }}>
                   Hệ thống quản lý dữ liệu Marketing &amp; Khách hàng
                 </span>
               )}
             </div>
           </div>
-          <span style={{ fontSize: 12, color: '#94a3b8' }}>
+          <span style={{ fontSize: 12, color: token.colorTextTertiary }}>
             © {new Date().getFullYear()} AZWorkbase — Lưu hành nội bộ
           </span>
         </Footer>

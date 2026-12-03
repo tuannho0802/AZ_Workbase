@@ -40,6 +40,7 @@ import { SecurityModule } from './common/security/security.module';
 import { SidebarBadgesModule } from './modules/sidebar-badges/sidebar-badges.module';
 import { SystemModule } from './modules/system/system.module';
 import { FanpageKpiModule } from './modules/fanpage-kpi/fanpage-kpi.module';
+import { UserPreferencesModule } from './modules/user-preferences/user-preferences.module';
 import { KeepAliveController } from './keep-alive/keep-alive.controller';
 @Module({ 
   imports: [
@@ -108,6 +109,7 @@ import { KeepAliveController } from './keep-alive/keep-alive.controller';
     SidebarBadgesModule,
     SystemModule,
     FanpageKpiModule,
+    UserPreferencesModule,
     ServeStaticModule.forRoot({
       rootPath: join(process.cwd(), 'public'),
       serveRoot: '/',

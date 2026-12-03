@@ -31,6 +31,7 @@ import {
   ReadOutlined,
   HeartOutlined,
   GlobalOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 
 export interface NavItem {
@@ -228,6 +229,15 @@ export const NAV_ITEMS: NavItem[] = [
     description: 'Fanpage/Group phụ trách của bản thân',
     icon: <ProfileOutlined />,
     path: '/profile',
+    roles: null,
+  },
+  {
+    key: 'cai-dat',
+    label: 'Cài đặt',
+    description: 'Giao diện riêng của bạn: màu chủ đạo, font chữ, Sáng/Tối, sắp xếp & nhóm Sidebar',
+    icon: <SettingOutlined />,
+    path: '/cai-dat',
+    // Cài đặt CÁ NHÂN - ai đăng nhập cũng dùng được (BE: /me/preferences chỉ cần JWT, không gắn permission).
     roles: null,
   },
   {
