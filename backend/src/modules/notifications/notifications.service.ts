@@ -1,3 +1,4 @@
+import { pushKeyFor } from './catalog/push-catalog';
 import {
   BadRequestException,
   Injectable,
@@ -64,6 +65,8 @@ export interface DeliveredNotification {
   title: string;
   body?: string | null;
   important?: boolean;
+  /** Khoá đẩy (PLAN_PUSH mục 5) - để người dùng tắt riêng từng loại. null = checklist không rõ khoá con. */
+  pushKey?: string | null;
 }
 
 /** Kênh giao thêm (vd Web Push) - nhận danh sách SAU KHI đã ghi hộp thư; lỗi của kênh không ảnh hưởng hộp thư. */
@@ -350,6 +353,7 @@ export class NotificationsService {
           title: text.title,
           body: text.body ?? null,
           important: def.mandatory || input.type === 'task.deadline_reminder',
+          pushKey: pushKeyFor(input.type, params),
         });
         values.push(
           r.userId,

@@ -28,7 +28,37 @@ vi.mock('@/lib/push/push-support', async (orig) => ({
 }));
 
 const DEV = { id: 3, deviceLabel: 'Chrome · Windows', platform: 'windows', isActive: true, createdAt: '2026-12-01T00:00:00Z', lastSeenAt: '2026-12-04T01:00:00Z', lastSuccessAt: null };
-const cfg = (o: Partial<PushConfig> = {}): PushConfig => ({ available: true, vapidPublicKey: 'PUB', settings: { enabled: true }, devices: [], ...o });
+const SETTINGS = {
+  enabled: true,
+  contentMode: 'detailed' as const,
+  disabledKeys: [] as string[],
+  quietEnabled: false,
+  quietStart: '22:00',
+  quietEnd: '07:00',
+  quietDays: [] as number[],
+  quietAllowManual: false,
+  timezone: 'Asia/Ho_Chi_Minh',
+  catchupMode: 'summary' as const,
+  quietUntil: null,
+};
+const MODULES: PushConfig['modules'] = [
+  {
+    key: 'task',
+    label: 'Công việc định kỳ',
+    groups: [
+      { label: 'Trạng thái', keys: [{ key: 'task.status_changed', label: 'Đổi trạng thái' }] },
+      {
+        label: 'Checklist',
+        keys: [
+          { key: 'task.checklist.added', label: 'Thêm mục checklist' },
+          { key: 'task.checklist.checked', label: 'Tick mục checklist' },
+        ],
+      },
+    ],
+  },
+  { key: 'manual', label: 'Thông báo từ quản lý', warnOff: 'Bạn có thể bỏ lỡ thông báo quan trọng', groups: [{ label: 'Thông báo', keys: [{ key: 'manual.broadcast', label: 'Thông báo quản lý' }] }] },
+];
+const cfg = (o: Partial<PushConfig> = {}): PushConfig => ({ available: true, vapidPublicKey: 'PUB', settings: SETTINGS, devices: [], modules: MODULES, ...o });
 
 function renderIt() {
   return render(
@@ -94,12 +124,54 @@ describe('Cài đặt > Thông báo đẩy', () => {
 
   it('công tắc tổng + bật/tắt riêng 1 thiết bị', async () => {
     api.getConfig.mockResolvedValue(cfg({ devices: [DEV] }));
-    api.updateSettings.mockResolvedValue({ enabled: false });
+    api.updateSettings.mockResolvedValue({ ...SETTINGS, enabled: false });
     api.update.mockResolvedValue({ ...DEV, isActive: false });
     renderIt();
     fireEvent.click(await screen.findByRole('switch', { name: 'Nhận thông báo đẩy' }));
     await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ enabled: false }, expect.anything()));
     fireEvent.click(screen.getByRole('switch', { name: `Bật/tắt ${DEV.deviceLabel}` }));
     await waitFor(() => expect(api.update).toHaveBeenCalledWith(3, { isActive: false }));
+  });
+
+  it('Loại thông báo: bật/tắt chỉ đổi bản nháp; bấm Lưu mới gửi đúng phần thay đổi', async () => {
+    api.getConfig.mockResolvedValue(cfg());
+    api.updateSettings.mockImplementation(async (p) => ({ ...SETTINGS, ...p }));
+    renderIt();
+    fireEvent.click(await screen.findByText('Công việc định kỳ'));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Tick mục checklist' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Thông báo Thông báo từ quản lý' }));
+    expect(api.updateSettings).not.toHaveBeenCalled();
+    expect(screen.getByText(/thay đổi chưa lưu/).textContent).toContain('1');
+    fireEvent.click(screen.getByRole('button', { name: /Lưu/ }));
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith({ disabledKeys: ['task.checklist.checked', 'module:manual'] }),
+    );
+    expect(await screen.findByText('Đã lưu cài đặt thông báo đẩy')).toBeTruthy();
+  });
+
+  it('Huỷ bản nháp -> về như đã lưu; bật lại về như cũ -> không còn thay đổi', async () => {
+    api.getConfig.mockResolvedValue(cfg());
+    renderIt();
+    const sw = await screen.findByRole('switch', { name: 'Thông báo Công việc định kỳ' });
+    fireEvent.click(sw);
+    expect(screen.getByText(/thay đổi chưa lưu/)).toBeTruthy();
+    fireEvent.click(sw);
+    expect(screen.queryByText(/thay đổi chưa lưu/)).toBeNull();
+    fireEvent.click(sw);
+    fireEvent.click(screen.getByRole('button', { name: 'Huỷ' }));
+    expect(screen.queryByText(/thay đổi chưa lưu/)).toBeNull();
+    expect((screen.getByRole('switch', { name: 'Thông báo Công việc định kỳ' }) as HTMLButtonElement).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('Giờ yên lặng: bật + chọn gửi bù -> lưu; đang yên lặng -> hiện đến mấy giờ', async () => {
+    api.getConfig.mockResolvedValue(cfg({ settings: { ...SETTINGS, quietEnabled: true, quietUntil: '2026-12-05T00:00:00.000Z' } }));
+    api.updateSettings.mockImplementation(async (p) => ({ ...SETTINGS, quietEnabled: true, ...p }));
+    renderIt();
+    expect(await screen.findByText(/Đang trong giờ yên lặng/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Từng thông báo (tối đa 10)'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Vẫn đẩy thông báo từ quản lý' }));
+    fireEvent.click(screen.getByLabelText('T2'));
+    fireEvent.click(screen.getByRole('button', { name: /Lưu/ }));
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ catchupMode: 'each', quietAllowManual: true, quietDays: [1] }));
   });
 });

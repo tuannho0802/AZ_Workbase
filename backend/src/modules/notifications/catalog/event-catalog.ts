@@ -633,6 +633,8 @@ const PARAM_ALLOWLIST = new Set([
   'senderName',
   'actorName',
   'entityName',
+  // Thông báo đẩy: khoá con của sự kiện gộp (vd checklist tick / bỏ tick / thêm / sửa / xoá) - PLAN_PUSH mục 5
+  'pushKey',
   // Fanpage nhắc việc: số ngày im lặng / tiến độ tuần (chỉ số, không PII)
   'days',
   'weekCount',

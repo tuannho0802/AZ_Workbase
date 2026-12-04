@@ -191,6 +191,7 @@ export class NotificationBroadcastsService {
             entityId: null,
             title: `${senderName}: ${dto.title}`,
             important: true,
+            pushKey: 'manual.broadcast',
           })),
       );
       try {

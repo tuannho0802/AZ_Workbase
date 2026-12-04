@@ -69,6 +69,13 @@ export function scanSource(text) {
   return out;
 }
 
+/**
+ * File KHÔNG phải giao diện (metadata cho hệ điều hành / trình duyệt) - màu trong đó không hiển thị trên trang nên không
+ * liên quan Dark mode. Chỉ thêm vào đây khi chắc chắn file không render UI.
+ *   - app/manifest.ts: `theme_color` / `background_color` của Web App Manifest (thanh trạng thái khi cài app, PLAN_PUSH GĐ 0).
+ */
+export const NON_UI_FILES = new Set(['app/manifest.ts']);
+
 function walk(dir, acc) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -84,6 +91,7 @@ export function scanProject(root = FRONTEND_SRC) {
   const files = [];
   for (const d of SCAN_DIRS) {
     for (const f of walk(path.join(root, d), [])) {
+      if (NON_UI_FILES.has(path.relative(root, f).split(path.sep).join('/'))) continue;
       const c = scanSource(fs.readFileSync(f, 'utf8'));
       const sum = c.lightBg + c.darkText + c.lightBorder;
       if (!sum) continue;

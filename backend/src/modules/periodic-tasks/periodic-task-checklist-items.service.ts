@@ -1,3 +1,4 @@
+import type { ChecklistPushKey } from '../notifications/catalog/push-catalog';
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -48,7 +49,13 @@ export class PeriodicTaskChecklistItemsService {
    * spam nhiều dòng. Gọi cho `create()`/`update()`/`remove()` - CỐ Ý KHÔNG
    * gọi cho `reorder()` (PLAN: "checklist_items_reordered im lặng").
    */
-  private emitChecklistChanged(taskId: number, task: PeriodicTask, actorId: number): void {
+  private emitChecklistChanged(
+    taskId: number,
+    task: PeriodicTask,
+    actorId: number,
+    // Thông báo đẩy: khoá con để người dùng bật/tắt riêng (thêm / sửa / xoá / tick / bỏ tick) - trong app vẫn gộp 1 dòng.
+    pushKey: ChecklistPushKey,
+  ): void {
     void this.tasksService.notifyTaskSafely('checklist_changed', async () => {
       const secondaryAssigneeIds = await this.tasksService.getSecondaryAssigneeIds(taskId);
       this.tasksService.emitTaskNotification({
@@ -56,6 +63,7 @@ export class PeriodicTaskChecklistItemsService {
         actorId,
         entity: { type: 'periodic_task', id: taskId },
         entityName: task.title,
+        params: { pushKey },
         recipients: {
           task: { primaryAssigneeId: task.primaryAssigneeId, secondaryAssigneeIds },
         },
@@ -212,7 +220,7 @@ export class PeriodicTaskChecklistItemsService {
       content: created.content,
     });
 
-    this.emitChecklistChanged(taskId, task, user.id);
+    this.emitChecklistChanged(taskId, task, user.id, 'task.checklist.added');
 
     // Trả item vừa tạo + tổng mới (FE nhảy tới trang cuối để thấy item vừa thêm) -
     // KHÔNG trả lại cả danh sách.
@@ -299,7 +307,12 @@ export class PeriodicTaskChecklistItemsService {
       );
     }
 
-    this.emitChecklistChanged(taskId, task, user.id);
+    this.emitChecklistChanged(
+      taskId,
+      task,
+      user.id,
+      isDoneToggled ? (item.isDone ? 'task.checklist.checked' : 'task.checklist.unchecked') : 'task.checklist.updated',
+    );
 
     // [PERF] Trả kèm tiến độ để FE ghi vào cache list thay vì refetch cả `GET /periodic-tasks`.
     // - `statusChanged`: Guard đã đổi status Task -> dòng list đổi nhiều hơn nhãn, FE refetch đầy đủ.
@@ -330,7 +343,7 @@ export class PeriodicTaskChecklistItemsService {
       content: item.content,
     });
 
-    this.emitChecklistChanged(taskId, task, user.id);
+    this.emitChecklistChanged(taskId, task, user.id, 'task.checklist.removed');
 
     // [PERF] như `update()`: trả tiến độ mới để FE ghi cache, không refetch list.
     const { checklistProgress } = await this.computeProgress(taskId, user, scope);

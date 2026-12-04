@@ -8,6 +8,14 @@ import { Repository } from 'typeorm';
 import { PushSubscription } from '../../database/entities/push-subscription.entity';
 import { PushSetting } from '../../database/entities/push-setting.entity';
 import { PushSender } from './push-sender';
+import { PushPermissions } from './push-permissions';
+import { effectiveSetting } from './push-dispatch.service';
+import { activeQuietWindow, isValidTimezone } from './push-quiet';
+import {
+  PushModuleDef,
+  sanitizeDisabledKeys,
+  visiblePushModules,
+} from '../notifications/catalog/push-catalog';
 import {
   deviceInfoFromUserAgent,
   hashEndpoint,
@@ -33,12 +41,29 @@ export interface PushDeviceView {
   lastSuccessAt: Date | null;
 }
 
+export interface PushSettingsView {
+  enabled: boolean;
+  contentMode: 'detailed' | 'compact';
+  disabledKeys: string[];
+  quietEnabled: boolean;
+  quietStart: string;
+  quietEnd: string;
+  quietDays: number[];
+  quietAllowManual: boolean;
+  timezone: string;
+  catchupMode: 'summary' | 'each' | 'off';
+  /** Đang trong giờ yên lặng thì tới lúc nào (ISO) - null = không. */
+  quietUntil: string | null;
+}
+
 export interface PushConfigView {
   /** Máy chủ đã cấu hình VAPID chưa - chưa thì FE ẩn tính năng. */
   available: boolean;
   vapidPublicKey: string | null;
-  settings: { enabled: boolean };
+  settings: PushSettingsView;
   devices: PushDeviceView[];
+  /** Module + nhóm + khoá đẩy người này được thấy (theo quyền). */
+  modules: Omit<PushModuleDef, 'permission'>[];
 }
 
 const view = (s: PushSubscription): PushDeviceView => ({
@@ -63,18 +88,27 @@ export class PushSubscriptionsService {
     @InjectRepository(PushSetting)
     private readonly settingRepo: Repository<PushSetting>,
     private readonly sender: PushSender,
+    private readonly perms: PushPermissions,
   ) {}
 
   async getConfig(userId: number): Promise<PushConfigView> {
-    const [settings, devices] = await Promise.all([
+    const [settings, devices, can] = await Promise.all([
       this.getSettings(userId),
       this.listDevices(userId),
+      this.perms.checkerFor(userId),
     ]);
+    const modules = visiblePushModules(can).map((m) => ({
+      key: m.key,
+      label: m.label,
+      warnOff: m.warnOff,
+      groups: m.groups,
+    }));
     return {
       available: this.sender.isConfigured(),
       vapidPublicKey: this.sender.getPublicKey(),
       settings,
       devices,
+      modules,
     };
   }
 
@@ -86,19 +120,70 @@ export class PushSubscriptionsService {
     return rows.map(view);
   }
 
-  async getSettings(userId: number): Promise<{ enabled: boolean }> {
-    const s = await this.settingRepo.findOne({ where: { userId } });
-    return { enabled: s?.enabled ?? true };
+  async getSettings(
+    userId: number,
+    nowMs = Date.now(),
+  ): Promise<PushSettingsView> {
+    const st = effectiveSetting(
+      userId,
+      await this.settingRepo.findOne({ where: { userId } }),
+    );
+    const w = st.quietEnabled ? activeQuietWindow(st, nowMs) : null;
+    return {
+      enabled: st.enabled,
+      contentMode: st.contentMode === 'compact' ? 'compact' : 'detailed',
+      disabledKeys: st.disabledKeys ?? [],
+      quietEnabled: st.quietEnabled,
+      quietStart: st.quietStart,
+      quietEnd: st.quietEnd,
+      quietDays: st.quietDays ?? [],
+      quietAllowManual: st.quietAllowManual,
+      timezone: st.timezone,
+      catchupMode: (['summary', 'each', 'off'].includes(st.catchupMode)
+        ? st.catchupMode
+        : 'summary') as PushSettingsView['catchupMode'],
+      quietUntil: w ? new Date(w.end).toISOString() : null,
+    };
   }
 
+  /** Lưu cài đặt (chỉ trường được gửi). Khoá lạ bị bỏ; giờ bắt đầu = kết thúc / múi giờ sai -> 400. */
   async updateSettings(
     userId: number,
     dto: UpdatePushSettingsDto,
-  ): Promise<{ enabled: boolean }> {
-    if (dto.enabled !== undefined)
-      await this.settingRepo.upsert({ userId, enabled: dto.enabled }, [
-        'userId',
-      ]);
+  ): Promise<PushSettingsView> {
+    const patch: Partial<PushSetting> = {};
+    if (dto.enabled !== undefined) patch.enabled = dto.enabled;
+    if (dto.contentMode !== undefined) patch.contentMode = dto.contentMode;
+    if (dto.disabledKeys !== undefined)
+      patch.disabledKeys = sanitizeDisabledKeys(dto.disabledKeys);
+    if (dto.quietEnabled !== undefined) patch.quietEnabled = dto.quietEnabled;
+    if (dto.quietStart !== undefined) patch.quietStart = dto.quietStart;
+    if (dto.quietEnd !== undefined) patch.quietEnd = dto.quietEnd;
+    if (dto.quietDays !== undefined)
+      patch.quietDays = [...new Set(dto.quietDays)].sort((a, b) => a - b);
+    if (dto.quietAllowManual !== undefined)
+      patch.quietAllowManual = dto.quietAllowManual;
+    if (dto.catchupMode !== undefined) patch.catchupMode = dto.catchupMode;
+    if (dto.timezone !== undefined) {
+      if (!isValidTimezone(dto.timezone))
+        throw new BadRequestException('Múi giờ không hợp lệ');
+      patch.timezone = dto.timezone;
+    }
+    if (patch.quietStart !== undefined || patch.quietEnd !== undefined) {
+      const cur = await this.getSettings(userId);
+      if (
+        (patch.quietStart ?? cur.quietStart) ===
+        (patch.quietEnd ?? cur.quietEnd)
+      ) {
+        throw new BadRequestException(
+          'Giờ bắt đầu và kết thúc giờ yên lặng phải khác nhau',
+        );
+      }
+    }
+    // Vừa BẬT giờ yên lặng -> không gửi bù những khoảng yên lặng trước lúc bật.
+    if (patch.quietEnabled === true) patch.lastCatchupAt = new Date();
+    if (Object.keys(patch).length)
+      await this.settingRepo.upsert({ userId, ...patch }, ['userId']);
     return this.getSettings(userId);
   }
 

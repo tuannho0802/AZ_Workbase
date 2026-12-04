@@ -417,6 +417,32 @@ describe('PeriodicTaskChecklistItemsService', () => {
     });
   });
 
+  describe('thông báo đẩy: khoá con checklist (PLAN_PUSH GĐ 3)', () => {
+    const pushKeys = async (run: () => Promise<unknown>) => {
+      mockTasksService.notifyTaskSafely.mockImplementation((_k: string, fn: () => Promise<void>) => fn());
+      mockTasksService.emitTaskNotification.mockClear();
+      await run();
+      await new Promise((r) => setImmediate(r));
+      return mockTasksService.emitTaskNotification.mock.calls.map((c: any[]) => c[0].params?.pushKey);
+    };
+    afterEach(() => mockTasksService.notifyTaskSafely.mockReset());
+
+    it('tick / bỏ tick / sửa nội dung -> đúng khoá; trong app vẫn 1 sự kiện task.checklist_changed', async () => {
+      mockChecklistRepo.findOne.mockResolvedValue({ id: 5, taskId, content: 'A', isDone: false, position: 0 });
+      expect(await pushKeys(() => service.update(taskId, 5, { isDone: true }, employeeUser, 'own'))).toEqual(['task.checklist.checked']);
+      expect(mockTasksService.emitTaskNotification.mock.calls[0][0].type).toBe('task.checklist_changed');
+      mockChecklistRepo.findOne.mockResolvedValue({ id: 5, taskId, content: 'A', isDone: true, position: 0 });
+      expect(await pushKeys(() => service.update(taskId, 5, { isDone: false }, employeeUser, 'own'))).toEqual(['task.checklist.unchecked']);
+      mockChecklistRepo.findOne.mockResolvedValue({ id: 5, taskId, content: 'A', isDone: false, position: 0 });
+      expect(await pushKeys(() => service.update(taskId, 5, { content: 'B' }, employeeUser, 'own'))).toEqual(['task.checklist.updated']);
+    });
+
+    it('xoá -> task.checklist.removed', async () => {
+      mockChecklistRepo.findOne.mockResolvedValue({ id: 5, taskId, content: 'A', isDone: false, position: 0 });
+      expect(await pushKeys(() => service.remove(taskId, 5, employeeUser, 'own'))).toEqual(['task.checklist.removed']);
+    });
+  });
+
   describe('update - trả tiến độ để FE không refetch list', () => {
     const mkItem = (isDone = false) => ({ id: 5, taskId, content: 'A', isDone, position: 0 });
 

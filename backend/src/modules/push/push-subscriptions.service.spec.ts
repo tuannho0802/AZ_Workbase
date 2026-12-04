@@ -31,23 +31,28 @@ function setup(configured = true) {
     isConfigured: () => configured,
     getPublicKey: () => (configured ? 'PUB' : null),
   };
+  const perms = {
+    checkerFor: jest.fn(async () => (p: string) => p === 'customers.view'),
+  };
   const svc = new PushSubscriptionsService(
     subRepo as never,
     settingRepo as never,
     sender as never,
+    perms as never,
   );
   return { svc, subRepo, settingRepo };
 }
 
 describe('PushSubscriptionsService', () => {
-  it('config: mặc định enabled, available theo VAPID', async () => {
+  it('config: mặc định + Module theo quyền (không lộ tên quyền)', async () => {
     const { svc } = setup(false);
-    await expect(svc.getConfig(1)).resolves.toEqual({
-      available: false,
-      vapidPublicKey: null,
-      settings: { enabled: true },
-      devices: [],
-    });
+    const c = await svc.getConfig(1);
+    expect(c).toEqual(expect.objectContaining({ available: false, vapidPublicKey: null, devices: [] }));
+    expect(c.settings).toEqual(
+      expect.objectContaining({ enabled: true, disabledKeys: [], quietEnabled: false, quietStart: '22:00', quietEnd: '07:00', catchupMode: 'summary', quietUntil: null }),
+    );
+    expect(c.modules.map((m) => m.key)).toEqual(['customer', 'manual']);
+    expect(c.modules[0]).not.toHaveProperty('permission');
   });
 
   it('register: chưa cấu hình VAPID -> 400', async () => {
@@ -183,5 +188,59 @@ describe('PushSubscriptionsService', () => {
       { userId: 5, enabled: false },
       ['userId'],
     );
+  });
+
+  it('updateSettings: lọc khoá lạ, sắp xếp thứ, bật giờ yên lặng thì đặt mốc gửi bù', async () => {
+    const { svc, settingRepo } = setup();
+    await svc.updateSettings(5, {
+      disabledKeys: ['task.locked', 'hack', 'module:task'],
+      quietEnabled: true,
+      quietStart: '21:30',
+      quietEnd: '06:00',
+      quietDays: [5, 1, 1],
+      timezone: 'Asia/Tokyo',
+      catchupMode: 'each',
+      quietAllowManual: true,
+    });
+    expect(settingRepo.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 5,
+        disabledKeys: ['task.locked', 'module:task'],
+        quietEnabled: true,
+        quietStart: '21:30',
+        quietEnd: '06:00',
+        quietDays: [1, 5],
+        timezone: 'Asia/Tokyo',
+        catchupMode: 'each',
+        quietAllowManual: true,
+        lastCatchupAt: expect.any(Date),
+      }),
+      ['userId'],
+    );
+  });
+
+  it('updateSettings: múi giờ sai / giờ bắt đầu = kết thúc -> 400', async () => {
+    const { svc, settingRepo } = setup();
+    await expect(svc.updateSettings(5, { timezone: 'Mars/Base' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(svc.updateSettings(5, { quietStart: '07:00' })).rejects.toBeInstanceOf(BadRequestException); // kết thúc mặc định 07:00
+    expect(settingRepo.upsert).not.toHaveBeenCalled();
+  });
+
+  it('getSettings: đang trong giờ yên lặng -> quietUntil; JSON dạng chuỗi', async () => {
+    const { svc, settingRepo } = setup();
+    settingRepo.findOne.mockResolvedValue({
+      userId: 5,
+      enabled: true,
+      quietEnabled: true,
+      quietStart: '22:00',
+      quietEnd: '07:00',
+      timezone: 'Asia/Ho_Chi_Minh',
+      quietDays: '[]',
+      disabledKeys: '["task.locked"]',
+    });
+    const r = await svc.getSettings(5, Date.parse('2026-12-04T23:00:00+07:00'));
+    expect(r.quietUntil).toBe(new Date(Date.parse('2026-12-05T07:00:00+07:00')).toISOString());
+    expect(r.quietDays).toEqual([]);
+    expect(r.disabledKeys).toEqual(['task.locked']);
   });
 });

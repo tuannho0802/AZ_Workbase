@@ -26,25 +26,38 @@ function setup({
   settings = [] as unknown[],
   configured = true,
   result = { ok: true } as unknown,
+  can = ((_uid: number, _perm: string) => true) as (uid: number, perm: string) => boolean,
+  notifications: notifRows = [] as unknown[],
+  claim = 1,
 } = {}) {
+  const qb = {
+    update: jest.fn().mockReturnThis(),
+    set: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    execute: jest.fn().mockResolvedValue({ affected: claim }),
+  };
   const subRepo = {
     find: jest.fn().mockResolvedValue(subs),
     update: jest.fn(),
     delete: jest.fn(),
   };
-  const settingRepo = { find: jest.fn().mockResolvedValue(settings) };
-  const sender = {
-    isConfigured: () => configured,
-    send: jest.fn().mockResolvedValue(result),
-  };
+  const settingRepo = { find: jest.fn().mockResolvedValue(settings), createQueryBuilder: jest.fn(() => qb) };
+  const notificationRepo = { find: jest.fn().mockResolvedValue(notifRows) };
+  const sender = { isConfigured: () => configured, send: jest.fn().mockResolvedValue(result) };
   const notifications = { registerDeliveryListener: jest.fn() };
+  const perms = {
+    checkersFor: jest.fn(async (ids: number[]) => new Map(ids.map((id) => [id, (p: string) => can(id, p)]))),
+  };
   const svc = new PushDispatchService(
     subRepo as never,
     settingRepo as never,
+    notificationRepo as never,
     sender as never,
     notifications as never,
+    perms as never,
   );
-  return { svc, subRepo, settingRepo, sender, notifications };
+  return { svc, subRepo, settingRepo, notificationRepo, sender, notifications, perms, qb };
 }
 
 describe('PushDispatchService', () => {
@@ -148,5 +161,131 @@ describe('PushDispatchService', () => {
     expect(subRepo.find).toHaveBeenLastCalledWith({
       where: { id: 9, userId: 2 },
     });
+  });
+});
+
+const VN = (iso: string) => Date.parse(`${iso}+07:00`);
+const quiet = (userId: number, extra = {}) => ({
+  userId,
+  enabled: true,
+  contentMode: 'detailed',
+  disabledKeys: [],
+  quietEnabled: true,
+  quietStart: '22:00',
+  quietEnd: '07:00',
+  quietDays: null,
+  quietAllowManual: false,
+  timezone: 'Asia/Ho_Chi_Minh',
+  catchupMode: 'summary',
+  lastCatchupAt: null,
+  ...extra,
+});
+
+describe('PushDispatchService - GĐ 3 (loại theo Module)', () => {
+  it('khoá đang tắt / cả Module tắt -> không đẩy', async () => {
+    const { svc, sender } = setup({
+      subs: [sub(1, 1), sub(2, 2)],
+      settings: [
+        { userId: 1, enabled: true, disabledKeys: ['task.assigned', 'task.locked'] },
+        { userId: 2, enabled: true, disabledKeys: '["module:task"]' }, // MariaDB trả JSON dạng chuỗi
+      ],
+    });
+    await svc.dispatch([item(1, { eventType: 'task.locked' }), item(2, { eventType: 'task.locked' })]);
+    expect(sender.send).not.toHaveBeenCalled();
+    await svc.dispatch([item(1, { eventType: 'task.status_changed' })]);
+    expect(sender.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('checklist: tắt riêng "Tick" vẫn nhận "Thêm"', async () => {
+    const { svc, sender } = setup({ subs: [sub(1, 1)], settings: [{ userId: 1, enabled: true, disabledKeys: ['task.checklist.checked'] }] });
+    await svc.dispatch([item(1, { eventType: 'task.checklist_changed', pushKey: 'task.checklist.checked' })]);
+    expect(sender.send).not.toHaveBeenCalled();
+    await svc.dispatch([item(1, { eventType: 'task.checklist_changed', pushKey: 'task.checklist.added' })]);
+    expect(sender.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('mất quyền xem Module -> không đẩy; thông báo từ quản lý không cần quyền', async () => {
+    const { svc, sender } = setup({ subs: [sub(1, 1)], can: () => false });
+    await svc.dispatch([item(1), item(1, { eventType: 'customer.updated', category: 'customer', entityType: 'customer' })]);
+    expect(sender.send).not.toHaveBeenCalled();
+    await svc.dispatch([item(1, { eventType: 'manual.broadcast', category: 'manual', entityType: null, entityId: null })]);
+    expect(sender.send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PushDispatchService - GĐ 4 (giờ yên lặng + gửi bù)', () => {
+  it('đang giờ yên lặng -> giữ lại (không đẩy, không gửi bù)', async () => {
+    const { svc, sender, notificationRepo } = setup({ subs: [sub(1, 1)], settings: [quiet(1)] });
+    await svc.dispatch([item(1)], VN('2026-12-04T23:00:00'));
+    expect(sender.send).not.toHaveBeenCalled();
+    expect(notificationRepo.find).not.toHaveBeenCalled();
+  });
+
+  it('giờ yên lặng + cho phép thông báo từ quản lý -> vẫn đẩy broadcast, còn lại giữ', async () => {
+    const { svc, sender } = setup({ subs: [sub(1, 1)], settings: [quiet(1, { quietAllowManual: true })] });
+    await svc.dispatch(
+      [item(1), item(1, { eventType: 'manual.broadcast', category: 'manual', entityType: null, entityId: null, title: 'Sếp: Họp' })],
+      VN('2026-12-04T23:00:00'),
+    );
+    expect(sender.send).toHaveBeenCalledTimes(1);
+    expect(sender.send.mock.calls[0][1].body).toBe('Sếp: Họp');
+  });
+
+  it('thông báo đầu tiên sau giờ yên lặng -> gửi bù (tóm tắt) TRƯỚC rồi mới đẩy thông báo mới', async () => {
+    const rows = [
+      { eventType: 'task.updated', category: 'task', entityType: 'periodic_task', entityId: 3, title: 'A', params: null, occurrences: 1 },
+      { eventType: 'customer.updated', category: 'customer', entityType: 'customer', entityId: 4, title: 'B', params: null, occurrences: 1 },
+      { eventType: 'task.locked', category: 'task', entityType: 'periodic_task', entityId: 5, title: 'C (đang tắt)', params: null, occurrences: 1 },
+    ];
+    const { svc, sender, qb, notificationRepo } = setup({
+      subs: [sub(1, 1)],
+      settings: [quiet(1, { disabledKeys: ['task.locked'] })],
+      notifications: rows,
+    });
+    await svc.dispatch([item(1, { title: 'Mới' })], VN('2026-12-05T08:00:00'));
+    expect(qb.execute).toHaveBeenCalled();
+    expect(notificationRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ recipientId: 1, isRead: false }) }));
+    const bodies = sender.send.mock.calls.map((c) => c[1].body);
+    expect(bodies).toEqual(['Trong giờ yên lặng bạn có 2 thông báo mới: Công việc 1 · Khách hàng 1', 'Mới']);
+  });
+
+  it('đã gửi bù khoảng này rồi -> không gửi lại', async () => {
+    const { svc, sender, qb } = setup({
+      subs: [sub(1, 1)],
+      settings: [quiet(1, { lastCatchupAt: new Date(VN('2026-12-05T07:10:00')) })],
+    });
+    await svc.dispatch([item(1, { title: 'Mới' })], VN('2026-12-05T08:00:00'));
+    expect(qb.execute).not.toHaveBeenCalled();
+    expect(sender.send.mock.calls.map((c) => c[1].body)).toEqual(['Mới']);
+  });
+
+  it('runCatchupDue: chỉ người đến hạn; tiến trình khác đã giành lượt -> không gửi', async () => {
+    const rows = [{ eventType: 'task.updated', category: 'task', entityType: 'periodic_task', entityId: 3, title: 'A', params: null, occurrences: 1 }];
+    const a = setup({ subs: [sub(1, 1)], settings: [quiet(1), quiet(2, { quietEnd: '09:00' })], notifications: rows });
+    await expect(a.svc.runCatchupDue(VN('2026-12-05T07:20:00'))).resolves.toEqual({ checked: 2, sent: 1 });
+    expect(a.perms.checkersFor).toHaveBeenCalledWith([1]); // người 2 còn đang yên lặng
+    const b = setup({ subs: [sub(1, 1)], settings: [quiet(1)], notifications: rows, claim: 0 });
+    await expect(b.svc.runCatchupDue(VN('2026-12-05T07:20:00'))).resolves.toEqual({ checked: 1, sent: 0 });
+    expect(b.sender.send).not.toHaveBeenCalled();
+  });
+
+  it('gửi bù kiểu "off" -> chỉ đánh dấu, không gửi; không có gì chưa đọc -> không gửi', async () => {
+    const a = setup({ subs: [sub(1, 1)], settings: [quiet(1, { catchupMode: 'off' })] });
+    await a.svc.runCatchupDue(VN('2026-12-05T07:20:00'));
+    expect(a.qb.execute).toHaveBeenCalled();
+    expect(a.notificationRepo.find).not.toHaveBeenCalled();
+    const b = setup({ subs: [sub(1, 1)], settings: [quiet(1)] });
+    await b.svc.runCatchupDue(VN('2026-12-05T07:20:00'));
+    expect(b.sender.send).not.toHaveBeenCalled();
+  });
+
+  it('gửi bù checklist gộp nhiều lần: còn khoá checklist nào bật là tính', async () => {
+    const rows = [
+      { eventType: 'task.checklist_changed', category: 'task', entityType: 'periodic_task', entityId: 3, title: 'X', params: '{"pushKey":"task.checklist.checked"}', occurrences: 1 },
+      { eventType: 'task.checklist_changed', category: 'task', entityType: 'periodic_task', entityId: 4, title: 'Y', params: { pushKey: 'task.checklist.checked' }, occurrences: 3 },
+    ];
+    const { svc, sender } = setup({ subs: [sub(1, 1)], settings: [quiet(1, { disabledKeys: ['task.checklist.checked'] })], notifications: rows });
+    await svc.runCatchupDue(VN('2026-12-05T07:20:00'));
+    expect(sender.send.mock.calls[0][1].body).toBe('Trong giờ yên lặng bạn có 1 thông báo mới: Công việc 1');
   });
 });

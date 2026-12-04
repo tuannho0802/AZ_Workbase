@@ -7,10 +7,17 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { Between, In, IsNull, Repository } from 'typeorm';
 import { PushSubscription } from '../../database/entities/push-subscription.entity';
 import { PushSetting } from '../../database/entities/push-setting.entity';
+import { Notification } from '../../database/entities/notification.entity';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  isPushAllowed,
+  moduleOfEvent,
+  pushKeyFor,
+  PUSH_MODULES,
+} from '../notifications/catalog/push-catalog';
 import { PushSender } from './push-sender';
 import {
   buildPushPayload,
@@ -19,6 +26,9 @@ import {
   PushPayload,
   pushTopic,
 } from './push-payload';
+import { PermissionChecker, PushPermissions } from './push-permissions';
+import { activeQuietWindow, catchupDueWindow, QuietWindow } from './push-quiet';
+import { buildCatchupPayloads, CatchupMode } from './push-catchup';
 
 /** Lỗi liên tiếp quá ngưỡng -> coi thiết bị đã chết, xoá. */
 export const PUSH_FAIL_LIMIT = 10;
@@ -26,6 +36,12 @@ export const PUSH_FAIL_LIMIT = 10;
 const CONCURRENCY = 10;
 /** Gửi thử: tối đa 5 lần / 10 phút / người. */
 const TEST_LIMIT = { max: 5, windowMs: 10 * 60 * 1000 };
+/** Gửi bù: tối đa ngần này thông báo chưa đọc được xét / người. */
+const CATCHUP_SCAN_LIMIT = 300;
+
+const PERMISSION_OF_MODULE = new Map(
+  PUSH_MODULES.map((m) => [m.key, m.permission]),
+);
 
 async function runPool<T>(
   items: T[],
@@ -45,10 +61,77 @@ async function runPool<T>(
   await Promise.all(workers);
 }
 
+/** Cài đặt mặc định khi người dùng chưa từng lưu (chưa có dòng `push_settings`). */
+type EffectiveSetting = Pick<
+  PushSetting,
+  | 'userId'
+  | 'enabled'
+  | 'contentMode'
+  | 'disabledKeys'
+  | 'quietEnabled'
+  | 'quietStart'
+  | 'quietEnd'
+  | 'quietDays'
+  | 'quietAllowManual'
+  | 'timezone'
+  | 'catchupMode'
+  | 'lastCatchupAt'
+>;
+
+const parseJsonArray = <T>(v: unknown): T[] | null => {
+  if (Array.isArray(v)) return v as T[];
+  if (typeof v === 'string') {
+    try {
+      const p: unknown = JSON.parse(v);
+      return Array.isArray(p) ? (p as T[]) : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
+/** MariaDB có thể trả JSON dạng chuỗi -> chuẩn hoá. */
+export function effectiveSetting(
+  userId: number,
+  s?: PushSetting | null,
+): EffectiveSetting {
+  return {
+    userId,
+    enabled: s?.enabled ?? true,
+    contentMode: s?.contentMode === 'compact' ? 'compact' : 'detailed',
+    disabledKeys: parseJsonArray<string>(s?.disabledKeys) ?? [],
+    quietEnabled: !!s?.quietEnabled,
+    quietStart: s?.quietStart ?? '22:00',
+    quietEnd: s?.quietEnd ?? '07:00',
+    quietDays: parseJsonArray<number>(s?.quietDays),
+    quietAllowManual: !!s?.quietAllowManual,
+    timezone: s?.timezone ?? 'Asia/Ho_Chi_Minh',
+    catchupMode: s?.catchupMode ?? 'summary',
+    lastCatchupAt: s?.lastCatchupAt ?? null,
+  };
+}
+
+/** Người này được đẩy thông báo này không (khoá + quyền Module). Không xét giờ yên lặng. */
+export function passesFilters(
+  st: EffectiveSetting,
+  n: Pick<DeliveredNotification, 'eventType' | 'pushKey'>,
+  can: PermissionChecker,
+): boolean {
+  if (!st.enabled) return false;
+  const key = n.pushKey !== undefined ? n.pushKey : pushKeyFor(n.eventType);
+  if (!isPushAllowed(st.disabledKeys, n.eventType, key)) return false;
+  const mod = moduleOfEvent(n.eventType);
+  const perm = mod ? PERMISSION_OF_MODULE.get(mod) : null;
+  return !perm || can(perm);
+}
+
 /**
- * GỬI thông báo đẩy (PLAN_PUSH_NOTIFICATIONS mục 6): đăng ký làm "kênh giao thêm" của `NotificationsService` lúc khởi
- * động -> mọi thông báo vừa vào hộp thư (tự động + thủ công) được đẩy tới thiết bị đang bật của người nhận.
- * Không ai có thiết bị -> 1 query rồi thoát. 404/410 -> xoá thiết bị; lỗi khác -> tăng `fail_count` (≥ 10 -> xoá).
+ * GỬI thông báo đẩy (PLAN_PUSH_NOTIFICATIONS mục 6-7): đăng ký làm "kênh giao thêm" của `NotificationsService` ->
+ * mọi thông báo vừa vào hộp thư (tự động + thủ công) được đẩy tới thiết bị đang bật của người nhận, sau khi lọc:
+ * công tắc tổng -> khoá đang bật -> còn quyền xem Module -> KHÔNG trong giờ yên lặng (trừ "thông báo từ quản lý" nếu
+ * người dùng cho phép). Thông báo bị giữ do giờ yên lặng vẫn nằm trong hộp thư và được GỬI BÙ khi hết giờ.
+ * 404/410 -> xoá thiết bị; lỗi khác -> tăng `fail_count` (≥ 10 -> xoá).
  */
 @Injectable()
 export class PushDispatchService implements OnModuleInit {
@@ -60,8 +143,11 @@ export class PushDispatchService implements OnModuleInit {
     private readonly subRepo: Repository<PushSubscription>,
     @InjectRepository(PushSetting)
     private readonly settingRepo: Repository<PushSetting>,
+    @InjectRepository(Notification)
+    private readonly notificationRepo: Repository<Notification>,
     private readonly sender: PushSender,
     private readonly notifications: NotificationsService,
+    private readonly perms: PushPermissions,
   ) {}
 
   onModuleInit() {
@@ -70,7 +156,10 @@ export class PushDispatchService implements OnModuleInit {
     );
   }
 
-  async dispatch(items: DeliveredNotification[]): Promise<void> {
+  async dispatch(
+    items: DeliveredNotification[],
+    nowMs = Date.now(),
+  ): Promise<void> {
     if (!items.length || !this.sender.isConfigured()) return;
     const userIds = [...new Set(items.map((i) => i.userId))];
     const subs = await this.subRepo.find({
@@ -78,30 +167,207 @@ export class PushDispatchService implements OnModuleInit {
     });
     if (!subs.length) return;
     const owners = [...new Set(subs.map((s) => s.userId))];
-    const settings = await this.settingRepo.find({
-      where: { userId: In(owners) },
-    });
-    const settingOf = new Map(settings.map((s) => [s.userId, s]));
+    const [settings, checkers] = await Promise.all([
+      this.settingRepo.find({ where: { userId: In(owners) } }),
+      this.perms.checkersFor(owners),
+    ]);
+    const settingOf = new Map(
+      owners.map((id) => [
+        id,
+        effectiveSetting(
+          id,
+          settings.find((s) => s.userId === id),
+        ),
+      ]),
+    );
+    const subsOf = new Map<number, PushSubscription[]>();
+    for (const s of subs)
+      subsOf.set(s.userId, [...(subsOf.get(s.userId) ?? []), s]);
 
     const jobs: {
       sub: PushSubscription;
       payload: PushPayload;
-      item: DeliveredNotification;
+      urgency: 'high' | 'normal';
+      topic?: string;
     }[] = [];
+    const catchupUsers = new Set<number>();
     for (const item of items) {
       const st = settingOf.get(item.userId);
-      if (st && !st.enabled) continue; // công tắc tổng TẮT
-      const mode: PushContentMode =
-        st?.contentMode === 'compact' ? 'compact' : 'detailed';
-      const payload = buildPushPayload(item, mode);
-      for (const sub of subs)
-        if (sub.userId === item.userId) jobs.push({ sub, payload, item });
+      const userSubs = subsOf.get(item.userId);
+      if (!st || !userSubs) continue;
+      if (!passesFilters(st, item, checkers.get(item.userId) ?? (() => false)))
+        continue;
+      if (st.quietEnabled) {
+        const allowManual =
+          st.quietAllowManual && item.eventType === 'manual.broadcast';
+        if (activeQuietWindow(st, nowMs) && !allowManual) continue; // giữ lại - gửi bù khi hết giờ yên lặng
+        catchupUsers.add(item.userId);
+      }
+      const payload = buildPushPayload(item, st.contentMode as PushContentMode);
+      for (const sub of userSubs)
+        jobs.push({
+          sub,
+          payload,
+          urgency: item.important ? 'high' : 'normal',
+          topic: pushTopic(payload.tag),
+        });
     }
-    await runPool(jobs, CONCURRENCY, async ({ sub, payload, item }) => {
-      await this.sendOne(sub, payload, {
-        urgency: item.important ? 'high' : 'normal',
-        topic: pushTopic(payload.tag),
-      });
+
+    // Có thông báo mới sau giờ yên lặng mà chưa gửi bù (ping cron chưa tới) -> gửi bù TRƯỚC.
+    for (const uid of catchupUsers) {
+      const st = settingOf.get(uid)!;
+      if (activeQuietWindow(st, nowMs)) continue;
+      await this.catchUpUser(
+        st,
+        subsOf.get(uid) ?? [],
+        checkers.get(uid) ?? (() => false),
+        nowMs,
+      );
+    }
+
+    await runPool(
+      jobs,
+      CONCURRENCY,
+      async ({ sub, payload, urgency, topic }) => {
+        await this.sendOne(sub, payload, { urgency, topic });
+      },
+    );
+  }
+
+  /**
+   * Gửi bù cho mọi người vừa hết giờ yên lặng - gọi từ ping cron (`GET /api/push-cron/catch-up`). Idempotent:
+   * `last_catchup_at` được "giành" bằng UPDATE có điều kiện trước khi gửi -> 2 lần ping trùng không gửi 2 lần.
+   */
+  async runCatchupDue(
+    nowMs = Date.now(),
+  ): Promise<{ checked: number; sent: number }> {
+    if (!this.sender.isConfigured()) return { checked: 0, sent: 0 };
+    const rows = await this.settingRepo.find({
+      where: { quietEnabled: true, enabled: true },
+    });
+    const due = rows
+      .map((r) => effectiveSetting(r.userId, r))
+      .filter((st) => catchupDueWindow(st, nowMs));
+    if (!due.length) return { checked: rows.length, sent: 0 };
+    const ids = due.map((d) => d.userId);
+    const [subs, checkers] = await Promise.all([
+      this.subRepo.find({ where: { userId: In(ids), isActive: true } }),
+      this.perms.checkersFor(ids),
+    ]);
+    let sent = 0;
+    for (const st of due) {
+      const userSubs = subs.filter((s) => s.userId === st.userId);
+      sent += await this.catchUpUser(
+        st,
+        userSubs,
+        checkers.get(st.userId) ?? (() => false),
+        nowMs,
+      );
+    }
+    return { checked: rows.length, sent };
+  }
+
+  /** Gửi bù 1 người nếu đến hạn. Trả số thông báo đẩy đã gửi thành công. Không throw. */
+  private async catchUpUser(
+    st: EffectiveSetting,
+    subs: PushSubscription[],
+    can: PermissionChecker,
+    nowMs: number,
+  ): Promise<number> {
+    try {
+      const w = catchupDueWindow(st, nowMs);
+      if (!w || !(await this.claimCatchup(st.userId, w, nowMs))) return 0;
+      if (st.catchupMode === 'off' || !subs.length) return 0;
+      const items = await this.unreadInWindow(st.userId, w);
+      const allowed = items.filter((n) => passesFilters(st, n, can));
+      const payloads = buildCatchupPayloads(
+        st.userId,
+        allowed,
+        st.catchupMode as CatchupMode,
+        st.contentMode as PushContentMode,
+      );
+      let ok = 0;
+      for (const payload of payloads) {
+        for (const sub of subs)
+          if (await this.sendOne(sub, payload, { urgency: 'normal' })) ok++;
+      }
+      return ok;
+    } catch (error) {
+      this.logger.error(
+        `Gửi bù lỗi (user #${st.userId}): ${(error as Error)?.message}`,
+      );
+      return 0;
+    }
+  }
+
+  /** "Giành" lượt gửi bù: chỉ 1 tiến trình cập nhật được `last_catchup_at` cho khoảng yên lặng này. */
+  private async claimCatchup(
+    userId: number,
+    w: QuietWindow,
+    nowMs: number,
+  ): Promise<boolean> {
+    const res = await this.settingRepo
+      .createQueryBuilder()
+      .update(PushSetting)
+      .set({ lastCatchupAt: new Date(nowMs) })
+      .where('user_id = :userId', { userId })
+      .andWhere('(last_catchup_at IS NULL OR last_catchup_at < :end)', {
+        end: new Date(w.end),
+      })
+      .execute();
+    return (res.affected ?? 0) > 0;
+  }
+
+  /** Thông báo CHƯA ĐỌC (chưa ẩn) tạo trong khoảng yên lặng - mới nhất trước. */
+  private async unreadInWindow(
+    userId: number,
+    w: QuietWindow,
+  ): Promise<DeliveredNotification[]> {
+    const rows = await this.notificationRepo.find({
+      where: {
+        recipientId: userId,
+        isRead: false,
+        dismissedAt: IsNull(),
+        createdAt: Between(new Date(w.start), new Date(w.end)),
+      },
+      select: [
+        'id',
+        'eventType',
+        'category',
+        'entityType',
+        'entityId',
+        'title',
+        'params',
+        'occurrences',
+        'createdAt',
+      ],
+      order: { createdAt: 'DESC' },
+      take: CATCHUP_SCAN_LIMIT,
+    });
+    return rows.map((r) => {
+      let params: Record<string, unknown> | null = null;
+      if (r.params && typeof r.params === 'object') params = r.params;
+      else if (typeof r.params === 'string') {
+        try {
+          params = JSON.parse(r.params) as Record<string, unknown>;
+        } catch {
+          params = null;
+        }
+      }
+      // Checklist đã GỘP nhiều lần -> không rõ từng hành động -> xét theo "còn khoá checklist nào bật".
+      const pushKey =
+        r.eventType === 'task.checklist_changed' && r.occurrences > 1
+          ? null
+          : pushKeyFor(r.eventType, params);
+      return {
+        userId,
+        eventType: r.eventType,
+        category: r.category,
+        entityType: r.entityType,
+        entityId: r.entityId,
+        title: r.title,
+        pushKey,
+      };
     });
   }
 
@@ -140,7 +406,7 @@ export class PushDispatchService implements OnModuleInit {
     }
   }
 
-  /** Gửi thử tới 1 / mọi thiết bị đang bật của CHÍNH người gọi. */
+  /** Gửi thử tới 1 / mọi thiết bị đang bật của CHÍNH người gọi (bỏ qua giờ yên lặng - người dùng chủ động bấm). */
   async sendTest(
     userId: number,
     subscriptionId?: number,

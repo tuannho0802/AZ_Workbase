@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Empty, Popconfirm, Skeleton, Space, Switch, Tooltip, Typography, theme } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
@@ -11,12 +11,16 @@ import {
     DeleteOutlined,
     DesktopOutlined,
     MobileOutlined,
+    SaveOutlined,
     SendOutlined,
     StopOutlined,
     WindowsOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { MAX_PUSH_DEVICES, PUSH_CONFIG_QUERY_KEY, pushApi, type PushConfig, type PushDevice } from '@/lib/api/push.api';
+import { MAX_PUSH_DEVICES, PUSH_CONFIG_QUERY_KEY, pushApi, type PushConfig, type PushDevice, type PushSettingsPatch } from '@/lib/api/push.api';
+import { diffSettings } from '@/lib/push/push-prefs';
+import { PushTypesCard } from './PushTypesCard';
+import { PushQuietCard } from './PushQuietCard';
 import { deniedHelp, detectPushEnv, readPushEnv, type PushEnvState } from '@/lib/push/push-support';
 import { disablePushOnThisDevice, enablePushOnThisDevice, PushPermissionError, refreshThisDevice } from '@/lib/push/push-client';
 
@@ -77,6 +81,9 @@ export function PushSettings() {
     const [ua, setUa] = useState('');
     const [currentId, setCurrentId] = useState<number | null>(null);
     const [busy, setBusy] = useState<'enable' | 'disable' | 'test' | null>(null);
+    const [deviceTz, setDeviceTz] = useState<string | undefined>();
+    // Bản nháp "Loại thông báo" + "Giờ yên lặng": chỉ gửi request khi bấm Lưu (tránh spam khi bật/tắt liên tục).
+    const [draft, setDraft] = useState<PushSettingsPatch>({});
 
     // Đọc trạng thái thiết bị sau khi mount (tránh lệch SSR) + nhận diện "Thiết bị này" trong danh sách.
     useEffect(() => {
@@ -87,6 +94,11 @@ export function PushSettings() {
                 const input = readPushEnv();
                 setUa(input.userAgent);
                 setEnv(detectPushEnv(input));
+                try {
+                    setDeviceTz(Intl.DateTimeFormat().resolvedOptions().timeZone);
+                } catch {
+                    // trình duyệt cũ
+                }
                 return refreshThisDevice();
             })
             .then((d) => {
@@ -107,6 +119,23 @@ export function PushSettings() {
     }, [qc]);
 
     const invalidate = () => qc.invalidateQueries({ queryKey: PUSH_CONFIG_QUERY_KEY });
+
+    const saved = config.data?.settings;
+    const changes = useMemo(() => (saved ? diffSettings(saved, draft) : {}), [saved, draft]);
+    const changeCount = Object.keys(changes).length;
+    const view = saved ? { ...saved, ...draft } : undefined;
+    const patchDraft = (p: PushSettingsPatch) => setDraft((d) => ({ ...d, ...p }));
+    const invalidQuiet = !!view?.quietEnabled && view.quietStart === view.quietEnd;
+
+    const saveDraft = useMutation({
+        mutationFn: () => pushApi.updateSettings(changes),
+        onSuccess: (s) => {
+            qc.setQueryData<PushConfig>(PUSH_CONFIG_QUERY_KEY, (old) => (old ? { ...old, settings: s } : old));
+            setDraft({});
+            message.success('Đã lưu cài đặt thông báo đẩy');
+        },
+        onError: (e) => message.error(errMsg(e, 'Lưu thất bại')),
+    });
 
     const settings = useMutation({
         mutationFn: pushApi.updateSettings,
@@ -181,7 +210,7 @@ export function PushSettings() {
     if (config.isLoading || env === null) return <Skeleton active />;
     if (config.isError || !config.data) return <Alert type="error" showIcon title="Không tải được cài đặt thông báo đẩy" />;
 
-    const { available, settings: st, devices } = config.data;
+    const { available, settings: st, devices, modules } = config.data;
     if (!available) {
         return (
             <Alert
@@ -261,6 +290,17 @@ export function PushSettings() {
                     </div>
                 </Space>
             </Card>
+
+            {view && (
+                <>
+                    <div style={{ opacity: st.enabled ? 1 : 0.6 }}>
+                        <PushTypesCard modules={modules} disabledKeys={view.disabledKeys} onChange={(next) => patchDraft({ disabledKeys: next })} />
+                    </div>
+                    <div style={{ opacity: st.enabled ? 1 : 0.6 }}>
+                        <PushQuietCard value={view} deviceTimezone={deviceTz} onChange={patchDraft} />
+                    </div>
+                </>
+            )}
 
             <Card size="small" title={`Thiết bị đã bật (${devices.length}/${MAX_PUSH_DEVICES})`}>
                 {devices.length === 0 ? (
@@ -347,6 +387,39 @@ export function PushSettings() {
                     </div>
                 )}
             </Card>
+            {changeCount > 0 && (
+                <div
+                    role="region"
+                    aria-label="Lưu cài đặt thông báo đẩy"
+                    style={{
+                        position: 'sticky',
+                        bottom: 12,
+                        zIndex: 5,
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        padding: '10px 14px',
+                        borderRadius: token.borderRadiusLG,
+                        background: token.colorBgElevated,
+                        border: `1px solid ${token.colorPrimaryBorder}`,
+                        boxShadow: token.boxShadowSecondary,
+                    }}
+                >
+                    <Typography.Text>
+                        Có <b>{changeCount}</b> thay đổi chưa lưu
+                    </Typography.Text>
+                    <Space>
+                        <Button onClick={() => setDraft({})} disabled={saveDraft.isPending}>
+                            Huỷ
+                        </Button>
+                        <Button type="primary" icon={<SaveOutlined />} loading={saveDraft.isPending} disabled={invalidQuiet} onClick={() => saveDraft.mutate()}>
+                            Lưu
+                        </Button>
+                    </Space>
+                </div>
+            )}
         </Space>
     );
 }

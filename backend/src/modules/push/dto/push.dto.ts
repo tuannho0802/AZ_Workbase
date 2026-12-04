@@ -1,14 +1,20 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
+  Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
+import { HHMM } from '../push-quiet';
 
 export class PushKeysDto {
   @IsString()
@@ -60,12 +66,73 @@ export class UnsubscribeByEndpointDto {
   endpoint: string;
 }
 
-/** GĐ 1-2: công tắc tổng. Các cài đặt khác (loại, giờ yên lặng, nội dung) thêm ở GĐ 3-5. */
+/** Cài đặt đẩy (PUT /me/push/settings) - chỉ gửi trường cần đổi. */
 export class UpdatePushSettingsDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Công tắc tổng' })
   @IsOptional()
   @IsBoolean()
   enabled?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Khoá đẩy ĐANG TẮT (khoá sự kiện hoặc `module:<key>`) - khoá lạ bị bỏ qua',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  @MaxLength(60, { each: true })
+  disabledKeys?: string[];
+
+  @ApiPropertyOptional({ enum: ['detailed', 'compact'] })
+  @IsOptional()
+  @IsIn(['detailed', 'compact'])
+  contentMode?: 'detailed' | 'compact';
+
+  @ApiPropertyOptional({ description: 'Bật giờ yên lặng' })
+  @IsOptional()
+  @IsBoolean()
+  quietEnabled?: boolean;
+
+  @ApiPropertyOptional({ example: '22:00' })
+  @IsOptional()
+  @Matches(HHMM, { message: 'Giờ bắt đầu phải dạng HH:mm' })
+  quietStart?: string;
+
+  @ApiPropertyOptional({ example: '07:00' })
+  @IsOptional()
+  @Matches(HHMM, { message: 'Giờ kết thúc phải dạng HH:mm' })
+  quietEnd?: string;
+
+  @ApiPropertyOptional({
+    description: 'Các thứ áp dụng (0 = CN … 6 = T7); rỗng = mọi ngày',
+    type: [Number],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(7)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(6, { each: true })
+  quietDays?: number[];
+
+  @ApiPropertyOptional({
+    description: 'Vẫn đẩy thông báo từ quản lý trong giờ yên lặng',
+  })
+  @IsOptional()
+  @IsBoolean()
+  quietAllowManual?: boolean;
+
+  @ApiPropertyOptional({ example: 'Asia/Ho_Chi_Minh' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  timezone?: string;
+
+  @ApiPropertyOptional({ enum: ['summary', 'each', 'off'] })
+  @IsOptional()
+  @IsIn(['summary', 'each', 'off'])
+  catchupMode?: 'summary' | 'each' | 'off';
 }
 
 export class SendTestPushDto {

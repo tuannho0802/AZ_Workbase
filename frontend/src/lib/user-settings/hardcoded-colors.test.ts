@@ -6,7 +6,7 @@
  * Xem số liệu chi tiết: `node scripts/find-hardcoded-colors.mjs --files`.
  */
 import { describe, expect, it } from 'vitest';
-import { luminance, scanProject, scanSource } from '../../../scripts/find-hardcoded-colors.mjs';
+import { luminance, NON_UI_FILES, scanProject, scanSource } from '../../../scripts/find-hardcoded-colors.mjs';
 import { HEX_TO_TOKEN, tokenForHex } from './theme-tokens';
 import { themeText } from './themed-colors';
 
@@ -22,6 +22,13 @@ describe('màu ghi cứng (Dark mode) - bánh cóc', () => {
 
   it.each(Object.keys(BASELINE) as (keyof typeof BASELINE)[])('%s đã giảm thì phải hạ baseline cho khớp', (k) => {
     expect(totals[k], `Đã sửa bớt màu ghi cứng (${k}) - hạ BASELINE.${k} xuống ${totals[k]}`).toBe(BASELINE[k]);
+  });
+});
+
+describe('NON_UI_FILES', () => {
+  it('chỉ bỏ qua file metadata (manifest) - không có file giao diện nào trong danh sách', () => {
+    expect([...NON_UI_FILES]).toEqual(['app/manifest.ts']);
+    expect(scanProject().files.some((f) => NON_UI_FILES.has(f.file))).toBe(false);
   });
 });
 

@@ -344,7 +344,25 @@ Phụ thuộc: 0 → 1 → 2; 3, 4, 5 sau 2 (độc lập nhau). Mỗi GĐ 1 pat
   - Đăng xuất: gỡ thiết bị hiện tại trước khi huỷ phiên (tối đa 2.5s).
   - Test: BE 4 spec push + hook trong notifications/broadcasts; FE `push-support.test.ts`, `PushSettings.test.tsx`.
   - Chưa làm (để GĐ 3-5): chọn loại theo Module, giờ yên lặng + gửi bù, chế độ Tóm gọn/Chi tiết trên UI (BE đã đọc `content_mode`).
-- [ ] GĐ 3 - Chọn loại theo Module (+ Checklist chi tiết)
-- [ ] GĐ 4 - Giờ yên lặng + gửi bù
+- [x] GĐ 3 - Chọn loại theo Module (+ Checklist chi tiết) (2026-12-04)
+  - BE `notifications/catalog/push-catalog.ts`: 4 Module (Công việc định kỳ / Khách hàng / Fanpage / Thông báo từ quản lý) ->
+    nhóm -> khoá. Test HỢP ĐỒNG: mọi sự kiện trong `EVENT_CATALOG` phải có khoá. Sự kiện mới chưa phân loại -> theo tiền tố.
+  - Checklist: `emitChecklistChanged(..., pushKey)` truyền `params.pushKey` = `task.checklist.{added,updated,removed,checked,unchecked}`
+    (thêm `pushKey` vào `PARAM_ALLOWLIST`); trong app vẫn 1 sự kiện gộp `task.checklist_changed`.
+  - Lọc khi gửi: công tắc tổng -> khoá / `module:*` -> CÒN QUYỀN xem Module (`PushPermissions`, Root Admin = mọi quyền,
+    user khoá = không). `/me/push/config` trả `modules` theo quyền (không lộ tên quyền).
+  - FE `PushTypesCard` (Collapse theo Module, công tắc Module + từng loại + "Bật/Tắt cả nhóm", cảnh báo khi tắt thông báo quản lý),
+    `lib/push/push-prefs.ts`. Bản nháp + nút **Lưu** chung (không gửi request mỗi lần bấm), chỉ gửi trường thay đổi.
+- [x] GĐ 4 - Giờ yên lặng + gửi bù (2026-12-04)
+  - Migration `1786531000000-AddPushQuietAllowManual` (cột `quiet_allow_manual`).
+  - `push-quiet.ts` (thuần): khoảng qua nửa đêm, thứ = ngày BẮT ĐẦU khoảng, theo `timezone` người dùng (Intl, đúng cả giờ mùa hè).
+  - Trong giờ yên lặng: không đẩy (trừ "Thông báo từ quản lý" nếu bật ngoại lệ); thông báo vẫn vào chuông.
+  - Gửi bù (`push-catchup.ts`): thông báo CHƯA ĐỌC trong khoảng yên lặng, lọc lại theo khoá/quyền; `summary` | `each` (≤ 10 + 1 dòng
+    tổng) | `off`; Tóm gọn -> không lộ chi tiết. Chỉ khoảng kết thúc trong 12h gần đây; vừa bật giờ yên lặng -> không gửi bù quá khứ.
+  - 2 đường kích hoạt: (1) thông báo kế tiếp của chính người đó sau giờ yên lặng -> gửi bù TRƯỚC; (2) ping
+    `GET /api/push-cron/catch-up?secret=CRON_SECRET` (endpoint RIÊNG - `deadline-reminders` bị main.ts bỏ qua trước 18:00 VN).
+    Idempotent: "giành" `last_catchup_at` bằng UPDATE có điều kiện.
+  - FE `PushQuietCard`: bật/tắt, giờ từ-đến, thứ, múi giờ (+ gợi ý múi giờ thiết bị nếu KHÁC GIỜ thật), ngoại lệ quản lý, kiểu gửi bù,
+    trạng thái "Đang trong giờ yên lặng đến …".
 - [ ] GĐ 5 - Tóm gọn/Chi tiết, badge, hướng dẫn
 - [ ] GĐ 6 - Kiểm thử thiết bị thật

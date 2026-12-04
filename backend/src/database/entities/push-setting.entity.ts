@@ -50,6 +50,10 @@ export class PushSetting {
   @Column({ name: 'quiet_days', type: 'json', nullable: true })
   quietDays: number[] | null;
 
+  /** Vẫn đẩy "Thông báo từ quản lý" trong giờ yên lặng (GĐ 4, mặc định tắt). */
+  @Column({ name: 'quiet_allow_manual', type: 'boolean', default: false })
+  quietAllowManual: boolean;
+
   @Column({ type: 'varchar', length: 40, default: 'Asia/Ho_Chi_Minh' })
   timezone: string;
 
