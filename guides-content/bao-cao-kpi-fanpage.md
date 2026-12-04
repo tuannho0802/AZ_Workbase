@@ -97,4 +97,5 @@ Hai trang nối nhau hai chiều: ở báo cáo, bấm **Chi tiết Page trong F
 ## Câu hỏi thường gặp
 
 - **Vì sao Page hiện "Chưa quét"?** Bot chưa gửi số liệu ngày đó cho Page này (ví dụ máy chạy bot chưa bật). Chọn ngày đó ở ô chọn ngày rồi bấm **Quét lại ngày dd/mm**, sau đó bấm **Chi tiết** ở Lịch sử chạy để xem Page đó quét OK hay lỗi.
-- **Page mới thêm có tự vào báo cáo không?** Có. Mọi Page Facebook chưa lưu trữ trong module Fanpage đều được bot quét.
+- **Page mới thêm có tự vào báo cáo không?** Có. Mọi Page Facebook chưa lưu trữ trong module Fanpage đều được bot quét, **trừ Page đang ở tình trạng "Ngưng hoạt động"** (xem câu dưới).
+- **Page "Đã bỏ" / "Bị khoá" có bị quét không?** Không. Page có **tình trạng** thuộc loại **Ngưng hoạt động** (cài ở **Fanpage → Tình trạng Page**, vd "Đã bỏ", "Bị khoá") không được gửi cho bot, không hiện trong báo cáo, biểu đồ xu hướng và danh sách **Cài đặt KPI**, và **không tính** vào số "Page đạt". Đổi Page về tình trạng thường (vd "Bình thường") là Page tự xuất hiện lại từ lần quét kế tiếp; số liệu cũ và mức KPI riêng của Page vẫn được giữ.

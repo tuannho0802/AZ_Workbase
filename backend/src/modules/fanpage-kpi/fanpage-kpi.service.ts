@@ -1,3 +1,4 @@
+import { onlyActiveHealth } from './fanpage-kpi-pages';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, In, IsNull, Repository } from 'typeorm';
@@ -49,9 +50,12 @@ export class FanpageKpiService {
     @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
-  /** Page Facebook đang hoạt động (chưa lưu trữ) - danh sách bot cần quét. */
+  /**
+   * Page Facebook đang hoạt động - danh sách bot cần quét + nguồn của báo cáo / xu hướng / cài đặt KPI:
+   * chưa lưu trữ VÀ tình trạng không thuộc loại "Ngưng hoạt động" (vd "Đã bỏ") - xem `onlyActiveHealth`.
+   */
   private facebookPagesQuery() {
-    return this.fanpageRepo
+    const qb = this.fanpageRepo
       .createQueryBuilder('f')
       .leftJoin('f.platform', 'p')
       .where('f.archived_at IS NULL')
@@ -63,6 +67,7 @@ export class FanpageKpiService {
             .orWhere('LOWER(f.url) LIKE :fbShort', { fbShort: '%fb.com%' }),
         ),
       );
+    return onlyActiveHealth(qb);
   }
 
   async listPagesForBot() {
