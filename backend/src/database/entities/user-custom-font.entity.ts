@@ -32,6 +32,14 @@ export class UserCustomFont {
   @Column({ name: 'size_bytes', type: 'int' })
   sizeBytes: number;
 
+  /** GĐ E (#12): % ký tự tiếng Việt có dấu có trong font (0-100); NULL = font upload trước GĐ E, chưa kiểm tra. */
+  @Column({ name: 'vi_coverage', type: 'tinyint', unsigned: true, nullable: true })
+  viCoverage: number | null;
+
+  /** Các ký tự tiếng Việt thiếu (≤ 255 ký tự). */
+  @Column({ name: 'vi_missing', type: 'varchar', length: 255, nullable: true })
+  viMissing: string | null;
+
   @Column({ type: 'mediumblob', select: false })
   data: Buffer;
 

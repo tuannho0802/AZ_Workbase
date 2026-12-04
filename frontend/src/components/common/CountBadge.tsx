@@ -142,7 +142,10 @@ export function CountBadge({
           box-shadow: 0 0 0 1.5px var(--az-badge-ring, #fff);
         }
         .ant-menu-dark .az-count-badge {
-          --az-badge-ring: #001529;
+          --az-badge-ring: var(--az-sider-bg, #001529);
+        }
+        .ant-menu-light .az-count-badge {
+          --az-badge-ring: var(--az-sider-bg, #fff);
         }
         .ant-menu-dark .ant-menu-item-selected .az-count-badge {
           --az-badge-ring: var(--ant-color-primary, #1677ff);

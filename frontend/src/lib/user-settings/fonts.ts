@@ -42,16 +42,29 @@ export const FONT_OPTIONS: FontOption[] = [
 export const VIETNAMESE_PREVIEW = 'Chào bạn! Đây là bản xem trước: Tiếng Việt có dấu - ă â đ ê ô ơ ư, ỹ ữ ặ ẫ ợ. 0123456789';
 
 export const customFontFamilyName = (id: number) => `AZ Custom Font ${id}`;
+/** Font dùng chung của công ty (GĐ E) - khoá `shared:<id>`. */
+export const sharedFontFamilyName = (id: number) => `AZ Shared Font ${id}`;
 
 export const parseCustomFontKey = (key: string): number | null => {
   const m = /^custom:(\d+)$/.exec(key);
   return m ? Number(m[1]) : null;
 };
 
+export type UploadedFontRef = { kind: 'custom' | 'shared'; id: number };
+
+/** Khoá font upload (cá nhân `custom:<id>` / công ty `shared:<id>`) -> loại + id; khoá khác -> null. */
+export const parseUploadedFontKey = (key: string | null | undefined): UploadedFontRef | null => {
+  const m = /^(custom|shared):(\d+)$/.exec(key ?? '');
+  return m ? { kind: m[1] as UploadedFontRef['kind'], id: Number(m[2]) } : null;
+};
+
+export const uploadedFontFamilyName = (ref: UploadedFontRef) =>
+  ref.kind === 'shared' ? sharedFontFamilyName(ref.id) : customFontFamilyName(ref.id);
+
 /** Chuỗi font-family CSS cho 1 khoá font (khoá lạ -> mặc định). */
 export function fontStackFor(key: string | null | undefined): string {
   if (!key) return DEFAULT_FONT_STACK;
-  const id = parseCustomFontKey(key);
-  if (id !== null) return `'${customFontFamilyName(id)}', ${DEFAULT_FONT_STACK}`;
+  const ref = parseUploadedFontKey(key);
+  if (ref) return `'${uploadedFontFamilyName(ref)}', ${DEFAULT_FONT_STACK}`;
   return FONT_OPTIONS.find((f) => f.key === key)?.stack ?? DEFAULT_FONT_STACK;
 }

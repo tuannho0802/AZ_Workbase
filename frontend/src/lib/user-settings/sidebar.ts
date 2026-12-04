@@ -7,6 +7,11 @@
  * - Nhóm BẬT: các nhóm theo `groups` (null = nhóm mặc định hệ thống `DEFAULT_SIDEBAR_GROUPS`). Mục không thuộc nhóm
  *   nào được gom vào nhóm "Khác" ở cuối. Nhóm rỗng (do user không có quyền xem mục nào trong nhóm) bị ẩn.
  * Quyền xem từng mục vẫn do `getVisibleNavItems` quyết định - cấu hình ở đây chỉ SẮP XẾP, không làm lộ mục bị ẩn.
+ *
+ * v2 (PLAN_USER_SETTINGS_V2 GĐ D):
+ * - `hidden`: mục ẩn khỏi Sidebar (vẫn có ở Trang chủ + Ctrl+K). `cai-dat` không bao giờ bị ẩn.
+ * - `favorites`: mục ghim (≤ 8, theo thứ tự) - hiện ở nhóm "Yêu thích" ngay dưới Trang chủ, KHÔNG lặp lại bên dưới
+ *   (antd Menu không cho trùng key). Ghim thắng ẩn. Mục ghim mà user không còn quyền -> tự biến mất.
  */
 export interface SidebarGroupConfig {
   id: string;
@@ -18,9 +23,20 @@ export interface SidebarConfig {
   order: string[];
   groupsEnabled: boolean;
   groups: SidebarGroupConfig[] | null;
+  /** v2 - bản lưu trước GĐ D không có (đọc như rỗng). */
+  v?: 2;
+  hidden?: string[];
+  favorites?: string[];
 }
 
-export const EMPTY_SIDEBAR_CONFIG: SidebarConfig = { order: [], groupsEnabled: false, groups: null };
+export type NormalizedSidebarConfig = Required<Omit<SidebarConfig, 'v'>> & { groups: SidebarGroupConfig[] | null };
+
+export const EMPTY_SIDEBAR_CONFIG: NormalizedSidebarConfig = { order: [], groupsEnabled: false, groups: null, hidden: [], favorites: [] };
+
+export const MAX_FAVORITES = 8;
+/** Mục không được ẩn - luôn còn đường quay lại trang Cài đặt để hiện lại. */
+export const UNHIDEABLE_KEYS: readonly string[] = ['cai-dat'];
+export const canHide = (key: string) => !UNHIDEABLE_KEYS.includes(key);
 
 export const OTHER_GROUP_ID = 'other';
 export const OTHER_GROUP_NAME = 'Khác';
@@ -38,12 +54,17 @@ export const DEFAULT_SIDEBAR_GROUPS: SidebarGroupConfig[] = [
   { id: 'personal', name: 'Cá nhân', keys: ['profile', 'nhom-toi-quan-ly', 'huong-dan', 'cai-dat'] },
 ];
 
-export function normalizeSidebarConfig(raw: Partial<SidebarConfig> | null | undefined): SidebarConfig {
+const strArr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : []);
+
+export function normalizeSidebarConfig(raw: Partial<SidebarConfig> | null | undefined): NormalizedSidebarConfig {
   if (!raw) return { ...EMPTY_SIDEBAR_CONFIG };
+  const favorites = [...new Set(strArr(raw.favorites))].slice(0, MAX_FAVORITES);
   return {
-    order: Array.isArray(raw.order) ? raw.order.filter((k) => typeof k === 'string') : [],
+    order: strArr(raw.order),
     groupsEnabled: raw.groupsEnabled === true,
     groups: Array.isArray(raw.groups) ? raw.groups : null,
+    favorites,
+    hidden: [...new Set(strArr(raw.hidden))].filter((k) => canHide(k) && !favorites.includes(k)),
   };
 }
 
@@ -94,12 +115,31 @@ export function groupItems<T extends { key: string }>(
   return out;
 }
 
-export type ResolvedSidebar<T> = { mode: 'flat'; items: T[] } | { mode: 'groups'; groups: ResolvedGroup<T>[] };
+export type ResolvedSidebar<T> = ({ mode: 'flat'; items: T[] } | { mode: 'groups'; groups: ResolvedGroup<T>[] }) & {
+  /** Mục ghim (đã lọc quyền), theo thứ tự ghim. */
+  favorites: T[];
+};
 
+/**
+ * `items` = các mục ĐÃ lọc quyền. Bỏ mục ẩn + mục ghim khỏi phần thân (mục ghim nằm ở `favorites`); nhóm hết mục
+ * (do ẩn/ghim hết) thì không hiện.
+ */
 export function resolveSidebar<T extends { key: string }>(items: T[], config: SidebarConfig | null | undefined): ResolvedSidebar<T> {
   const cfg = normalizeSidebarConfig(config);
-  if (!cfg.groupsEnabled) return { mode: 'flat', items: orderItems(items, cfg.order) };
-  return { mode: 'groups', groups: groupItems(items, cfg.groups) };
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const favorites = cfg.favorites.map((k) => byKey.get(k)).filter((i): i is T => !!i);
+  const skip = new Set([...cfg.hidden, ...favorites.map((i) => i.key)]);
+  const body = items.filter((i) => !skip.has(i.key));
+  if (!cfg.groupsEnabled) return { mode: 'flat', items: orderItems(body, cfg.order), favorites };
+  return { mode: 'groups', groups: groupItems(body, cfg.groups), favorites };
+}
+
+/** Ghim/bỏ ghim 1 mục (dùng ở Ctrl+K). Trả về cấu hình mới, hoặc null khi đã đủ 8 mục ghim. */
+export function toggleFavorite(config: SidebarConfig | null | undefined, key: string): SidebarConfig | null {
+  const cfg = normalizeSidebarConfig(config);
+  if (cfg.favorites.includes(key)) return { v: 2, ...cfg, favorites: cfg.favorites.filter((k) => k !== key) };
+  if (cfg.favorites.length >= MAX_FAVORITES) return null;
+  return { v: 2, ...cfg, favorites: [...cfg.favorites, key], hidden: cfg.hidden.filter((k) => k !== key) };
 }
 
 /** Tạo id nhóm mới không trùng. */

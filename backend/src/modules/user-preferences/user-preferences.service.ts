@@ -4,6 +4,8 @@ import { Repository } from 'typeorm';
 import { Density, SidebarConfig, SidebarTheme, ThemeMode, UserPreference } from '../../database/entities/user-preference.entity';
 import { UserCustomFont } from '../../database/entities/user-custom-font.entity';
 import { UpdateUserPreferencesDto } from './dto/update-user-preferences.dto';
+import { checkVietnameseCoverage } from './font-coverage';
+import { SharedFontsService } from '../shared-fonts/shared-fonts.service';
 import {
   BUILTIN_FONT_KEYS,
   CUSTOM_FONT_MAX_BYTES,
@@ -13,6 +15,8 @@ import {
   SIDEBAR_GROUP_NAME_MAX,
   SIDEBAR_MAX_GROUPS,
   SIDEBAR_MAX_KEYS,
+  SIDEBAR_MAX_FAVORITES,
+  SIDEBAR_UNHIDEABLE_KEYS,
   THEME_MODES,
   FONT_SIZES,
   SIDEBAR_THEMES,
@@ -35,8 +39,23 @@ export interface CustomFontView {
   fileName: string;
   format: string;
   sizeBytes: number;
+  /** GĐ E: % ký tự tiếng Việt có dấu có trong font; null = font upload trước GĐ E (chưa kiểm tra). */
+  viCoverage: number | null;
+  viMissing: string | null;
   createdAt: Date;
 }
+
+const FONT_VIEW_COLUMNS: (keyof UserCustomFont)[] = ['id', 'name', 'fileName', 'format', 'sizeBytes', 'viCoverage', 'viMissing', 'createdAt'];
+const fontView = (f: UserCustomFont): CustomFontView => ({
+  id: f.id,
+  name: f.name,
+  fileName: f.fileName,
+  format: f.format,
+  sizeBytes: f.sizeBytes,
+  viCoverage: f.viCoverage ?? null,
+  viMissing: f.viMissing ?? null,
+  createdAt: f.createdAt,
+});
 
 const DEFAULTS = {
   themeMode: 'light' as const,
@@ -63,6 +82,8 @@ export function detectFontFormat(buf: Buffer): 'woff2' | 'woff' | 'ttf' | 'otf' 
  * Làm sạch cấu hình Sidebar do client gửi: chỉ giữ nav key hợp lệ (chữ thường/số/gạch), bỏ trùng, giới hạn số lượng,
  * tên nhóm cắt ≤ 40 ký tự; một mục chỉ thuộc 1 nhóm (lần xuất hiện đầu thắng). Không kiểm tra key có tồn tại trong
  * menu thật hay không (menu nằm ở FE) - FE tự bỏ qua key lạ và tự thêm mục mới vào cuối.
+ * v2 (GĐ D): `favorites` ≤ 8 (giữ thứ tự ghim), `hidden` ≤ 120, mục vừa ẩn vừa ghim -> bỏ khỏi `hidden` (ghim thắng),
+ * `cai-dat` không bao giờ bị ẩn. Bản v1 (không có 2 mảng này) vẫn nhận bình thường, kết quả luôn có `v: 2`.
  */
 export function sanitizeSidebarConfig(raw: unknown): SidebarConfig | null {
   if (raw === null || raw === undefined) return null;
@@ -97,7 +118,12 @@ export function sanitizeSidebarConfig(raw: unknown): SidebarConfig | null {
   } else if (r.groups !== null && r.groups !== undefined) {
     throw new BadRequestException('sidebarConfig.groups phải là mảng hoặc null');
   }
-  return { order, groupsEnabled: r.groupsEnabled === true, groups };
+  const favorites = cleanKeys(r.favorites, new Set()).slice(0, SIDEBAR_MAX_FAVORITES);
+  const fav = new Set(favorites);
+  const hidden = cleanKeys(r.hidden, new Set()).filter(
+    (k) => !fav.has(k) && !(SIDEBAR_UNHIDEABLE_KEYS as readonly string[]).includes(k),
+  );
+  return { v: 2, order, groupsEnabled: r.groupsEnabled === true, groups, hidden, favorites };
 }
 
 /**
@@ -109,6 +135,7 @@ export class UserPreferencesService {
   constructor(
     @InjectRepository(UserPreference) private readonly prefRepo: Repository<UserPreference>,
     @InjectRepository(UserCustomFont) private readonly fontRepo: Repository<UserCustomFont>,
+    private readonly sharedFonts: SharedFontsService,
   ) {}
 
   async getMine(userId: number): Promise<UserPreferencesView> {
@@ -118,7 +145,7 @@ export class UserPreferencesService {
 
   async updateMine(userId: number, dto: UpdateUserPreferencesDto): Promise<UserPreferencesView> {
     const fonts = await this.listFonts(userId);
-    if (dto.fontFamily !== undefined) this.assertFontKey(dto.fontFamily, fonts);
+    if (dto.fontFamily !== undefined) await this.assertFontKey(dto.fontFamily, fonts);
     let pref = await this.prefRepo.findOne({ where: { userId } });
     if (!pref) pref = this.prefRepo.create({ userId, ...DEFAULTS });
     if (dto.themeMode !== undefined) pref.themeMode = dto.themeMode;
@@ -142,9 +169,9 @@ export class UserPreferencesService {
     const rows = await this.fontRepo.find({
       where: { userId },
       order: { createdAt: 'ASC' },
-      select: ['id', 'name', 'fileName', 'format', 'sizeBytes', 'createdAt'],
+      select: FONT_VIEW_COLUMNS,
     });
-    return rows.map((f) => ({ id: f.id, name: f.name, fileName: f.fileName, format: f.format, sizeBytes: f.sizeBytes, createdAt: f.createdAt }));
+    return rows.map(fontView);
   }
 
   async uploadFont(userId: number, file: { originalname: string; size: number; buffer: Buffer } | undefined, name?: string): Promise<CustomFontView> {
@@ -158,12 +185,27 @@ export class UserPreferencesService {
     if (count >= CUSTOM_FONT_MAX_PER_USER) {
       throw new BadRequestException(`Tối đa ${CUSTOM_FONT_MAX_PER_USER} font tự upload - xoá bớt font cũ trước`);
     }
+    // GĐ E (#12): đo độ phủ tiếng Việt - thiếu dấu KHÔNG chặn (FE cảnh báo); file hỏng -> 400.
+    const coverage = checkVietnameseCoverage(file.buffer);
     const fileName = (file.originalname || 'font').slice(0, 255);
     const displayName = ((name ?? '').trim() || fileName.replace(/\.(woff2?|ttf|otf)$/i, '')).slice(0, 100) || 'Font tuỳ chỉnh';
     const saved = await this.fontRepo.save(
-      this.fontRepo.create({ userId, name: displayName, fileName, format, sizeBytes: file.buffer.length, data: file.buffer }),
+      this.fontRepo.create({ userId, name: displayName, fileName, format, sizeBytes: file.buffer.length, data: file.buffer, ...coverage }),
     );
-    return { id: saved.id, name: saved.name, fileName: saved.fileName, format: saved.format, sizeBytes: saved.sizeBytes, createdAt: saved.createdAt };
+    return fontView(saved);
+  }
+
+  /** "Kiểm tra lại" cho font upload trước GĐ E (cột NULL): tính độ phủ tiếng Việt và lưu. Chỉ font của chính mình. */
+  async checkFont(userId: number, id: number): Promise<CustomFontView> {
+    const font = await this.fontRepo
+      .createQueryBuilder('f')
+      .addSelect('f.data')
+      .where('f.id = :id AND f.user_id = :userId', { id, userId })
+      .getOne();
+    if (!font) throw new NotFoundException('Không tìm thấy font');
+    const coverage = checkVietnameseCoverage(font.data);
+    await this.fontRepo.update({ id, userId }, coverage);
+    return fontView({ ...font, ...coverage });
   }
 
   /** Lấy dữ liệu file font - CHỈ của chính user (font người khác = 404, không lộ là có tồn tại). */
@@ -185,10 +227,13 @@ export class UserPreferencesService {
     return { success: true };
   }
 
-  private assertFontKey(key: string, fonts: CustomFontView[]) {
+  private async assertFontKey(key: string, fonts: CustomFontView[]) {
     if ((BUILTIN_FONT_KEYS as readonly string[]).includes(key)) return;
     const m = /^custom:(\d+)$/.exec(key);
     if (m && fonts.some((f) => f.id === Number(m[1]))) return;
+    // GĐ E (#10): font dùng chung còn tồn tại.
+    const s = /^shared:(\d+)$/.exec(key);
+    if (s && (await this.sharedFonts.exists(Number(s[1])))) return;
     throw new BadRequestException('Font không hợp lệ');
   }
 

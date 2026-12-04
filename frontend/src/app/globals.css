@@ -205,7 +205,8 @@ body {
 }
 /* Drawer điều hướng (Sidebar trên mobile) - nền tối khớp Sider, nút đóng sáng màu. */
 .az-nav-drawer .ant-drawer-close {
-  color: rgba(255, 255, 255, 0.85);
+  /* --az-sider-text: theo Kiểu Sidebar (Cài đặt, GĐ D) - đặt ở rootStyle của Drawer. */
+  color: var(--az-sider-text, rgba(255, 255, 255, 0.85));
 }
 .az-nav-drawer .ant-drawer-header {
   padding-top: max(12px, env(safe-area-inset-top, 0px));

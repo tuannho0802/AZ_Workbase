@@ -78,6 +78,12 @@ export class UserPreferencesController {
     res.send(f.data);
   }
 
+  @Post('fonts/:id/check')
+  @ApiOperation({ summary: 'Kiểm tra lại font có đủ dấu tiếng Việt không (font upload trước khi có tính năng này)' })
+  checkFont(@GetUser() user: { id: number }, @Param('id', ParseIntPipe) id: number) {
+    return this.service.checkFont(user.id, id);
+  }
+
   @Delete('fonts/:id')
   deleteFont(@GetUser() user: { id: number }, @Param('id', ParseIntPipe) id: number) {
     return this.service.deleteFont(user.id, id);

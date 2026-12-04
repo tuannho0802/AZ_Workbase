@@ -129,10 +129,25 @@ export default function SettingsPage() {
                                     try {
                                         const f = await userPreferencesApi.uploadFont(file, name);
                                         refetchFonts([...prefs.customFonts, f]);
-                                        message.success(`Đã thêm font "${f.name}" - bấm vào thẻ font để dùng`);
+                                        if (f.viCoverage == null || f.viCoverage >= 100) message.success(`Đã thêm font "${f.name}" - bấm vào thẻ font để dùng`);
+                                        return f;
+                                    } catch (e) {
+                                        message.error(errMsg(e));
+                                        return undefined;
+                                    }
+                                }}
+                                onCheck={async (font) => {
+                                    try {
+                                        const f = await userPreferencesApi.checkFont(font.id);
+                                        refetchFonts(prefs.customFonts.map((x) => (x.id === f.id ? f : x)));
+                                        message.success(f.viCoverage === 100 ? 'Font đủ dấu tiếng Việt' : `Font thiếu ${[...(f.viMissing ?? '')].length} ký tự tiếng Việt`);
                                     } catch (e) {
                                         message.error(errMsg(e));
                                     }
+                                }}
+                                canManageShared={can('shared_fonts.manage')}
+                                onSharedFontRemoved={() => {
+                                    void userPreferencesApi.get().then(applyServer).catch(() => undefined);
                                 }}
                                 onDelete={async (f) => {
                                     try {
@@ -158,6 +173,8 @@ export default function SettingsPage() {
                                 items={navItems}
                                 value={prefs.sidebarConfig}
                                 saving={update.isPending}
+                                sidebarTheme={prefs.sidebarTheme}
+                                onThemeChange={(v) => update.mutate({ sidebarTheme: v })}
                                 onSave={async (cfg: SidebarConfig | null) => {
                                     try {
                                         await update.mutateAsync({ sidebarConfig: cfg });

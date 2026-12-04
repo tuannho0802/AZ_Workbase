@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { Layout, Menu, Avatar, Dropdown, Button, Tag, Drawer, theme } from 'antd';
+import { Layout, Menu, Avatar, Dropdown, Button, Tag, Drawer, ConfigProvider, theme } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   LogoutOutlined,
@@ -41,6 +41,8 @@ import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
 import { useUserPreferencesSync } from '@/lib/hooks/useUserPreferencesSync';
 import { useResolvedThemeMode } from '@/lib/hooks/useResolvedThemeMode';
 import { resolveSidebar } from '@/lib/user-settings/sidebar';
+import { sidebarColors } from '@/lib/user-settings/sidebar-theme';
+import { ensureGroupOpen, nextOpenGroups, readOpenGroups, writeOpenGroups } from '@/lib/user-settings/sidebar-open';
 import { themeBg } from '@/lib/user-settings/themed-colors';
 
 dayjs.locale('vi');
@@ -117,11 +119,17 @@ export default function DashboardLayout({
   // Cài đặt cá nhân: đồng bộ từ BE (màu/font/sáng-tối áp ở AppThemeProvider; sidebar áp ngay dưới đây).
   useUserPreferencesSync(user?.id);
   const sidebarConfig = useUiPrefsStore((s) => s.sidebarConfig);
+  const sidebarTheme = useUiPrefsStore((s) => s.sidebarTheme);
+  const sidebarAccordion = useUiPrefsStore((s) => s.sidebarAccordion);
   const isDark = useResolvedThemeMode() === 'dark';
   // Màu nền/chữ/viền của khung dashboard lấy từ theme antd -> tự đổi theo Sáng/Tối và màu chủ đạo.
   const { token } = theme.useToken();
-  // Nhóm sidebar đang mở (khi bật "Nhóm menu") - mặc định mở nhóm chứa trang hiện tại.
-  const [openGroupKeys, setOpenGroupKeys] = useState<string[] | null>(null);
+  // Kiểu Sidebar (GĐ D #5): Tối / Sáng / Theo màu chủ đạo - dùng chung cho Sider, Drawer mobile và trang Cài đặt.
+  const sbc = sidebarColors(sidebarTheme, token);
+  // Nhóm sidebar đang mở (khi bật "Nhóm menu", GĐ D #8): nhớ theo máy + theo user (localStorage), chưa có thì mở
+  // nhóm chứa trang hiện tại. `uid` để nạp lại khi đổi tài khoản (điều chỉnh state lúc render).
+  const [openGroups, setOpenGroups] = useState<{ uid?: number; ids: string[] | null; sel?: string }>({ ids: null });
+  if (user?.id && openGroups.uid !== user.id) setOpenGroups({ uid: user.id, ids: readOpenGroups(user.id) });
   const [collapsed, setCollapsed] = useState(false);
   // S1 (PLAN_MOBILE_SIDEBAR.md): < 992px -> Sidebar cố định được thay bằng Drawer mở từ nút hamburger ở Header.
   const isMobile = useIsMobile();
@@ -410,6 +418,22 @@ export default function DashboardLayout({
     resolvedSidebar.mode === 'groups'
       ? resolvedSidebar.groups.find((g) => g.items.some((i) => i.key === selectedKey))?.id
       : undefined;
+  // Vào trang thuộc nhóm đang đóng -> mở thêm nhóm đó (không đóng các nhóm khác, trừ chế độ "Chỉ mở 1 nhóm").
+  if (openGroups.uid && openGroups.sel !== selectedKey) {
+    setOpenGroups({ ...openGroups, sel: selectedKey, ids: openGroups.ids && ensureGroupOpen(openGroups.ids, groupKeyOfSelected, sidebarAccordion) });
+  }
+  const openGroupIds = openGroups.ids ?? (groupKeyOfSelected ? [groupKeyOfSelected] : []);
+  const changeOpenGroups = (keys: string[]) => {
+    const ids = nextOpenGroups(openGroupIds, keys.map((k) => k.replace(/^grp:/, '')), sidebarAccordion);
+    setOpenGroups({ ...openGroups, ids });
+    if (user?.id) writeOpenGroups(user.id, ids);
+  };
+  const siderCollapsed = collapsed && !isMobile;
+  const favoriteMenuItems: MenuProps['items'] = resolvedSidebar.favorites.length
+    ? siderCollapsed
+      ? [...resolvedSidebar.favorites.map(toMenuItem), { type: 'divider' as const }]
+      : [{ type: 'group' as const, key: 'grp-fav', label: 'Yêu thích', children: resolvedSidebar.favorites.map(toMenuItem) }]
+    : [];
   const menuItems: MenuProps['items'] = [
     {
       key: 'home',
@@ -417,6 +441,8 @@ export default function DashboardLayout({
       label: 'Trang chủ',
       onClick: () => handleNavigate('/'),
     },
+    // GĐ D #7: trang ghim (Yêu thích) ngay dưới Trang chủ - không lặp lại ở danh sách/nhóm bên dưới.
+    ...favoriteMenuItems,
     // Toàn bộ mục còn lại lấy từ nav-config.tsx - CÙNG 1 nguồn với
     // trang chủ (/) - sửa role-gate hay thêm/bớt mục chỉ cần sửa 1
     // chỗ duy nhất, không lệch giữa sidebar và trang chủ.
@@ -429,27 +455,31 @@ export default function DashboardLayout({
           children: g.items.map(toMenuItem),
         }))),
   ];
-  const navMenu = (
+  const menuEl = (
     <Menu
-      theme="dark"
+      theme={sbc.menuTheme}
       mode="inline"
       selectedKeys={[selectedKey]}
-      style={isMobile ? { borderInlineEnd: 0 } : undefined}
-      {...(resolvedSidebar.mode === 'groups' && !(collapsed && !isMobile)
+      style={{ background: sbc.bg, borderInlineEnd: 0 }}
+      {...(resolvedSidebar.mode === 'groups' && !siderCollapsed
         ? {
-            openKeys: openGroupKeys ?? (groupKeyOfSelected ? [`grp:${groupKeyOfSelected}`] : []),
-            onOpenChange: (keys: string[]) => setOpenGroupKeys(keys),
+            openKeys: openGroupIds.map((id) => `grp:${id}`),
+            onOpenChange: changeOpenGroups,
           }
         : {})}
       items={menuItems}
     />
   );
+  const navMenu = sbc.menuTokens ? <ConfigProvider theme={{ components: { Menu: sbc.menuTokens } }}>{menuEl}</ConfigProvider> : menuEl;
+  // Vòng nền quanh số đếm trên menu (CountBadge) khớp nền Sidebar.
+  const siderVars = { '--az-sider-bg': sbc.bg } as React.CSSProperties;
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
       {!isMobile && (
         <Sider 
-          theme="dark" 
+          theme={sbc.menuTheme}
+          style={{ ...siderVars, background: sbc.bg, borderInlineEnd: sbc.border ? `1px solid ${sbc.border}` : undefined }}
           collapsible 
           collapsed={collapsed} 
           onCollapse={setCollapsed}
@@ -460,7 +490,7 @@ export default function DashboardLayout({
         >
           <div className="p-4 flex items-center justify-between">
             {!collapsed && (
-              <div className="text-white text-xl font-bold truncate">
+              <div className="text-xl font-bold truncate" style={{ color: sbc.text }}>
                 AZWorkbase
               </div>
             )}
@@ -468,7 +498,7 @@ export default function DashboardLayout({
               type="text"
               icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
               onClick={handleToggleSidebar}
-              style={{ color: 'white', marginLeft: collapsed ? 'auto' : 0, marginRight: collapsed ? 'auto' : 0 }}
+              style={{ color: sbc.text, marginLeft: collapsed ? 'auto' : 0, marginRight: collapsed ? 'auto' : 0 }}
             />
           </div>
           {navMenu}
@@ -482,10 +512,11 @@ export default function DashboardLayout({
           onClose={() => setDrawerOpen(false)}
           size="min(280px, 85vw)"
           rootClassName="az-nav-drawer"
-          title={<span style={{ color: '#fff', fontWeight: 700 }}>AZWorkbase</span>}
+          rootStyle={{ ['--az-sider-text' as string]: sbc.text }}
+          title={<span style={{ color: sbc.text, fontWeight: 700 }}>AZWorkbase</span>}
           styles={{
-            header: { background: '#001529', borderBottom: '1px solid rgba(255,255,255,0.12)' },
-            body: { padding: 0, background: '#001529', paddingBottom: 'env(safe-area-inset-bottom, 0px)' },
+            header: { background: sbc.bg, borderBottom: `1px solid ${sbc.border ?? 'rgba(255,255,255,0.12)'}` },
+            body: { ...siderVars, padding: 0, background: sbc.bg, paddingBottom: 'env(safe-area-inset-bottom, 0px)' },
           }}
         >
           {navMenu}

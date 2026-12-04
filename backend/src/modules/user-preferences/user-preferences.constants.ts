@@ -35,9 +35,24 @@ export const CUSTOM_FONT_MAX_PER_USER = 5;
 /** Giới hạn cấu hình Sidebar (chống payload rác). */
 export const SIDEBAR_MAX_KEYS = 120;
 export const SIDEBAR_MAX_GROUPS = 20;
+/** GĐ D: tối đa 8 trang ghim; các mục KHÔNG được ẩn (luôn còn đường quay lại trang Cài đặt). */
+export const SIDEBAR_MAX_FAVORITES = 8;
+export const SIDEBAR_UNHIDEABLE_KEYS = ['cai-dat'] as const;
 export const SIDEBAR_GROUP_NAME_MAX = 40;
 export const NAV_KEY_PATTERN = /^[a-z0-9][a-z0-9-]{0,59}$/;
 export const GROUP_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
+
+/**
+ * Bộ ký tự tiếng Việt có dấu chuẩn (GĐ E - #12): 67 chữ thường (ă â ê ô ơ ư đ + 12 nguyên âm × 5 dấu thanh) + 67 chữ hoa
+ * = 134 ký tự (dạng dựng sẵn NFC). Chữ a-z không dấu không tính (font nào cũng có).
+ */
+const VI_LOWER = [
+  ...'àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ'.normalize('NFC'),
+];
+export const VIETNAMESE_CHARS: readonly string[] = [...VI_LOWER, ...VI_LOWER.map((c) => c.toUpperCase())];
+
+/** Font dùng chung của công ty (GĐ E - #10). */
+export const SHARED_FONT_MAX = 10;
 
 /** Màu #RGB / #RRGGBB / #RRGGBBAA. */
 export const HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;

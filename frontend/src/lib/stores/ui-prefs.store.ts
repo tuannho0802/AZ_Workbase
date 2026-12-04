@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { CustomFont, ThemeMode, UserPreferences } from '@/lib/api/user-preferences.api';
 import type { SidebarConfig } from '@/lib/user-settings/sidebar';
+import { clearSidebarOpenState } from '@/lib/user-settings/sidebar-open';
 
 /**
  * Cài đặt hiển thị đang áp dụng (màu, font, sáng/tối, sidebar). Nguồn thật ở BE (`/me/preferences`); store này
@@ -17,6 +18,9 @@ interface UiPrefsState {
   sidebarTheme: 'dark' | 'light' | 'primary';
   sidebarConfig: SidebarConfig | null;
   customFonts: CustomFont[];
+  /** GĐ D #8: "Chỉ mở 1 nhóm một lúc" - CHỈ lưu trên máy này (không gửi BE). */
+  sidebarAccordion: boolean;
+  setSidebarAccordion: (v: boolean) => void;
   /** User đã đồng bộ cài đặt từ BE - khác user hiện tại -> bỏ bản cũ. */
   userId: number | null;
   setFromServer: (userId: number, p: UserPreferences) => void;
@@ -35,6 +39,7 @@ const DEFAULTS = {
   sidebarTheme: 'dark' as const,
   sidebarConfig: null,
   customFonts: [] as CustomFont[],
+  sidebarAccordion: false,
   userId: null,
 };
 
@@ -56,7 +61,11 @@ export const useUiPrefsStore = create<UiPrefsState>()(
           customFonts: p.customFonts,
         }),
       patch: (p) => set(p),
-      reset: () => set({ ...DEFAULTS }),
+      setSidebarAccordion: (v) => set({ sidebarAccordion: v }),
+      reset: () => {
+        clearSidebarOpenState(); // nhóm Sidebar đang mở (#8) của người trước
+        set({ ...DEFAULTS });
+      },
     }),
     {
       name: 'az-ui-prefs',
@@ -70,6 +79,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         sidebarTheme: s.sidebarTheme,
         sidebarConfig: s.sidebarConfig,
         customFonts: s.customFonts,
+        sidebarAccordion: s.sidebarAccordion,
         userId: s.userId,
       }),
     },

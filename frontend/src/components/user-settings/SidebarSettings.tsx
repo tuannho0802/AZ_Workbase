@@ -17,20 +17,25 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Alert, Button, Card, Col, Dropdown, Empty, Input, Menu, Popconfirm, Row, Space, Switch, Tag, Tooltip, Typography, theme } from 'antd';
+import { Alert, Button, Card, Col, ConfigProvider, Dropdown, Empty, Input, Menu, Popconfirm, Row, Segmented, Space, Switch, Tag, Tooltip, Typography, theme } from 'antd';
 import {
     AppstoreOutlined,
     ArrowDownOutlined,
     ArrowUpOutlined,
     DeleteOutlined,
+    EyeInvisibleOutlined,
+    EyeOutlined,
     HolderOutlined,
     HomeOutlined,
     PlusOutlined,
+    StarFilled,
+    StarOutlined,
     SwapOutlined,
     UndoOutlined,
 } from '@ant-design/icons';
 import type { NavItem } from '@/lib/nav-config';
 import {
+    MAX_FAVORITES,
     OTHER_GROUP_ID,
     OTHER_GROUP_NAME,
     groupItems,
@@ -39,28 +44,42 @@ import {
     orderItems,
     resolveSidebar,
     type SidebarConfig,
+    canHide,
     type SidebarGroupConfig,
 } from '@/lib/user-settings/sidebar';
+import { SIDEBAR_THEME_OPTIONS, sidebarColors, type SidebarThemeKind } from '@/lib/user-settings/sidebar-theme';
+import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 
 const { Text } = Typography;
 const FLAT = '__flat__';
+const FAV = '__fav__';
 
 interface EditorState {
     groupsEnabled: boolean;
     flat: string[];
     groups: SidebarGroupConfig[];
+    /** GĐ D: mục ẩn khỏi Sidebar / mục ghim (Yêu thích, theo thứ tự). */
+    hidden: string[];
+    favorites: string[];
 }
 
 function buildEditor(items: NavItem[], cfg: SidebarConfig | null): EditorState {
     const c = normalizeSidebarConfig(cfg);
     const groups = groupItems(items, c.groups, true).map((g) => ({ id: g.id, name: g.name, keys: g.items.map((i) => i.key) }));
     if (!groups.some((g) => g.id === OTHER_GROUP_ID)) groups.push({ id: OTHER_GROUP_ID, name: OTHER_GROUP_NAME, keys: [] });
-    return { groupsEnabled: c.groupsEnabled, flat: orderItems(items, c.order).map((i) => i.key), groups };
+    return { groupsEnabled: c.groupsEnabled, flat: orderItems(items, c.order).map((i) => i.key), groups, hidden: c.hidden, favorites: c.favorites };
 }
 
 function editorToConfig(e: EditorState): SidebarConfig {
-    return { order: e.flat, groupsEnabled: e.groupsEnabled, groups: e.groups.map((g) => ({ id: g.id, name: g.name.trim() || 'Nhóm', keys: g.keys })) };
+    return {
+        v: 2,
+        order: e.flat,
+        groupsEnabled: e.groupsEnabled,
+        groups: e.groups.map((g) => ({ id: g.id, name: g.name.trim() || 'Nhóm', keys: g.keys })),
+        hidden: e.hidden,
+        favorites: e.favorites,
+    };
 }
 
 /** 1 dòng mục menu kéo được (tay nắm bên trái) + nút lên/xuống + chuyển nhóm (cho người không tiện kéo thả). */
@@ -71,6 +90,10 @@ function SortableRow({
     onDown,
     moveTargets,
     onMoveTo,
+    isFav,
+    favFull,
+    onToggleFav,
+    onHide,
 }: {
     id: string;
     item: NavItem;
@@ -78,6 +101,10 @@ function SortableRow({
     onDown?: () => void;
     moveTargets?: { id: string; name: string }[];
     onMoveTo?: (groupId: string) => void;
+    isFav: boolean;
+    favFull: boolean;
+    onToggleFav: () => void;
+    onHide?: () => void;
 }) {
     const { token } = theme.useToken();
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
@@ -109,6 +136,22 @@ function SortableRow({
             <span style={{ color: token.colorTextSecondary, display: 'flex' }}>{item.icon}</span>
             <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
             <Space size={0}>
+                <Tooltip title={isFav ? 'Bỏ ghim' : favFull ? `Đã ghim đủ ${MAX_FAVORITES} trang` : 'Ghim lên Yêu thích'}>
+                    <Button
+                        type="text"
+                        size="small"
+                        icon={isFav ? <StarFilled style={{ color: '#faad14' }} /> : <StarOutlined />}
+                        disabled={!isFav && favFull}
+                        onClick={onToggleFav}
+                        aria-label={isFav ? 'Bỏ ghim' : 'Ghim'}
+                        aria-pressed={isFav}
+                    />
+                </Tooltip>
+                {!isFav && (
+                    <Tooltip title={onHide ? 'Ẩn khỏi Sidebar (vẫn mở được từ Trang chủ và Ctrl+K)' : 'Luôn hiện để quay lại chỉnh'}>
+                        <Button type="text" size="small" icon={<EyeInvisibleOutlined />} disabled={!onHide} onClick={onHide} aria-label="Ẩn khỏi Sidebar" />
+                    </Tooltip>
+                )}
                 {moveTargets && moveTargets.length > 0 && onMoveTo && (
                     <Dropdown
                         trigger={['click']}
@@ -127,7 +170,7 @@ function SortableRow({
 }
 
 /** Vùng thả của 1 nhóm (để kéo được mục vào cả nhóm đang rỗng). */
-function DroppableList({ id, children, empty }: { id: string; children: ReactNode; empty: boolean }) {
+function DroppableList({ id, children, empty, emptyText = 'Kéo mục vào đây' }: { id: string; children: ReactNode; empty: boolean; emptyText?: string }) {
     const { setNodeRef, isOver } = useDroppable({ id });
     const { token } = theme.useToken();
     return (
@@ -141,7 +184,7 @@ function DroppableList({ id, children, empty }: { id: string; children: ReactNod
                 background: isOver && empty ? token.colorPrimaryBg : undefined,
             }}
         >
-            {empty ? <Text type="secondary" style={{ fontSize: 12 }}>Kéo mục vào đây</Text> : children}
+            {empty ? <Text type="secondary" style={{ fontSize: 12 }}>{emptyText}</Text> : children}
         </div>
     );
 }
@@ -156,14 +199,20 @@ export function SidebarSettings({
     value,
     saving,
     onSave,
+    sidebarTheme,
+    onThemeChange,
 }: {
     items: NavItem[];
     value: SidebarConfig | null;
     saving: boolean;
     onSave: (cfg: SidebarConfig | null) => Promise<void>;
+    sidebarTheme: SidebarThemeKind;
+    onThemeChange: (v: SidebarThemeKind) => void;
 }) {
     const isMobile = useIsMobile();
     const { token } = theme.useToken();
+    const accordion = useUiPrefsStore((s) => s.sidebarAccordion);
+    const setAccordion = useUiPrefsStore((s) => s.setSidebarAccordion);
     const byKey = useMemo(() => new Map(items.map((i) => [i.key, i])), [items]);
     const initial = useMemo(() => buildEditor(items, value), [items, value]);
     const [ed, setEd] = useState<EditorState>(initial);
@@ -184,13 +233,29 @@ export function SidebarSettings({
 
     // ---- thao tác trên state ----
     const containerOf = (id: string): string | null => {
-        if (id === FLAT || ed.groups.some((g) => g.id === id)) return id;
+        if (id === FLAT || id === FAV || ed.groups.some((g) => g.id === id)) return id;
+        if (ed.favorites.includes(id)) return FAV;
         if (!ed.groupsEnabled) return ed.flat.includes(id) ? FLAT : null;
         return ed.groups.find((g) => g.keys.includes(id))?.id ?? null;
     };
-    const listOf = (cid: string) => (cid === FLAT ? ed.flat : ed.groups.find((g) => g.id === cid)?.keys ?? []);
+    const listOf = (cid: string) => (cid === FLAT ? ed.flat : cid === FAV ? ed.favorites : ed.groups.find((g) => g.id === cid)?.keys ?? []);
     const setList = (s: EditorState, cid: string, keys: string[]): EditorState =>
-        cid === FLAT ? { ...s, flat: keys } : { ...s, groups: s.groups.map((g) => (g.id === cid ? { ...g, keys } : g)) };
+        cid === FLAT
+            ? { ...s, flat: keys }
+            : cid === FAV
+              ? { ...s, favorites: keys }
+              : { ...s, groups: s.groups.map((g) => (g.id === cid ? { ...g, keys } : g)) };
+    const favFull = ed.favorites.length >= MAX_FAVORITES;
+    const toggleFav = (key: string) =>
+        setEd((s) =>
+            s.favorites.includes(key)
+                ? { ...s, favorites: s.favorites.filter((k) => k !== key) }
+                : s.favorites.length >= MAX_FAVORITES
+                  ? s
+                  : { ...s, favorites: [...s.favorites, key], hidden: s.hidden.filter((k) => k !== key) },
+        );
+    const setHidden = (key: string, hide: boolean) =>
+        setEd((s) => ({ ...s, hidden: hide ? [...s.hidden.filter((k) => k !== key), key] : s.hidden.filter((k) => k !== key) }));
 
     const moveWithin = (cid: string, from: number, to: number) => setEd((s) => setList(s, cid, arrayMove(listOf(cid), from, to)));
     const moveToGroup = (key: string, target: string) =>
@@ -206,7 +271,8 @@ export function SidebarSettings({
         const o = String(e.over.id);
         const from = containerOf(a);
         const to = containerOf(o);
-        if (!from || !to || from === to || !ed.groupsEnabled) return;
+        // Khối Yêu thích chỉ sắp xếp trong khối (ghim/bỏ ghim bằng nút ⭐).
+        if (!from || !to || from === to || !ed.groupsEnabled || from === FAV || to === FAV) return;
         setEd((s) => {
             const src = s.groups.find((g) => g.id === from)!.keys.filter((k) => k !== a);
             const dstKeys = s.groups.find((g) => g.id === to)!.keys;
@@ -229,12 +295,14 @@ export function SidebarSettings({
         if (from >= 0 && to >= 0 && from !== to) moveWithin(cid, from, to);
     };
 
-    const renderList = (cid: string, keys: string[]) => {
-        const visible = keys.filter((k) => byKey.has(k));
-        const moveTargets = ed.groupsEnabled ? ed.groups.filter((g) => g.id !== cid).map((g) => ({ id: g.id, name: g.name || 'Nhóm' })) : undefined;
+    const renderList = (cid: string, keys: string[], emptyText?: string) => {
+        // Mục ghim nằm ở khối Yêu thích, mục ẩn nằm ở khối "Đã ẩn" - vẫn giữ chỗ trong danh sách gốc để bỏ ghim/hiện lại
+        // là về đúng vị trí cũ.
+        const visible = keys.filter((k) => byKey.has(k) && (cid === FAV || (!ed.favorites.includes(k) && !ed.hidden.includes(k))));
+        const moveTargets = ed.groupsEnabled && cid !== FAV ? ed.groups.filter((g) => g.id !== cid).map((g) => ({ id: g.id, name: g.name || 'Nhóm' })) : undefined;
         return (
             <SortableContext id={cid} items={visible} strategy={verticalListSortingStrategy}>
-                <DroppableList id={cid} empty={visible.length === 0}>
+                <DroppableList id={cid} empty={visible.length === 0} emptyText={emptyText}>
                     {visible.map((k, i) => (
                         <SortableRow
                             key={k}
@@ -244,6 +312,10 @@ export function SidebarSettings({
                             onDown={i < visible.length - 1 ? () => moveWithin(cid, keys.indexOf(k), keys.indexOf(visible[i + 1])) : undefined}
                             moveTargets={moveTargets}
                             onMoveTo={(gid) => moveToGroup(k, gid)}
+                            isFav={ed.favorites.includes(k)}
+                            favFull={favFull}
+                            onToggleFav={() => toggleFav(k)}
+                            onHide={canHide(k) ? () => setHidden(k, true) : undefined}
                         />
                     ))}
                 </DroppableList>
@@ -281,8 +353,13 @@ export function SidebarSettings({
 
     // ---- xem trước ----
     const preview = resolveSidebar(items, editorToConfig(ed));
+    const sbc = sidebarColors(sidebarTheme, token);
+    const hiddenItems = ed.hidden.map((k) => byKey.get(k)).filter((i): i is NavItem => !!i);
     const previewItems = [
         { key: 'home', icon: <HomeOutlined />, label: 'Trang chủ' },
+        ...(preview.favorites.length
+            ? [{ type: 'group' as const, key: 'grp-fav', label: 'Yêu thích', children: preview.favorites.map((i) => ({ key: i.key, icon: i.icon, label: i.label })) }]
+            : []),
         ...(preview.mode === 'flat'
             ? preview.items.map((i) => ({ key: i.key, icon: i.icon, label: i.label }))
             : preview.groups.map((g) => ({
@@ -300,6 +377,21 @@ export function SidebarSettings({
     return (
         <Row gutter={[16, 16]}>
             <Col xs={24} lg={15}>
+                {/* GĐ D #5 + #8: kiểu Sidebar (áp ngay, lưu BE) + "Chỉ mở 1 nhóm" (chỉ lưu trên máy này). */}
+                <Card size="small" style={{ marginBottom: 12 }}>
+                    <Text strong style={{ display: 'block', marginBottom: 6 }}>
+                        Kiểu Sidebar
+                    </Text>
+                    <Segmented
+                        value={sidebarTheme}
+                        disabled={saving}
+                        onChange={(v) => onThemeChange(v as SidebarThemeKind)}
+                        options={SIDEBAR_THEME_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                    />
+                    <Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
+                        {SIDEBAR_THEME_OPTIONS.find((o) => o.value === sidebarTheme)?.note} - áp dụng ngay.
+                    </Text>
+                </Card>
                 <Card size="small">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                         <div style={{ minWidth: 0, flex: '1 1 240px' }}>
@@ -312,6 +404,19 @@ export function SidebarSettings({
                         </div>
                         <Switch checked={ed.groupsEnabled} onChange={(v) => setEd((s) => ({ ...s, groupsEnabled: v }))} checkedChildren="Bật" unCheckedChildren="Tắt" />
                     </div>
+                    {ed.groupsEnabled && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 10, flexWrap: 'wrap' }}>
+                            <div style={{ minWidth: 0, flex: '1 1 240px' }}>
+                                <Text>Chỉ mở 1 nhóm một lúc</Text>
+                                <div>
+                                    <Text type="secondary" style={{ fontSize: 12 }}>
+                                        Mở nhóm này thì nhóm khác tự đóng. Nhóm đang mở được nhớ lại sau khi tải lại trang (lưu trên máy này).
+                                    </Text>
+                                </div>
+                            </div>
+                            <Switch size="small" checked={accordion} onChange={setAccordion} aria-label="Chỉ mở 1 nhóm một lúc" />
+                        </div>
+                    )}
                 </Card>
 
                 <Alert
@@ -326,6 +431,21 @@ export function SidebarSettings({
                 />
 
                 <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
+                    <Card
+                        size="small"
+                        style={{ marginBottom: 12 }}
+                        title={
+                            <Space>
+                                <StarFilled style={{ color: '#faad14' }} />
+                                Yêu thích
+                                <Tag>
+                                    {ed.favorites.filter((k) => byKey.has(k)).length}/{MAX_FAVORITES}
+                                </Tag>
+                            </Space>
+                        }
+                    >
+                        {renderList(FAV, ed.favorites, 'Bấm ☆ ở một mục bên dưới để ghim - trang ghim hiện ngay dưới "Trang chủ".')}
+                    </Card>
                     {!ed.groupsEnabled ? (
                         <Card size="small" title="Thứ tự mục menu">
                             {items.length ? renderList(FLAT, ed.flat) : <Empty />}
@@ -375,6 +495,20 @@ export function SidebarSettings({
                             </Space>
                         </Space>
                     )}
+                    {hiddenItems.length > 0 && (
+                        <Card size="small" style={{ marginTop: 12 }} title={<Space><EyeInvisibleOutlined />Đã ẩn ({hiddenItems.length})</Space>}>
+                            <Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 8 }}>
+                                Không hiện trên Sidebar nhưng vẫn mở được từ Trang chủ và ô tìm trang (Ctrl + K).
+                            </Text>
+                            <Space wrap>
+                                {hiddenItems.map((i) => (
+                                    <Button key={i.key} icon={<EyeOutlined />} onClick={() => setHidden(i.key, false)}>
+                                        {i.label}
+                                    </Button>
+                                ))}
+                            </Space>
+                        </Card>
+                    )}
                     <DragOverlay>
                         {activeItem ? (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderRadius: 6, background: token.colorBgElevated, boxShadow: token.boxShadowSecondary, border: `1px solid ${token.colorPrimary}` }}>
@@ -407,16 +541,18 @@ export function SidebarSettings({
                     size="small"
                     title="Xem trước Sidebar"
                     style={isMobile ? undefined : { position: 'sticky', top: 0 }}
-                    styles={{ body: { padding: 0, background: '#001529', borderRadius: '0 0 8px 8px', overflow: 'auto', maxHeight: isMobile ? 420 : 'calc(100vh - 160px)' } }}
+                    styles={{ body: { padding: 0, background: sbc.bg, borderRadius: '0 0 8px 8px', overflow: 'auto', maxHeight: isMobile ? 420 : 'calc(100vh - 160px)' } }}
                 >
-                    <Menu
-                        theme="dark"
-                        mode="inline"
-                        selectable={false}
-                        openKeys={preview.mode === 'groups' ? preview.groups.map((g) => `grp:${g.id}`) : []}
-                        items={previewItems}
-                        style={{ borderInlineEnd: 0, pointerEvents: 'none' }}
-                    />
+                    <ConfigProvider theme={sbc.menuTokens ? { components: { Menu: sbc.menuTokens } } : undefined}>
+                        <Menu
+                            theme={sbc.menuTheme}
+                            mode="inline"
+                            selectable={false}
+                            openKeys={preview.mode === 'groups' ? preview.groups.map((g) => `grp:${g.id}`) : []}
+                            items={previewItems}
+                            style={{ borderInlineEnd: 0, pointerEvents: 'none', background: sbc.bg }}
+                        />
+                    </ConfigProvider>
                 </Card>
             </Col>
         </Row>

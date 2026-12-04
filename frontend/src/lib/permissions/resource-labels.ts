@@ -51,6 +51,8 @@ export const RESOURCE_LABEL: Record<string, string> = {
   fanpage_teams: 'Team Fanpage',
   // 2 key fanpage_kpi.view/manage (migration SeedFanpageKpiPermissions) - mặc định chỉ Admin.
   fanpage_kpi: 'Báo cáo KPI Fanpage',
+  // shared_fonts.manage (migration AddFontCoverageAndSharedFonts - Cài đặt V2 GĐ E) - mặc định chỉ Admin.
+  shared_fonts: 'Font dùng chung',
   audit: 'Nhật ký hệ thống',
   // ⚠️ BỔ SUNG (2026-09-10, cùng lúc tách `assignment_groups.manage` thành
   // view/create/update/delete): resource này trước đó rơi vào fallback

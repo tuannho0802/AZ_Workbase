@@ -224,6 +224,11 @@ export const ACTION_META: Record<string, ActionMeta> = {
   DELETE_UTM: m('Xóa UTM', 'red', 'link_group'),
   ACTIVATE_UTM: m('Mở khóa UTM', 'lime', 'link_group'),
   DEACTIVATE_UTM: m('Khóa UTM', 'orange', 'link_group'),
+
+  // ── Font dùng chung của công ty (Cài đặt > Font chữ - Cài đặt V2 GĐ E) ──
+  CREATE_SHARED_FONT: m('Thêm font dùng chung', 'green', 'catalog'),
+  RENAME_SHARED_FONT: m('Đổi tên font dùng chung', 'blue', 'catalog'),
+  DELETE_SHARED_FONT: m('Xóa font dùng chung', 'red', 'catalog'),
   ADD_UTM_MANAGER: m('Thêm Quản lý phụ của UTM', 'green', 'link_group'),
   REMOVE_UTM_MANAGER: m('Gỡ Quản lý phụ của UTM', 'orange', 'link_group'),
   TRANSFER_UTM_OWNER: m('Chuyển Quản lý chính của UTM', 'purple', 'link_group'),
@@ -334,6 +339,7 @@ export const ENTITY_TYPE_LABELS: Record<string, string> = {
   link_category: 'Category nhóm liên kết',
   link_group: 'Nhóm liên kết',
   utm: 'UTM',
+  shared_font: 'Font dùng chung',
   fanpage: 'Fanpage',
   fanpage_post: 'Bài đăng Fanpage',
   fanpage_note: 'Ghi chú Fanpage',

@@ -5,8 +5,8 @@ import viVN from 'antd/locale/vi_VN';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
 import { DEFAULT_PRIMARY_COLOR, isHexColor } from '@/lib/user-settings/colors';
-import { fontStackFor, parseCustomFontKey } from '@/lib/user-settings/fonts';
-import { loadCustomFont } from '@/lib/user-settings/custom-font-loader';
+import { fontStackFor, parseUploadedFontKey } from '@/lib/user-settings/fonts';
+import { loadFont } from '@/lib/user-settings/custom-font-loader';
 import { SHELL_COLORS } from '@/lib/user-settings/theme-mode';
 import { themeCssVars } from '@/lib/user-settings/themed-colors';
 import { fontSizeTokens, themeAlgorithms } from '@/lib/user-settings/display';
@@ -31,10 +31,10 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
   const fontKey = mounted ? fontFamily : 'default';
   const stack = fontStackFor(fontKey);
 
-  // Font tự upload: nạp file trước rồi mới có hiệu lực (trong lúc nạp trình duyệt dùng font dự phòng).
+  // Font upload (cá nhân / dùng chung của công ty): nạp file trước rồi mới có hiệu lực (trong lúc nạp dùng font dự phòng).
   useEffect(() => {
-    const id = parseCustomFontKey(fontKey);
-    if (id !== null) void loadCustomFont(id);
+    const ref = parseUploadedFontKey(fontKey);
+    if (ref) void loadFont(ref);
   }, [fontKey]);
 
   const themeConfig = useMemo(

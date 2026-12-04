@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { Typography, Row, Col, Card, Space, Tag, Avatar, Skeleton } from 'antd';
-import { RightOutlined, BankOutlined, IdcardOutlined } from '@ant-design/icons';
+import { RightOutlined, BankOutlined, IdcardOutlined, StarFilled } from '@ant-design/icons';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { getVisibleNavItems } from '@/lib/nav-config';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
@@ -17,6 +17,8 @@ import { getNavBadgeProps } from '@/lib/nav-badge';
 import { SystemResetButton } from '@/components/common/SystemResetButton';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
+import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
+import { normalizeSidebarConfig } from '@/lib/user-settings/sidebar';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -44,7 +46,13 @@ export default function HomePage() {
 
   // Cùng 1 danh sách + role-gate với Sidebar (lib/nav-config.tsx) - "sidebar
   // có gì thì trang chủ có đó" theo đúng yêu cầu, không định nghĩa lại.
-  const items = getVisibleNavItems(user?.role, can, user?.isRootAdmin);
+  // GĐ D: trang ghim (Yêu thích) lên đầu theo thứ tự ghim; trang đã ẩn khỏi Sidebar VẪN có ở đây (nhãn nhỏ).
+  const sidebarPrefs = normalizeSidebarConfig(useUiPrefsStore((s) => s.sidebarConfig));
+  const favPos = new Map(sidebarPrefs.favorites.map((k, i) => [k, i]));
+  const items = getVisibleNavItems(user?.role, can, user?.isRootAdmin)
+    .map((item, i) => ({ item, i }))
+    .sort((a, b) => (favPos.get(a.item.key) ?? 99 + a.i) - (favPos.get(b.item.key) ?? 99 + b.i))
+    .map(({ item }) => item);
 
   // ── Trang trí lại khối chào mừng: Tag màu Vai trò/Phòng ban/Vị trí ──
   // Trước đây chỉ có 1 dòng text xám ("Employee") lấy tên role từ map
@@ -235,9 +243,13 @@ export default function HomePage() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <CountBadge {...getNavBadgeProps(item.key, badgeCounts)}>
                     <Text strong style={{ fontSize: 15 }}>
+                      {favPos.has(item.key) && <StarFilled style={{ color: '#faad14', marginRight: 6 }} aria-label="Yêu thích" />}
                       {item.label}
                     </Text>
                   </CountBadge>
+                  {sidebarPrefs.hidden.includes(item.key) && (
+                    <Tag style={{ marginInlineStart: 6, fontSize: 11 }}>Đã ẩn khỏi menu</Tag>
+                  )}
                   <Paragraph
                     type="secondary"
                     // Mobile: tối đa 2 dòng để 20+ thẻ không kéo trang quá dài.

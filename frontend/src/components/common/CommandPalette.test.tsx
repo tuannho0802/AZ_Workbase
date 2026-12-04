@@ -1,8 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { App } from 'antd';
 
 const push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+let pathname = '/';
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), usePathname: () => pathname }));
+
+// Ghim nhanh (GĐ D #7) - giả lập hook lưu BE.
+let favs: string[] = [];
+const toggleFav = vi.fn(async (key: string) => {
+  favs = favs.includes(key) ? favs.filter((k) => k !== key) : [...favs, key];
+  return 'added' as const;
+});
+vi.mock('@/lib/hooks/useSidebarFavorite', () => ({
+  useSidebarFavorite: () => ({ favorites: favs, isFavorite: (k: string) => favs.includes(k), toggle: toggleFav, pending: false }),
+}));
 
 let granted: string[] = [];
 vi.mock('@/lib/hooks/useMyPermissions', () => ({
@@ -21,6 +33,9 @@ const labels = () => screen.getAllByRole('option').map((el) => el.textContent ??
 
 beforeEach(() => {
   push.mockClear();
+  toggleFav.mockClear();
+  favs = [];
+  pathname = '/';
   useCommandPaletteStore.setState({ open: false, everOpened: false });
   granted = ['customers.view', 'customers.assign'];
 });
@@ -132,5 +147,31 @@ describe('CommandPaletteHost', () => {
     });
     expect(screen.queryByRole('combobox')).toBeNull();
     editor.remove();
+  });
+
+  it('Ghim trang hiện tại (GĐ D): chỉ hiện khi đang ở 1 trang có trong menu; bấm hoặc gõ * để ghim', async () => {
+    const { unmount } = render(<CommandPalette open onClose={() => {}} />);
+    await screen.findAllByRole('option');
+    expect(screen.queryByText(/trang hiện tại/)).toBeNull(); // đang ở Trang chủ
+    unmount();
+
+    pathname = '/customers/123';
+    const onClose = vi.fn();
+    render(<App><CommandPalette open onClose={onClose} /></App>);
+    const btn = await screen.findByRole('button', { name: /Ghim trang hiện tại Khách hàng/ });
+    await act(async () => fireEvent.click(btn));
+    expect(toggleFav).toHaveBeenCalledWith('customers');
+    expect(onClose).toHaveBeenCalled();
+
+    const input = screen.getByRole('combobox');
+    await act(async () => fireEvent.keyDown(input, { key: '*' }));
+    expect(toggleFav).toHaveBeenCalledTimes(2);
+  });
+
+  it('không ghim được trang không có quyền (không hiện nút)', async () => {
+    pathname = '/phan-quyen';
+    render(<CommandPalette open onClose={() => {}} />);
+    await screen.findAllByRole('option');
+    expect(screen.queryByText(/trang hiện tại/)).toBeNull();
   });
 });

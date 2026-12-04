@@ -34,6 +34,19 @@ Mọi người đăng nhập đều dùng được, không cần quyền gì th�
 - Bấm vào 1 thẻ font để dùng cho **toàn bộ giao diện**. Mỗi thẻ có **câu xem trước tiếng Việt**; bạn có thể gõ câu riêng ở ô **Câu xem trước**.
 - Nhóm **Font web** (Be Vietnam Pro, Inter, Roboto...) đều hỗ trợ đủ dấu tiếng Việt.
 
+### Font của công ty
+
+- Khối **Font của công ty** là các font do quản trị viên upload cho cả công ty - ai cũng thấy và bấm chọn được như font thường.
+- Người có quyền **Font dùng chung** (mặc định Admin) thấy thêm nút **Upload font cho cả công ty**, **Đổi tên** (biểu tượng bút) và **Xoá**. Khi xoá, hệ thống báo trước số người đang dùng font đó; họ sẽ tự về font mặc định.
+
+### Nhãn kiểm tra tiếng Việt
+
+Mỗi font upload được kiểm tra có đủ **134 chữ có dấu** của tiếng Việt hay không:
+
+- **Đủ dấu tiếng Việt** (xanh): dùng thoải mái.
+- **Thiếu N ký tự tiếng Việt** (cam): rê chuột vào nhãn để xem chữ nào thiếu - các chữ đó sẽ hiện bằng font dự phòng nên trông khác kiểu. Ngay sau khi upload font thiếu dấu, hệ thống hỏi **Vẫn dùng font này** hay **Xoá font này**.
+- **Chưa kiểm tra tiếng Việt**: font bạn upload trước khi có tính năng này - bấm **Kiểm tra lại**.
+
 ### Upload font riêng
 
 1. Lấy file font (xem mục bên dưới), định dạng **.woff2, .woff, .ttf** hoặc **.otf**, tối đa **2MB**.
@@ -54,9 +67,14 @@ Mọi người đăng nhập đều dùng được, không cần quyền gì th�
   - **Thêm nhóm**, xoá nhóm (mục trong nhóm chuyển sang nhóm **Khác**), đưa nhóm lên/xuống.
   - Kéo mục sang nhóm khác, hoặc bấm nút ⇄ ở dòng đó để chọn nhóm.
   - **Nhóm mặc định hệ thống**: dùng lại bộ nhóm gốc.
+- **Kiểu Sidebar**: **Tối** (như cũ), **Sáng** (cùng màu nền với nội dung) hoặc **Theo màu chủ đạo** (nền đậm theo màu bạn chọn ở tab Giao diện & màu). Áp dụng ngay, không cần bấm Lưu.
+- **Yêu thích**: bấm ☆ ở một mục để ghim (tối đa **8** trang). Trang ghim hiện thành nhóm **Yêu thích** ngay dưới "Trang chủ" trên Sidebar, lên đầu danh sách ở Trang chủ, và không lặp lại ở bên dưới. Kéo ⋮⋮ trong khối Yêu thích để đổi thứ tự.
+  - Ghim nhanh ở bất kỳ trang nào: bấm **Ctrl + K** → **Ghim trang hiện tại** (hoặc gõ phím `*` khi ô tìm đang trống). Làm lại lần nữa để bỏ ghim.
+- **Ẩn mục ít dùng**: bấm biểu tượng mắt gạch ở một mục. Mục ẩn chuyển xuống khối **Đã ẩn** - bấm vào để hiện lại. Trang đã ẩn **vẫn mở được** từ Trang chủ (có nhãn "Đã ẩn khỏi menu") và ô tìm trang Ctrl + K. Mục **Cài đặt** luôn hiện để bạn quay lại chỉnh.
+- **Chỉ mở 1 nhóm một lúc** (khi bật nhóm): mở nhóm này thì nhóm khác tự đóng. Các nhóm đang mở/đóng được **nhớ lại sau khi tải lại trang** (lưu riêng trên máy bạn đang dùng).
 - Khung **Xem trước Sidebar** cập nhật theo thao tác. Bấm **Lưu Sidebar** để áp dụng; **Huỷ thay đổi** để bỏ; **Khôi phục mặc định** để về thứ tự gốc và tắt nhóm.
 - Sidebar chỉ hiện các trang bạn **có quyền** vào - cài đặt chỉ sắp xếp, không thêm/bớt quyền. Trang mới hệ thống thêm sau sẽ tự nằm cuối danh sách (hoặc trong nhóm **Khác**).
 
 ## Khôi phục mặc định
 
-Nút **Khôi phục mặc định** ở góc trên đưa mọi thứ về như ban đầu (Sáng, màu xanh, font và cỡ chữ mặc định, mật độ Thoải mái, Sidebar gốc). Font đã upload vẫn được giữ để dùng lại.
+Nút **Khôi phục mặc định** ở góc trên đưa mọi thứ về như ban đầu (Sáng, màu xanh, font và cỡ chữ mặc định, mật độ Thoải mái, Sidebar gốc - kiểu Tối, bỏ ghim và hiện lại mọi mục đã ẩn). Font đã upload vẫn được giữ để dùng lại.

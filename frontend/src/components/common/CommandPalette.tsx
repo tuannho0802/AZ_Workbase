@@ -1,13 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Input, Modal, theme } from 'antd';
+import { usePathname, useRouter } from 'next/navigation';
+import { App, Input, Modal, theme } from 'antd';
 import type { InputRef } from 'antd';
-import { SearchOutlined } from '@ant-design/icons';
+import { SearchOutlined, StarFilled, StarOutlined } from '@ant-design/icons';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { buildPaletteItems, filterPaletteItems } from '@/lib/command-palette';
+import { getVisibleNavItems } from '@/lib/nav-config';
+import { useSidebarFavorite } from '@/lib/hooks/useSidebarFavorite';
+import { MAX_FAVORITES } from '@/lib/user-settings/sidebar';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -47,6 +50,28 @@ function CommandPaletteBody({ onClose }: { onClose: () => void }) {
   const isRootAdmin = useAuthStore((s) => s.user?.isRootAdmin);
   const { can } = useMyPermissions();
   const { token } = theme.useToken();
+  const { message } = App.useApp();
+  const pathname = usePathname();
+  const fav = useSidebarFavorite();
+  // Trang hiện tại (mục menu có path dài nhất khớp URL) - để "Ghim trang hiện tại" (GĐ D #7).
+  const currentPage = useMemo(
+    () =>
+      getVisibleNavItems(role, can, isRootAdmin)
+        .filter((i) => i.path !== '/' && (pathname === i.path || pathname?.startsWith(i.path + '/')))
+        .sort((a, b) => b.path.length - a.path.length)[0],
+    [role, can, isRootAdmin, pathname],
+  );
+  const pinCurrent = async () => {
+    if (!currentPage) return;
+    try {
+      const r = await fav.toggle(currentPage.key);
+      if (r === 'full') message.warning(`Đã ghim đủ ${MAX_FAVORITES} trang - bỏ bớt ở Cài đặt > Sidebar`);
+      else message.success(r === 'added' ? `Đã ghim "${currentPage.label}" vào Yêu thích` : `Đã bỏ ghim "${currentPage.label}"`);
+      onClose();
+    } catch {
+      message.error('Không lưu được - thử lại sau');
+    }
+  };
 
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -87,6 +112,10 @@ function CommandPaletteBody({ onClose }: { onClose: () => void }) {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (activeItem) go(activeItem.path);
+    } else if (e.key === '*' && !query && currentPage) {
+      // Gõ "*" khi ô tìm đang trống = ghim/bỏ ghim trang hiện tại.
+      e.preventDefault();
+      void pinCurrent();
     }
     // Esc: antd Modal tự đóng (keyboard mặc định bật).
   };
@@ -115,6 +144,36 @@ function CommandPaletteBody({ onClose }: { onClose: () => void }) {
           autoComplete="off"
         />
       </div>
+
+      {currentPage && !query && (
+        <button
+          type="button"
+          onClick={() => void pinCurrent()}
+          disabled={fav.pending}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            width: 'calc(100% - 16px)',
+            margin: '8px 8px 0',
+            padding: '8px 12px',
+            border: `1px dashed ${token.colorBorder}`,
+            borderRadius: token.borderRadius,
+            background: 'transparent',
+            color: token.colorText,
+            cursor: 'pointer',
+            textAlign: 'left',
+            font: 'inherit',
+          }}
+        >
+          {fav.isFavorite(currentPage.key) ? <StarFilled style={{ color: '#faad14' }} /> : <StarOutlined />}
+          <span style={{ flex: 1, minWidth: 0 }}>
+            {fav.isFavorite(currentPage.key) ? 'Bỏ ghim' : 'Ghim'} trang hiện tại <b>{currentPage.label}</b>
+            {fav.isFavorite(currentPage.key) ? ' khỏi Yêu thích' : ' vào Yêu thích (Sidebar)'}
+          </span>
+          <kbd style={{ fontSize: 11, color: token.colorTextTertiary }}>*</kbd>
+        </button>
+      )}
 
       <div
         ref={listRef}

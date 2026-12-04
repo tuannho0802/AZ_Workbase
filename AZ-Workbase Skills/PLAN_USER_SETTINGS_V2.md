@@ -521,7 +521,27 @@ và xác nhận; patch đã push lên `main`; mục 12 được đánh dấu.
     không có bước nhảy cỡ chữ đáng kể - bỏ bước này so với kế hoạch.
   - Trang Cài đặt: thẻ "Chữ & mật độ hiển thị" (Segmented cỡ chữ có "Aa" theo cỡ thật, Segmented mật độ + mô tả, khung xem
     trước ô nhập/Select/nút/bảng 3 dòng). Hướng dẫn `guides-content/cai-dat.md` cập nhật.
-- [ ] GĐ D - #5 Sidebar theme · #6 Ẩn mục · #7 Yêu thích · #8 Nhớ mở/đóng nhóm
-- [ ] GĐ E - #12 Kiểm tra tiếng Việt · #10 Font dùng chung (migration `1786526000000`, quyền `shared_fonts.manage`)
+- [x] GĐ D - #5 Sidebar theme · #6 Ẩn mục · #7 Yêu thích · #8 Nhớ mở/đóng nhóm (không cần migration - dùng cột `sidebar_theme` của GĐ C + JSON `sidebar_config` v2)
+  - BE `sanitizeSidebarConfig` v2: `favorites` ≤ 8 giữ thứ tự, `hidden` ≤ 120, ghim thắng ẩn, `cai-dat` không ẩn được, luôn trả
+    `v: 2`; bản v1 đọc bình thường. Test.
+  - FE `lib/user-settings/sidebar.ts`: `resolveSidebar` trả thêm `favorites`, bỏ mục ẩn/ghim khỏi thân menu, nhóm hết mục thì
+    ẩn; `toggleFavorite`. `sidebar-theme.ts` (`sidebarColors`: Tối = `#001529` như cũ, Sáng = nền nội dung + viền, Theo màu
+    chủ đạo = trộn màu chủ đạo với đen 60% + token `components.Menu`) - dùng chung Sider, Drawer mobile, khung xem trước,
+    vòng nền số đếm (CountBadge qua `--az-sider-bg`). Không thêm phụ thuộc `@ant-design/colors` (tự trộn màu `mixHex`).
+  - `sidebar-open.ts`: nhóm đang mở lưu `localStorage['az-sidebar-open:<userId>']`, xoá khi đăng xuất (`reset()`); "Chỉ mở 1
+    nhóm" lưu ở `az-ui-prefs.sidebarAccordion` (chỉ trên máy, không gửi BE). Vào trang ở nhóm đang đóng -> tự mở thêm.
+  - Cài đặt > Sidebar: thẻ Kiểu Sidebar (áp ngay), công tắc Chỉ mở 1 nhóm, khối Yêu thích (kéo thả trong khối), nút ☆/👁
+    mỗi dòng, khối Đã ẩn (bấm để hiện lại). Ctrl+K: "Ghim trang hiện tại" (hoặc phím `*`). Trang chủ: trang ghim lên đầu
+    (ngôi sao), trang ẩn có nhãn "Đã ẩn khỏi menu".
+- [x] GĐ E - #12 Kiểm tra tiếng Việt · #10 Font dùng chung (migration `1786526000000`, quyền `shared_fonts.manage`)
+  - BE thêm phụ thuộc `fontkit` (+ `@types/fontkit` dev). `font-coverage.ts` kiểm 134 ký tự (`VIETNAMESE_CHARS`), file đúng
+    magic bytes nhưng hỏng -> 400; log cảnh báo nếu > 500ms. Font mẫu test tự dựng bằng fontTools ở
+    `user-preferences/__fixtures__/` (đủ dấu / Latin thuần, < 10KB).
+  - `POST /me/fonts/:id/check` cho font cũ (cột NULL). `font_family` nhận `shared:<id>` nếu font còn tồn tại.
+  - Module `shared-fonts`: list/file (ai đăng nhập cũng được, file có `ETag` + 304), usage/upload/rename/delete
+    (`shared_fonts.manage`); 10 font, 2MB, tên UNIQUE (409), Audit `CREATE/RENAME/DELETE_SHARED_FONT`; xoá = đưa người
+    đang dùng về 'default' trong cùng transaction. Contract test quyền; nhãn `shared_fonts` + nhãn Audit ở FE; PERMISSIONS.md.
+  - FE: loader chung `loadFont({kind,id})`, family `AZ Shared Font <id>`; Font chữ: khối "Font của công ty", nhãn
+    Đủ dấu / Thiếu N ký tự / Chưa kiểm tra + Kiểm tra lại, hộp thoại "Vẫn dùng / Xoá font" sau khi upload font thiếu dấu.
 - [ ] GĐ F - #11 Xuất / nhập cài đặt
 - [ ] Cập nhật `PLAN_MOBILE_SIDEBAR.md` mục 12: S2/S3 → "Thay bằng bản 1 Cài đặt (bảng user_preferences) + plan này"

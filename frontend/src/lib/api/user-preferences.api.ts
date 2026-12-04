@@ -10,6 +10,10 @@ export interface CustomFont {
   fileName: string;
   format: string;
   sizeBytes: number;
+  /** GĐ E: % ký tự tiếng Việt có dấu có trong font (100 = đủ); null = font upload trước GĐ E, chưa kiểm tra. */
+  viCoverage?: number | null;
+  /** Các ký tự tiếng Việt font không có. */
+  viMissing?: string | null;
   createdAt: string;
 }
 
@@ -42,5 +46,7 @@ export const userPreferencesApi = {
     return (await axiosInstance.post<CustomFont>('/me/fonts', fd, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
   },
   getFontFile: async (id: number) => (await axiosInstance.get<ArrayBuffer>(`/me/fonts/${id}/file`, { responseType: 'arraybuffer' })).data,
+  /** "Kiểm tra lại" độ phủ tiếng Việt cho font cũ. */
+  checkFont: async (id: number) => (await axiosInstance.post<CustomFont>(`/me/fonts/${id}/check`)).data,
   deleteFont: async (id: number) => (await axiosInstance.delete<{ success: true }>(`/me/fonts/${id}`)).data,
 };

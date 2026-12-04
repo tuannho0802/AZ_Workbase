@@ -9,6 +9,7 @@ export type ThemeMode = 'light' | 'dark' | 'system';
  * - `order`: thứ tự các mục menu (nav key) khi KHÔNG bật nhóm.
  * - `groupsEnabled`: bật hiển thị theo nhóm/vùng (mặc định TẮT).
  * - `groups`: các nhóm (id, tên, danh sách nav key theo thứ tự) - null = dùng nhóm mặc định của hệ thống.
+ * - v2 (GĐ D): `hidden` = mục ẩn khỏi Sidebar (vẫn có ở Trang chủ + Ctrl+K), `favorites` = mục ghim (≤ 8, theo thứ tự).
  */
 /** Mật độ hiển thị (GĐ C): thoải mái (mặc định) | gọn (antd compactAlgorithm). */
 export type Density = 'comfortable' | 'compact';
@@ -19,6 +20,10 @@ export interface SidebarConfig {
   order: string[];
   groupsEnabled: boolean;
   groups: { id: string; name: string; keys: string[] }[] | null;
+  /** v2 - bản lưu từ trước GĐ D không có 3 trường dưới (đọc như rỗng). */
+  v?: 2;
+  hidden?: string[];
+  favorites?: string[];
 }
 
 /**
