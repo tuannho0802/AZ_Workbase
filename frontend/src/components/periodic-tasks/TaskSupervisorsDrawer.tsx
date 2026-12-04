@@ -126,7 +126,12 @@ export function TaskSupervisorsDrawer({ open, onClose }: { open: boolean; onClos
   };
 
   const submit = async () => {
-    const v = await form.validateFields();
+    let v: Awaited<ReturnType<typeof form.validateFields>>;
+    try {
+      v = await form.validateFields();
+    } catch {
+      return; // form đã tự hiện lỗi dưới ô (vd "Chọn ít nhất 1 người") - không ném ra ngoài thành unhandled rejection
+    }
     const userId = editing === 'new' ? v.userId! : (editing as TaskSupervisor).userId;
     save.mutate({
       userId,

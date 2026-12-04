@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useAppBadge } from '@/lib/hooks/useAppBadge';
 import { Badge, Button, Popover } from 'antd';
 import { BellOutlined } from '@ant-design/icons';
 import { useNotificationPoll } from '@/lib/hooks/useNotificationPoll';
@@ -12,6 +13,7 @@ import { NotificationPanel } from './NotificationPanel';
  */
 export function NotificationBell() {
   const { unread } = useNotificationPoll();
+  useAppBadge(unread); // số chưa đọc trên biểu tượng app đã cài (thông báo đẩy GĐ 5)
   const [open, setOpen] = useState(false);
 
   return (

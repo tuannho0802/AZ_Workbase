@@ -21,6 +21,8 @@ import { MAX_PUSH_DEVICES, PUSH_CONFIG_QUERY_KEY, pushApi, type PushConfig, type
 import { diffSettings } from '@/lib/push/push-prefs';
 import { PushTypesCard } from './PushTypesCard';
 import { PushQuietCard } from './PushQuietCard';
+import { PushContentCard } from './PushContentCard';
+import { PushDiagnosticsCard } from './PushDiagnosticsCard';
 import { deniedHelp, detectPushEnv, readPushEnv, type PushEnvState } from '@/lib/push/push-support';
 import { disablePushOnThisDevice, enablePushOnThisDevice, PushPermissionError, refreshThisDevice } from '@/lib/push/push-client';
 
@@ -299,6 +301,9 @@ export function PushSettings() {
                     <div style={{ opacity: st.enabled ? 1 : 0.6 }}>
                         <PushQuietCard value={view} deviceTimezone={deviceTz} onChange={patchDraft} />
                     </div>
+                    <div style={{ opacity: st.enabled ? 1 : 0.6 }}>
+                        <PushContentCard value={view.contentMode} onChange={(contentMode) => patchDraft({ contentMode })} />
+                    </div>
                 </>
             )}
 
@@ -387,6 +392,18 @@ export function PushSettings() {
                     </div>
                 )}
             </Card>
+            {env !== 'unsupported' && (
+                <PushDiagnosticsCard
+                    vapidPublicKey={config.data.vapidPublicKey}
+                    context={{
+                        serverKnows: !!current,
+                        serverEnabled: st.enabled,
+                        deviceActive: current ? current.isActive : null,
+                        quietUntil: st.quietEnabled ? st.quietUntil : null,
+                    }}
+                />
+            )}
+
             {changeCount > 0 && (
                 <div
                     role="region"

@@ -364,5 +364,19 @@ Phụ thuộc: 0 → 1 → 2; 3, 4, 5 sau 2 (độc lập nhau). Mỗi GĐ 1 pat
     Idempotent: "giành" `last_catchup_at` bằng UPDATE có điều kiện.
   - FE `PushQuietCard`: bật/tắt, giờ từ-đến, thứ, múi giờ (+ gợi ý múi giờ thiết bị nếu KHÁC GIỜ thật), ngoại lệ quản lý, kiểu gửi bù,
     trạng thái "Đang trong giờ yên lặng đến …".
-- [ ] GĐ 5 - Tóm gọn/Chi tiết, badge, hướng dẫn
-- [ ] GĐ 6 - Kiểm thử thiết bị thật
+- [x] GĐ 5 - Tóm gọn/Chi tiết, badge, hướng dẫn (2026-12-04)
+  - FE `PushContentCard`: Chi tiết / Tóm gọn + khung xem trước màn hình khoá (`previewNotification` khớp định dạng BE),
+    vào bản nháp + nút Lưu chung (`contentMode` thêm vào `DRAFT_FIELDS`).
+  - Badging API: BE gắn `badge` = số chưa đọc vào payload (1 truy vấn `GROUP BY` mỗi lượt, lỗi -> bỏ badge vẫn đẩy, cả gửi bù);
+    `sw.js` `setAppBadge/clearAppBadge`; FE `useAppBadge` trong `NotificationBell` đồng bộ khi đọc trong app.
+  - Lời nhắc Trang chủ `PushReminderBanner`: chỉ khi máy chủ bật + thiết bị chưa hỏi quyền / iPhone chưa cài; KHÔNG tự xin quyền;
+    tắt 1 lần (localStorage theo người); thiết bị không đủ điều kiện thì không gọi API.
+  - Bài hướng dẫn `guides-content/thong-bao-day.md` (bài độc lập, `STANDALONE_GUIDE_SLUGS`) + mục trong `cai-dat.md`; `PERMISSIONS.md` mục 2.12.
+- [~] GĐ 6 - Kiểm thử thiết bị thật (2026-12-04: phần làm được không cần máy thật ĐÃ XONG - chạy checklist trên máy thật CÒN LẠI)
+  - Gia cố theo nền tảng: `requestPermissionInGesture()` gọi `Notification.requestPermission()` ĐỒNG BỘ trong cú bấm (Safari/iOS;
+    hỗ trợ kiểu callback cũ) rồi mới subscribe; `sw.js` push-v2: không có `WindowClient.navigate` -> `postMessage`
+    `azw-push-navigate`, trang tự chuyển (chỉ cùng origin).
+  - `PushDiagnosticsCard` "Kiểm tra thiết bị": quyền, Service Worker, đăng ký, dịch vụ push (chỉ tên miền), khoá VAPID khớp, máy chủ
+    đã ghi nhận, badge -> gợi ý cách sửa (`diagnosePush`) + "Sao chép thông tin" (`formatDiagnostics`, không lộ endpoint/khoá).
+  - **`PUSH_DEVICE_TEST_CHECKLIST.md`**: chuẩn bị + 13 kịch bản thiết bị + 13 kịch bản tính năng + bảng tra lỗi. Đánh dấu GĐ 6 xong khi
+    bảng mục 4 của checklist có kết quả đạt trên iPhone, Android, Windows, Mac.

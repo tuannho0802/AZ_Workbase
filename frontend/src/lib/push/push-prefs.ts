@@ -38,6 +38,7 @@ export function setGroup(disabled: readonly string[], keys: readonly string[], o
 
 /** Các trường người dùng chỉnh trong bản nháp (lưu bằng nút Lưu). */
 export const DRAFT_FIELDS = [
+  'contentMode',
   'disabledKeys',
   'quietEnabled',
   'quietStart',
@@ -116,4 +117,13 @@ export function sameClock(a: string, b: string, nowMs = Date.now()): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Mẫu xem trước nội dung trên màn hình khoá - KHỚP định dạng BE `push-payload.ts` (`buildPushPayload`):
+ *   Chi tiết: "AZWorkbase · <Module>" + đúng câu thông báo; Tóm gọn: "AZWorkbase" + "<Module>: bạn có 1 thông báo mới".
+ */
+export function previewNotification(mode: PushSettings['contentMode']): { title: string; body: string } {
+  if (mode === 'compact') return { title: 'AZWorkbase', body: 'Công việc: bạn có 1 thông báo mới' };
+  return { title: 'AZWorkbase · Công việc', body: 'Nguyễn Văn An đã đổi trạng thái công việc "Báo cáo tuần" sang Đang làm.' };
 }

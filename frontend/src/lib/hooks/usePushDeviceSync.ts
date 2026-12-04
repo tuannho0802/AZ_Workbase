@@ -31,7 +31,18 @@ export function usePushDeviceSync(userId: number | undefined) {
 
     // Trình duyệt đổi khoá đăng ký (sw.js báo) -> đăng ký lại (đã có quyền, không cần thao tác bấm).
     const onMessage = (e: MessageEvent) => {
-      if ((e.data as { type?: string })?.type !== 'azw-push-resubscribe') return;
+      const data = e.data as { type?: string; url?: string };
+      // Bấm thông báo khi Workbase đang mở mà SW không tự điều hướng được -> chuyển trang ở đây (chỉ cùng origin).
+      if (data?.type === 'azw-push-navigate' && typeof data.url === 'string') {
+        try {
+          const u = new URL(data.url, window.location.origin);
+          if (u.origin === window.location.origin) window.location.assign(u.href);
+        } catch {
+          // URL hỏng -> bỏ qua
+        }
+        return;
+      }
+      if (data?.type !== 'azw-push-resubscribe') return;
       void pushApi
         .getConfig()
         .then((c) => (c.available && c.vapidPublicKey && c.settings.enabled ? enablePushOnThisDevice(c.vapidPublicKey) : null))

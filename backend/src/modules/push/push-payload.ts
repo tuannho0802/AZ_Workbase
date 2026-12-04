@@ -12,6 +12,8 @@ export interface PushPayload {
   url: string;
   /** Thông báo cùng tag thay nhau trên màn hình (không chồng nhiều cái của cùng 1 Task/khách). */
   tag: string;
+  /** Số thông báo CHƯA ĐỌC - hiện trên biểu tượng app đã cài (Badging API, GĐ 5). Không có = giữ nguyên. */
+  badge?: number;
 }
 
 /** Tên Module hiển thị trên thông báo. */

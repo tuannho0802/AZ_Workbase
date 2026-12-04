@@ -185,6 +185,7 @@ export class PushDispatchService implements OnModuleInit {
       subsOf.set(s.userId, [...(subsOf.get(s.userId) ?? []), s]);
 
     const jobs: {
+      userId: number;
       sub: PushSubscription;
       payload: PushPayload;
       urgency: 'high' | 'normal';
@@ -206,6 +207,7 @@ export class PushDispatchService implements OnModuleInit {
       const payload = buildPushPayload(item, st.contentMode as PushContentMode);
       for (const sub of userSubs)
         jobs.push({
+          userId: item.userId,
           sub,
           payload,
           urgency: item.important ? 'high' : 'normal',
@@ -225,13 +227,44 @@ export class PushDispatchService implements OnModuleInit {
       );
     }
 
+    if (!jobs.length) return;
+    // Số chưa đọc cho biểu tượng app (1 truy vấn gộp cho cả lượt) - lỗi thì bỏ qua badge, vẫn đẩy.
+    const counts = await this.unreadCounts([
+      ...new Set(jobs.map((j) => j.userId)),
+    ]);
     await runPool(
       jobs,
       CONCURRENCY,
-      async ({ sub, payload, urgency, topic }) => {
-        await this.sendOne(sub, payload, { urgency, topic });
+      async ({ userId, sub, payload, urgency, topic }) => {
+        const badge = counts.get(userId);
+        await this.sendOne(
+          sub,
+          badge === undefined ? payload : { ...payload, badge },
+          { urgency, topic },
+        );
       },
     );
+  }
+
+  /** Số thông báo chưa đọc (chưa ẩn) theo người. Không throw - lỗi trả Map rỗng. */
+  private async unreadCounts(userIds: number[]): Promise<Map<number, number>> {
+    const out = new Map<number, number>();
+    if (!userIds.length) return out;
+    try {
+      const rows: { userId: number | string; n: number | string }[] =
+        await this.notificationRepo.query(
+          'SELECT recipient_id AS userId, COUNT(*) AS n FROM notifications WHERE recipient_id IN (?) AND is_read = 0 AND dismissed_at IS NULL GROUP BY recipient_id',
+          [userIds],
+        );
+      for (const r of rows ?? []) out.set(Number(r.userId), Number(r.n));
+      for (const id of userIds) if (!out.has(id)) out.set(id, 0);
+    } catch (error) {
+      this.logger.warn(
+        `Không đếm được thông báo chưa đọc (bỏ badge): ${(error as Error)?.message}`,
+      );
+      out.clear();
+    }
+    return out;
   }
 
   /**
@@ -286,8 +319,10 @@ export class PushDispatchService implements OnModuleInit {
         st.catchupMode as CatchupMode,
         st.contentMode as PushContentMode,
       );
+      const badge = (await this.unreadCounts([st.userId])).get(st.userId);
       let ok = 0;
-      for (const payload of payloads) {
+      for (const raw of payloads) {
+        const payload = badge === undefined ? raw : { ...raw, badge };
         for (const sub of subs)
           if (await this.sendOne(sub, payload, { urgency: 'normal' })) ok++;
       }

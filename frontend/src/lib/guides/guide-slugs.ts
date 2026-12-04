@@ -57,7 +57,7 @@ export const REQUIRED_GUIDE_SLUGS: readonly string[] = [...Object.values(GUIDE_S
  * Bài KHÔNG gắn với trang nào trong menu nhưng có thật và được bài khác liên kết tới (vd bài hướng dẫn soạn bài).
  * Tách khỏi `REQUIRED_GUIDE_SLUGS` vì test `nav-guide-coverage` đòi đúng "số trang + 1" - chỉ dùng cho kiểm tra liên kết nội bộ.
  */
-export const STANDALONE_GUIDE_SLUGS: readonly string[] = ['huong-dan-soan-bai'];
+export const STANDALONE_GUIDE_SLUGS: readonly string[] = ['huong-dan-soan-bai', 'thong-bao-day'];
 
 /**
  * DANH SÁCH "CHƯA VIẾT" - cơ chế bánh cóc (ratchet) cho test `nav-guide-coverage`:

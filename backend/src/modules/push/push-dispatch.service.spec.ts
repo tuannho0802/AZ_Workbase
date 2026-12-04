@@ -289,3 +289,24 @@ describe('PushDispatchService - GĐ 4 (giờ yên lặng + gửi bù)', () => {
     expect(sender.send.mock.calls[0][1].body).toBe('Trong giờ yên lặng bạn có 1 thông báo mới: Công việc 1');
   });
 });
+
+describe('PushDispatchService - GĐ 5 (badge)', () => {
+  it('gắn số chưa đọc theo từng người (1 truy vấn gộp)', async () => {
+    const { svc, sender, notificationRepo } = setup({ subs: [sub(1, 1), sub(2, 2)] });
+    (notificationRepo as any).query = jest.fn().mockResolvedValue([{ userId: '1', n: '7' }]);
+    await svc.dispatch([item(1), item(2)]);
+    expect((notificationRepo as any).query).toHaveBeenCalledTimes(1);
+    expect((notificationRepo as any).query.mock.calls[0][1]).toEqual([[1, 2]]);
+    const badgeOf = (id: number) => sender.send.mock.calls.find((c) => c[0].id === id)[1].badge;
+    expect(badgeOf(1)).toBe(7);
+    expect(badgeOf(2)).toBe(0);
+  });
+
+  it('đếm lỗi -> vẫn đẩy, không có badge', async () => {
+    const { svc, sender, notificationRepo } = setup({ subs: [sub(1, 1)] });
+    (notificationRepo as any).query = jest.fn().mockRejectedValue(new Error('db'));
+    await svc.dispatch([item(1)]);
+    expect(sender.send).toHaveBeenCalledTimes(1);
+    expect(sender.send.mock.calls[0][1]).not.toHaveProperty('badge');
+  });
+});

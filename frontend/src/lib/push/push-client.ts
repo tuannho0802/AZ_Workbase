@@ -1,5 +1,5 @@
 import { pushApi, type PushDevice, type PushSubscriptionJson } from '@/lib/api/push.api';
-import { readPushEnv, sameKey, urlBase64ToUint8Array } from './push-support';
+import { readPushEnv, sameKey, urlBase64ToUint8Array, type PushDiagnostics } from './push-support';
 
 /**
  * Phía trình duyệt của thông báo đẩy: đăng ký Service Worker, xin quyền + đăng ký thiết bị, gỡ đăng ký.
@@ -44,7 +44,28 @@ export class PushPermissionError extends Error {
  * Bật trên thiết bị này: (trình duyệt hỏi quyền) -> đăng ký với máy chủ push -> gửi lên Workbase.
  * Khoá VAPID đổi -> gỡ đăng ký cũ rồi đăng ký lại.
  */
+/**
+ * Xin quyền NGAY (đồng bộ trong cú bấm) - Safari / iOS chỉ cho hỏi quyền trong thao tác người dùng, và "khoảng cho phép"
+ * có thể hết sau vài lần `await`. Hỗ trợ cả kiểu callback của Safari cũ.
+ */
+export function requestPermissionInGesture(): Promise<NotificationPermission> {
+  if (typeof window === 'undefined' || typeof window.Notification === 'undefined') return Promise.resolve('denied');
+  const N = window.Notification;
+  if (N.permission !== 'default') return Promise.resolve(N.permission);
+  return new Promise((resolve) => {
+    try {
+      const r = N.requestPermission((p) => resolve(p));
+      if (r && typeof r.then === 'function') r.then(resolve, () => resolve(N.permission));
+    } catch {
+      resolve(N.permission);
+    }
+  });
+}
+
 export async function enablePushOnThisDevice(vapidPublicKey: string): Promise<PushDevice> {
+  // PHẢI là lệnh đầu tiên (trước mọi await) - xem requestPermissionInGesture.
+  const permission = await requestPermissionInGesture();
+  if (permission !== 'granted') throw new PushPermissionError(permission);
   const reg = await ensureServiceWorker();
   if (!reg?.pushManager) throw new Error('Trình duyệt này không hỗ trợ thông báo đẩy');
   const key = urlBase64ToUint8Array(vapidPublicKey);
@@ -96,4 +117,39 @@ export async function unsubscribeOnLogout(timeoutMs = 2500): Promise<void> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   const job = disablePushOnThisDevice().catch(() => undefined);
   await Promise.race([job, new Promise((r) => setTimeout(r, timeoutMs))]);
+}
+
+export async function collectPushDiagnostics(vapidPublicKey: string | null): Promise<PushDiagnostics> {
+  const env = readPushEnv();
+  const out: PushDiagnostics = {
+    userAgent: env.userAgent,
+    standalone: env.standalone,
+    permission: env.permission ?? 'unsupported',
+    serviceWorker: env.hasServiceWorker ? 'none' : 'unsupported',
+    subscribed: false,
+    pushHost: null,
+    vapidMatches: null,
+    badgeApi: typeof navigator !== 'undefined' && 'setAppBadge' in navigator,
+  };
+  if (!env.hasServiceWorker) return out;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    if (reg) out.serviceWorker = reg.active ? 'active' : reg.waiting ? 'waiting' : reg.installing ? 'installing' : 'none';
+    const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
+    if (sub) {
+      out.subscribed = true;
+      try {
+        out.pushHost = new URL(sub.endpoint).hostname;
+      } catch {
+        out.pushHost = null;
+      }
+      if (vapidPublicKey) {
+        const key = sub.options?.applicationServerKey;
+        out.vapidMatches = key ? sameKey(key, urlBase64ToUint8Array(vapidPublicKey)) : null;
+      }
+    }
+  } catch {
+    // bỏ qua - trả những gì đọc được
+  }
+  return out;
 }

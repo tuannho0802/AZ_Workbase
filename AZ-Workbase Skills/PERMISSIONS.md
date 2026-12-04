@@ -732,7 +732,14 @@ Module có 2 controller tách biệt hoàn toàn về mô hình quyền — KHÔ
   `recipientId` luôn lấy từ JWT (`@GetUser('id')`), không nhận từ param/body/query — đọc/sửa/xoá thông báo
   của người khác → 404. Xem mục lịch sử 2026-09-21 (Phase 1).
 - **`NotificationBroadcastsController` (`/notification-broadcasts/*`, Thông báo THỦ CÔNG, thêm M1)** — dùng
-  Dynamic RBAC đầy đủ (mục 1.7), `@RequirePermission()` riêng cho từng hành động CRUD:
+  Dynamic RBAC đầy đủ (mục 1.7), `@RequirePermission()` riêng cho từng hành động CRUD (bảng bên dưới).
+- **`PushController` (`/me/push/*`, Thông báo đẩy - PLAN_PUSH_NOTIFICATIONS, 2026-12)** — như hộp thư: CỐ Ý chỉ
+  `JwtAuthGuard`, KHÔNG permission mới. `userId` luôn từ JWT; thiết bị / cài đặt của người khác → 404. Quyền chỉ
+  dùng để LỌC: `/me/push/config` chỉ trả Module người đó có quyền xem (`periodic_tasks.view`, `customers.view`,
+  `fanpages.view`; "Thông báo từ quản lý" ai cũng có) và lúc gửi kiểm tra lại quyền (vừa bị thu hồi → không đẩy nữa).
+  Root Admin = mọi Module. **`PushCronController` (`GET /push-cron/catch-up`)** — không JWT, chỉ `CRON_SECRET`
+  (so sánh `timingSafeEqual`), như các endpoint cron khác.
+
 
 | Permission | supports_scope | Seed mặc định (admin/manager) | Ý nghĩa scope |
 |---|---|---|---|

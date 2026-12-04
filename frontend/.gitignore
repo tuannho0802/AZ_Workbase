@@ -13,6 +13,8 @@
 # testing
 /coverage
 *.js
+# Service Worker thông báo đẩy (PLAN_PUSH_NOTIFICATIONS) - file tĩnh viết tay, PHẢI được commit (bị `*.js` ở trên chặn)
+!/public/sw.js
 
 # next.js
 /.next/

@@ -83,6 +83,10 @@ Mỗi font upload được kiểm tra có đủ **134 chữ có dấu** của ti
 - Khung **Xem trước Sidebar** cập nhật theo thao tác. Bấm **Lưu Sidebar** để áp dụng; **Huỷ thay đổi** để bỏ; **Khôi phục mặc định** để về thứ tự gốc và tắt nhóm.
 - Sidebar chỉ hiện các trang bạn **có quyền** vào - cài đặt chỉ sắp xếp, không thêm/bớt quyền. Trang mới hệ thống thêm sau sẽ tự nằm cuối danh sách (hoặc trong nhóm **Khác**).
 
+## Thông báo đẩy
+
+Tab **Thông báo đẩy** bật thông báo của Workbase lên **điện thoại / máy tính** kể cả khi không mở Workbase: bật cho từng thiết bị, chọn loại thông báo theo Module (tới từng hành động checklist), **giờ yên lặng** + gửi bù, nội dung **Chi tiết / Tóm gọn** trên màn hình khoá, và **Kiểm tra thiết bị** khi không nhận được. Xem đầy đủ ở bài [Thông báo đẩy trên điện thoại & máy tính](/huong-dan/thong-bao-day).
+
 ## Sao lưu (xuất / nhập cài đặt)
 
 Tab **Sao lưu** giúp mang giao diện của bạn sang máy khác, tài khoản khác hoặc gửi cho đồng nghiệp.

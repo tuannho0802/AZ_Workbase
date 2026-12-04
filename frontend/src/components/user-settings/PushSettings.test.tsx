@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/lib/api/push.api', async (orig) => ({ ...(await orig<typeof import('@/lib/api/push.api')>()), pushApi: api }));
 
 const client = vi.hoisted(() => ({
+  collectPushDiagnostics: vi.fn(),
   enablePushOnThisDevice: vi.fn(),
   disablePushOnThisDevice: vi.fn(),
   refreshThisDevice: vi.fn(),
@@ -173,5 +174,36 @@ describe('Cài đặt > Thông báo đẩy', () => {
     fireEvent.click(screen.getByLabelText('T2'));
     fireEvent.click(screen.getByRole('button', { name: /Lưu/ }));
     await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ catchupMode: 'each', quietAllowManual: true, quietDays: [1] }));
+  });
+
+  it('Nội dung màn hình khoá: chọn Tóm gọn -> xem trước 2 kiểu, Lưu gửi contentMode', async () => {
+    api.getConfig.mockResolvedValue(cfg());
+    api.updateSettings.mockImplementation(async (p) => ({ ...SETTINGS, ...p }));
+    renderIt();
+    expect(await screen.findByLabelText('Xem trước kiểu Chi tiết')).toBeTruthy();
+    expect(screen.getByLabelText('Xem trước kiểu Tóm gọn').textContent).toContain('bạn có 1 thông báo mới');
+    fireEvent.click(screen.getByRole('radio', { name: /Tóm gọn/ }));
+    expect(screen.getByRole('radio', { name: /Tóm gọn/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Lưu/ }));
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ contentMode: 'compact' }));
+  });
+
+  it('Kiểm tra thiết bị: chạy chẩn đoán và hiện gợi ý', async () => {
+    api.getConfig.mockResolvedValue(cfg());
+    client.collectPushDiagnostics.mockResolvedValue({
+      userAgent: 'Chrome',
+      standalone: false,
+      permission: 'granted',
+      serviceWorker: 'none',
+      subscribed: false,
+      pushHost: null,
+      vapidMatches: null,
+      badgeApi: false,
+    });
+    renderIt();
+    fireEvent.click(await screen.findByRole('button', { name: /Kiểm tra thiết bị này/ }));
+    expect(await screen.findByText(/Service Worker\) chưa chạy/)).toBeTruthy();
+    expect(screen.getByText(/chưa đăng ký - bấm/)).toBeTruthy();
+    expect(client.collectPushDiagnostics).toHaveBeenCalledWith('PUB');
   });
 });

@@ -8709,3 +8709,18 @@ Now [deploy]
 **Chưa làm / lưu ý:** bài/số liệu đã có từ trước không được gắn `external_id` cho tới khi bot gặp lại clip đó (khớp theo reel id trong link rồi theo link chuẩn hoá). Nhật ký chỉ ghi từ lúc có migration (không backfill từ `audit_logs`).
 
 ---
+
+## [2026-12-04 17:30] | Thông báo đẩy (Web Push) GĐ 0-6 | [Status: Code xong + test tự động (BE jest, FE vitest); CHƯA thử trên thiết bị thật - xem PUSH_DEVICE_TEST_CHECKLIST.md]
+
+**Actor:** Agent, theo `PLAN_PUSH_NOTIFICATIONS.md`.
+
+- GĐ 0-2: PWA manifest + icon + `public/sw.js`; bảng `push_subscriptions` / `push_settings` (migration `1786530000000`); `modules/push`
+  (SSRF allowlist, ≤ 10 máy, 404/410 dọn, gửi thử 5 lần/10 phút); `NotificationsService.registerDeliveryListener/notifyDelivered`
+  (+ broadcast thủ công); `/me/push/*`; tab Cài đặt > Thông báo đẩy; gỡ thiết bị khi đăng xuất.
+- GĐ 3-4: `push-catalog.ts` theo Module + quyền (Checklist 5 khoá con qua `params.pushKey`); giờ yên lặng theo múi giờ + gửi bù
+  (summary/each/off, idempotent `last_catchup_at`) - migration `1786531000000`, endpoint `GET /push-cron/catch-up` (CRON_SECRET).
+- GĐ 5-6: Tóm gọn/Chi tiết + xem trước; badge số chưa đọc; lời nhắc Trang chủ; bài `thong-bao-day`; Kiểm tra thiết bị; gia cố Safari
+  (xin quyền đồng bộ trong cú bấm), iOS (điều hướng dự phòng khi bấm thông báo).
+
+**Cần làm khi deploy:** `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` trên Vercel backend; chạy 2 migration; thêm monitor
+Uptime `push-cron/catch-up` 15 phút; `guides:sync` cho bài `thong-bao-day` (đang `published: false`); chạy checklist thiết bị thật.

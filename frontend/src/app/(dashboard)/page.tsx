@@ -16,6 +16,7 @@ import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { CountBadge } from '@/components/common/CountBadge';
 import { getNavBadgeProps } from '@/lib/nav-badge';
 import { SystemResetButton } from '@/components/common/SystemResetButton';
+import { PushReminderBanner } from '@/components/notifications/PushReminderBanner';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
@@ -101,6 +102,7 @@ export default function HomePage() {
 
   return (
     <div>
+      <PushReminderBanner userId={user?.id} />
       <div
         style={{
           display: 'flex',

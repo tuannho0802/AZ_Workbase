@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PushModule, PushSettings } from '@/lib/api/push.api';
-import { sameClock, describeQuiet, diffSettings, isKeyOn, isModuleOn, moduleCount, setGroup, setKey, setModule, timezoneOptions } from './push-prefs';
+import { previewNotification, sameClock, describeQuiet, diffSettings, isKeyOn, isModuleOn, moduleCount, setGroup, setKey, setModule, timezoneOptions } from './push-prefs';
 
 const TASK: PushModule = {
   key: 'task',
@@ -57,5 +57,11 @@ describe('push-prefs', () => {
     expect(sameClock('Asia/Saigon', 'Asia/Ho_Chi_Minh')).toBe(true);
     expect(sameClock('Asia/Tokyo', 'Asia/Ho_Chi_Minh')).toBe(false);
     expect(sameClock('Mars/X', 'Asia/Ho_Chi_Minh')).toBe(false);
+  });
+
+  it('previewNotification khớp định dạng BE (Chi tiết có Module + câu; Tóm gọn không lộ tên)', () => {
+    expect(previewNotification('detailed').title).toBe('AZWorkbase · Công việc');
+    const c = previewNotification('compact');
+    expect(c).toEqual({ title: 'AZWorkbase', body: 'Công việc: bạn có 1 thông báo mới' });
   });
 });

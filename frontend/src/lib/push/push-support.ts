@@ -82,3 +82,91 @@ export function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array): boole
   for (let i = 0; i < x.length; i++) if (x[i] !== b[i]) return false;
   return true;
 }
+
+/** Thông tin chẩn đoán thiết bị (Cài đặt > Thông báo đẩy > Kiểm tra thiết bị) - KHÔNG chứa endpoint/khoá đầy đủ. */
+export interface PushDiagnostics {
+  userAgent: string;
+  standalone: boolean;
+  permission: NotificationPermission | 'unsupported';
+  serviceWorker: 'unsupported' | 'none' | 'installing' | 'waiting' | 'active';
+  subscribed: boolean;
+  /** Máy chủ push của trình duyệt (vd fcm.googleapis.com, web.push.apple.com) - chỉ tên miền. */
+  pushHost: string | null;
+  /** Đăng ký hiện tại dùng đúng khoá VAPID của máy chủ không (null = không đọc được / chưa đăng ký). */
+  vapidMatches: boolean | null;
+  badgeApi: boolean;
+}
+
+export interface PushDiagnosisContext {
+  /** Máy chủ Workbase đã nhận diện thiết bị này (có trong danh sách). */
+  serverKnows: boolean;
+  serverEnabled: boolean;
+  deviceActive: boolean | null;
+  quietUntil: string | null;
+}
+
+export interface PushIssue {
+  level: 'error' | 'warning' | 'ok';
+  text: string;
+}
+
+const PUSH_SERVICE_NAMES: [RegExp, string][] = [
+  [/googleapis\.com$/, 'Google (Chrome / Edge / Android)'],
+  [/mozilla\.com$/, 'Mozilla (Firefox)'],
+  [/apple\.com$/, 'Apple (Safari / iPhone)'],
+  [/windows\.com$/, 'Microsoft (Windows)'],
+];
+export const pushServiceName = (host: string | null) => (host ? (PUSH_SERVICE_NAMES.find(([re]) => re.test(host))?.[1] ?? host) : '—');
+
+/** Đọc kết quả kiểm tra -> danh sách vấn đề + cách sửa (theo thứ tự nên làm). Không có vấn đề -> 1 dòng "ok". */
+export function diagnosePush(d: PushDiagnostics, ctx: PushDiagnosisContext): PushIssue[] {
+  const out: PushIssue[] = [];
+  const apple = isAppleMobile(d.userAgent, 0) || /iPad|iPhone/.test(d.userAgent);
+  if (apple && !d.standalone) out.push({ level: 'error', text: 'iPhone/iPad chỉ nhận thông báo khi mở Workbase từ biểu tượng trên Màn hình chính.' });
+  if (d.permission === 'unsupported' || d.serviceWorker === 'unsupported') {
+    if (!out.length) out.push({ level: 'error', text: 'Trình duyệt này không hỗ trợ thông báo đẩy - dùng Chrome, Edge, Firefox hoặc Safari bản mới.' });
+    return out;
+  }
+  if (d.permission === 'denied') out.push({ level: 'error', text: `Đã chặn quyền thông báo. ${deniedHelp(d.userAgent)}` });
+  if (d.permission === 'default') out.push({ level: 'warning', text: 'Chưa bật trên thiết bị này - bấm "Bật thông báo trên thiết bị này" và chọn Cho phép.' });
+  if (d.serviceWorker !== 'active') out.push({ level: 'warning', text: 'Bộ nhận thông báo (Service Worker) chưa chạy - tải lại trang (F5) rồi kiểm tra lại.' });
+  if (d.permission === 'granted' && !d.subscribed) out.push({ level: 'warning', text: 'Đã cho phép nhưng thiết bị chưa đăng ký - bấm "Bật thông báo trên thiết bị này".' });
+  if (d.subscribed && d.vapidMatches === false) out.push({ level: 'error', text: 'Khoá máy chủ đã đổi - bấm "Tắt trên thiết bị này" rồi bật lại.' });
+  if (d.subscribed && !ctx.serverKnows) out.push({ level: 'warning', text: 'Máy chủ chưa ghi nhận thiết bị này - tải lại trang hoặc bấm bật lại.' });
+  if (!ctx.serverEnabled) out.push({ level: 'warning', text: 'Công tắc "Nhận thông báo đẩy" đang tắt - không thiết bị nào nhận.' });
+  if (ctx.deviceActive === false) out.push({ level: 'warning', text: 'Thiết bị này đang bị tạm tắt trong danh sách "Thiết bị đã bật".' });
+  if (ctx.quietUntil) out.push({ level: 'warning', text: 'Đang trong giờ yên lặng - thông báo (trừ Gửi thử) được giữ lại để gửi bù.' });
+  if (!out.length) {
+    out.push({
+      level: 'ok',
+      text: 'Thiết bị sẵn sàng. Nếu bấm Gửi thử mà không thấy: tắt chế độ Không làm phiền / Tập trung và kiểm tra thông báo của trình duyệt trong cài đặt hệ điều hành.',
+    });
+  }
+  return out;
+}
+
+/** Văn bản để "Sao chép thông tin" gửi cho quản trị viên khi cần hỗ trợ. */
+export function formatDiagnostics(d: PushDiagnostics, ctx: PushDiagnosisContext, issues: PushIssue[]): string {
+  const yn = (v: boolean | null) => (v === null ? '—' : v ? 'có' : 'không');
+  return [
+    `Trình duyệt: ${d.userAgent}`,
+    `Chạy như app (Màn hình chính): ${yn(d.standalone)}`,
+    `Quyền thông báo: ${d.permission}`,
+    `Service Worker: ${d.serviceWorker}`,
+    `Đã đăng ký trên trình duyệt: ${yn(d.subscribed)}`,
+    `Dịch vụ push: ${pushServiceName(d.pushHost)}`,
+    `Khoá máy chủ khớp: ${yn(d.vapidMatches)}`,
+    `Máy chủ đã ghi nhận thiết bị: ${yn(ctx.serverKnows)}`,
+    `Công tắc tổng: ${ctx.serverEnabled ? 'bật' : 'tắt'}`,
+    `Hỗ trợ số trên biểu tượng app: ${yn(d.badgeApi)}`,
+    '',
+    ...issues.map((i) => `- ${i.text}`),
+  ].join('\n');
+}
+
+/** Lời nhắc ở Trang chủ (PLAN_PUSH GĐ 5): chỉ khi máy chủ đã bật đẩy, thiết bị CHƯA hỏi quyền (hoặc iPhone chưa cài), chưa tắt nhắc. */
+export function shouldShowPushReminder(env: PushEnvState | null, dismissed: boolean, serverAvailable: boolean | undefined): boolean {
+  return !dismissed && serverAvailable === true && (env === 'default' || env === 'ios-needs-install');
+}
+
+export const pushReminderKey = (userId: number) => `azw-push-reminder-dismissed:${userId}`;
