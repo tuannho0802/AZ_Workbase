@@ -229,6 +229,11 @@ export const ACTION_META: Record<string, ActionMeta> = {
   CREATE_SHARED_FONT: m('Thêm font dùng chung', 'green', 'catalog'),
   RENAME_SHARED_FONT: m('Đổi tên font dùng chung', 'blue', 'catalog'),
   DELETE_SHARED_FONT: m('Xóa font dùng chung', 'red', 'catalog'),
+
+  // ── Người giám sát Công việc định kỳ ──
+  CREATE_TASK_SUPERVISOR: m('Thêm người giám sát Công việc', 'green', 'permission'),
+  UPDATE_TASK_SUPERVISOR: m('Sửa người giám sát Công việc', 'blue', 'permission'),
+  DELETE_TASK_SUPERVISOR: m('Bỏ người giám sát Công việc', 'red', 'permission'),
   ADD_UTM_MANAGER: m('Thêm Quản lý phụ của UTM', 'green', 'link_group'),
   REMOVE_UTM_MANAGER: m('Gỡ Quản lý phụ của UTM', 'orange', 'link_group'),
   TRANSFER_UTM_OWNER: m('Chuyển Quản lý chính của UTM', 'purple', 'link_group'),
@@ -340,6 +345,7 @@ export const ENTITY_TYPE_LABELS: Record<string, string> = {
   link_group: 'Nhóm liên kết',
   utm: 'UTM',
   shared_font: 'Font dùng chung',
+  periodic_task_supervisor: 'Người giám sát Công việc',
   fanpage: 'Fanpage',
   fanpage_post: 'Bài đăng Fanpage',
   fanpage_note: 'Ghi chú Fanpage',

@@ -53,6 +53,8 @@ export const RESOURCE_LABEL: Record<string, string> = {
   fanpage_kpi: 'Báo cáo KPI Fanpage',
   // shared_fonts.manage (migration AddFontCoverageAndSharedFonts - Cài đặt V2 GĐ E) - mặc định chỉ Admin.
   shared_fonts: 'Font dùng chung',
+  // periodic_task_supervisors.manage (migration CreatePeriodicTaskSupervisors) - mặc định chỉ Admin.
+  periodic_task_supervisors: 'Người giám sát Công việc',
   audit: 'Nhật ký hệ thống',
   // ⚠️ BỔ SUNG (2026-09-10, cùng lúc tách `assignment_groups.manage` thành
   // view/create/update/delete): resource này trước đó rơi vào fallback

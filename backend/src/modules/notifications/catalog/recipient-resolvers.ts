@@ -21,6 +21,8 @@ export interface RecipientContext {
     primaryAssigneeId?: number | null;
     secondaryAssigneeIds?: number[];
     createdById?: number | null;
+    /** Người giám sát khớp phạm vi (do `PeriodicTaskSupervisorsService` bổ sung - call site không cần truyền). */
+    supervisorIds?: number[];
   };
   fanpage?: {
     /** TẤT CẢ người phụ trách Page (không chỉ người chính). */
@@ -56,6 +58,8 @@ function idsFor(relation: RecipientRelation, ctx: RecipientContext): number[] {
       return ctx.task?.secondaryAssigneeIds ?? [];
     case RecipientRelation.TASK_CREATOR:
       return single(ctx.task?.createdById);
+    case RecipientRelation.TASK_SUPERVISOR:
+      return ctx.task?.supervisorIds ?? [];
     case RecipientRelation.FANPAGE_OWNER:
       return ctx.fanpage?.ownerIds ?? [];
     case RecipientRelation.ASSIGNEE_NEW:

@@ -32,6 +32,12 @@ export enum RecipientRelation {
   TASK_CREATOR = 'TASK_CREATOR',
   TASK_ASSIGNEE_NEW = 'TASK_ASSIGNEE_NEW',
   TASK_ASSIGNEE_PREVIOUS = 'TASK_ASSIGNEE_PREVIOUS',
+  /**
+   * Người GIÁM SÁT (bảng `periodic_task_supervisors`): nhận thông báo thay đổi của Task KHÔNG phải của mình theo phạm vi
+   * (toàn hệ thống / N phòng ban / N người). Luôn đứng CUỐI danh sách relation -> ai vừa là người phụ trách vừa là
+   * người giám sát chỉ nhận 1 thông báo, theo câu chữ của người phụ trách.
+   */
+  TASK_SUPERVISOR = 'TASK_SUPERVISOR',
   // Fanpage (nhắc việc tự động - GĐ3): TẤT CẢ người phụ trách Page
   FANPAGE_OWNER = 'FANPAGE_OWNER',
   // Manual (Phase M1)
@@ -672,4 +678,33 @@ export function renderNotification(
     title: truncate(rendered.title, AUTO_TITLE_MAX),
     body: rendered.body ? truncate(rendered.body, AUTO_BODY_MAX) : undefined,
   };
+}
+// ─────────────── NGƯỜI GIÁM SÁT TASK (relation TASK_SUPERVISOR) ───────────────
+// Gắn THÊM relation `TASK_SUPERVISOR` (đứng cuối) cho mọi sự kiện THAY ĐỔI của Task - câu chữ riêng, mở đầu
+// "[Giám sát]" và KHÔNG xưng "bạn" (người giám sát không phải người làm). `task.deadline_reminder` cố ý KHÔNG gắn
+// (nhắc hạn là lời nhắc người làm, không phải thay đổi). Danh sách người giám sát do
+// `PeriodicTaskSupervisorsService` bổ sung vào `recipients.task.supervisorIds` ngay trước khi gửi.
+const statusTo = (i: TemplateInput) => (typeof i.params.toStatus === 'string' ? i.params.toStatus : null);
+export const SUPERVISOR_TASK_TITLES: Partial<Record<NotificationEventType, (i: TemplateInput) => string>> = {
+  'task.created': (i) => `${i.actorName} vừa tạo công việc ${i.entityName}.`,
+  'task.primary_changed': (i) => `${i.actorName} đổi người phụ trách chính công việc ${i.entityName}.`,
+  'task.secondary_added': (i) => `${i.actorName} thêm người phụ cho công việc ${i.entityName}.`,
+  'task.secondary_removed': (i) => `${i.actorName} gỡ người phụ khỏi công việc ${i.entityName}.`,
+  'task.status_changed': (i) =>
+    statusTo(i)
+      ? `${i.actorName} chuyển công việc ${i.entityName} sang "${statusTo(i)}".`
+      : `${i.actorName} đổi trạng thái công việc ${i.entityName}.`,
+  'task.updated': (i) => `${i.actorName} vừa cập nhật công việc ${i.entityName}.`,
+  'task.customer_linked': (i) => `${i.actorName} vừa liên kết khách hàng vào công việc ${i.entityName}.`,
+  'task.customer_unlinked': (i) => `${i.actorName} vừa gỡ liên kết khách hàng khỏi công việc ${i.entityName}.`,
+  'task.checklist_changed': (i) => `${i.actorName} vừa thay đổi checklist của công việc ${i.entityName}.`,
+  'task.feedback_added': (i) => `${i.actorName} vừa gửi feedback cho công việc ${i.entityName}.`,
+  'task.locked': (i) => `${i.actorName} đã khoá công việc ${i.entityName}.`,
+  'task.unlocked': (i) => `${i.actorName} đã mở khoá công việc ${i.entityName}.`,
+  'task.deleted': (i) => `${i.actorName} đã xoá công việc ${i.entityName}.`,
+};
+for (const [type, title] of Object.entries(SUPERVISOR_TASK_TITLES) as [NotificationEventType, (i: TemplateInput) => string][]) {
+  const def = EVENT_CATALOG[type];
+  def.relations = [...def.relations.filter((r) => r !== R.TASK_SUPERVISOR), R.TASK_SUPERVISOR];
+  def.templates[R.TASK_SUPERVISOR] = t((i) => `[Giám sát] ${title(i)}`);
 }

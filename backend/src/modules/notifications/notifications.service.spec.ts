@@ -82,6 +82,40 @@ describe('NotificationsService', () => {
       );
     });
 
+    it('Người giám sát Task: bộ bổ sung người nhận thêm người giám sát (câu chữ riêng, người phụ trách vẫn nhận bản của mình)', async () => {
+      service.registerRecipientEnricher('periodic_task', async (i) => ({ ...i.recipients, task: { ...i.recipients.task, supervisorIds: [7, 2] } }));
+      userRepo.find.mockResolvedValue([activeUser(2), activeUser(7)]);
+      await service.emitNow({
+        type: 'task.locked',
+        actorId: 1,
+        actorName: 'Actor',
+        entity: { type: 'periodic_task', id: 9 },
+        entityName: 'TASK A',
+        recipients: { task: { primaryAssigneeId: 2 } },
+      });
+      expect(insertedRecipientIds()).toEqual([2, 7]);
+      const values: unknown[] = notifRepo.query.mock.calls[0][1];
+      expect(values[4]).toBe('TASK_PRIMARY_ASSIGNEE');
+      expect(values[16 + 4]).toBe('TASK_SUPERVISOR');
+      expect(values[16 + 9]).toBe('[Giám sát] Actor đã khoá công việc TASK A.');
+    });
+
+    it('bộ bổ sung người nhận lỗi -> vẫn gửi cho người nhận gốc', async () => {
+      service.registerRecipientEnricher('periodic_task', async () => {
+        throw new Error('DB lỗi');
+      });
+      userRepo.find.mockResolvedValue([activeUser(2)]);
+      await service.emitNow({
+        type: 'task.locked',
+        actorId: 1,
+        actorName: 'Actor',
+        entity: { type: 'periodic_task', id: 9 },
+        entityName: 'TASK A',
+        recipients: { task: { primaryAssigneeId: 2 } },
+      });
+      expect(insertedRecipientIds()).toEqual([2]);
+    });
+
     it('KHÔNG tự thông báo cho chính người thực hiện', async () => {
       // actor (id=1) đang hoạt động → chỉ bị loại nhờ bước "recipient ≠ actor"
       userRepo.find.mockResolvedValue([activeUser(1), activeUser(3)]);

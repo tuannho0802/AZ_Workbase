@@ -1,5 +1,6 @@
 'use client';
 
+import { TaskSupervisorsDrawer } from '@/components/periodic-tasks/TaskSupervisorsDrawer';
 import { readTaskPagePrefs, writeTaskPagePrefs, type TaskPageView } from '@/lib/periodic-tasks/task-page-prefs';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
@@ -31,6 +32,7 @@ import {
 } from 'antd';
 import {
     PlusOutlined,
+    EyeOutlined,
     UserOutlined,
     DeleteOutlined,
     SearchOutlined,
@@ -296,6 +298,9 @@ function PeriodicTasksPageContent() {
     // Phase 5 (PLAN mục 2.9) - 2 permission tách bạch, xem JSDoc đầu file.
     const canApprove = can('periodic_tasks.approve');
     const canEditLocked = can('periodic_tasks.edit_locked');
+    // Người giám sát Công việc (nhận thông báo Task không phải của mình) - mặc định chỉ Admin phân.
+    const canManageSupervisors = can('periodic_task_supervisors.manage');
+    const [supervisorsOpen, setSupervisorsOpen] = useState(false);
 
     // ---- Cách xem đã lưu (localStorage, theo user) - xem `lib/periodic-tasks/task-page-prefs.ts` ----
     // Layout dashboard chỉ render trang SAU khi đăng nhập đã nạp xong -> `user` có ngay ở lần render đầu, đọc đồng bộ
@@ -1431,6 +1436,13 @@ function PeriodicTasksPageContent() {
                     </Text>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: isMobile ? '100%' : undefined }}>
+                    {canManageSupervisors && (
+                        <Button style={isMobile ? { flex: 1 } : undefined} icon={<EyeOutlined />} onClick={() => setSupervisorsOpen(true)}>
+                            {isMobile ? 'Giám sát' : 'Người giám sát'}
+                        </Button>
+                    )}
+                    {/* Drawer render qua portal - đặt ở đây cho gần nút mở. */}
+                    {canManageSupervisors && <TaskSupervisorsDrawer open={supervisorsOpen} onClose={() => setSupervisorsOpen(false)} />}
                     {canManageStatuses && (
                         <Button style={isMobile ? { flex: 1 } : undefined} icon={<SettingOutlined />} onClick={() => router.push('/quan-ly-trang-thai-cong-viec')}>
                             {isMobile ? 'Trạng thái' : 'Quản lý Trạng thái'}

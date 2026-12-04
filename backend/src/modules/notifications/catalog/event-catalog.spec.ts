@@ -218,4 +218,22 @@ describe('event-catalog - Fanpage (GĐ3)', () => {
   it('sanitizeParams giữ days/weekCount/target và vẫn vứt key lạ (PII)', () => {
     expect(sanitizeParams({ days: 7, weekCount: 2, target: 5, phone: '0901234567' })).toEqual({ days: 7, weekCount: 2, target: 5 });
   });
+
+  it('Người giám sát Task: có ở mọi sự kiện thay đổi (đứng cuối), KHÔNG có ở nhắc hạn; câu chữ "[Giám sát]", không xưng "bạn"', () => {
+    const input = { actorName: 'Lan', entityName: 'TASK A', count: 1, params: { toStatus: 'Đang làm' } };
+    for (const type of NOTIFICATION_EVENT_TYPES.filter((t) => t.startsWith('task.'))) {
+      const def = EVENT_CATALOG[type];
+      if (type === 'task.deadline_reminder') {
+        expect(def.relations).not.toContain(RecipientRelation.TASK_SUPERVISOR);
+        continue;
+      }
+      expect(def.relations[def.relations.length - 1]).toBe(RecipientRelation.TASK_SUPERVISOR);
+      const title = renderNotification(def, RecipientRelation.TASK_SUPERVISOR, input).title;
+      expect(title.startsWith('[Giám sát] Lan')).toBe(true);
+      expect(title).not.toMatch(/\bbạn\b/);
+    }
+    expect(renderNotification(EVENT_CATALOG['task.status_changed'], RecipientRelation.TASK_SUPERVISOR, input).title).toBe(
+      '[Giám sát] Lan chuyển công việc TASK A sang "Đang làm".',
+    );
+  });
 });

@@ -47,6 +47,13 @@ export interface EmitInput {
   dedupeSuffix?: string | number;
 }
 
+/**
+ * Bộ bổ sung người nhận theo loại entity (vd `periodic_task` -> người giám sát Task). Module nghiệp vụ tự đăng ký lúc
+ * khởi động (`registerRecipientEnricher`) -> `NotificationsService` không phụ thuộc ngược module đó, và MỌI call site
+ * hiện có tự hưởng mà không phải sửa. Trả ngữ cảnh người nhận MỚI (không sửa object truyền vào).
+ */
+export type RecipientEnricher = (input: EmitInput) => Promise<RecipientContext>;
+
 export interface NotificationResponse {
   id: number;
   eventType: string;
@@ -132,6 +139,26 @@ export class NotificationsService {
    * `CreateNotifications` đã chạy và chủ dự án bật `NOTIFICATIONS_ENABLED=true`.
    * Tắt → `emit()` no-op, list/poll trả rỗng (không chạm bảng chưa tồn tại).
    */
+  private readonly recipientEnrichers = new Map<NotificationEntityType, RecipientEnricher>();
+
+  /** Đăng ký bộ bổ sung người nhận cho 1 loại entity (gọi 1 lần lúc module khởi động). */
+  registerRecipientEnricher(entityType: NotificationEntityType, enricher: RecipientEnricher): void {
+    this.recipientEnrichers.set(entityType, enricher);
+  }
+
+  /** Lỗi ở bộ bổ sung KHÔNG được làm mất thông báo của người nhận chính -> dùng ngữ cảnh gốc. */
+  private async enrichRecipients(input: EmitInput): Promise<RecipientContext> {
+    const enricher = this.recipientEnrichers.get(input.entity.type);
+    if (!enricher) return input.recipients;
+    try {
+      return await enricher(input);
+    } catch (error) {
+      const err = error as Error;
+      this.logger.error(`Bổ sung người nhận thất bại (type=${input.type}): ${err?.message}`, err?.stack);
+      return input.recipients;
+    }
+  }
+
   isEnabled(): boolean {
     return process.env.NOTIFICATIONS_ENABLED === 'true';
   }
@@ -199,7 +226,7 @@ export class NotificationsService {
       }
 
       // (2) Ai nhận theo quan hệ  (3a) loại chính người thực hiện
-      const candidates = resolveRecipients(input.type, input.recipients).filter(
+      const candidates = resolveRecipients(input.type, await this.enrichRecipients(input)).filter(
         (r) => r.userId !== input.actorId,
       );
       if (candidates.length === 0) return;
