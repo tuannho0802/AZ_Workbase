@@ -1,5 +1,6 @@
 'use client';
 
+import { readTaskPagePrefs, writeTaskPagePrefs, type TaskPageView } from '@/lib/periodic-tasks/task-page-prefs';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import {
@@ -296,34 +297,43 @@ function PeriodicTasksPageContent() {
     const canApprove = can('periodic_tasks.approve');
     const canEditLocked = can('periodic_tasks.edit_locked');
 
+    // ---- Cách xem đã lưu (localStorage, theo user) - xem `lib/periodic-tasks/task-page-prefs.ts` ----
+    // Layout dashboard chỉ render trang SAU khi đăng nhập đã nạp xong -> `user` có ngay ở lần render đầu, đọc đồng bộ
+    // để request đầu tiên đã đúng bộ lọc đã lưu (không bắn 1 request thừa với bộ lọc mặc định).
+    const [initialPrefs] = useState(() => readTaskPagePrefs(user?.id));
+    const initialQuickRange = initialPrefs.quickRange ? getQuickRange(initialPrefs.quickRange) : getThisWeekRange();
+
     // ---- Filter (server-side, mirror CustomerFilters) ----
     const [page, setPage] = useState(1);
-    const [limit, setLimit] = useState(20);
+    const [limit, setLimit] = useState(initialPrefs.limit);
     const [searchInput, setSearchInput] = useState('');
     const search = useDebounce(searchInput, 300);
-    const [periodType, setPeriodType] = useState<PeriodType | undefined>(undefined);
-    const [statusId, setStatusId] = useState<number | undefined>(undefined);
+    const [periodType, setPeriodType] = useState<PeriodType | undefined>(initialPrefs.periodType);
+    const [statusId, setStatusId] = useState<number | undefined>(initialPrefs.statusId);
     // ⚠️ MẶC ĐỊNH khi vào trang (yêu cầu chủ dự án - danh sách KHÔNG BAO GIỜ tải toàn
     // bộ để khi Task tăng vẫn nhanh): chỉ Công việc TUẦN NÀY mà MÌNH phụ trách (chính
     // hoặc phụ - BE `assigneeId`). Bỏ chọn Phụ trách để xem của mọi người; khoảng ngày
     // luôn có giá trị (xoá/bỏ chọn => quay về Tuần này, tối đa 93 ngày).
-    const [assigneeId, setAssigneeId] = useState<number | undefined>(() => user?.id);
+    const [assigneeId, setAssigneeId] = useState<number | undefined>(() => (initialPrefs.mine ? user?.id : undefined));
     // `user` có thể chưa hydrate ở lần render đầu -> gán mặc định ĐÚNG 1 LẦN khi có user.
     const assigneeDefaultedRef = useRef(!!user);
     useEffect(() => {
         if (!assigneeDefaultedRef.current && user) {
             assigneeDefaultedRef.current = true;
-            setAssigneeId(user.id);
+            if (readTaskPagePrefs(user.id).mine) setAssigneeId(user.id);
         }
     }, [user]);
     // MỚI (2026-09-28): tách riêng 2 dropdown "Phụ trách chính" / "Phụ trách phụ" (kết hợp AND).
     // Chọn 1 trong 2 => tự bỏ `assigneeId` (chính+phụ mặc định "Của tôi") để 2 kiểu lọc không chồng nhau.
-    const [primaryAssigneeId, setPrimaryAssigneeId] = useState<number | undefined>(undefined);
-    const [secondaryAssigneeId, setSecondaryAssigneeId] = useState<number | undefined>(undefined);
-    const [departmentId, setDepartmentId] = useState<number | undefined>(undefined);
+    const [primaryAssigneeId, setPrimaryAssigneeId] = useState<number | undefined>(initialPrefs.primaryAssigneeId);
+    const [secondaryAssigneeId, setSecondaryAssigneeId] = useState<number | undefined>(initialPrefs.secondaryAssigneeId);
+    const [departmentId, setDepartmentId] = useState<number | undefined>(initialPrefs.departmentId);
     // Chỉ hiện Task QUÁ HẠN (đủ 3 ngày sau hạn kỳ, chưa xong) - lọc ở BE (`overdueOnly`), dùng chung mọi view.
-    const [overdueOnly, setOverdueOnly] = useState(false);
-    const [dateRange, setDateRangeRaw] = useState<DateRangeTuple>(() => getThisWeekRange());
+    const [overdueOnly, setOverdueOnly] = useState(initialPrefs.overdueOnly);
+    // Đã lưu kiểu xem Lịch tháng -> mở đúng tháng hiện tại (khoảng nhanh đã lưu dùng lại khi rời Lịch).
+    const [dateRange, setDateRangeRaw] = useState<DateRangeTuple>(() =>
+        initialPrefs.view === 'calendar' ? getMonthRange(dayjs()) : initialQuickRange,
+    );
     // Mọi thay đổi khoảng ngày đi qua đây: không cho rỗng (=> Tuần này) và không cho
     // vượt giới hạn BE (cắt + báo).
     const setDateRange = (vals: [Dayjs | null, Dayjs | null] | null) => {
@@ -414,13 +424,13 @@ function PeriodicTasksPageContent() {
     // vì tái dùng `filters` (vốn có `page`/`limit` nhỏ cho Table). Chỉ BẬT
     // đúng 1 trong 2 query tại 1 thời điểm (`enabled`) - tránh gọi cả 2 API
     // song song khi người dùng chỉ đang xem 1 view.
-    const [view, setView] = useState<'table' | 'agenda' | 'kanban' | 'calendar' | 'trash'>('agenda');
-    const rangeBeforeCalendarRef = useRef<DateRangeTuple | null>(null);
+    const [view, setView] = useState<'table' | 'agenda' | 'kanban' | 'calendar' | 'trash'>(initialPrefs.view);
+    const rangeBeforeCalendarRef = useRef<DateRangeTuple | null>(initialPrefs.view === 'calendar' ? initialQuickRange : null);
     // Nút thao tác chỉ-icon: 1 toggle DUY NHẤT cho mọi view (Bảng/Ngày/Kanban), mặc định BẬT.
     // Tách biệt hoàn toàn với chế độ mật độ card Kanban (Tự động/Mở rộng/Thu gọn).
-    const [iconActions, setIconActions] = useState(true);
+    const [iconActions, setIconActions] = useState(initialPrefs.iconActions);
     // Chỉ cho view 'agenda' (Xem theo Ngày): bật = 1 bảng chung có cột NGÀY thay vì panel gập theo ngày.
-    const [agendaDayColumn, setAgendaDayColumn] = useState(false);
+    const [agendaDayColumn, setAgendaDayColumn] = useState(initialPrefs.agendaDayColumn);
     // Số feedback GẦN NHẤT hiện ở cột FEEDBACK (nhớ theo trình duyệt). Toàn bộ xem trong Modal Feedback.
     const [feedbackLimit, setFeedbackLimitState] = useState<number>(() => {
         try {
@@ -438,6 +448,35 @@ function PeriodicTasksPageContent() {
             /* trình duyệt chặn storage - chỉ giữ trong phiên */
         }
     };
+    // ---- Ghi lại cách xem mỗi khi đổi (localStorage theo user) ----
+    // KHÔNG ghi khi đang mở 1 Task từ thông báo / Lịch sử (`?focus=` tự xoá bộ lọc - không được đè cài đặt của người
+    // dùng). Thùng rác là chế độ tạm -> giữ kiểu xem trước đó. Lịch tháng: nhớ khoảng nhanh trước khi vào Lịch.
+    const lastSavedViewRef = useRef<TaskPageView>(initialPrefs.view);
+    useEffect(() => {
+        if (!user?.id || focusedTaskId) return;
+        if (view !== 'trash') lastSavedViewRef.current = view;
+        const rangeForPrefs = view === 'calendar' ? rangeBeforeCalendarRef.current ?? dateRange : dateRange;
+        const quickRange =
+            QUICK_RANGES.find(({ key }) => {
+                const [from, to] = getQuickRange(key);
+                return rangeForPrefs[0].isSame(from, 'day') && rangeForPrefs[1].isSame(to, 'day');
+            })?.key ?? null;
+        writeTaskPagePrefs(user.id, {
+            mine: assigneeId === user.id,
+            periodType,
+            statusId,
+            primaryAssigneeId,
+            secondaryAssigneeId,
+            departmentId,
+            overdueOnly,
+            quickRange,
+            view: lastSavedViewRef.current,
+            iconActions,
+            agendaDayColumn,
+            limit,
+        });
+    }, [user?.id, focusedTaskId, assigneeId, periodType, statusId, primaryAssigneeId, secondaryAssigneeId, departmentId, overdueOnly, dateRange, view, iconActions, agendaDayColumn, limit]);
+
     // Mobile (< 992px): thẻ dọc thay bảng cuộn ngang, bộ lọc thu gọn, bỏ các switch chỉ có nghĩa ở desktop.
     const isMobile = useIsMobile();
     const [filtersOpen, setFiltersOpen] = useState(false);

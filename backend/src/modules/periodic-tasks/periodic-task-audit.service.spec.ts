@@ -188,6 +188,20 @@ describe('PeriodicTaskAuditService', () => {
       });
     });
 
+    it('3 ô lọc tách riêng: taskTitle CHỈ theo tên Task; assigneeId = phụ trách chính HOẶC phụ; userId = người thực hiện', async () => {
+      const qb = makeFakeQueryBuilder({ getManyAndCount: [[], 0] });
+      mockAuditLogRepo.createQueryBuilder.mockReturnValue(qb);
+      await service.getGlobalLogs({ page: 1, limit: 20, taskTitle: '  TASK NGÀY  ', userId: 4, assigneeId: 7 }, 1, Role.ADMIN, PermissionScope.ALL);
+      expect(qb.andWhere).toHaveBeenCalledWith('task.title LIKE :taskTitle', { taskTitle: '%TASK NGÀY%' });
+      expect(qb.andWhere).toHaveBeenCalledWith('log.userId = :userId', { userId: 4 });
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('task.primaryAssigneeId = :filterAssigneeId OR task.id IN'),
+        { filterAssigneeId: 7 },
+      );
+      // ô tìm chung cũ không bị áp khi không truyền `search`
+      expect(qb.andWhere).not.toHaveBeenCalledWith(expect.stringContaining('LIKE :search'), expect.anything());
+    });
+
     it('tính đúng skip/take theo page/limit', async () => {
       const qb = makeFakeQueryBuilder({ getManyAndCount: [[], 45] });
       mockAuditLogRepo.createQueryBuilder.mockReturnValue(qb);

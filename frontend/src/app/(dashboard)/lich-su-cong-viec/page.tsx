@@ -24,6 +24,8 @@ import { PERIODIC_TASK_FIELD_LABELS } from '@/components/periodic-tasks/TaskAudi
 import { LazyAuditDiff } from '@/components/audit/LazyAuditDiff';
 import { WeeklyLazySection, type WeekBucketDto } from '@/components/common/WeeklyLazySection';
 import { PersonCell, TaskLink } from '@/components/periodic-tasks/TaskHistoryCells';
+import { HistoryUserSelect, type HistoryUserOption } from '@/components/periodic-tasks/HistoryUserSelect';
+import { useUsersList } from '@/lib/hooks/useUsers';
 import dayjs from 'dayjs';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { RetentionSettingsPanel } from '@/components/system/RetentionSettingsPanel';
@@ -152,8 +154,13 @@ export default function TaskHistoryPage() {
   const availableActions = availableActionsData ?? EMPTY_ACTIONS;
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
-  // Filters
-  const [search, setSearch] = useState('');
+  // Filters - 3 ô tìm TÁCH RIÊNG (trước là 1 ô chung "tên Công việc/người thực hiện" dễ ra kết quả lẫn lộn):
+  // tên Công việc (chỉ tên Task) / người THỰC HIỆN hành động (đúng người đó) / người PHỤ TRÁCH chính hoặc phụ của Task.
+  const [taskTitle, setTaskTitle] = useState('');
+  const [actorId, setActorId] = useState<number | undefined>();
+  const [assigneeId, setAssigneeId] = useState<number | undefined>();
+  const { users: userList, isLoading: usersLoading } = useUsersList();
+  const userOptions = userList as HistoryUserOption[];
   const [filterAction, setFilterAction] = useState<string | undefined>();
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null);
 
@@ -163,7 +170,9 @@ export default function TaskHistoryPage() {
       const filters: PeriodicTaskAuditLogFilters = {
         page: pg,
         weeksPerPage: wpp,
-        search: search || undefined,
+        taskTitle: taskTitle.trim() || undefined,
+        userId: actorId,
+        assigneeId,
         action: filterAction,
         fromDate: dateRange?.[0]?.startOf('day').toISOString(),
         toDate: dateRange?.[1]?.endOf('day').toISOString(),
@@ -183,7 +192,7 @@ export default function TaskHistoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, weeksPerPage, search, filterAction, dateRange, message]);
+  }, [page, weeksPerPage, taskTitle, actorId, assigneeId, filterAction, dateRange, message]);
 
   // PHA 2: lấy đúng bản ghi của 1 tuần khi panel được mở.
   const fetchWeekLogs = useCallback(
@@ -220,7 +229,7 @@ export default function TaskHistoryPage() {
   // NEW: đang ở trang >1 thì chỉ setPage(1) (effect trên sẽ tải đúng 1 lần) - trước đây vừa gọi tay vừa chạy effect = 2 request.
   const handleSearch = () => { if (page !== 1) setPage(1); else fetchLogs(1, weeksPerPage); };
   const handleReset = () => {
-    setSearch(''); setFilterAction(undefined); setDateRange(null);
+    setTaskTitle(''); setActorId(undefined); setAssigneeId(undefined); setFilterAction(undefined); setDateRange(null);
     // [AGENT] OLD CODE: setPage(1); setTimeout(() => fetchLogs(1, weeksPerPage), 0); (closure cũ -> dựa vào effect cũ tải lại)
     // NEW: ref giữ fetchLogs ĐÃ cập nhật bộ lọc rỗng; ở trang 1 setPage(1) không kích effect nên phải tải tay.
     if (page !== 1) setPage(1);
@@ -400,17 +409,38 @@ export default function TaskHistoryPage() {
       {/* Filters */}
       <Card variant="outlined" style={{ marginBottom: 16, borderRadius: 8 }}>
         <Row gutter={[12, 12]} align="middle">
-          <Col xs={24} md={8}>
+          <Col xs={24} md={12} xl={5}>
             <Input
-              placeholder="Tìm theo tên Công việc/người thực hiện..."
+              placeholder="Tên công việc..."
+              aria-label="Tên công việc"
               prefix={<SearchOutlined />}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              value={taskTitle}
+              onChange={(e) => setTaskTitle(e.target.value)}
               onPressEnter={handleSearch}
               allowClear
             />
           </Col>
-          <Col xs={24} md={6}>
+          <Col xs={24} sm={12} md={6} xl={4}>
+            <HistoryUserSelect
+              users={userOptions}
+              loading={usersLoading}
+              value={actorId}
+              onChange={setActorId}
+              placeholder="Người thực hiện"
+              ariaLabel="Người thực hiện hành động"
+            />
+          </Col>
+          <Col xs={24} sm={12} md={6} xl={4}>
+            <HistoryUserSelect
+              users={userOptions}
+              loading={usersLoading}
+              value={assigneeId}
+              onChange={setAssigneeId}
+              placeholder="Phụ trách chính/phụ"
+              ariaLabel="Người phụ trách chính hoặc phụ"
+            />
+          </Col>
+          <Col xs={24} sm={12} md={8} xl={3}>
             <Select
               placeholder="Loại hành động"
               value={filterAction}
@@ -425,7 +455,7 @@ export default function TaskHistoryPage() {
               }))}
             />
           </Col>
-          <Col xs={24} md={6}>
+          <Col xs={24} sm={12} md={10} xl={6}>
             <RangePicker
               style={{ width: '100%' }}
               format="DD/MM/YYYY"
@@ -433,7 +463,7 @@ export default function TaskHistoryPage() {
               onChange={(v) => setDateRange(v as [dayjs.Dayjs | null, dayjs.Dayjs | null] | null)}
             />
           </Col>
-          <Col xs={24} md={4}>
+          <Col xs={24} md={6} xl={2}>
             <Space>
               <Button type="primary" onClick={handleSearch}>Lọc</Button>
               <Button icon={<ReloadOutlined />} onClick={handleReset} />

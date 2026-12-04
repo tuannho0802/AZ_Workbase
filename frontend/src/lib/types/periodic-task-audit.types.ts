@@ -83,7 +83,12 @@ export interface PeriodicTaskAuditLogFilters {
   action?: string;
   fromDate?: string;
   toDate?: string;
+  /** (Cũ) tìm chung tên Task / người - trang Lịch sử giờ dùng 3 ô riêng bên dưới. */
   search?: string;
+  /** CHỈ tìm theo tên Công việc. */
+  taskTitle?: string;
+  /** Task mà người này là phụ trách CHÍNH hoặc PHỤ. (`userId` ở trên = người THỰC HIỆN hành động.) */
+  assigneeId?: number;
   /** Bật PHÂN TRANG THEO TUẦN - `page` trở thành trang TUẦN, `limit` bị BE bỏ qua. */
   weeksPerPage?: number;
   /** PHA 2 (week-mode): chỉ lấy bản ghi của đúng 1 tuần ('YYYY-MM-DD' của Thứ 2). */

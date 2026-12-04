@@ -1,4 +1,4 @@
-import { IsOptional, IsNumber, IsString, IsDateString, IsArray, Min, Max } from 'class-validator';
+import { IsOptional, IsNumber, IsString, IsDateString, IsArray, Min, Max, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -113,10 +113,22 @@ export class GetPeriodicTaskAuditLogsGlobalDto {
   @IsDateString()
   toDate?: string;
 
-  @ApiProperty({ required: false, description: 'Tìm theo tên Task hoặc tên người thực hiện' })
+  @ApiProperty({ required: false, description: '(Cũ) Tìm theo tên Task / người thực hiện / người phụ trách - giữ cho client cũ' })
   @IsOptional()
   @IsString()
   search?: string;
+
+  @ApiProperty({ required: false, description: 'CHỈ tìm theo tên Công việc (Task)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  taskTitle?: string;
+
+  @ApiProperty({ required: false, description: 'Lọc log của Task mà người này là phụ trách CHÍNH hoặc PHỤ' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  assigneeId?: number;
 }
 
 export class BulkDeletePeriodicTaskAuditLogsDto {

@@ -172,7 +172,7 @@ export class PeriodicTaskAuditService {
     viewerRole: string,
     scope?: string | null,
   ) {
-    const { page = 1, limit = 20, taskId, userId, action, fromDate, toDate, search, weeksPerPage, weekStart, weekPage, weekLimit } = filters;
+    const { page = 1, limit = 20, taskId, userId, action, fromDate, toDate, search, taskTitle, assigneeId, weeksPerPage, weekStart, weekPage, weekLimit } = filters;
 
     const qb = this.auditLogRepository
       .createQueryBuilder('log')
@@ -212,6 +212,17 @@ export class PeriodicTaskAuditService {
     }
     if (search) {
       qb.andWhere('(task.title LIKE :search OR user.name LIKE :search OR taskAssignee.name LIKE :search)', { search: `%${search}%` });
+    }
+    // 3 ô lọc tách riêng ở trang Lịch sử Công việc: tên Công việc / người thực hiện (`userId` ở trên) / người phụ trách.
+    if (taskTitle?.trim()) {
+      qb.andWhere('task.title LIKE :taskTitle', { taskTitle: `%${taskTitle.trim()}%` });
+    }
+    if (assigneeId) {
+      qb.andWhere(
+        '(task.primaryAssigneeId = :filterAssigneeId OR task.id IN ' +
+          '(SELECT fsa.task_id FROM periodic_task_secondary_assignees fsa WHERE fsa.user_id = :filterAssigneeId))',
+        { filterAssigneeId: assigneeId },
+      );
     }
 
     // ⚠️ WEEK-MODE (FE gom Collapse theo tuần): phân trang theo N TUẦN thay vì N
