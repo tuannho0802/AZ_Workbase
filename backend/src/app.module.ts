@@ -43,6 +43,7 @@ import { FanpageKpiModule } from './modules/fanpage-kpi/fanpage-kpi.module';
 import { UserPreferencesModule } from './modules/user-preferences/user-preferences.module';
 import { SharedFontsModule } from './modules/shared-fonts/shared-fonts.module';
 import { PeriodicTaskSupervisorsModule } from './modules/periodic-task-supervisors/periodic-task-supervisors.module';
+import { PushModule } from './modules/push/push.module';
 import { KeepAliveController } from './keep-alive/keep-alive.controller';
 @Module({ 
   imports: [
@@ -114,6 +115,7 @@ import { KeepAliveController } from './keep-alive/keep-alive.controller';
     UserPreferencesModule,
     SharedFontsModule,
     PeriodicTaskSupervisorsModule,
+    PushModule,
     ServeStaticModule.forRoot({
       rootPath: join(process.cwd(), 'public'),
       serveRoot: '/',

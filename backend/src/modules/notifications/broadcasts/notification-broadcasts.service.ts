@@ -1,8 +1,11 @@
+import { NotificationsService } from '../notifications.service';
+import { waitUntil } from '@vercel/functions';
 import {
   BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, Not, Repository } from 'typeorm';
@@ -62,6 +65,8 @@ export class NotificationBroadcastsService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly auditService: AuditService,
+    // Thông báo đẩy cho người nhận (PLAN_PUSH_NOTIFICATIONS) - tuỳ chọn để test cũ khởi tạo không cần truyền.
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   // ───────────────────────────── Gửi ─────────────────────────────
@@ -172,6 +177,28 @@ export class NotificationBroadcastsService {
       // Cố ý KHÔNG ghi `body` vào audit (PLAN nguyên tắc 4 / bước 6).
       { title: dto.title, audienceType: dto.audience.type, recipientCount: resolved.userIds.length },
     );
+
+    // Đẩy tới thiết bị người nhận - chạy nền (không chặn phản hồi), lỗi tự nuốt trong notifyDelivered.
+    if (this.notificationsService) {
+      const push = this.notificationsService.notifyDelivered(
+        resolved.userIds
+          .filter((uid) => uid !== senderId)
+          .map((userId) => ({
+            userId,
+            eventType: 'manual.broadcast',
+            category: 'manual',
+            entityType: null,
+            entityId: null,
+            title: `${senderName}: ${dto.title}`,
+            important: true,
+          })),
+      );
+      try {
+        waitUntil(push);
+      } catch {
+        // Ngoài Vercel: promise vẫn chạy.
+      }
+    }
 
     return { id: result.id, recipientCount: resolved.userIds.length };
   }

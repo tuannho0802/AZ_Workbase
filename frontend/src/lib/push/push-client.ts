@@ -1,0 +1,99 @@
+import { pushApi, type PushDevice, type PushSubscriptionJson } from '@/lib/api/push.api';
+import { readPushEnv, sameKey, urlBase64ToUint8Array } from './push-support';
+
+/**
+ * Phía trình duyệt của thông báo đẩy: đăng ký Service Worker, xin quyền + đăng ký thiết bị, gỡ đăng ký.
+ * Lưu ý Safari: `subscribe()` phải chạy TRONG thao tác bấm của người dùng -> `enablePushOnThisDevice` gọi thẳng từ
+ * onClick, Service Worker đã được đăng ký sẵn từ lúc vào app (`ensureServiceWorker`).
+ */
+let regPromise: Promise<ServiceWorkerRegistration | null> | null = null;
+
+export function ensureServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return Promise.resolve(null);
+  if (!regPromise) {
+    regPromise = navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+      regPromise = null;
+      return null;
+    });
+  }
+  return regPromise;
+}
+
+export async function getCurrentSubscription(): Promise<PushSubscription | null> {
+  const reg = await ensureServiceWorker();
+  if (!reg?.pushManager) return null;
+  try {
+    return await reg.pushManager.getSubscription();
+  } catch {
+    return null;
+  }
+}
+
+const toJson = (sub: PushSubscription): PushSubscriptionJson => {
+  const j = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+  return { endpoint: j.endpoint ?? sub.endpoint, keys: { p256dh: j.keys?.p256dh ?? '', auth: j.keys?.auth ?? '' } };
+};
+
+export class PushPermissionError extends Error {
+  constructor(public readonly permission: NotificationPermission) {
+    super(permission === 'denied' ? 'Bạn đã chặn thông báo cho Workbase' : 'Chưa cho phép thông báo');
+  }
+}
+
+/**
+ * Bật trên thiết bị này: (trình duyệt hỏi quyền) -> đăng ký với máy chủ push -> gửi lên Workbase.
+ * Khoá VAPID đổi -> gỡ đăng ký cũ rồi đăng ký lại.
+ */
+export async function enablePushOnThisDevice(vapidPublicKey: string): Promise<PushDevice> {
+  const reg = await ensureServiceWorker();
+  if (!reg?.pushManager) throw new Error('Trình duyệt này không hỗ trợ thông báo đẩy');
+  const key = urlBase64ToUint8Array(vapidPublicKey);
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && !sameKey(sub.options?.applicationServerKey, key)) {
+    await sub.unsubscribe().catch(() => undefined);
+    sub = null;
+  }
+  if (!sub) {
+    try {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key as BufferSource });
+    } catch (e) {
+      const perm = readPushEnv().permission;
+      if (perm && perm !== 'granted') throw new PushPermissionError(perm);
+      throw e;
+    }
+  }
+  return pushApi.register(toJson(sub));
+}
+
+/** Làm mới thiết bị này với máy chủ (mở app / đổi người đăng nhập trên máy dùng chung). Không throw. */
+export async function refreshThisDevice(): Promise<PushDevice | null> {
+  if (readPushEnv().permission !== 'granted') return null;
+  const sub = await getCurrentSubscription();
+  if (!sub) return null;
+  try {
+    return await pushApi.register(toJson(sub));
+  } catch {
+    return null;
+  }
+}
+
+/** Tắt trên thiết bị này: gỡ trên máy chủ Workbase + gỡ khỏi trình duyệt. */
+export async function disablePushOnThisDevice(): Promise<void> {
+  const sub = await getCurrentSubscription();
+  if (!sub) return;
+  try {
+    await pushApi.unsubscribe(sub.endpoint);
+  } finally {
+    await sub.unsubscribe().catch(() => undefined);
+  }
+}
+
+/**
+ * Khi ĐĂNG XUẤT: gỡ thiết bị này (để người dùng kế tiếp trên máy dùng chung không nhận thông báo của người trước).
+ * Tối đa `timeoutMs` - không bao giờ chặn việc đăng xuất.
+ */
+export async function unsubscribeOnLogout(timeoutMs = 2500): Promise<void> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  const job = disablePushOnThisDevice().catch(() => undefined);
+  await Promise.race([job, new Promise((r) => setTimeout(r, timeoutMs))]);
+}

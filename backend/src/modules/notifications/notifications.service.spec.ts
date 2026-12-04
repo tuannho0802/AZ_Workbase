@@ -100,6 +100,42 @@ describe('NotificationsService', () => {
       expect(values[16 + 9]).toBe('[Giám sát] Actor đã khoá công việc TASK A.');
     });
 
+    it('Thông báo đẩy: kênh giao thêm nhận đúng câu đã render, SAU khi ghi hộp thư; kênh lỗi không ảnh hưởng', async () => {
+      const order: string[] = [];
+      notifRepo.query.mockImplementation(async () => order.push('insert'));
+      const got: any[] = [];
+      service.registerDeliveryListener(async (items) => {
+        order.push('push');
+        got.push(...items);
+      });
+      service.registerDeliveryListener(async () => {
+        throw new Error('push lỗi');
+      });
+      userRepo.find.mockResolvedValue([activeUser(2)]);
+      await expect(
+        service.emitNow({
+          type: 'task.locked',
+          actorId: 1,
+          actorName: 'Actor',
+          entity: { type: 'periodic_task', id: 9 },
+          entityName: 'TASK A',
+          recipients: { task: { primaryAssigneeId: 2 } },
+        }),
+      ).resolves.toBeUndefined();
+      expect(order).toEqual(['insert', 'push']);
+      expect(got).toEqual([
+        expect.objectContaining({ userId: 2, eventType: 'task.locked', entityType: 'periodic_task', entityId: 9, title: expect.stringContaining('TASK A') }),
+      ]);
+    });
+
+    it('notifyDelivered: danh sách rỗng / chưa có kênh -> không làm gì', async () => {
+      const fn = jest.fn();
+      await service.notifyDelivered([{ userId: 1, eventType: 'x', category: 'task', entityType: null, entityId: null, title: 't' }]);
+      service.registerDeliveryListener(fn);
+      await service.notifyDelivered([]);
+      expect(fn).not.toHaveBeenCalled();
+    });
+
     it('bộ bổ sung người nhận lỗi -> vẫn gửi cho người nhận gốc', async () => {
       service.registerRecipientEnricher('periodic_task', async () => {
         throw new Error('DB lỗi');

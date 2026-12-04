@@ -49,6 +49,30 @@ describe('NotificationBroadcastsService', () => {
     );
   });
 
+  it('send(): đẩy tới người nhận (trừ người gửi) qua NotificationsService.notifyDelivered', async () => {
+    const notifyDelivered = jest.fn().mockResolvedValue(undefined);
+    const withPush = new NotificationBroadcastsService(
+      mockDataSource as any,
+      mockBroadcastRepo as any,
+      mockNotificationRepo as any,
+      mockUserRepo as any,
+      mockAuditService as any,
+      { notifyDelivered } as any,
+    );
+    mockUserRepo.find.mockResolvedValue([
+      { id: 1, isActive: true, departmentId: 1 },
+      { id: 2, isActive: true, departmentId: 1 },
+    ]);
+    mockUserRepo.findOne.mockResolvedValue({ id: 1, name: 'Sếp' });
+    await withPush.send(1, PermissionScope.ALL, { title: 'Họp 3h', body: 'B', audience: { type: 'USERS', userIds: [1, 2] } as any });
+    expect(notifyDelivered).toHaveBeenCalledTimes(1);
+    const items = notifyDelivered.mock.calls[0][0];
+    expect(items.map((i: any) => i.userId)).not.toContain(1);
+    expect(items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ userId: 2, category: 'manual', important: true, title: expect.stringContaining('Họp 3h') })]),
+    );
+  });
+
   describe('send()', () => {
     it('scope không hợp lệ (own) -> ném lỗi từ resolver, KHÔNG mở transaction', async () => {
       await expect(

@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Popconfirm, Space, Tabs, Typography, theme } from 'antd';
-import { BgColorsOutlined, CloudSyncOutlined, EyeOutlined, FontSizeOutlined, MenuOutlined, SaveOutlined, UndoOutlined } from '@ant-design/icons';
+import { BellOutlined, BgColorsOutlined, CloudSyncOutlined, EyeOutlined, FontSizeOutlined, MenuOutlined, SaveOutlined, UndoOutlined } from '@ant-design/icons';
 import { PageHeader } from '@/components/common/PageHeader';
 import { AppearanceSettings } from '@/components/user-settings/AppearanceSettings';
 import { FontSettings } from '@/components/user-settings/FontSettings';
 import { SidebarSettings } from '@/components/user-settings/SidebarSettings';
 import { SettingsBackup } from '@/components/user-settings/SettingsBackup';
+import { PushSettings } from '@/components/user-settings/PushSettings';
 import { userPreferencesApi, type CustomFont, type UpdateUserPreferencesPayload, type UserPreferences } from '@/lib/api/user-preferences.api';
 import { PREVIEWABLE_KEYS, useUiPrefsStore, type PreviewablePrefs } from '@/lib/stores/ui-prefs.store';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
@@ -37,6 +38,13 @@ export default function SettingsPage() {
     const isMobile = useIsMobile();
     const { token } = theme.useToken();
     const [tab, setTab] = useState('appearance');
+    // Mở thẳng 1 tab qua `?tab=` (vd thông báo đẩy thử dẫn tới `?tab=push`).
+    useEffect(() => {
+        void Promise.resolve().then(() => {
+            const t = new URLSearchParams(window.location.search).get('tab');
+            if (t && ['appearance', 'font', 'sidebar', 'push', 'backup'].includes(t)) setTab(t);
+        });
+    }, []);
     // Giá trị đang hiển thị = bản nháp (nếu có) đè lên giá trị đã lưu.
     const view = { ...prefs, ...(prefs.preview ?? {}) } as typeof prefs;
     const draftCount = prefs.preview ? Object.keys(prefs.preview).length : 0;
@@ -225,6 +233,15 @@ export default function SettingsPage() {
                                 }}
                             />
                         ),
+                    },
+                    {
+                        key: 'push',
+                        label: (
+                            <span>
+                                <BellOutlined /> Thông báo đẩy
+                            </span>
+                        ),
+                        children: <PushSettings />,
                     },
                     {
                         key: 'backup',

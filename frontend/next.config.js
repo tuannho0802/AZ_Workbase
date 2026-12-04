@@ -83,7 +83,17 @@ const nextConfig = {
   // PLAN_HARDENING P3: header bảo mật cho mọi route.
   // Rollback: xoá khối `headers()` này.
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // Service Worker thông báo đẩy (PLAN_PUSH_NOTIFICATIONS): luôn lấy bản mới, phạm vi toàn site.
+      {
+        source: '/sw.js',
+        headers: [
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
+    ];
   },
 
   reactStrictMode: true,

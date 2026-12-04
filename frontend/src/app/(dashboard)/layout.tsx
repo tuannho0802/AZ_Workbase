@@ -40,6 +40,7 @@ import logo from '../../app/logo.png';
 import { HorizontalScrollHint } from '@/components/common/HorizontalScrollHint';
 import { useEffectivePref, useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
 import { useUserPreferencesSync } from '@/lib/hooks/useUserPreferencesSync';
+import { usePushDeviceSync } from '@/lib/hooks/usePushDeviceSync';
 import { useResolvedThemeMode } from '@/lib/hooks/useResolvedThemeMode';
 import { resolveSidebar } from '@/lib/user-settings/sidebar';
 import { sidebarColors } from '@/lib/user-settings/sidebar-theme';
@@ -119,6 +120,7 @@ export default function DashboardLayout({
   const [selectedKey, setSelectedKey] = useState('customers');
   // Cài đặt cá nhân: đồng bộ từ BE (màu/font/sáng-tối áp ở AppThemeProvider; sidebar áp ngay dưới đây).
   useUserPreferencesSync(user?.id);
+  usePushDeviceSync(user?.id); // thông báo đẩy: đăng ký Service Worker + làm mới thiết bị này
   const sidebarConfig = useUiPrefsStore((s) => s.sidebarConfig);
   const sidebarTheme = useEffectivePref('sidebarTheme'); // gồm bản nháp xem trước ở trang Cài đặt
   const sidebarAccordion = useUiPrefsStore((s) => s.sidebarAccordion);

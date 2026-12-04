@@ -1,3 +1,4 @@
+import { unsubscribeOnLogout } from '@/lib/push/push-client';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import Cookies from 'js-cookie';
@@ -115,6 +116,8 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: async () => {
+        // Gỡ thông báo đẩy của máy này TRƯỚC khi huỷ phiên (cần token) - tối đa 2.5s, không chặn đăng xuất.
+        await unsubscribeOnLogout();
         try {
           await axiosInstance.post('/auth/logout');
         } catch (e) {

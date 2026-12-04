@@ -54,6 +54,23 @@ export interface EmitInput {
  */
 export type RecipientEnricher = (input: EmitInput) => Promise<RecipientContext>;
 
+/** 1 thông báo vừa vào hộp thư của 1 người - gửi cho kênh giao thêm (thông báo đẩy - PLAN_PUSH_NOTIFICATIONS). */
+export interface DeliveredNotification {
+  userId: number;
+  eventType: string;
+  category: string;
+  entityType: string | null;
+  entityId: number | null;
+  title: string;
+  body?: string | null;
+  important?: boolean;
+}
+
+/** Kênh giao thêm (vd Web Push) - nhận danh sách SAU KHI đã ghi hộp thư; lỗi của kênh không ảnh hưởng hộp thư. */
+export type DeliveryListener = (
+  items: DeliveredNotification[],
+) => Promise<void>;
+
 export interface NotificationResponse {
   id: number;
   eventType: string;
@@ -140,6 +157,28 @@ export class NotificationsService {
    * Tắt → `emit()` no-op, list/poll trả rỗng (không chạm bảng chưa tồn tại).
    */
   private readonly recipientEnrichers = new Map<NotificationEntityType, RecipientEnricher>();
+  private readonly deliveryListeners: DeliveryListener[] = [];
+
+  /** Đăng ký kênh giao thêm (gọi 1 lần lúc module khởi động - vd PushDispatchService). */
+  registerDeliveryListener(listener: DeliveryListener): void {
+    this.deliveryListeners.push(listener);
+  }
+
+  /**
+   * Báo cho các kênh giao thêm (đẩy...) - gọi SAU khi đã ghi hộp thư. Không bao giờ throw: lỗi kênh chỉ ghi log.
+   * Dùng cho cả `emitNow()` và thông báo thủ công (`NotificationBroadcastsService`).
+   */
+  async notifyDelivered(items: DeliveredNotification[]): Promise<void> {
+    if (!items.length || !this.deliveryListeners.length) return;
+    for (const listener of this.deliveryListeners) {
+      try {
+        await listener(items);
+      } catch (error) {
+        const err = error as Error;
+        this.logger.error(`Kênh giao thông báo lỗi: ${err?.message}`, err?.stack);
+      }
+    }
+  }
 
   /** Đăng ký bộ bổ sung người nhận cho 1 loại entity (gọi 1 lần lúc module khởi động). */
   registerRecipientEnricher(entityType: NotificationEntityType, enricher: RecipientEnricher): void {
@@ -294,12 +333,23 @@ export class NotificationsService {
         : `${input.type}:${input.entity.id ?? 'batch'}:${input.dedupeSuffix ?? now.getTime()}`;
 
       const values: unknown[] = [];
+      const delivered: DeliveredNotification[] = [];
       for (const r of recipients) {
         const text = renderNotification(def, r.relation, {
           actorName,
           entityName: input.entityName,
           count: input.count ?? 1,
           params: params ?? {},
+        });
+        delivered.push({
+          userId: r.userId,
+          eventType: input.type,
+          category: def.category,
+          entityType: input.entity.type,
+          entityId: input.entity.id,
+          title: text.title,
+          body: text.body ?? null,
+          important: def.mandatory || input.type === 'task.deadline_reminder',
         });
         values.push(
           r.userId,
@@ -325,6 +375,8 @@ export class NotificationsService {
         this.buildInsertSql(recipients.length, def.coalesce),
         values,
       );
+      // Kênh giao thêm (thông báo đẩy) - SAU khi đã ghi hộp thư; tự nuốt lỗi.
+      await this.notifyDelivered(delivered);
     } catch (error) {
       const err = error as Error;
       this.logger.error(

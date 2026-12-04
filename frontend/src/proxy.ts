@@ -99,5 +99,5 @@ export const config = {
   // Next.js (chạy trước khi vào code), giúp bỏ qua hẳn _next/static, ảnh...
   // mà không tốn 1 lượt gọi proxy() nào - vẫn nên giữ để tối ưu, không phải
   // để "sửa lỗi path ngẫu nhiên" (việc đó giờ do Sec-Fetch-Dest đảm nhiệm).
-  matcher: ['/((?!login|register|account-status|api|_next/static|_next/image|favicon.ico|robots.txt).*)'],
+  matcher: ['/((?!login|register|account-status|api|_next/static|_next/image|favicon.ico|robots.txt|sw.js|manifest.webmanifest|icons/).*)'],
 };

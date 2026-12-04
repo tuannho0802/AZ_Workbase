@@ -328,9 +328,22 @@ Phụ thuộc: 0 → 1 → 2; 3, 4, 5 sau 2 (độc lập nhau). Mỗi GĐ 1 pat
 - Hướng dẫn người dùng + PERMISSIONS/WORKFLOW cập nhật.
 
 ## 14. Tiến độ
-- [ ] GĐ 0 - Nền tảng PWA + VAPID
-- [ ] GĐ 1 - Gửi đẩy cơ bản (BE, migration `1786530000000`)
-- [ ] GĐ 2 - Tab "Thông báo đẩy" (thiết bị)
+- [x] GĐ 0 - Nền tảng PWA + VAPID (2026-12-04)
+  - `app/manifest.ts`, icon `public/icons/{icon-192,icon-512,maskable-512,badge-96}.png` (tạo từ `app/logo.png`).
+  - `public/sw.js`: chỉ xử lý `push` / `notificationclick` (chỉ mở URL cùng origin) / `pushsubscriptionchange`. KHÔNG có fetch handler (không cache).
+  - `next.config.js`: `/sw.js` -> `Cache-Control: no-cache`, `Service-Worker-Allowed: /`; `proxy.ts` matcher bỏ qua `sw.js|manifest.webmanifest|icons/`.
+  - Env BE: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` - thiếu -> `available=false`, FE chỉ hiện thông báo "chưa bật trên máy chủ".
+- [x] GĐ 1 - Gửi đẩy cơ bản (BE, migration `1786530000000`) (2026-12-04)
+  - Bảng `push_subscriptions`, `push_settings` (đủ cột cho GĐ 3-5).
+  - `NotificationsService.registerDeliveryListener()` + `notifyDelivered()` - gọi SAU khi ghi hộp thư trong `emitNow`; thông báo thủ công (`NotificationBroadcastsService.send`) gọi qua `waitUntil` (trừ người gửi, urgency high).
+  - `modules/push/`: `push-endpoint` (allowlist chống SSRF, hash, đoán tên thiết bị), `push-payload` (url khớp `resolve-link.ts`, tag/Topic), `push-sender` (web-push, TTL 24h), `PushSubscriptionsService` (upsert theo hash, tối đa 10 máy - thay máy lâu không mở nhất, chuyển chủ khi máy dùng chung, IDOR -> 404), `PushDispatchService` (lọc công tắc tổng, song song 10, 404/410 xoá, lỗi khác `fail_count` ≥ 10 xoá, gửi thử 5 lần/10 phút).
+  - API `/me/push/{config, subscriptions, subscriptions/unsubscribe, subscriptions/:id, settings, test}`.
+- [x] GĐ 2 - Tab "Thông báo đẩy" (thiết bị) (2026-12-04)
+  - `lib/push/push-support.ts` (nhận biết unsupported / ios-needs-install / denied / default / granted, kể cả iPadOS giả Mac), `push-client.ts` (đăng ký SW, subscribe ngay trong onClick, đổi khoá VAPID -> đăng ký lại), `usePushDeviceSync` (sau đăng nhập: đăng ký SW + làm mới thiết bị, 1 lần / phiên tab).
+  - `components/user-settings/PushSettings.tsx` + tab "Thông báo đẩy" trong Cài đặt (mở thẳng bằng `/cai-dat?tab=push`).
+  - Đăng xuất: gỡ thiết bị hiện tại trước khi huỷ phiên (tối đa 2.5s).
+  - Test: BE 4 spec push + hook trong notifications/broadcasts; FE `push-support.test.ts`, `PushSettings.test.tsx`.
+  - Chưa làm (để GĐ 3-5): chọn loại theo Module, giờ yên lặng + gửi bù, chế độ Tóm gọn/Chi tiết trên UI (BE đã đọc `content_mode`).
 - [ ] GĐ 3 - Chọn loại theo Module (+ Checklist chi tiết)
 - [ ] GĐ 4 - Giờ yên lặng + gửi bù
 - [ ] GĐ 5 - Tóm gọn/Chi tiết, badge, hướng dẫn
