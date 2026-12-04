@@ -8724,3 +8724,5 @@ Now [deploy]
 
 **Cần làm khi deploy:** `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` trên Vercel backend; chạy 2 migration; thêm monitor
 Uptime `push-cron/catch-up` 15 phút; `guides:sync` cho bài `thong-bao-day` (đang `published: false`); chạy checklist thiết bị thật.
+
+Test done for Push now Deploy [deploy]
