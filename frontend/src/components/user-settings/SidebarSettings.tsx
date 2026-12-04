@@ -389,7 +389,7 @@ export function SidebarSettings({
                         options={SIDEBAR_THEME_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
                     />
                     <Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
-                        {SIDEBAR_THEME_OPTIONS.find((o) => o.value === sidebarTheme)?.note} - áp dụng ngay.
+                        {SIDEBAR_THEME_OPTIONS.find((o) => o.value === sidebarTheme)?.note} - xem thử ngay, bấm "Lưu thay đổi" để giữ lại.
                     </Text>
                 </Card>
                 <Card size="small">

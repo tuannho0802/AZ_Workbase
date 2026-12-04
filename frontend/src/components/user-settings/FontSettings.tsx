@@ -250,7 +250,7 @@ export function FontSettings({
                     placeholder="Gõ thử câu tiếng Việt để xem trước trên mọi font"
                 />
                 <Text type="secondary" style={{ fontSize: 12 }}>
-                    Bấm vào 1 font để áp dụng ngay cho toàn bộ giao diện (tự lưu).
+                    Bấm vào 1 font để xem thử ngay trên toàn bộ giao diện - bấm "Lưu thay đổi" ở cuối màn hình để giữ lại.
                 </Text>
             </Card>
 

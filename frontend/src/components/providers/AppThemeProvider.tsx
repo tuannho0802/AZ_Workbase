@@ -3,7 +3,7 @@
 import { ConfigProvider, theme as antdTheme } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
+import { useEffectivePref } from '@/lib/stores/ui-prefs.store';
 import { DEFAULT_PRIMARY_COLOR, isHexColor } from '@/lib/user-settings/colors';
 import { fontStackFor, parseUploadedFontKey } from '@/lib/user-settings/fonts';
 import { loadFont } from '@/lib/user-settings/custom-font-loader';
@@ -23,7 +23,11 @@ import '@/lib/user-settings/web-fonts';
  *   cài đặt hoặc khi hệ điều hành đổi Sáng/Tối (chế độ "Theo hệ thống").
  */
 export function AppThemeProvider({ children }: { children: ReactNode }) {
-  const { primaryColor, fontFamily, fontSize, density } = useUiPrefsStore();
+  // Giá trị hiệu lực = bản nháp xem trước ở trang Cài đặt (chưa lưu) nếu có, không thì giá trị đã lưu.
+  const primaryColor = useEffectivePref('primaryColor');
+  const fontFamily = useEffectivePref('fontFamily');
+  const fontSize = useEffectivePref('fontSize');
+  const density = useEffectivePref('density');
   const mounted = useMounted();
   const mode = useResolvedThemeMode();
   const dark = mode === 'dark';

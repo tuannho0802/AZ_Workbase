@@ -72,7 +72,7 @@ function ModeCard({ mode, selected, onClick }: { mode: ThemeMode; selected: bool
     );
 }
 
-/** Cài đặt > Giao diện: Sáng/Tối + màu chủ đạo (bảng màu gợi ý + chọn màu tuỳ ý). Bấm là áp dụng + tự lưu. */
+/** Cài đặt > Giao diện: Sáng/Tối + màu chủ đạo (bảng màu gợi ý + chọn màu tuỳ ý). Bấm là xem trước ngay (bản nháp) - lưu bằng nút "Lưu thay đổi" của trang. */
 const PREVIEW_ROWS = [
     { key: 1, name: 'Nguyễn Văn An', status: 'Đã chốt', amount: '12.500.000đ' },
     { key: 2, name: 'Trần Thị Bích', status: 'Đang chăm', amount: '3.200.000đ' },

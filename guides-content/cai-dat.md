@@ -17,9 +17,17 @@ Trang **Cài đặt** cho bạn tự chỉnh **giao diện của riêng mình**:
 
 Mọi người đăng nhập đều dùng được, không cần quyền gì thêm. Mở từ menu **Cài đặt** hoặc bấm **ảnh đại diện** ở góc phải trên → **Cài đặt giao diện**.
 
+## Xem thử rồi mới lưu
+
+Ở tab **Giao diện & màu**, **Font chữ** và phần **Kiểu Sidebar**, mỗi lần bấm chọn chỉ là **xem thử**: giao diện đổi ngay để bạn nhìn, nhưng **chưa lưu**. Thanh **"Đang xem trước N thay đổi - chưa lưu"** hiện ở góc dưới màn hình:
+
+- Bấm **Lưu thay đổi** để giữ lại (lưu tất cả trong 1 lần).
+- Bấm **Huỷ** để quay về như cũ. Rời trang Cài đặt hoặc tải lại trang (F5) mà chưa lưu thì thay đổi cũng tự bỏ (trình duyệt sẽ hỏi trước khi tải lại).
+- Riêng sắp xếp/nhóm/ghim/ẩn mục Sidebar vẫn lưu bằng nút **Lưu Sidebar** riêng; upload/xoá font thực hiện ngay.
+
 ## Giao diện & màu
 
-1. **Chế độ hiển thị**: bấm thẻ **Sáng (Light)**, **Tối (Dark)** hoặc **Theo hệ thống** (tự đổi theo chế độ Sáng/Tối của Windows, macOS hay điện thoại - đổi trên máy là giao diện đổi theo ngay). Áp dụng ngay, và mở lại trang (F5) cũng không còn chớp trắng ở chế độ Tối.
+1. **Chế độ hiển thị**: bấm thẻ **Sáng (Light)**, **Tối (Dark)** hoặc **Theo hệ thống** (tự đổi theo chế độ Sáng/Tối của Windows, macOS hay điện thoại - đổi trên máy là giao diện đổi theo ngay). Sau khi lưu, mở lại trang (F5) cũng không còn chớp trắng ở chế độ Tối.
 2. **Màu chủ đạo**: bấm 1 ô màu gợi ý, hoặc **Màu khác...** để chọn màu tuỳ ý. Màu này dùng cho nút chính, liên kết, mục đang chọn...
 3. **Về mặc định**: đưa màu về xanh dương như ban đầu.
 
@@ -67,7 +75,7 @@ Mỗi font upload được kiểm tra có đủ **134 chữ có dấu** của ti
   - **Thêm nhóm**, xoá nhóm (mục trong nhóm chuyển sang nhóm **Khác**), đưa nhóm lên/xuống.
   - Kéo mục sang nhóm khác, hoặc bấm nút ⇄ ở dòng đó để chọn nhóm.
   - **Nhóm mặc định hệ thống**: dùng lại bộ nhóm gốc.
-- **Kiểu Sidebar**: **Tối** (như cũ), **Sáng** (cùng màu nền với nội dung) hoặc **Theo màu chủ đạo** (nền đậm theo màu bạn chọn ở tab Giao diện & màu). Áp dụng ngay, không cần bấm Lưu.
+- **Kiểu Sidebar**: **Tối** (như cũ), **Sáng** (cùng màu nền với nội dung) hoặc **Theo màu chủ đạo** (nền đậm theo màu bạn chọn ở tab Giao diện & màu). Xem thử ngay, bấm **Lưu thay đổi** ở cuối màn hình để giữ lại.
 - **Yêu thích**: bấm ☆ ở một mục để ghim (tối đa **8** trang). Trang ghim hiện thành nhóm **Yêu thích** ngay dưới "Trang chủ" trên Sidebar, lên đầu danh sách ở Trang chủ, và không lặp lại ở bên dưới. Kéo ⋮⋮ trong khối Yêu thích để đổi thứ tự.
   - Ghim nhanh ở bất kỳ trang nào: bấm **Ctrl + K** → **Ghim trang hiện tại** (hoặc gõ phím `*` khi ô tìm đang trống). Làm lại lần nữa để bỏ ghim.
 - **Ẩn mục ít dùng**: bấm biểu tượng mắt gạch ở một mục. Mục ẩn chuyển xuống khối **Đã ẩn** - bấm vào để hiện lại. Trang đã ẩn **vẫn mở được** từ Trang chủ (có nhãn "Đã ẩn khỏi menu") và ô tìm trang Ctrl + K. Mục **Cài đặt** luôn hiện để bạn quay lại chỉnh.

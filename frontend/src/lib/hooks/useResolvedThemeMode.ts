@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
+import { useEffectivePref } from '@/lib/stores/ui-prefs.store';
 import { PREFERS_DARK_QUERY, resolveThemeMode, type ResolvedThemeMode } from '@/lib/user-settings/theme-mode';
 
 const noopSubscribe = () => () => {};
@@ -30,7 +30,7 @@ export function useMounted(): boolean {
  * Dùng thay cho việc tự so `themeMode === 'dark'` (sai khi người dùng chọn "Theo hệ thống").
  */
 export function useResolvedThemeMode(): ResolvedThemeMode {
-  const themeMode = useUiPrefsStore((s) => s.themeMode);
+  const themeMode = useEffectivePref('themeMode'); // gồm cả bản nháp xem trước ở trang Cài đặt
   const mounted = useMounted();
   const prefersDark = usePrefersDark();
   return mounted ? resolveThemeMode(themeMode, prefersDark) : 'light';

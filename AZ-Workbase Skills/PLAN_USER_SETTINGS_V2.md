@@ -550,4 +550,10 @@ và xác nhận; patch đã push lên `main`; mục 12 được đánh dấu.
     không tính là đổi), `buildImportPayload` theo phần chọn, `countUnavailableSidebarKeys`.
   - Tab **Sao lưu** (`SettingsBackup`): Tải file / Sao chép mã; Nhập file hoặc dán mã -> bảng Hiện tại → Sau khi nhập + chọn
     4 phần -> `PUT /me/preferences`. Font công ty trong file đã bị xoá -> về mặc định kèm cảnh báo.
+- [x] Sau GĐ F (2026-12-04) - **Xem trước rồi mới lưu** (chống spam request): màu / chế độ / font / cỡ chữ / mật độ / kiểu
+  Sidebar ghi vào `ui-prefs.store.preview` (KHÔNG persist) -> `AppThemeProvider`, `useResolvedThemeMode`, layout đọc qua
+  `useEffectivePref` nên toàn giao diện đổi ngay nhưng 0 request; thanh nổi "Đang xem trước N thay đổi" + **Lưu thay đổi**
+  (1 `PUT` gộp) / **Huỷ**. Rời trang (unmount) hoặc F5 = bỏ nháp (`beforeunload` hỏi trước). Chọn lại đúng giá trị đã
+  lưu -> tự bỏ khỏi nháp. Không đổi: Lưu Sidebar (sắp xếp/nhóm/ghim/ẩn), upload/xoá font, Khôi phục mặc định, Nhập cài đặt
+  (đều đã là thao tác có nút xác nhận riêng). Test: store + trang (`cai-dat/page.test.tsx`: nhiều lần bấm = 0 request, Lưu = 1).
 - [ ] Cập nhật `PLAN_MOBILE_SIDEBAR.md` mục 12: S2/S3 → "Thay bằng bản 1 Cài đặt (bảng user_preferences) + plan này"

@@ -37,7 +37,7 @@ import 'dayjs/locale/vi';
 import Image from 'next/image';
 import logo from '../../app/logo.png';
 import { HorizontalScrollHint } from '@/components/common/HorizontalScrollHint';
-import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
+import { useEffectivePref, useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
 import { useUserPreferencesSync } from '@/lib/hooks/useUserPreferencesSync';
 import { useResolvedThemeMode } from '@/lib/hooks/useResolvedThemeMode';
 import { resolveSidebar } from '@/lib/user-settings/sidebar';
@@ -119,7 +119,7 @@ export default function DashboardLayout({
   // Cài đặt cá nhân: đồng bộ từ BE (màu/font/sáng-tối áp ở AppThemeProvider; sidebar áp ngay dưới đây).
   useUserPreferencesSync(user?.id);
   const sidebarConfig = useUiPrefsStore((s) => s.sidebarConfig);
-  const sidebarTheme = useUiPrefsStore((s) => s.sidebarTheme);
+  const sidebarTheme = useEffectivePref('sidebarTheme'); // gồm bản nháp xem trước ở trang Cài đặt
   const sidebarAccordion = useUiPrefsStore((s) => s.sidebarAccordion);
   const isDark = useResolvedThemeMode() === 'dark';
   // Màu nền/chữ/viền của khung dashboard lấy từ theme antd -> tự đổi theo Sáng/Tối và màu chủ đạo.
