@@ -17,6 +17,7 @@ import { getTaskCardBackground, resolveEntityColor } from '@/lib/utils/entityCol
 import { formatDoneAt, resolveTaskState } from '@/lib/utils/periodicTaskState';
 import { groupTasksByAssignee, linkLabel, safeHttpUrl, sheetNameColor } from '@/lib/utils/taskSheet';
 import { sortTasksByPeriodHierarchy, TaskChainInfo } from '@/lib/utils/taskLinkChains';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -94,7 +95,8 @@ export function PeriodicTaskMobileList({
                     border: `1px solid ${focused ? '#fa8c16' : token.colorBorderSecondary}`,
                     borderLeft: `4px solid ${statusColor}`,
                     borderRadius: 8,
-                    background: getTaskCardBackground(task.color),
+                    // Màu nhạt theo màu Task -> bọc themeBg: Sáng giữ nguyên, Tối chỉ còn sắc nhẹ trên nền tối.
+                    background: themeBg(getTaskCardBackground(task.color)),
                     padding: 10,
                     display: 'flex',
                     flexDirection: 'column',

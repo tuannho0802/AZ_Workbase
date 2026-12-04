@@ -11,7 +11,7 @@ permissions: []
 
 ## Trang này để làm gì
 
-Trang **Cài đặt** cho bạn tự chỉnh **giao diện của riêng mình**: chế độ **Sáng / Tối**, **màu chủ đạo**, **font chữ** (kể cả font tự upload) và cách **sắp xếp / nhóm Sidebar**. Thay đổi chỉ áp dụng cho tài khoản của bạn, không ảnh hưởng người khác, và được lưu lại nên đăng nhập máy khác vẫn giữ nguyên.
+Trang **Cài đặt** cho bạn tự chỉnh **giao diện của riêng mình**: chế độ **Sáng / Tối**, **màu chủ đạo**, **font chữ** (kể cả font tự upload), **cỡ chữ & mật độ hiển thị** và cách **sắp xếp / nhóm Sidebar**. Thay đổi chỉ áp dụng cho tài khoản của bạn, không ảnh hưởng người khác, và được lưu lại nên đăng nhập máy khác vẫn giữ nguyên.
 
 ## Ai dùng được
 
@@ -22,6 +22,12 @@ Mọi người đăng nhập đều dùng được, không cần quyền gì th�
 1. **Chế độ hiển thị**: bấm thẻ **Sáng (Light)**, **Tối (Dark)** hoặc **Theo hệ thống** (tự đổi theo chế độ Sáng/Tối của Windows, macOS hay điện thoại - đổi trên máy là giao diện đổi theo ngay). Áp dụng ngay, và mở lại trang (F5) cũng không còn chớp trắng ở chế độ Tối.
 2. **Màu chủ đạo**: bấm 1 ô màu gợi ý, hoặc **Màu khác...** để chọn màu tuỳ ý. Màu này dùng cho nút chính, liên kết, mục đang chọn...
 3. **Về mặc định**: đưa màu về xanh dương như ban đầu.
+
+### Chữ & mật độ hiển thị
+
+- **Cỡ chữ**: chọn **Nhỏ (13)**, **Vừa (14 - mặc định)**, **Lớn (15)**, **Rất lớn (16)** hoặc **Cực lớn (18)**. Chữ trong bảng, ô nhập, nút, menu... phóng to/thu nhỏ theo ngay. Một số chú thích phụ (chữ xám nhỏ) có thể giữ cỡ cũ.
+- **Mật độ**: **Thoải mái** (như hiện tại) hoặc **Gọn** - ô nhập, nút, dòng bảng thấp hơn để xem được nhiều dữ liệu trên một màn hình. Chọn **Gọn** không làm nhỏ chữ, nên có thể kết hợp **Cực lớn + Gọn**.
+- Khung **Xem trước** (ô tìm kiếm, nút, bảng 3 dòng) cho thấy kết quả trước khi bạn rời trang.
 
 ## Font chữ
 
@@ -53,4 +59,4 @@ Mọi người đăng nhập đều dùng được, không cần quyền gì th�
 
 ## Khôi phục mặc định
 
-Nút **Khôi phục mặc định** ở góc trên đưa mọi thứ về như ban đầu (Sáng, màu xanh, font mặc định, Sidebar gốc). Font đã upload vẫn được giữ để dùng lại.
+Nút **Khôi phục mặc định** ở góc trên đưa mọi thứ về như ban đầu (Sáng, màu xanh, font và cỡ chữ mặc định, mật độ Thoải mái, Sidebar gốc). Font đã upload vẫn được giữ để dùng lại.

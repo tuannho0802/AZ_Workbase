@@ -14,6 +14,7 @@ import { TaskMiniCard } from './TaskMiniCard';
 import { TaskChecklistInline } from './TaskChecklistInline';
 import { TaskChecklistModal } from './TaskChecklistModal';
 import { OverdueMarkButton } from './TaskActionsBar';
+import { themeBg, themeBorder, themeText } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -146,7 +147,7 @@ export function UserTasksPanel({ userId, params }: Props) {
   const renderTaskList = (items: PeriodicTask[]) =>
     items.map((task, idx) => (
       <div key={task.id}>
-        {idx > 0 && <Divider style={{ margin: '4px 10 14px', borderColor: '#c9ced6' }} />}
+        {idx > 0 && <Divider style={{ margin: '4px 10 14px', borderColor: themeBorder('#c9ced6') }} />}
         {renderTaskCard(task)}
       </div>
     ));
@@ -161,14 +162,14 @@ export function UserTasksPanel({ userId, params }: Props) {
         justifyContent: 'space-between',
         flexWrap: 'wrap',
         gap: 8,
-        background: color === 'blue' ? '#e6f4ff' : '#f9f0ff',
+        background: color === 'blue' ? themeBg('#e6f4ff') : themeBg('#f9f0ff'),
         border: `1px solid ${color === 'blue' ? '#91caff' : '#d3adf7'}`,
         borderRadius: 6,
         padding: '6px 12px',
         marginBottom: 10,
       }}
     >
-      <Text strong style={{ fontSize: 13, color: color === 'blue' ? '#0958d9' : '#531dab' }}>
+      <Text strong style={{ fontSize: 13, color: color === 'blue' ? themeText('#0958d9') : themeText('#531dab') }}>
         {label} ({group.total})
       </Text>
       {group.total > group.pageSize && (

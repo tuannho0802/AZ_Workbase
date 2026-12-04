@@ -7,6 +7,7 @@ import { useNotificationList, useNotificationMutations } from '@/lib/hooks/useNo
 import { useNotificationActions } from '@/lib/hooks/useNotificationActions';
 import { NotificationRow } from '@/components/notifications/NotificationRow';
 import type { NotificationCategory } from '@/lib/types/notification.types';
+import { themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Title } = Typography;
 
@@ -80,7 +81,7 @@ export default function NotificationsPage() {
             justifyContent: 'space-between',
             gap: 12,
             padding: '16px 16px',
-            borderBottom: '1px solid #f0f0f0',
+            borderBottom: `1px solid ${themeBorder('#f0f0f0')}`,
           }}
         >
           {/* Mobile: 5 lựa chọn không vừa 1 hàng -> cho cuộn ngang trong khung, không bị cắt mất "Thông báo"/"Đã ẩn". */}

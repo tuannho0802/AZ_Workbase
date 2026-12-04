@@ -33,6 +33,7 @@ import { CustomerStatusSelect } from '@/components/customers/CustomerStatusSelec
 import { StatusTag } from '@/components/customers/StatusTag';
 import { UtmTag } from '@/components/utms/UtmTag';
 import { renderSalesTag, renderMarketingTag, renderJoinedGroupsTag } from '@/components/customers/CustomerCells';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -152,7 +153,7 @@ const CustomerMobileCard = ({
       </Space>
         <StatusTag code={record.status} />
     </div>
-    <div style={{ display: 'flex', gap: 12, marginBottom: 4, fontSize: 12, color: '#555' }}>
+    <div style={{ display: 'flex', gap: 12, marginBottom: 4, fontSize: 12, color: themeText('#555') }}>
       <span>📞 {record.phone || 'Chưa có SĐT'}</span>
       <span>📅 {dayjs(record.inputDate).format('DD/MM/YY')}</span>
     </div>

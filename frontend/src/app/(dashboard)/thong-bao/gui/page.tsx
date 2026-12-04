@@ -8,6 +8,7 @@ import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useBroadcastCompose } from '@/lib/hooks/useBroadcastCompose';
 import { BroadcastComposeFields } from '@/components/notifications/BroadcastComposeFields';
+import { themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Title } = Typography;
 
@@ -73,7 +74,7 @@ export default function SendBroadcastEntryPage() {
             alignItems: 'center',
             gap: 10,
             padding: '16px 24px',
-            borderBottom: '1px solid #f0f0f0',
+            borderBottom: `1px solid ${themeBorder('#f0f0f0')}`,
           }}
         >
           <SendOutlined style={{ fontSize: 18, color: '#1890ff' }} />
@@ -92,7 +93,7 @@ export default function SendBroadcastEntryPage() {
             justifyContent: 'flex-end',
             gap: 8,
             padding: '10px 16px',
-            borderTop: '1px solid #f0f0f0',
+            borderTop: `1px solid ${themeBorder('#f0f0f0')}`,
           }}
         >
           <Button onClick={reset}>Huỷ</Button>

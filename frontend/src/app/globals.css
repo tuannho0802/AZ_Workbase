@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Tailwind `dark:` theo Cài đặt của người dùng (html[data-theme="dark"] do script chống nháy / AppThemeProvider gắn),
+   KHÔNG theo prefers-color-scheme của hệ điều hành (chế độ "Theo hệ thống" đã được tính sẵn vào data-theme). */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
 :root {
   /* Nền/chữ/font của phần NGOÀI antd - giá trị thật do script chống nháy (lib/user-settings/boot-script.ts) và
      AppThemeProvider gắn theo Cài đặt (Sáng/Tối/Theo hệ thống). Đây chỉ là giá trị dự phòng = chế độ Sáng mặc định. */
@@ -131,7 +135,7 @@ body {
    ──────────────────────────────────────────────────────────────────── */
 @keyframes notif-focus-flash {
   0%, 100% { background-color: transparent; }
-  50% { background-color: #fff3cd; }
+  50% { background-color: color-mix(in srgb, #fff3cd var(--az-tint-mix, 100%), var(--az-c-bg-container, #fff)); }
 }
 .notif-focus-flash > td {
   animation: notif-focus-flash 0.8s ease-in-out 3;
@@ -141,11 +145,11 @@ body {
 }
 .notif-focus-marked > td {
   box-shadow: inset 0 3px 0 0 #fa8c16, inset 0 -3px 0 0 #fa8c16;
-  background-color: #fffaf0 !important;
+  background-color: color-mix(in srgb, #fffaf0 var(--az-tint-mix, 100%), var(--az-c-bg-container, #fff)) !important;
 }
 .notif-focus-marked.notif-focus-marked-card {
   box-shadow: 0 0 0 2px #fa8c16;
-  background-color: #fffaf0 !important;
+  background-color: color-mix(in srgb, #fffaf0 var(--az-tint-mix, 100%), var(--az-c-bg-container, #fff)) !important;
 }
 /* ────────────────────────────────────────────────────────────────────
    Report "Trùng SĐT/Email" (invalid-data): các dòng có cùng
@@ -155,10 +159,10 @@ body {
    Mirror đúng cách dùng class `> td` như `.notif-focus-flash` phía trên.
    ──────────────────────────────────────────────────────────────────── */
 .dup-group-even > td {
-  background-color: #fff !important;
+  background-color: var(--az-c-bg-container, #fff) !important;
 }
 .dup-group-odd > td {
-  background-color: #fafcff !important;
+  background-color: color-mix(in srgb, #fafcff var(--az-tint-mix, 100%), var(--az-c-bg-container, #fff)) !important;
 }
 .dup-group-start > td {
   border-top: 2px solid #91caff !important;
@@ -226,9 +230,9 @@ body {
   font-size: 12px;
   line-height: 20px;
   white-space: nowrap;
-  color: rgba(0, 0, 0, 0.55);
-  background: rgba(0, 0, 0, 0.04);
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  color: var(--az-c-text-secondary, rgba(0, 0, 0, 0.55));
+  background: var(--az-c-fill-tertiary, rgba(0, 0, 0, 0.04));
+  border: 1px solid var(--az-c-border-secondary, rgba(0, 0, 0, 0.08));
   pointer-events: none;
   animation: hscroll-hint-in 0.2s ease-out;
 }
@@ -374,3 +378,33 @@ body {
   width: 100%;
   min-width: 0;
 }
+
+/*
+ * ─── Chế độ Tối cho phần KHÔNG phải antd (PLAN_USER_SETTINGS_V2 GĐ B) ────────────────────────────────────────────
+ * Biểu đồ recharts: chữ trục, lưới, tooltip mặc định của recharts là màu cho nền trắng -> chuyển sang token antd tối.
+ */
+[data-theme='dark'] .recharts-cartesian-axis-tick-value,
+[data-theme='dark'] .recharts-polar-angle-axis-tick-value,
+[data-theme='dark'] .recharts-label {
+  fill: var(--az-c-text-secondary, rgba(255, 255, 255, 0.65));
+}
+[data-theme='dark'] .recharts-cartesian-grid line,
+[data-theme='dark'] .recharts-cartesian-axis-line,
+[data-theme='dark'] .recharts-cartesian-axis-tick-line,
+[data-theme='dark'] .recharts-polar-grid line,
+[data-theme='dark'] .recharts-polar-grid polygon {
+  stroke: var(--az-c-border-secondary, #303030);
+}
+[data-theme='dark'] .recharts-default-tooltip {
+  background: var(--az-c-bg-elevated, #1f1f1f) !important;
+  border-color: var(--az-c-border, #424242) !important;
+  color: var(--az-c-text, rgba(255, 255, 255, 0.85));
+}
+[data-theme='dark'] .recharts-tooltip-cursor {
+  fill: rgba(255, 255, 255, 0.06);
+  stroke: rgba(255, 255, 255, 0.2);
+}
+[data-theme='dark'] .recharts-legend-item-text {
+  color: var(--az-c-text-secondary, rgba(255, 255, 255, 0.65)) !important;
+}
+/* Ảnh/khung SVG minh hoạ nền trắng nằm trong trang (vd thumbnail) giữ nguyên; thanh cuộn theo color-scheme (html). */

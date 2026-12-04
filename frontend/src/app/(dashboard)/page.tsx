@@ -16,6 +16,7 @@ import { CountBadge } from '@/components/common/CountBadge';
 import { getNavBadgeProps } from '@/lib/nav-badge';
 import { SystemResetButton } from '@/components/common/SystemResetButton';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
+import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -100,8 +101,8 @@ export default function HomePage() {
           marginBottom: isMobile ? 16 : 24,
           padding: isMobile ? '14px 14px' : '22px 26px',
           borderRadius: 14,
-          background: 'linear-gradient(135deg, #f0f7ff 0%, #fafcff 100%)',
-          border: '1px solid #e6f0ff',
+          background: `linear-gradient(135deg, ${themeBg('#f0f7ff')} 0%, ${themeBg('#fafcff')} 100%)`,
+          border: `1px solid ${themeBorder('#e6f0ff')}`,
           boxShadow: '0 2px 8px rgba(22, 119, 255, 0.05)',
         }}
       >
@@ -137,7 +138,7 @@ export default function HomePage() {
                 alignItems: 'center',
                 padding: '2px 12px',
                 borderRadius: 999,
-                background: '#ffffff',
+                background: themeBg('#ffffff'),
                 border: `1px solid ${roleColor}`,
                 fontWeight: 700,
                 fontSize: isMobile ? 14 : 16,
@@ -171,7 +172,8 @@ export default function HomePage() {
                     maxWidth: '100%',
                     padding: isMobile ? '5px 8px' : '7px 10px',
                     borderRadius: 10,
-                    background: 'rgba(255, 255, 255, 0.85)',
+                    // Lớp phủ nền khung (85%) - theo theme thay vì trắng cố định.
+                    background: 'color-mix(in srgb, var(--az-c-bg-container, #fff) 85%, transparent)',
                     boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
                   }}
                 >

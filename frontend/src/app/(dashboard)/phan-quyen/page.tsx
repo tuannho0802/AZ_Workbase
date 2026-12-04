@@ -26,6 +26,7 @@ import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { RESOURCE_LABEL } from '@/lib/permissions/resource-labels';
 import { PageHeader } from '@/components/common/PageHeader';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
+import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Title, Text } = Typography;
 
@@ -383,8 +384,8 @@ function RolePermissionsEditor({
             marginBottom: 16,
             padding: '10px 12px',
             borderRadius: 8,
-            background: dirtyCount > 0 ? '#fffbe6' : '#fff',
-            border: `1px solid ${dirtyCount > 0 ? '#ffe58f' : '#f0f0f0'}`,
+            background: dirtyCount > 0 ? themeBg('#fffbe6') : themeBg('#fff'),
+            border: `1px solid ${dirtyCount > 0 ? themeBorder('#ffe58f') : themeBorder('#f0f0f0')}`,
             boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
           }}
         >
@@ -450,8 +451,8 @@ function RolePermissionsEditor({
                     padding: '10px 12px',
                     marginBottom: 6,
                     borderRadius: 8,
-                    border: overridden ? '1px solid #ffd591' : '1px solid #f0f0f0',
-                    background: isChecked ? '#f6ffed' : undefined,
+                    border: overridden ? `1px solid ${themeBorder('#ffd591')}` : `1px solid ${themeBorder('#f0f0f0')}`,
+                    background: isChecked ? themeBg('#f6ffed') : undefined,
                     opacity: canManage ? 1 : 0.85,
                   }}
                 >

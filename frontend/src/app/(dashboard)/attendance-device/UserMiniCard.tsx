@@ -1,6 +1,7 @@
 'use client';
 
 import { Avatar, Tag, Typography } from 'antd';
+import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -85,8 +86,8 @@ export function UserMiniCard({
                 verticalAlign: 'middle',
                 padding: small ? '1px 8px 1px 2px' : '3px 10px 3px 3px',
                 borderRadius,
-                background: '#fafafa',
-                border: '1px solid #f0f0f0',
+                background: themeBg('#fafafa'),
+                border: `1px solid ${themeBorder('#f0f0f0')}`,
             }}
         >
             <span

@@ -21,6 +21,7 @@ import { PeriodicTaskChecklistItem } from '@/lib/api/periodic-tasks.api';
 import { CHECKLIST_PAGE_SIZE } from '@/lib/api/periodic-task-checklist-items.api';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
+import { themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -222,7 +223,7 @@ export function TaskChecklistInline({ taskId, task, canEdit, onOpenFull, default
                     alignItems: 'flex-start',
                     gap: 6,
                     padding: '6px 8px',
-                    borderBottom: isLast ? 'none' : '1px solid #f0f0f0',
+                    borderBottom: isLast ? 'none' : `1px solid ${themeBorder('#f0f0f0')}`,
                     opacity: isBusy ? 0.6 : 1,
                 }}
             >
@@ -347,7 +348,7 @@ export function TaskChecklistInline({ taskId, task, canEdit, onOpenFull, default
                                     </div>
                                 ),
                                 children: (
-                                    <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, overflow: 'hidden' }}>
+                                    <div style={{ border: `1px solid ${themeBorder('#f0f0f0')}`, borderRadius: 6, overflow: 'hidden' }}>
                                         {groupItems.map((item, idxInGroup) => renderItemRow(item, idxInGroup === groupItems.length - 1))}
                                     </div>
                                 ),
@@ -355,7 +356,7 @@ export function TaskChecklistInline({ taskId, task, canEdit, onOpenFull, default
                         })}
                         />
                     ) : (
-                        <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, overflow: 'hidden' }}>
+                        <div style={{ border: `1px solid ${themeBorder('#f0f0f0')}`, borderRadius: 6, overflow: 'hidden' }}>
                             {items.map((item, index) => renderItemRow(item, index === items.length - 1))}
                     </div>
                 )}

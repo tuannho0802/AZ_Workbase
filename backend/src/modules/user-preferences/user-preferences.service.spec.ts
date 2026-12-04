@@ -76,9 +76,22 @@ describe('UserPreferencesService', () => {
       themeMode: 'light',
       primaryColor: null,
       fontFamily: 'default',
+      fontSize: null,
+      density: 'comfortable',
+      sidebarTheme: 'dark',
       sidebarConfig: null,
       customFonts: [],
     });
+  });
+
+  it('GĐ C: lưu cỡ chữ + mật độ + kiểu sidebar; fontSize null = về mặc định; giá trị lạ trong DB -> mặc định', async () => {
+    prefRepo.findOne.mockResolvedValueOnce(null);
+    const out = await service.updateMine(5, { fontSize: 16, density: 'compact', sidebarTheme: 'light' });
+    expect(out).toMatchObject({ fontSize: 16, density: 'compact', sidebarTheme: 'light' });
+    prefRepo.findOne.mockResolvedValueOnce({ userId: 5, themeMode: 'light', primaryColor: null, fontFamily: 'default', fontSize: 16, density: 'compact', sidebarTheme: 'light', sidebarConfig: null });
+    await expect(service.updateMine(5, { fontSize: null })).resolves.toMatchObject({ fontSize: null, density: 'compact' });
+    prefRepo.findOne.mockResolvedValueOnce({ userId: 5, themeMode: 'light', primaryColor: null, fontFamily: 'default', fontSize: 99, density: 'x', sidebarTheme: 'neon', sidebarConfig: null });
+    await expect(service.getMine(5)).resolves.toMatchObject({ fontSize: null, density: 'comfortable', sidebarTheme: 'dark' });
   });
 
   it('cập nhật 1 phần: tạo dòng mới khi chưa có, màu về chữ thường, field không gửi giữ mặc định', async () => {

@@ -41,6 +41,7 @@ import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
 import { useUserPreferencesSync } from '@/lib/hooks/useUserPreferencesSync';
 import { useResolvedThemeMode } from '@/lib/hooks/useResolvedThemeMode';
 import { resolveSidebar } from '@/lib/user-settings/sidebar';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 dayjs.locale('vi');
 
@@ -652,7 +653,7 @@ export default function DashboardLayout({
 
         <Footer
           style={{
-            background: isDark ? token.colorBgLayout : '#fafbfc',
+            background: isDark ? token.colorBgLayout : themeBg('#fafbfc'),
             borderTop: `1px solid ${token.colorBorderSecondary}`,
             padding: isMobile ? '12px 12px' : '18px 24px',
             display: 'flex',

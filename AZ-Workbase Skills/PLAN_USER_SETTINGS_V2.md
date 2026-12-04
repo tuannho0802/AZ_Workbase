@@ -500,8 +500,27 @@ và xác nhận; patch đã push lên `main`; mục 12 được đánh dấu.
   (`resolveThemeMode`, `SHELL_COLORS`) + `lib/hooks/useResolvedThemeMode.ts`; BE `THEME_MODES` thêm 'system'
   (không migration) + DTO spec; thẻ "Theo hệ thống" ở Cài đặt. Trang /login, /register… giữ Sáng (đăng xuất xoá cài
   đặt - đúng thiết kế). Kiểm: khung hình đầu sau F5 đã Tối + đúng font, đổi chế độ máy → app đổi không F5, 0 cảnh báo hydration.
-- [ ] GĐ B - #1 Dark mode: [ ] B1 · [ ] B2 · [ ] B3 · [ ] B4 · [ ] B5 · [ ] B6 · [ ] B7
-- [ ] GĐ C - #4 Cỡ chữ + mật độ (migration `1786525000000`)
+- [x] GĐ B - #1 Dark mode (2026-12-03, làm gộp B1-B7 trong 1 patch):
+  - Hạ tầng: `lib/user-settings/themed-colors.ts` - `themeBg/themeText/themeBorder(hex)` trả chuỗi CSS dùng được Ở BẤT KỲ
+    ĐÂU (không cần hook): màu trung tính -> `var(--az-c-<token>, hex)`; màu có sắc -> `color-mix(... var(--az-tint-mix) / var(--az-ink-mix))`
+    (Tối giữ ~14% sắc nền nhấn, pha sáng chữ màu 45%). AppThemeProvider gắn `--az-c-*` lên `<html>` từ `theme.getDesignToken()`
+    (trộn sẵn token trong suốt thành màu ĐẶC - an toàn cho phần tử sticky; Sáng ra đúng mã cũ #fafafa/#595959/#f0f0f0, có test).
+  - Script đếm đọc cả biểu thức (ternary, template, gradient có dấu phẩy) + nền `rgba(255,255,255,≥0.5)`; số thật trước khi
+    sửa: nền 36 · chữ 33 · viền 41 (47 file) -> **0 · 0 · 0**; BASELINE test bánh cóc = 0 (màu mới phải đi qua 3 hàm trên).
+  - Ngoài style inline: `globals.css` (highlight thông báo, nhóm trùng SĐT, chỉ dẫn cuộn ngang theo biến CSS; recharts trục/
+    lưới/tooltip/legend ở Tối), Tailwind `dark:` theo `data-theme` (`@custom-variant`) cho trang lỗi / 404 / global-error,
+    nền thẻ Task theo màu (`getTaskCardBackground` bọc `themeBg` ở 3 nơi gọi), `bg-white` ở Duyệt phép.
+  - Kiểm: chụp 36 trang × (1366px + 390px) ở Tối; Sáng chụp lại không đổi. Trang /login, /register giữ Sáng (đăng xuất xoá cài đặt).
+- [x] GĐ C - #4 Cỡ chữ + mật độ (migration `1786525000000`)
+  - BE: migration thêm `font_size` (TINYINT NULL), `density` (VARCHAR 12, 'comfortable'), `sidebar_theme` (VARCHAR 10,
+    'dark' - **cột cho GĐ D**, API đã nhận/trả). DTO `IsIn`; giá trị lạ trong DB -> mặc định; test BE.
+  - FE `lib/user-settings/display.ts`: **không** dùng thẳng `compactAlgorithm` (nó giảm luôn chữ 2px: 18px + Gọn = 14px) mà
+    dùng `compactKeepFontAlgorithm` = compact nhưng giữ token `fontSize*/lineHeight*/fontHeight*`. `fontSizeSM = max(12, fs-2)`
+    (cỡ 13 mặc định antd ra SM 10px - quá nhỏ). Test: mặc định đúng như cũ (14/32/16), Gọn giữ chữ, kết hợp Tối.
+  - Script chống nháy **không** cần đọc `fontSize`: antd chỉ vẽ sau mount và CSS gốc không đặt `font-size` cho body, nên
+    không có bước nhảy cỡ chữ đáng kể - bỏ bước này so với kế hoạch.
+  - Trang Cài đặt: thẻ "Chữ & mật độ hiển thị" (Segmented cỡ chữ có "Aa" theo cỡ thật, Segmented mật độ + mô tả, khung xem
+    trước ô nhập/Select/nút/bảng 3 dòng). Hướng dẫn `guides-content/cai-dat.md` cập nhật.
 - [ ] GĐ D - #5 Sidebar theme · #6 Ẩn mục · #7 Yêu thích · #8 Nhớ mở/đóng nhóm
 - [ ] GĐ E - #12 Kiểm tra tiếng Việt · #10 Font dùng chung (migration `1786526000000`, quyền `shared_fonts.manage`)
 - [ ] GĐ F - #11 Xuất / nhập cài đặt

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Modal, DatePicker, Space, Typography } from 'antd';
 import { FileExcelOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { RangePicker } = DatePicker;
 const { Text } = Typography;
@@ -53,7 +54,7 @@ export default function ExportPeriodModal({
     <Modal
       title={
         <Space>
-          <FileExcelOutlined style={{ color: '#1D6F42' }} />
+          <FileExcelOutlined style={{ color: themeText('#1D6F42') }} />
           Chọn khoảng thời gian xuất Excel
         </Space>
       }

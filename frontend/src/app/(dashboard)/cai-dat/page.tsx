@@ -45,6 +45,9 @@ export default function SettingsPage() {
                 themeMode: prefs.themeMode,
                 primaryColor: prefs.primaryColor,
                 fontFamily: prefs.fontFamily,
+                fontSize: prefs.fontSize,
+                density: prefs.density,
+                sidebarTheme: prefs.sidebarTheme,
                 sidebarConfig: prefs.sidebarConfig,
             };
             prefs.patch(p);
@@ -76,7 +79,7 @@ export default function SettingsPage() {
                 extra={
                     <Popconfirm
                         title="Khôi phục toàn bộ giao diện mặc định?"
-                        description="Về chế độ Sáng, màu xanh mặc định, font mặc định, Sidebar như cũ. Font đã upload vẫn được giữ."
+                        description="Về chế độ Sáng, màu xanh mặc định, font & cỡ chữ mặc định, mật độ Thoải mái, Sidebar như cũ. Font đã upload vẫn được giữ."
                         onConfirm={() => reset.mutate()}
                         okText="Khôi phục"
                         cancelText="Huỷ"
@@ -102,6 +105,8 @@ export default function SettingsPage() {
                             <AppearanceSettings
                                 themeMode={prefs.themeMode}
                                 primaryColor={prefs.primaryColor}
+                                fontSize={prefs.fontSize}
+                                density={prefs.density}
                                 saving={update.isPending}
                                 onChange={(p) => update.mutate(p)}
                             />

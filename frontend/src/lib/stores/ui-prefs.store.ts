@@ -12,12 +12,17 @@ interface UiPrefsState {
   themeMode: ThemeMode;
   primaryColor: string | null;
   fontFamily: string;
+  fontSize: number | null;
+  density: 'comfortable' | 'compact';
+  sidebarTheme: 'dark' | 'light' | 'primary';
   sidebarConfig: SidebarConfig | null;
   customFonts: CustomFont[];
   /** User đã đồng bộ cài đặt từ BE - khác user hiện tại -> bỏ bản cũ. */
   userId: number | null;
   setFromServer: (userId: number, p: UserPreferences) => void;
-  patch: (p: Partial<Pick<UiPrefsState, 'themeMode' | 'primaryColor' | 'fontFamily' | 'sidebarConfig' | 'customFonts'>>) => void;
+  patch: (
+    p: Partial<Pick<UiPrefsState, 'themeMode' | 'primaryColor' | 'fontFamily' | 'fontSize' | 'density' | 'sidebarTheme' | 'sidebarConfig' | 'customFonts'>>,
+  ) => void;
   reset: () => void;
 }
 
@@ -25,6 +30,9 @@ const DEFAULTS = {
   themeMode: 'light' as ThemeMode,
   primaryColor: null,
   fontFamily: 'default',
+  fontSize: null as number | null,
+  density: 'comfortable' as const,
+  sidebarTheme: 'dark' as const,
   sidebarConfig: null,
   customFonts: [] as CustomFont[],
   userId: null,
@@ -40,6 +48,10 @@ export const useUiPrefsStore = create<UiPrefsState>()(
           themeMode: p.themeMode,
           primaryColor: p.primaryColor,
           fontFamily: p.fontFamily,
+          // BE cũ (chưa chạy migration GĐ C) không trả các trường này -> giữ mặc định.
+          fontSize: p.fontSize ?? null,
+          density: p.density === 'compact' ? 'compact' : 'comfortable',
+          sidebarTheme: p.sidebarTheme ?? 'dark',
           sidebarConfig: p.sidebarConfig,
           customFonts: p.customFonts,
         }),
@@ -53,6 +65,9 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         themeMode: s.themeMode,
         primaryColor: s.primaryColor,
         fontFamily: s.fontFamily,
+        fontSize: s.fontSize,
+        density: s.density,
+        sidebarTheme: s.sidebarTheme,
         sidebarConfig: s.sidebarConfig,
         customFonts: s.customFonts,
         userId: s.userId,

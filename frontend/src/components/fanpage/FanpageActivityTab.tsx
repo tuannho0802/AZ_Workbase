@@ -8,6 +8,7 @@ import type { FanpageActivityItem } from '@/lib/api/fanpages.api';
 import { useFanpageActivity, useFanpageKpiLastScans } from '@/lib/hooks/useFanpages';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { FanpageBotScan } from './FanpageBotScan';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -31,7 +32,7 @@ export function FanpageActivityTab({ fanpageId }: { fanpageId: number }) {
     return (
         <div>
             {canKpi && (
-                <div style={{ marginBottom: 12, padding: '8px 12px', background: '#fafafa', borderRadius: 8 }}>
+                <div style={{ marginBottom: 12, padding: '8px 12px', background: themeBg('#fafafa'), borderRadius: 8 }}>
                     <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 2 }}>Bot quét gần nhất</Text>
                     <FanpageBotScan scan={byPage.get(fanpageId)} />
                 </div>

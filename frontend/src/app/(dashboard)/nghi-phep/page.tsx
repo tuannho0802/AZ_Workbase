@@ -15,6 +15,7 @@ import { WeeklyLazySection } from '@/components/common/WeeklyLazySection';
 import { useLeaveWeekList, useInvalidateLeaveLists } from '@/lib/hooks/useLeaveWeekList';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import dayjs, { Dayjs } from 'dayjs';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { RangePicker } = DatePicker;
 const { RangePicker: TimeRangePicker } = TimePicker;
@@ -87,20 +88,20 @@ function MyLeaveMobileCard({
         </div>
         {formatPeriodHours(record) && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <ClockCircleOutlined style={{ color: '#722ed1', fontSize: 12 }} />
-            <Text style={{ fontSize: 12, color: '#722ed1' }}>{formatPeriodHours(record)}</Text>
+            <ClockCircleOutlined style={{ color: themeText('#722ed1'), fontSize: 12 }} />
+            <Text style={{ fontSize: 12, color: themeText('#722ed1') }}>{formatPeriodHours(record)}</Text>
           </div>
         )}
         {record.reason && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
             <FileTextOutlined style={{ color: '#8c8c8c', fontSize: 12, marginTop: 3 }} />
-            <Text style={{ fontSize: 12, color: '#595959' }}>{record.reason}</Text>
+            <Text style={{ fontSize: 12, color: themeText('#595959') }}>{record.reason}</Text>
           </div>
         )}
         {record.approver && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <UserOutlined style={{ color: '#8c8c8c', fontSize: 12 }} />
-            <Text style={{ fontSize: 12, color: '#595959' }}>
+            <Text style={{ fontSize: 12, color: themeText('#595959') }}>
               Người duyệt: <Text strong>{record.approver.name}</Text>
             </Text>
           </div>
@@ -401,7 +402,7 @@ export default function LeaveRequestsPage() {
       title: 'Khung giờ',
       render: (_: any, record: LeaveRequest) => {
         const hours = formatPeriodHours(record);
-        return hours ? <span style={{ color: '#722ed1' }}>{hours}</span> : '-';
+        return hours ? <span style={{ color: themeText('#722ed1') }}>{hours}</span> : '-';
       }
     },
     {

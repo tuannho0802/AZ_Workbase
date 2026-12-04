@@ -15,6 +15,7 @@ import { buildCustomerTimeline, DEPOSIT_STAGE_LABEL, filterDepositsByRange } fro
 import type { ReportCareNote, ReportContext, ReportDepositStage, ReportListUser } from '@/lib/types/reports.types';
 import ReportUserName from './ReportUserName';
 import ReportQuickRangeFilter, { type QuickRangeValue } from './ReportQuickRangeFilter';
+import { themeBg, themeBorder, themeText } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -186,14 +187,14 @@ export default function ReportCustomerDetailModal({ customerId, context, onClose
           careNotes.map((n) => (
             <div
               key={n.id}
-              style={{ padding: 12, borderBottom: '1px solid #f0f0f0', background: n.isImportant ? '#fff1f0' : undefined, borderRadius: n.isImportant ? 4 : 0 }}
+              style={{ padding: 12, borderBottom: `1px solid ${themeBorder('#f0f0f0')}`, background: n.isImportant ? themeBg('#fff1f0') : undefined, borderRadius: n.isImportant ? 4 : 0 }}
             >
               <Space size={8} wrap style={{ marginBottom: 4 }}>
                 <Text strong>{n.createdBy?.name ?? 'Hệ thống'}</Text>
                 <Tag color={n.isImportant ? 'error' : 'default'}>{NOTE_TYPE_LABEL[n.noteType] ?? n.noteType}</Tag>
                 <Text type="secondary" style={{ fontSize: 12 }}>{dayjs(n.createdAt).format('DD/MM/YYYY HH:mm')}</Text>
               </Space>
-              <div style={{ whiteSpace: 'pre-wrap', color: '#262626' }}>{n.note}</div>
+              <div style={{ whiteSpace: 'pre-wrap', color: themeText('#262626') }}>{n.note}</div>
             </div>
           ))
         )}

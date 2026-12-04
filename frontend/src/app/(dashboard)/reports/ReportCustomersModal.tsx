@@ -24,6 +24,7 @@ import type {
 import ReportUserName from './ReportUserName';
 import ReportQuickRangeFilter, { type QuickRangeValue } from './ReportQuickRangeFilter';
 import ReportCustomerDetailModal from './ReportCustomerDetailModal';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -299,7 +300,7 @@ export default function ReportCustomersModal({ drill, onClose, query, context }:
   return (
     <Modal open={open} onCancel={onClose} footer={null} width={context === 'marketing' || context === 'utms' || effectiveQuick === 'no_sales' ? 1240 : 1080} destroyOnHidden title={title}>
       {drill?.summary && (
-        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginBottom: 12, padding: '8px 12px', background: '#fafafa', borderRadius: 6 }}>
+        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginBottom: 12, padding: '8px 12px', background: themeBg('#fafafa'), borderRadius: 6 }}>
           {drill.summary.map((it) => (
             <div key={it.label}>
               <Text type="secondary" style={{ fontSize: 12 }}>{it.label}</Text>

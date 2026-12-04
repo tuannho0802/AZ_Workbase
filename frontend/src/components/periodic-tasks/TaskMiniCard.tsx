@@ -13,6 +13,7 @@ import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { PeriodTypeTag } from './PeriodTypeTag';
 import { getChecklistProgress, getChecklistTone } from '@/lib/utils/checklistProgress';
 import { getOverdueDays, isManualOverdueActive, isTaskOverdue } from '@/lib/utils/periodicTaskOverdue';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 const TONE_COLOR = { red: '#ff4d4f', gold: '#faad14', green: '#52c41a' } as const;
 
@@ -172,7 +173,7 @@ export function TaskMiniCardView({
     // gốc 90% (không phải 50% như lượt đầu, ảnh chụp cho thấy 50% còn đậm, đè
     // chữ đen trong Card), riêng màu quá đậm/gần Đen thì hàm này tự ép về xám
     // trung tính gần trắng thay vì tiếp tục trộn theo tỉ lệ (xem JSDoc hàm).
-    const bgColor = getTaskCardBackground(task.color);
+    const bgColor = themeBg(getTaskCardBackground(task.color)); // Tối: giữ sắc nhẹ trên nền tối (themed-colors)
 
     const cardStyle: React.CSSProperties = {
         marginBottom: isMini ? 6 : isCompact ? 10 : 14,
@@ -357,7 +358,7 @@ export function TaskMiniCardView({
                 <div
                     style={{
                         marginTop: 10,
-                        background: 'rgba(255,255,255,0.6)',
+                        background: 'color-mix(in srgb, var(--az-c-bg-container, #fff) 60%, transparent)',
                         border: `1px solid ${lightenColor(resolvedTaskColor, 0.85)}`,
                         borderRadius: 8,
                         padding: 8,

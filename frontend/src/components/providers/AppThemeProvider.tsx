@@ -8,6 +8,8 @@ import { DEFAULT_PRIMARY_COLOR, isHexColor } from '@/lib/user-settings/colors';
 import { fontStackFor, parseCustomFontKey } from '@/lib/user-settings/fonts';
 import { loadCustomFont } from '@/lib/user-settings/custom-font-loader';
 import { SHELL_COLORS } from '@/lib/user-settings/theme-mode';
+import { themeCssVars } from '@/lib/user-settings/themed-colors';
+import { fontSizeTokens, themeAlgorithms } from '@/lib/user-settings/display';
 import { useMounted, useResolvedThemeMode } from '@/lib/hooks/useResolvedThemeMode';
 import '@/lib/user-settings/web-fonts';
 
@@ -21,7 +23,7 @@ import '@/lib/user-settings/web-fonts';
  *   cài đặt hoặc khi hệ điều hành đổi Sáng/Tối (chế độ "Theo hệ thống").
  */
 export function AppThemeProvider({ children }: { children: ReactNode }) {
-  const { primaryColor, fontFamily } = useUiPrefsStore();
+  const { primaryColor, fontFamily, fontSize, density } = useUiPrefsStore();
   const mounted = useMounted();
   const mode = useResolvedThemeMode();
   const dark = mode === 'dark';
@@ -34,6 +36,23 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     const id = parseCustomFontKey(fontKey);
     if (id !== null) void loadCustomFont(id);
   }, [fontKey]);
+
+  const themeConfig = useMemo(
+    () => ({
+      // GĐ C: mật độ "Gọn" = thu gọn ô/padding, GIỮ cỡ chữ (lib/user-settings/display.ts).
+      algorithm: themeAlgorithms(dark, mounted ? density : 'comfortable'),
+      token: { colorPrimary: color, colorLink: color, borderRadius: 6, fontFamily: stack, ...fontSizeTokens(mounted ? fontSize : null) },
+    }),
+    [dark, color, stack, mounted, density, fontSize],
+  );
+
+  // Màu ghi trong style của các trang (themeBg/themeText/themeBorder - GĐ B) đọc biến CSS --az-c-* trên <html>:
+  // tính từ token antd hiện tại (Sáng/Tối + màu chủ đạo) và gắn lại mỗi khi theme đổi.
+  const cssVars = useMemo(() => themeCssVars(antdTheme.getDesignToken(themeConfig), dark), [themeConfig, dark]);
+  useEffect(() => {
+    const root = document.documentElement;
+    for (const [k, val] of Object.entries(cssVars)) root.style.setProperty(k, val);
+  }, [cssVars]);
 
   // Đồng bộ phần ngoài antd (cùng biến CSS với script chống nháy).
   useEffect(() => {
@@ -48,13 +67,6 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     root.style.setProperty('--az-font', stack);
   }, [mounted, mode, stack]);
 
-  const themeConfig = useMemo(
-    () => ({
-      algorithm: dark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
-      token: { colorPrimary: color, colorLink: color, borderRadius: 6, fontFamily: stack },
-    }),
-    [dark, color, stack],
-  );
 
   return (
     <ConfigProvider locale={viVN} theme={themeConfig}>

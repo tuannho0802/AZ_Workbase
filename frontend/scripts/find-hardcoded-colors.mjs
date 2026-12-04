@@ -5,6 +5,7 @@
  *
  * 3 nhóm CẦN XỬ LÝ (test bánh cóc `hardcoded-colors.test.ts` chỉ cho GIẢM), phân loại theo ĐỘ SÁNG THẬT của màu
  * (relative luminance WCAG, 0 = đen, 1 = trắng) - không theo ký tự đầu mã hex:
+ * (tính trong cả biểu thức giá trị: ternary, chuỗi template...; bỏ qua mã đã bọc themeBg/themeText/themeBorder hoặc var()):
  *   - lightBg     : `background`/`backgroundColor` có màu L ≥ 0.80        (#fff, #fafafa, #f0f7ff, #e6f4ff...)
  *   - darkText    : `color` có màu L ≤ 0.13                                (#000, #262626, #595959, #0f172a...)
  *   - lightBorder : `border*` có màu L ≥ 0.60                              (#f0f0f0, #e8e8e8, #d9d9d9...)
@@ -26,11 +27,18 @@ export const SCAN_DIRS = ['app', 'components'];
 export const THRESHOLDS = { lightBg: 0.8, darkText: 0.13, lightBorder: 0.6 };
 
 const HEX = /#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-fA-F])/g;
+// Giá trị = cả BIỂU THỨC sau dấu ":" tới dấu "," / "}" (bắt được `isX ? '#f6ffed' : '#fff'`, chuỗi template...).
+// Chuỗi trong nháy được đọc TRỌN (vd 'linear-gradient(135deg, #f0f7ff 0%, #fafcff 100%)' có dấu phẩy bên trong).
+const VALUE = "('[^'\\n]*'|\"[^\"\\n]*\"|`[^`]*`|[^,}\\n]*)";
 const PROP = {
-  lightBg: /(?<![A-Za-z])background(?:Color)?\s*:\s*(['`])([^'`\n]*)\1/g,
-  darkText: /(?<![A-Za-z])color\s*:\s*(['`])([^'`\n]*)\1/g,
-  lightBorder: /(?<![A-Za-z])border[A-Za-z]*\s*:\s*(['`])([^'`\n]*)\1/g,
+  lightBg: new RegExp(`(?<![A-Za-z])background(?:Color)?\\s*:\\s*${VALUE}`, 'g'),
+  darkText: new RegExp(`(?<![A-Za-z])color\\s*:\\s*${VALUE}`, 'g'),
+  lightBorder: new RegExp(`(?<![A-Za-z])border[A-Za-z]*\\s*:\\s*${VALUE}`, 'g'),
 };
+// Nền trắng bán trong suốt (rgba(255,255,255,a) với a ≥ 0.5) cũng là "nền sáng" ở chế độ Tối.
+const WHITE_RGBA = /rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*(0?\.[5-9]\d*|1(?:\.0+)?)\s*\)/g;
+// Mã hex đã đi qua hàm theo theme (lib/user-settings/themed-colors.ts) hoặc làm giá trị dự phòng trong var() -> không tính.
+const THEMED = /\b(?:themeBg|themeText|themeBorder)\(\s*['"`]#[0-9a-fA-F]{3,8}['"`]\s*\)|var\([^()]*\)/g;
 
 /** Độ sáng tương đối (WCAG 2.x) của 1 mã hex #rgb / #rrggbb / #rrggbbaa. */
 export function luminance(hex) {
@@ -49,7 +57,9 @@ export function scanSource(text) {
     if (line.includes('dark-ok')) continue;
     for (const k of Object.keys(PROP)) {
       for (const m of line.matchAll(PROP[k])) {
-        for (const h of m[2].matchAll(HEX)) if (hit[k](luminance(h[0]))) out[k]++;
+        const value = m[1].replace(THEMED, '');
+        for (const h of value.matchAll(HEX)) if (hit[k](luminance(h[0]))) out[k]++;
+        if (k === 'lightBg') out[k] += (value.match(WHITE_RGBA) || []).length;
       }
     }
   }

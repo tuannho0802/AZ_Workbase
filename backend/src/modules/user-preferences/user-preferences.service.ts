@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { SidebarConfig, ThemeMode, UserPreference } from '../../database/entities/user-preference.entity';
+import { Density, SidebarConfig, SidebarTheme, ThemeMode, UserPreference } from '../../database/entities/user-preference.entity';
 import { UserCustomFont } from '../../database/entities/user-custom-font.entity';
 import { UpdateUserPreferencesDto } from './dto/update-user-preferences.dto';
 import {
@@ -14,12 +14,17 @@ import {
   SIDEBAR_MAX_GROUPS,
   SIDEBAR_MAX_KEYS,
   THEME_MODES,
+  FONT_SIZES,
+  SIDEBAR_THEMES,
 } from './user-preferences.constants';
 
 export interface UserPreferencesView {
   themeMode: ThemeMode;
   primaryColor: string | null;
   fontFamily: string;
+  fontSize: number | null;
+  density: Density;
+  sidebarTheme: SidebarTheme;
   sidebarConfig: SidebarConfig | null;
   customFonts: CustomFontView[];
 }
@@ -33,7 +38,15 @@ export interface CustomFontView {
   createdAt: Date;
 }
 
-const DEFAULTS = { themeMode: 'light' as const, primaryColor: null, fontFamily: 'default', sidebarConfig: null };
+const DEFAULTS = {
+  themeMode: 'light' as const,
+  primaryColor: null,
+  fontFamily: 'default',
+  fontSize: null,
+  density: 'comfortable' as const,
+  sidebarTheme: 'dark' as const,
+  sidebarConfig: null,
+};
 
 /** Nhận diện định dạng font qua "magic bytes" (KHÔNG tin đuôi file / mimetype trình duyệt gửi). */
 export function detectFontFormat(buf: Buffer): 'woff2' | 'woff' | 'ttf' | 'otf' | null {
@@ -111,6 +124,9 @@ export class UserPreferencesService {
     if (dto.themeMode !== undefined) pref.themeMode = dto.themeMode;
     if (dto.primaryColor !== undefined) pref.primaryColor = dto.primaryColor ? dto.primaryColor.toLowerCase() : null;
     if (dto.fontFamily !== undefined) pref.fontFamily = dto.fontFamily;
+    if (dto.fontSize !== undefined) pref.fontSize = dto.fontSize;
+    if (dto.density !== undefined) pref.density = dto.density;
+    if (dto.sidebarTheme !== undefined) pref.sidebarTheme = dto.sidebarTheme;
     if (dto.sidebarConfig !== undefined) pref.sidebarConfig = sanitizeSidebarConfig(dto.sidebarConfig);
     const saved = await this.prefRepo.save(pref);
     return this.toView(saved, fonts);
@@ -181,6 +197,9 @@ export class UserPreferencesService {
       themeMode: (THEME_MODES as readonly string[]).includes(pref?.themeMode ?? '') ? (pref!.themeMode as ThemeMode) : 'light',
       primaryColor: pref?.primaryColor ?? null,
       fontFamily: pref?.fontFamily ?? 'default',
+      fontSize: pref?.fontSize != null && (FONT_SIZES as readonly number[]).includes(pref.fontSize) ? pref.fontSize : null,
+      density: pref?.density === 'compact' ? 'compact' : 'comfortable',
+      sidebarTheme: (SIDEBAR_THEMES as readonly string[]).includes(pref?.sidebarTheme ?? '') ? (pref!.sidebarTheme as SidebarTheme) : 'dark',
       sidebarConfig: pref?.sidebarConfig ?? null,
       customFonts: fonts,
     };

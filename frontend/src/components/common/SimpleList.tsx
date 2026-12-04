@@ -2,6 +2,7 @@
 
 import { ReactNode } from 'react';
 import { Spin, Empty } from 'antd';
+import { themeBorder } from '@/lib/user-settings/themed-colors';
 
 /**
  * SimpleList
@@ -61,7 +62,7 @@ export function SimpleList<T>({
         <div
           style={
             bordered
-              ? { border: '1px solid #f0f0f0', borderRadius: 8, overflow: 'hidden' }
+              ? { border: `1px solid ${themeBorder('#f0f0f0')}`, borderRadius: 8, overflow: 'hidden' }
               : undefined
           }
         >
@@ -80,7 +81,7 @@ export function SimpleList<T>({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   padding: bordered ? itemPaddingInline : itemPadding,
-                  borderBottom: isLast ? 'none' : '1px solid #f0f0f0',
+                  borderBottom: isLast ? 'none' : `1px solid ${themeBorder('#f0f0f0')}`,
                   gap: 12,
                   cursor: isClickable ? 'pointer' : undefined,
                   transition: isClickable ? 'background-color 0.3s' : undefined,

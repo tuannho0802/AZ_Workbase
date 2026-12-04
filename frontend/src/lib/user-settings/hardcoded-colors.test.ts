@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { luminance, scanProject, scanSource } from '../../../scripts/find-hardcoded-colors.mjs';
 import { HEX_TO_TOKEN, tokenForHex } from './theme-tokens';
 
-/** Cập nhật mỗi khi GĐ B sửa xong 1 đợt (chỉ được giảm). Mốc ban đầu: commit 21e3145 (2026-12-03). */
-const BASELINE = { lightBg: 25, darkText: 31, lightBorder: 36 };
+/** GĐ B đã đưa cả 3 nhóm về 0 (2026-12-03) - từ giờ màu mới trong style phải dùng themeBg/themeText/themeBorder hoặc token. */
+const BASELINE = { lightBg: 0, darkText: 0, lightBorder: 0 };
 
 describe('màu ghi cứng (Dark mode) - bánh cóc', () => {
   const { totals } = scanProject();
@@ -42,8 +42,14 @@ describe('scanSource', () => {
       "<Tag style={{ color: '#52c41a', background: '#1677ff' }} />",
       "<img style={{ background: '#fff' }} /> {/* dark-ok: logo luôn nền trắng */}",
       "<p style={{ backgroundColor: `#e6f4ff`, borderBottom: '2px dashed #d9d9d9' }} />",
+      "<b style={{ background: done ? '#f6ffed' : '#fff', color: x ? '#262626' : '#1677ff' }} />",
+      "<i style={{ background: themeBg('#fafafa'), border: `1px solid ${themeBorder('#f0f0f0')}`, color: 'var(--a, #000)' }} />",
+      "<u style={{ background: 'linear-gradient(135deg, #f0f7ff 0%, #fafcff 100%)' }} />",
+      "<s style={{ background: 'rgba(255, 255, 255, 0.85)', backgroundColor: 'rgba(255,255,255,0.2)' }} />",
     ].join('\n');
-    expect(scanSource(src)).toEqual({ lightBg: 2, darkText: 1, lightBorder: 2 });
+    // dòng 5: ternary -> 2 nền + 1 chữ; dòng 6: đã qua themeBg/themeBorder/var() -> 0;
+    // dòng 7: gradient có dấu phẩy vẫn đọc trọn -> 2 nền; dòng 8: trắng 85% -> 1 nền (trắng 20% không tính)
+    expect(scanSource(src)).toEqual({ lightBg: 7, darkText: 2, lightBorder: 2 });
   });
 });
 

@@ -1,10 +1,11 @@
 'use client';
 
-import { Button, Card, ColorPicker, Space, Tooltip, Typography, theme } from 'antd';
+import { Button, Card, ColorPicker, Input, Segmented, Select, Space, Table, Tag, Tooltip, Typography, theme } from 'antd';
 import { CheckOutlined, DesktopOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons';
 import { usePrefersDark } from '@/lib/hooks/useResolvedThemeMode';
 import type { ThemeMode } from '@/lib/api/user-preferences.api';
 import { DEFAULT_PRIMARY_COLOR, PRESET_PRIMARY_COLORS } from '@/lib/user-settings/colors';
+import { DENSITY_OPTIONS, FONT_SIZE_OPTIONS, normalizeFontSize, type Density } from '@/lib/user-settings/display';
 
 const { Text } = Typography;
 
@@ -72,16 +73,26 @@ function ModeCard({ mode, selected, onClick }: { mode: ThemeMode; selected: bool
 }
 
 /** Cài đặt > Giao diện: Sáng/Tối + màu chủ đạo (bảng màu gợi ý + chọn màu tuỳ ý). Bấm là áp dụng + tự lưu. */
+const PREVIEW_ROWS = [
+    { key: 1, name: 'Nguyễn Văn An', status: 'Đã chốt', amount: '12.500.000đ' },
+    { key: 2, name: 'Trần Thị Bích', status: 'Đang chăm', amount: '3.200.000đ' },
+    { key: 3, name: 'Lê Hoàng Cường', status: 'Mới', amount: '-' },
+];
+
 export function AppearanceSettings({
     themeMode,
     primaryColor,
+    fontSize,
+    density,
     saving,
     onChange,
 }: {
     themeMode: ThemeMode;
     primaryColor: string | null;
+    fontSize: number | null;
+    density: Density;
     saving: boolean;
-    onChange: (p: { themeMode?: ThemeMode; primaryColor?: string | null }) => void;
+    onChange: (p: { themeMode?: ThemeMode; primaryColor?: string | null; fontSize?: number | null; density?: Density }) => void;
 }) {
     const { token } = theme.useToken();
     const prefersDark = usePrefersDark();
@@ -150,6 +161,66 @@ export function AppearanceSettings({
                     <Button>Nút thường</Button>
                     <Typography.Link>Liên kết</Typography.Link>
                 </div>
+            </Card>
+
+            {/* GĐ C (#4): cỡ chữ + mật độ - áp ngay cho toàn bộ giao diện (antd), khung dưới để xem trước. */}
+            <Card size="small" title="Chữ & mật độ hiển thị">
+                <Space orientation="vertical" size={14} style={{ width: '100%' }}>
+                    <div>
+                        <Text strong style={{ display: 'block', marginBottom: 6 }}>
+                            Cỡ chữ
+                        </Text>
+                        <div className="m-hscroll">
+                            <Segmented
+                                value={normalizeFontSize(fontSize)}
+                                disabled={saving}
+                                onChange={(v) => onChange({ fontSize: v === 14 ? null : Number(v) })}
+                                options={FONT_SIZE_OPTIONS.map((o) => ({
+                                    value: o.value,
+                                    label: (
+                                        <span style={{ fontSize: o.value, whiteSpace: 'nowrap' }}>
+                                            Aa <span style={{ fontSize: 12 }}>{o.label} · {o.value}px</span>
+                                        </span>
+                                    ),
+                                }))}
+                            />
+                        </div>
+                    </div>
+                    <div>
+                        <Text strong style={{ display: 'block', marginBottom: 6 }}>
+                            Mật độ
+                        </Text>
+                        <Segmented
+                            value={density}
+                            disabled={saving}
+                            onChange={(v) => onChange({ density: v as Density })}
+                            options={DENSITY_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                        />
+                        <Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
+                            {DENSITY_OPTIONS.find((o) => o.value === density)?.note}
+                        </Text>
+                    </div>
+                    <div style={{ border: `1px dashed ${token.colorBorder}`, borderRadius: 8, padding: 12 }}>
+                        <Text type="secondary" style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>
+                            Xem trước
+                        </Text>
+                        <Space wrap style={{ marginBottom: 10 }}>
+                            <Input placeholder="Tìm khách hàng..." style={{ width: 200 }} />
+                            <Select defaultValue="all" style={{ width: 140 }} options={[{ value: 'all', label: 'Tất cả trạng thái' }]} />
+                            <Button type="primary">Thêm mới</Button>
+                        </Space>
+                        <Table
+                            size="middle"
+                            pagination={false}
+                            dataSource={PREVIEW_ROWS}
+                            columns={[
+                                { title: 'Khách hàng', dataIndex: 'name' },
+                                { title: 'Trạng thái', dataIndex: 'status', render: (v: string) => <Tag color={v === 'Đã chốt' ? 'green' : v === 'Mới' ? 'blue' : 'orange'}>{v}</Tag> },
+                                { title: 'Doanh số', dataIndex: 'amount', align: 'right' as const },
+                            ]}
+                        />
+                    </div>
+                </Space>
             </Card>
         </Space>
     );

@@ -17,6 +17,7 @@ import {
   leaveDurationSuffix,
   summarizeMonth,
 } from '@/lib/utils/leaveCalendar';
+import { themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 const MAX_PER_CELL = 3;
@@ -189,7 +190,7 @@ export function LeaveCalendarView({ mode }: LeaveCalendarViewProps) {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {dayItems.map((it) => (
-              <div key={it.id} style={{ borderBottom: '1px solid #f0f0f0', paddingBottom: 8 }}>
+              <div key={it.id} style={{ borderBottom: `1px solid ${themeBorder('#f0f0f0')}`, paddingBottom: 8 }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   {scoped && <strong>{it.requester?.name ?? '—'}</strong>}
                   <Tag color={typeColor(it)} style={{ marginInlineEnd: 0 }}>{typeName(it)}</Tag>

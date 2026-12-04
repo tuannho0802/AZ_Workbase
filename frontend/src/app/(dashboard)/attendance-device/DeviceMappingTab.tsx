@@ -31,6 +31,7 @@ import { SalesUserSelect } from '@/components/customers/SalesUserSelect';
 // `mappedUserId` và lấy đúng role/department/position hệ thống.
 import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';
 import { UserMiniCard } from './UserMiniCard';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { RangePicker } = DatePicker;
 
@@ -316,7 +317,7 @@ export default function DeviceMappingTab() {
         onCancel={() => setSyncModalOpen(false)}
         footer={null}
       >
-        <p style={{ marginBottom: 12, color: '#595959' }}>
+        <p style={{ marginBottom: 12, color: themeText('#595959') }}>
           Chọn khoảng ngày cần đồng bộ - chỉ log trong khoảng này sẽ được ghi/khớp
           vào hệ thống, giúp mỗi lần đồng bộ nhẹ và nhanh hơn thay vì luôn quét
           lại toàn bộ lịch sử.

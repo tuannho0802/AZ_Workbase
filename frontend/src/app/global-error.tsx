@@ -32,8 +32,8 @@ export default function GlobalError({
   return (
     <html lang="vi">
       <body>
-        <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
-          <div className="bg-white p-8 md:p-12 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 max-w-lg w-full flex flex-col items-center">
+        <div className="min-h-screen bg-slate-50 dark:bg-black flex flex-col items-center justify-center p-6 text-center">
+          <div className="bg-white dark:bg-neutral-900 p-8 md:p-12 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 dark:border-neutral-800 max-w-lg w-full flex flex-col items-center">
             <div className="mb-8">
               <Image
                 src={logo}
@@ -49,11 +49,11 @@ export default function GlobalError({
               500
             </h1>
 
-            <h2 className="text-xl md:text-2xl font-bold text-slate-800 mb-3">
+            <h2 className="text-xl md:text-2xl font-bold text-slate-800 dark:text-neutral-100 mb-3">
               Server đang bảo trì
             </h2>
 
-            <p className="text-slate-500 mb-8 max-w-sm text-sm md:text-base leading-relaxed">
+            <p className="text-slate-500 dark:text-neutral-400 mb-8 max-w-sm text-sm md:text-base leading-relaxed">
               Hệ thống đang gặp sự cố hoặc đang được bảo trì. Vui lòng thử lại
               sau ít phút, dữ liệu của bạn không bị ảnh hưởng.
             </p>
@@ -61,7 +61,7 @@ export default function GlobalError({
             <div className="flex flex-col sm:flex-row gap-3 w-full justify-center">
               <button
                 onClick={() => reset()}
-                className="w-full sm:w-auto min-w-[140px] px-6 py-2.5 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50 transition-colors"
+                className="w-full sm:w-auto min-w-[140px] px-6 py-2.5 rounded-lg border border-slate-300 dark:border-neutral-700 text-slate-700 dark:text-neutral-200 font-medium hover:bg-slate-50 dark:hover:bg-neutral-800 transition-colors"
               >
                 ↻ Thử lại
               </button>
@@ -79,7 +79,7 @@ export default function GlobalError({
             </div>
           </div>
 
-          <div className="mt-8 text-slate-400 text-xs">
+          <div className="mt-8 text-slate-400 dark:text-neutral-500 text-xs">
             © {new Date().getFullYear()} AZWorkbase. All rights reserved.
           </div>
         </div>

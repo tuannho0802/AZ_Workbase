@@ -9,6 +9,7 @@ import {
   LockOutlined,
   InfoCircleOutlined,
 } from '@ant-design/icons';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { Title, Paragraph } = Typography;
 
@@ -78,7 +79,7 @@ function AccountStatusContent() {
             <Title level={3} style={{ color: config.color, marginBottom: 8 }}>
               {config.title}
             </Title>
-            <Paragraph style={{ fontSize: 15, color: '#595959' }}>{message}</Paragraph>
+            <Paragraph style={{ fontSize: 15, color: themeText('#595959') }}>{message}</Paragraph>
           </div>
           <Button type="primary" size="large" block onClick={() => router.push('/login')}>
             Quay lại đăng nhập

@@ -9,6 +9,7 @@ import { useAuthStore } from '@/lib/stores/auth.store';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import dayjs from 'dayjs';
+import { themeBg, themeBorder, themeText } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -161,8 +162,8 @@ export const CustomerNotesTab = ({ customerId, notes, onNoteAdded }: Props) => {
                   key={item.id}
                   style={{
                     padding: '12px',
-                    borderBottom: '1px solid #f0f0f0',
-                    backgroundColor: item.isImportant ? '#fff1f0' : 'transparent',
+                    borderBottom: `1px solid ${themeBorder('#f0f0f0')}`,
+                    backgroundColor: item.isImportant ? themeBg('#fff1f0') : 'transparent',
                   borderRadius: item.isImportant ? '4px' : '0',
                 }}
               >
@@ -235,7 +236,7 @@ export const CustomerNotesTab = ({ customerId, notes, onNoteAdded }: Props) => {
                     </Space>
                   </div>
                 ) : (
-                  <div style={{ whiteSpace: 'pre-wrap', color: '#262626', fontSize: '14px' }}>{item.note}</div>
+                  <div style={{ whiteSpace: 'pre-wrap', color: themeText('#262626'), fontSize: '14px' }}>{item.note}</div>
                 )}
 
                   {/* Dòng hệ thống tự tạo: LUÔN hiện khi note đã từng được

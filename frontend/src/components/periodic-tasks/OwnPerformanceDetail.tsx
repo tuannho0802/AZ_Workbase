@@ -6,6 +6,7 @@ import { UnorderedListOutlined } from '@ant-design/icons';
 import type { Dayjs } from 'dayjs';
 import { getDefaultPerformanceRange, PerformanceRangeFilter } from './PerformanceRangeFilter';
 import { UserTasksPanel } from './UserTasksPanel';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 const FMT = 'YYYY-MM-DD';
@@ -47,7 +48,7 @@ export function OwnPerformanceDetail({ userId, periodType }: Props) {
   return (
     <Card
       size="small"
-      style={{ marginTop: 16, background: '#f0f7ff', border: '1px solid #91caff' }}
+      style={{ marginTop: 16, background: themeBg('#f0f7ff'), border: '1px solid #91caff' }}
       title={
         <Space size={6}>
           <UnorderedListOutlined />

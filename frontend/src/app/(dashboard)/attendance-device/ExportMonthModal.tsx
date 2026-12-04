@@ -3,6 +3,7 @@
 import { Modal, Typography, Space } from 'antd';
 import { FileExcelOutlined } from '@ant-design/icons';
 import { Dayjs } from 'dayjs';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -42,7 +43,7 @@ export default function ExportMonthModal({
     <Modal
       title={
         <Space>
-          <FileExcelOutlined style={{ color: '#1D6F42' }} />
+          <FileExcelOutlined style={{ color: themeText('#1D6F42') }} />
           Xác nhận xuất Excel
         </Space>
       }

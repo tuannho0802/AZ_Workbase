@@ -56,6 +56,7 @@ import { ReportUserOption, ReportUserSelect } from './ReportUserSelect';
 import ReportCustomersModal, { type CustomerDrill } from './ReportCustomersModal';
 import { CHART_COLORS } from './chartColors';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
+import { themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -524,7 +525,7 @@ export default function UtmQualityReportTab({ query, onQueryChange }: Props) {
     const r = s ? utmRates(s) : null;
     return (
       <Col xs={24} md={12} key={key}>
-        <div style={{ padding: 12, border: '1px solid #f0f0f0', borderRadius: 8, height: '100%' }}>
+        <div style={{ padding: 12, border: `1px solid ${themeBorder('#f0f0f0')}`, borderRadius: 8, height: '100%' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text strong>{label} ({fmtCount(s?.utmCount ?? 0)} UTM)</Text>
             <Button size="small" type="link" onClick={() => changeState(key)}>Chỉ xem nhóm này</Button>

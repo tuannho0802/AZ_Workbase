@@ -23,6 +23,11 @@ export const BUILTIN_FONT_KEYS = [
 /** 'system' = theo chế độ Sáng/Tối của hệ điều hành (không cần migration - cột VARCHAR(10) sẵn có). */
 export const THEME_MODES = ['light', 'dark', 'system'] as const;
 
+/** Cỡ chữ cơ sở cho phép (px) - GĐ C. null = mặc định 14. */
+export const FONT_SIZES = [13, 14, 15, 16, 18] as const;
+export const DENSITIES = ['comfortable', 'compact'] as const;
+export const SIDEBAR_THEMES = ['dark', 'light', 'primary'] as const;
+
 /** Giới hạn font tự upload. */
 export const CUSTOM_FONT_MAX_BYTES = 2 * 1024 * 1024;
 export const CUSTOM_FONT_MAX_PER_USER = 5;

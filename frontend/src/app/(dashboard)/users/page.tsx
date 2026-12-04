@@ -31,6 +31,7 @@ import { useDebounce } from '@/lib/hooks/useDebounce';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
 import { LoginLockTag } from '@/components/users/LoginLockTag';
 import { UserSessionsModal } from '@/components/sessions/UserSessionsModal';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 
 /**
@@ -115,7 +116,7 @@ function UserMobileCard({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: 10 }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <TeamOutlined style={{ fontSize: 12, color: '#8c8c8c' }} />
-          <Text style={{ fontSize: 12, color: '#595959' }}>
+          <Text style={{ fontSize: 12, color: themeText('#595959') }}>
             {record.department?.name || 'Chưa có phòng ban'}
           </Text>
         </div>
@@ -125,11 +126,11 @@ function UserMobileCard({
         {record.position?.name && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <IdcardOutlined style={{ fontSize: 12, color: '#8c8c8c' }} />
-            <Text style={{ fontSize: 12, color: '#595959' }}>{record.position.name}</Text>
+            <Text style={{ fontSize: 12, color: themeText('#595959') }}>{record.position.name}</Text>
           </div>
         )}
         <Text style={{ fontSize: 11, color: '#bfbfbf' }}>ID: {record.id}</Text>
-        {canSessions && <Text style={{ fontSize: 12, color: '#595959' }}>Thiết bị đăng nhập: {record.sessionCount ?? 0}</Text>}
+        {canSessions && <Text style={{ fontSize: 12, color: themeText('#595959') }}>Thiết bị đăng nhập: {record.sessionCount ?? 0}</Text>}
       </div>
 
       {canSessions && (

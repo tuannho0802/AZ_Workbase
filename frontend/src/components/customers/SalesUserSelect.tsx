@@ -5,6 +5,7 @@ import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usersApi } from '@/lib/api/users.api';
 import { useRoleColorMap } from '@/lib/hooks/useRoleColorMap';
+import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -184,8 +185,8 @@ export const SalesUserSelect = ({
           style={{ 
             marginTop: 8, 
             borderRadius: 8,
-            border: '1px solid #e6f4ff',
-            backgroundColor: '#f0f9ff',
+            border: `1px solid ${themeBorder('#e6f4ff')}`,
+            backgroundColor: themeBg('#f0f9ff'),
           }}
           styles={{ body: { padding: '8px 12px' } }}
         >

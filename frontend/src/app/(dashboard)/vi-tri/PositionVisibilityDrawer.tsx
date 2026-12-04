@@ -8,6 +8,7 @@ import { useRoleUiVisibilityRules, useUpsertUiVisibilityRules, useDeleteUiVisibi
 import { Position } from '@/lib/api/positions.api';
 import { RoleWithPermissions } from '@/lib/types/roles.types';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
+import { themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text, Paragraph } = Typography;
 
@@ -180,7 +181,7 @@ export function PositionVisibilityDrawer({ position, open, onClose }: Props) {
           justifyContent: 'space-between',
           alignItems: 'center',
           padding: '8px 0',
-          borderBottom: '1px solid #f0f0f0',
+          borderBottom: `1px solid ${themeBorder('#f0f0f0')}`,
         }}
       >
         <div>

@@ -53,6 +53,7 @@ import { UserMiniCard } from '@/app/(dashboard)/attendance-device/UserMiniCard';
 // attachRecentNotes() ở BE), Y CHANG cột cùng tên ở /customers - dùng
 // chung type RecentNote đã export sẵn ở đó thay vì tự định nghĩa lại.
 import type { RecentNote } from '@/lib/types/customer.types';
+import { themeBg, themeBorder, themeText } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -222,7 +223,7 @@ const UnassignedMobileCard = ({ record, user, renderAuditTrail, onNameClick, onD
           )}
         </Space>
       </div>
-      <div style={{ display: 'flex', gap: 12, marginBottom: 4, fontSize: 12, color: '#555' }}>
+      <div style={{ display: 'flex', gap: 12, marginBottom: 4, fontSize: 12, color: themeText('#555') }}>
         <span>📞 {record.phone || 'Chưa có SĐT'}</span>
         <span>📅 {record.inputDate ? dayjs(record.inputDate).format('DD/MM/YY') : '-'}</span>
       </div>
@@ -280,7 +281,7 @@ const AssignedMobileCard = ({ record, user, renderAuditTrail, onNameClick, onDel
           )}
         </Space>
       </div>
-      <div style={{ display: 'flex', gap: 12, marginBottom: 4, fontSize: 12, color: '#555' }}>
+      <div style={{ display: 'flex', gap: 12, marginBottom: 4, fontSize: 12, color: themeText('#555') }}>
         <span>📞 {record.phone || 'Chưa có SĐT'}</span>
         <span>📅 {record.inputDate ? dayjs(record.inputDate).format('DD/MM/YY') : '-'}</span>
       </div>
@@ -970,8 +971,8 @@ export default function ChiaDataPage() {
       <Row gutter={16} style={{ marginBottom: 24 }}>
         <Col span={6}>
           <div style={{ 
-            background: '#fff', padding: 20, borderRadius: 8,
-            border: '1px solid #f0f0f0' 
+            background: themeBg('#fff'), padding: 20, borderRadius: 8,
+            border: `1px solid ${themeBorder('#f0f0f0')}` 
           }}>
             <Statistic
               title="Có thể chia"
@@ -983,8 +984,8 @@ export default function ChiaDataPage() {
         </Col>
         <Col span={6}>
           <div style={{ 
-            background: '#fff', padding: 20, borderRadius: 8,
-            border: '1px solid #f0f0f0' 
+            background: themeBg('#fff'), padding: 20, borderRadius: 8,
+            border: `1px solid ${themeBorder('#f0f0f0')}` 
           }}>
             <Statistic
               title="Đã assign"
@@ -1146,7 +1147,7 @@ export default function ChiaDataPage() {
                 {/* SELECTION INFO */}
                 {selectedIds.length > 0 && !isMobile && (
                   <div style={{
-                    background: '#e6f7ff', border: '1px solid #91d5ff',
+                    background: themeBg('#e6f7ff'), border: `1px solid ${themeBorder('#91d5ff')}`,
                     borderRadius: 6, padding: '8px 16px',
                     marginBottom: 12, display: 'flex',
                     justifyContent: 'space-between', alignItems: 'center'
@@ -1477,7 +1478,7 @@ export default function ChiaDataPage() {
         <div style={{ padding: '8px 0' }}>
           {/* Summary */}
           <div style={{
-            background: '#f6ffed', border: '1px solid #b7eb8f',
+            background: themeBg('#f6ffed'), border: `1px solid ${themeBorder('#b7eb8f')}`,
             borderRadius: 6, padding: '10px 16px', marginBottom: 20
           }}>
             <Text>

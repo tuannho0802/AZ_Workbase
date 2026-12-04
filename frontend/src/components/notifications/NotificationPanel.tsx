@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useNotificationList, useNotificationMutations } from '@/lib/hooks/useNotifications';
 import { useNotificationActions } from '@/lib/hooks/useNotificationActions';
 import { NotificationRow } from './NotificationRow';
+import { themeBorder } from '@/lib/user-settings/themed-colors';
 
 type Tab = 'all' | 'unread';
 
@@ -42,7 +43,7 @@ export function NotificationPanel({ onClose }: { onClose: () => void }) {
         </Button>
       </div>
 
-      <div style={{ maxHeight: 420, overflowY: 'auto', margin: '0 -12px', borderTop: '1px solid #f0f0f0' }}>
+      <div style={{ maxHeight: 420, overflowY: 'auto', margin: '0 -12px', borderTop: `1px solid ${themeBorder('#f0f0f0')}` }}>
         {list.isLoading ? (
           <div style={{ padding: 32, textAlign: 'center' }}>
             <Spin />
@@ -77,7 +78,7 @@ export function NotificationPanel({ onClose }: { onClose: () => void }) {
         )}
       </div>
 
-      <div style={{ paddingTop: 8, textAlign: 'center', borderTop: '1px solid #f0f0f0' }}>
+      <div style={{ paddingTop: 8, textAlign: 'center', borderTop: `1px solid ${themeBorder('#f0f0f0')}` }}>
         <Button
           type="link"
           size="small"

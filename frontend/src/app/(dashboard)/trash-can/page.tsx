@@ -20,6 +20,7 @@ import { useMediaSources } from '@/lib/hooks/useMediaSources';
 import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';
 import { UserMiniCard } from '@/app/(dashboard)/attendance-device/UserMiniCard';
 import dayjs, { Dayjs } from 'dayjs';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { RangePicker } = DatePicker;
 
@@ -60,7 +61,7 @@ function TrashMobileCard({
         </Space>
         {record.source ? <SourceTag source={record.source} /> : <Text type="secondary">-</Text>}
       </div>
-      <div style={{ display: 'flex', gap: 12, marginBottom: 4, fontSize: 12, color: '#555' }}>
+      <div style={{ display: 'flex', gap: 12, marginBottom: 4, fontSize: 12, color: themeText('#555') }}>
         <span>📞 {record.phone || 'Chưa có SĐT'}</span>
         <span>📅 {dayjs(record.createdAt).format('DD/MM/YY')}</span>
       </div>
@@ -72,7 +73,7 @@ function TrashMobileCard({
           Xóa: <Text type="danger">{record.deletedAt ? dayjs(record.deletedAt).format('DD/MM/YY HH:mm') : '—'}</Text>
         </Text>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#555', marginBottom: 4 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: themeText('#555'), marginBottom: 4 }}>
         <span>Người xóa:</span>
         {record.deletedBy ? (
           <UserMiniCard

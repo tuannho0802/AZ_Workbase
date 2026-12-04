@@ -38,6 +38,7 @@ import {
   getActionMeta,
   getEntitySummary,
 } from '@/lib/api/audit-meta';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 const { Text, Title, Link } = Typography;
 const { RangePicker } = DatePicker;
@@ -939,7 +940,7 @@ export default function AuditLogsPage() {
         {selectedLog && (
           <div style={{ padding: 16 }}>
             <Title level={5}>Ngữ cảnh</Title>
-            <Card size="small" style={{ marginBottom: 24, background: '#f5f5f5' }}>
+            <Card size="small" style={{ marginBottom: 24, background: themeBg('#f5f5f5') }}>
               <Space orientation={"vertical" as any} style={{ width: '100%' }}>
                 {selectedLog.targetCustomer && (
                   <Text><b>Khách hàng:</b> {selectedLog.targetCustomer.name} (ID: #{selectedLog.targetCustomer.id})</Text>

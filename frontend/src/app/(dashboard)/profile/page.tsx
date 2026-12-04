@@ -32,6 +32,7 @@ import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { MySessionsSection } from '@/components/sessions/MySessionsSection';
 import { UserSessionsSection } from '@/components/sessions/UserSessionsSection';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 const { Text, Title } = Typography;
 
@@ -803,7 +804,7 @@ function AdminProfileManager() {
               onClick: () => handleSelectUser(record.id),
               style: {
                 cursor: 'pointer',
-                background: selectedUserId === record.id ? '#e6f4ff' : undefined,
+                background: selectedUserId === record.id ? themeBg('#e6f4ff') : undefined,
               },
             })}
           />

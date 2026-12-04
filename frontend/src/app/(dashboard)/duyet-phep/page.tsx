@@ -28,6 +28,7 @@ import { useDepartments } from '@/lib/hooks/useDepartments';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import dayjs, { Dayjs } from 'dayjs';
+import { themeBg, themeBorder, themeText } from '@/lib/user-settings/themed-colors';
 
 const { TextArea } = Input;
 const { Text } = Typography;
@@ -105,8 +106,8 @@ function BulkBar({
     <div
       style={{
         display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-        padding: '8px 12px', marginBottom: 12, background: '#fff1f0',
-        border: '1px solid #ffccc7', borderRadius: 6,
+        padding: '8px 12px', marginBottom: 12, background: themeBg('#fff1f0'),
+        border: `1px solid ${themeBorder('#ffccc7')}`, borderRadius: 6,
       }}
     >
       <Text>Đã chọn <b>{count}</b> đơn</Text>
@@ -166,14 +167,14 @@ function PendingMobileCard({
         </div>
         {formatPeriodHours(record) && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <ClockCircleOutlined style={{ color: '#722ed1', fontSize: 12 }} />
-            <Text style={{ fontSize: 12, color: '#722ed1' }}>{formatPeriodHours(record)}</Text>
+            <ClockCircleOutlined style={{ color: themeText('#722ed1'), fontSize: 12 }} />
+            <Text style={{ fontSize: 12, color: themeText('#722ed1') }}>{formatPeriodHours(record)}</Text>
           </div>
         )}
         {record.requester.department && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <UserOutlined style={{ color: '#8c8c8c', fontSize: 12 }} />
-            <Text style={{ fontSize: 12, color: '#595959' }}>{record.requester.department.name}</Text>
+            <Text style={{ fontSize: 12, color: themeText('#595959') }}>{record.requester.department.name}</Text>
           </div>
         )}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -181,7 +182,7 @@ function PendingMobileCard({
           <Text style={{ fontSize: 12, color: '#8c8c8c' }}>Gửi {dayjs(record.createdAt).format('DD/MM/YYYY HH:mm')}</Text>
         </div>
         {record.reason && (
-          <Text style={{ fontSize: 12, color: '#595959', fontStyle: 'italic' }}>
+          <Text style={{ fontSize: 12, color: themeText('#595959'), fontStyle: 'italic' }}>
             Lý do: {record.reason}
           </Text>
         )}
@@ -266,12 +267,12 @@ function HistoryMobileCard({
         </div>
         {formatPeriodHours(record) && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <ClockCircleOutlined style={{ color: '#722ed1', fontSize: 12 }} />
-            <Text style={{ fontSize: 12, color: '#722ed1' }}>{formatPeriodHours(record)}</Text>
+            <ClockCircleOutlined style={{ color: themeText('#722ed1'), fontSize: 12 }} />
+            <Text style={{ fontSize: 12, color: themeText('#722ed1') }}>{formatPeriodHours(record)}</Text>
           </div>
         )}
         {record.reason && (
-          <Text style={{ fontSize: 12, color: '#595959', fontStyle: 'italic' }}>
+          <Text style={{ fontSize: 12, color: themeText('#595959'), fontStyle: 'italic' }}>
             Lý do: {record.reason}
           </Text>
         )}
@@ -354,7 +355,7 @@ function TrashMobileCard({
           <Text strong style={{ color: '#1890ff', marginLeft: 6 }}>{record.totalDays} ngày</Text>
         </Text>
         {record.reason && (
-          <Text style={{ fontSize: 12, color: '#595959', fontStyle: 'italic' }}>Lý do: {record.reason}</Text>
+          <Text style={{ fontSize: 12, color: themeText('#595959'), fontStyle: 'italic' }}>Lý do: {record.reason}</Text>
         )}
         {record.cancelledAt && (
           <Text style={{ fontSize: 12, color: '#8c8c8c' }}>
@@ -805,7 +806,7 @@ export default function ApprovalPage() {
       width: 110,
       render: (_: any, record: LeaveRequest) =>
         formatPeriodHours(record) ? (
-          <span style={{ color: '#722ed1' }}>{formatPeriodHours(record)}</span>
+          <span style={{ color: themeText('#722ed1') }}>{formatPeriodHours(record)}</span>
         ) : '-'
     },
     {
@@ -920,7 +921,7 @@ export default function ApprovalPage() {
       width: 110,
       render: (_: any, record: LeaveRequest) =>
         formatPeriodHours(record) ? (
-          <span style={{ color: '#722ed1' }}>{formatPeriodHours(record)}</span>
+          <span style={{ color: themeText('#722ed1') }}>{formatPeriodHours(record)}</span>
         ) : '-'
     },
     {
@@ -1437,7 +1438,8 @@ export default function ApprovalPage() {
         defaultActiveKey="pending"
         items={tabItems}
         type="card"
-        className="bg-white p-4 rounded-lg shadow-sm"
+        className="p-4 rounded-lg shadow-sm"
+        style={{ background: 'var(--az-c-bg-container, #fff)' }}
       />
 
       {/* Reject Modal */}

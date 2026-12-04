@@ -17,6 +17,7 @@ import { GuideMarkdown } from '@/lib/guides/GuideMarkdown';
 import { GuideAudienceTags } from '@/components/guides/GuideAudienceTags';
 import { GuideEditorModal } from '@/components/guides/GuideEditorModal';
 import { toastApiError } from '@/lib/utils/error-message.util';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 const { Title, Text } = Typography;
 
@@ -69,7 +70,7 @@ export default function GuidesPage() {
 
   return (
     <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-      <aside style={{ flex: '0 0 280px', maxWidth: '100%', background: '#fff', borderRadius: 8, padding: 8 }}>
+      <aside style={{ flex: '0 0 280px', maxWidth: '100%', background: themeBg('#fff'), borderRadius: 8, padding: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px' }}>
           <Text strong>Mục lục</Text>
           {canManage && (
@@ -105,7 +106,7 @@ export default function GuidesPage() {
         )}
       </aside>
 
-      <main style={{ flex: '1 1 480px', minWidth: 0, background: '#fff', borderRadius: 8, padding: 24 }}>
+      <main style={{ flex: '1 1 480px', minWidth: 0, background: themeBg('#fff'), borderRadius: 8, padding: 24 }}>
         {listLoading || (activeSlug && detail.isLoading) ? (
           <Skeleton active paragraph={{ rows: 10 }} />
         ) : !activeSlug ? (

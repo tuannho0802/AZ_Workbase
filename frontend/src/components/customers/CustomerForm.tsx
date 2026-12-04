@@ -20,6 +20,7 @@ import { isFutureVnDate } from '@/lib/utils/date-vn';
 import { useMyHiddenElements } from '@/lib/hooks/useUiVisibility';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { UtmSelect } from '@/components/utms/UtmSelect';
+import { themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -512,7 +513,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({ open, customer, onCl
                 onClick={() => setPickerOpen(true)}
                 style={{
                   minHeight: 32,
-                  border: '1px solid #d9d9d9',
+                  border: `1px solid ${themeBorder('#d9d9d9')}`,
                   borderRadius: 6,
                   padding: '4px 11px',
                   cursor: 'pointer',

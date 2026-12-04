@@ -18,6 +18,7 @@ import { getTaskCardBackground, resolveEntityColor } from '@/lib/utils/entityCol
 import { formatDoneAt, resolveTaskState } from '@/lib/utils/periodicTaskState';
 import { groupTasksByAssignee, linkLabel, safeHttpUrl, sheetNameColor } from '@/lib/utils/taskSheet';
 import { sortTasksByPeriodHierarchy, TaskChainInfo } from '@/lib/utils/taskLinkChains';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -168,7 +169,7 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                                 {g.assigneeName.toUpperCase()}
                                             </td>
                                         )}
-                                        <td style={{ ...td, background: getTaskCardBackground(task.color), minWidth: 200 }}>
+                                        <td style={{ ...td, background: themeBg(getTaskCardBackground(task.color)), minWidth: 200 }}>
                                             <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap' }}>
                                                 <div style={{ flex: 1, minWidth: 120 }}>
                                                     <InlineTextCell

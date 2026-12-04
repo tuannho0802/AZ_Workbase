@@ -4,6 +4,7 @@ import { Avatar, Button, Modal, Typography } from 'antd';
 import { UserOutlined } from '@ant-design/icons';
 import { useNotificationUiStore } from '@/lib/stores/notification-ui.store';
 import { formatFullTime } from '@/lib/utils/relative-time';
+import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -56,8 +57,8 @@ export function NotificationDetailModal() {
           {detail.body && (
             <div
               style={{
-                background: '#f8fafc',
-                border: '1px solid #eef2f7',
+                background: themeBg('#f8fafc'),
+                border: `1px solid ${themeBorder('#eef2f7')}`,
                 borderRadius: 8,
                 padding: '12px 14px',
               }}

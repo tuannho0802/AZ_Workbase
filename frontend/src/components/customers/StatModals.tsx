@@ -6,6 +6,7 @@ import type { Dayjs } from 'dayjs';
 import { UserOutlined, CalendarOutlined, DollarOutlined, FilterOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { StatusTag } from './StatusTag';
+import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text, Link } = Typography;
 const { RangePicker } = DatePicker;
@@ -301,10 +302,10 @@ export const StatModals: React.FC<StatModalsProps> = ({
           marginBottom: 20,
           flexWrap: 'wrap',
           gap: 16,
-          background: '#fafafa',
+          background: themeBg('#fafafa'),
           padding: '16px 24px',
           borderRadius: 12,
-          border: '1px solid #f0f0f0'
+          border: `1px solid ${themeBorder('#f0f0f0')}`
         }}>
           <Space align="center" size="middle">
             <FilterOutlined style={{ color: '#8c8c8c' }} />

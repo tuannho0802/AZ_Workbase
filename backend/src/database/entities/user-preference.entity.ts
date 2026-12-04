@@ -10,6 +10,11 @@ export type ThemeMode = 'light' | 'dark' | 'system';
  * - `groupsEnabled`: bật hiển thị theo nhóm/vùng (mặc định TẮT).
  * - `groups`: các nhóm (id, tên, danh sách nav key theo thứ tự) - null = dùng nhóm mặc định của hệ thống.
  */
+/** Mật độ hiển thị (GĐ C): thoải mái (mặc định) | gọn (antd compactAlgorithm). */
+export type Density = 'comfortable' | 'compact';
+/** Kiểu Sidebar (GĐ D): tối (mặc định) | sáng | theo màu chủ đạo. */
+export type SidebarTheme = 'dark' | 'light' | 'primary';
+
 export interface SidebarConfig {
   order: string[];
   groupsEnabled: boolean;
@@ -43,6 +48,16 @@ export class UserPreference {
   /** Khoá font: 'default' | khoá font có sẵn (vd 'be-vietnam-pro') | 'custom:<id>' (font tự upload). */
   @Column({ name: 'font_family', type: 'varchar', length: 60, default: 'default' })
   fontFamily: string;
+
+  /** Cỡ chữ cơ sở (px): 13 | 14 | 15 | 16 | 18 - null = 14 (mặc định antd). */
+  @Column({ name: 'font_size', type: 'tinyint', unsigned: true, nullable: true })
+  fontSize: number | null;
+
+  @Column({ type: 'varchar', length: 12, default: 'comfortable' })
+  density: Density;
+
+  @Column({ name: 'sidebar_theme', type: 'varchar', length: 10, default: 'dark' })
+  sidebarTheme: SidebarTheme;
 
   @Column({ name: 'sidebar_config', type: 'json', nullable: true })
   sidebarConfig: SidebarConfig | null;

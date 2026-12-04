@@ -16,4 +16,12 @@ describe('UpdateUserPreferencesDto', () => {
     expect(await errorsOf({ primaryColor: null })).toEqual([]);
     expect(await errorsOf({ primaryColor: 'red' })).toEqual(['primaryColor']);
   });
+
+  it('GĐ C: fontSize chỉ 13/14/15/16/18 hoặc null; density/sidebarTheme theo danh sách', async () => {
+    expect(await errorsOf({ fontSize: 16, density: 'compact', sidebarTheme: 'primary' })).toEqual([]);
+    expect(await errorsOf({ fontSize: null })).toEqual([]);
+    expect(await errorsOf({ fontSize: 17 })).toEqual(['fontSize']);
+    expect(await errorsOf({ density: 'tight' })).toEqual(['density']);
+    expect(await errorsOf({ sidebarTheme: 'blue' })).toEqual(['sidebarTheme']);
+  });
 });

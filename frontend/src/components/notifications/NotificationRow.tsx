@@ -16,6 +16,7 @@ import { CategoryIconBadge } from '@/lib/notifications/category-meta';
 import { UserMiniCard } from '@/app/(dashboard)/attendance-device/UserMiniCard';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
+import { themeBg, themeBorder, themeText } from '@/lib/user-settings/themed-colors';
 
 // Xem JSDoc đầy đủ ở `highlight-entity-name.tsx` - "bỏ role" là yêu cầu rõ
 // ràng của chủ dự án cho khối này, không phải thiếu dữ liệu.
@@ -74,8 +75,8 @@ export function NotificationRow({
         alignItems: 'flex-start',
         gap: 4,
         padding: '10px 8px 10px 12px',
-        borderBottom: '1px solid #f0f0f0',
-        background: item.isRead ? '#fff' : '#f0f7ff',
+        borderBottom: `1px solid ${themeBorder('#f0f0f0')}`,
+        background: item.isRead ? themeBg('#fff') : themeBg('#f0f7ff'),
         opacity: unavailable ? 0.65 : 1,
       }}
     >
@@ -104,7 +105,7 @@ export function NotificationRow({
               wordBreak: 'break-word',
               fontSize: 13,
               lineHeight: 1.4,
-              color: '#0f172a',
+              color: themeText('#0f172a'),
               fontWeight: item.isRead ? 400 : 600,
             }}
           >

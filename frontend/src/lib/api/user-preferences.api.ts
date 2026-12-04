@@ -17,11 +17,18 @@ export interface UserPreferences {
   themeMode: ThemeMode;
   primaryColor: string | null;
   fontFamily: string;
+  /** Cỡ chữ cơ sở 13/14/15/16/18 - null = 14 (GĐ C). */
+  fontSize: number | null;
+  density: 'comfortable' | 'compact';
+  /** Kiểu Sidebar (GĐ D - BE đã có cột, FE dùng ở GĐ D). */
+  sidebarTheme: 'dark' | 'light' | 'primary';
   sidebarConfig: SidebarConfig | null;
   customFonts: CustomFont[];
 }
 
-export type UpdateUserPreferencesPayload = Partial<Pick<UserPreferences, 'themeMode' | 'primaryColor' | 'fontFamily' | 'sidebarConfig'>>;
+export type UpdateUserPreferencesPayload = Partial<
+  Pick<UserPreferences, 'themeMode' | 'primaryColor' | 'fontFamily' | 'fontSize' | 'density' | 'sidebarTheme' | 'sidebarConfig'>
+>;
 
 /** Cài đặt hiển thị CÁ NHÂN - BE: UserPreferencesController (`/me/preferences`, `/me/fonts`). */
 export const userPreferencesApi = {

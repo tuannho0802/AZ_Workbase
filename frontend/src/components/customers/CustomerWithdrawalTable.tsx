@@ -8,6 +8,7 @@ import { Withdrawal } from '@/lib/types/customer.types';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { toastApiError } from '@/lib/utils/error-message.util';
 import dayjs from 'dayjs';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 const { Text, Paragraph } = Typography;
 
@@ -143,7 +144,7 @@ export const CustomerWithdrawalTable = ({ customerId, refreshTrigger, onChanged 
                 style={{
                   margin: '0 0 6px',
                   padding: '4px 8px',
-                  background: '#fafafa',
+                  background: themeBg('#fafafa'),
                   borderRadius: 4,
                   whiteSpace: 'pre-wrap',
                   wordBreak: 'break-word',

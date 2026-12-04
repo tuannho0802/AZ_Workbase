@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { Button, Space, Typography } from 'antd';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -28,7 +29,7 @@ export function BulkActionBar({ count, onClear, disabled, children }: Props) {
         flexWrap: 'wrap',
         padding: '8px 12px',
         marginBottom: 8,
-        background: '#e6f4ff',
+        background: themeBg('#e6f4ff'),
         border: '1px solid #91caff',
         borderRadius: 8,
       }}

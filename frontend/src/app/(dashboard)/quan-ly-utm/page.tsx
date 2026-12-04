@@ -54,6 +54,7 @@ import { sumColumnWidths } from '@/lib/utils/table-width.util';
 import { BulkActionBar } from '@/components/common/BulkActionBar';
 import { summarizeBulkResult, type BulkResultLike } from '@/lib/utils/bulk-result.util';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
+import { themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Title, Text } = Typography;
 
@@ -625,7 +626,7 @@ export default function QuanLyUtmPage() {
                     {dupGroups.map((g) => {
                       const keep = [...g.utms].sort((a, b) => b.customerCount - a.customerCount)[0];
                       return (
-                        <div key={g.utms.map((u) => u.id).join('-')} style={{ border: '1px solid #f0f0f0', borderRadius: 8, padding: 12 }}>
+                        <div key={g.utms.map((u) => u.id).join('-')} style={{ border: `1px solid ${themeBorder('#f0f0f0')}`, borderRadius: 8, padding: 12 }}>
                           <Space size={[8, 8]} wrap>
                             {g.utms.map((u) => (
                               <Space key={u.id} size={4}>

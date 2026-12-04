@@ -30,6 +30,7 @@ import { getChecklistProgress } from '@/lib/utils/checklistProgress';
 import { TaskActionsBar, TaskActionsBarProps } from './TaskActionsBar';
 import { TaskFeedbackButton } from './TaskFeedbackButton';
 import { TaskChainInfo } from '@/lib/utils/taskLinkChains';
+import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -335,10 +336,10 @@ function KanbanColumn({
                 width: isMobile ? 'min(85vw, 320px)' : 300,
                 scrollSnapAlign: isMobile ? 'start' : undefined,
                 flexShrink: 0,
-                background: isOver ? '#e6f4ff' : '#fafafa',
+                background: isOver ? themeBg('#e6f4ff') : themeBg('#fafafa'),
                 borderRadius: 8,
                 padding: 10,
-                border: '1px solid #f0f0f0',
+                border: `1px solid ${themeBorder('#f0f0f0')}`,
                 transition: 'background 0.15s',
             }}
         >

@@ -27,6 +27,7 @@ import { OwnPerformanceDetail } from '@/components/periodic-tasks/OwnPerformance
 import { MetricTasksModal } from '@/components/periodic-tasks/MetricTasksModal';
 import { PeriodTypeTag } from '@/components/periodic-tasks/PeriodTypeTag';
 import { useAuthStore } from '@/lib/stores/auth.store';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -467,7 +468,7 @@ export default function TaskPerformancePage() {
       title: '% Đang xem xét',
       value: totals.inReviewRatePercent,
       suffix: '%',
-      color: '#722ed1',
+      color: themeText('#722ed1'),
       sub: `${totals.inReviewCount}/${totals.total} Task`,
     },
   ];

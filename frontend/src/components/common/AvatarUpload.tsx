@@ -6,6 +6,7 @@ import { CameraOutlined } from '@ant-design/icons';
 import { useUpdateAvatar } from '@/lib/hooks/useUploads';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useCachedImage, buildImageCacheKey } from '@/lib/hooks/useCachedImage';
+import { themeBorder } from '@/lib/user-settings/themed-colors';
 
 function getInitials(name?: string) {
   if (!name) return '?';
@@ -116,7 +117,7 @@ export function AvatarUpload({ avatarUrl, avatarKey, name, size = 72, editable, 
             alignItems: 'center',
             justifyContent: 'center',
             cursor: 'pointer',
-            border: '2px solid #fff',
+            border: `2px solid ${themeBorder('#fff')}`,
           }}
         >
           <CameraOutlined style={{ color: '#fff', fontSize: Math.max(10, size * 0.16) }} />

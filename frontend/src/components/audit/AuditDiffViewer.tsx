@@ -6,6 +6,7 @@ import { ArrowRightOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/ic
 import dayjs from 'dayjs';
 import { StatusTag } from '@/components/customers/StatusTag';
 import { useRoleColors } from '@/lib/hooks/useRoleColorMap';
+import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 
 /**
  * ⚠️ FIX BUG THẬT (báo lỗi trực tiếp: audit log hiện "Ngày nhập:
@@ -497,7 +498,7 @@ export const AuditDiffViewer: React.FC<AuditDiffViewerProps> = ({
       return (
         <Space size={4}>
           <span
-            style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: val, border: '1px solid #d9d9d9' }}
+            style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: val, border: `1px solid ${themeBorder('#d9d9d9')}` }}
           />
           <Text>{val}</Text>
         </Space>
@@ -705,7 +706,7 @@ export const AuditDiffViewer: React.FC<AuditDiffViewerProps> = ({
               {formatValue(record.old, record.key)}
             </span>
             <ArrowRightOutlined style={{ color: '#bfbfbf', fontSize: '10px' }} />
-            <Text strong style={{ background: '#f6ffed', padding: '1px 4px', borderRadius: '4px', border: '1px solid #b7eb8f' }}>
+            <Text strong style={{ background: themeBg('#f6ffed'), padding: '1px 4px', borderRadius: '4px', border: `1px solid ${themeBorder('#b7eb8f')}` }}>
               {formatValue(record.new, record.key)}
             </Text>
           </div>

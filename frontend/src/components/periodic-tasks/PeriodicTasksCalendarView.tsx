@@ -14,6 +14,7 @@ import { getOverdueDays, isOverdueFlagged } from '@/lib/utils/periodicTaskOverdu
 import { TaskChainInfo } from '@/lib/utils/taskLinkChains';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
+import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -180,7 +181,7 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                 {dayTasks.length > 3 && (
                     <Badge
                         count={`+${dayTasks.length - 3}`}
-                        style={{ backgroundColor: '#f0f0f0', color: 'rgba(0,0,0,0.65)' }}
+                        style={{ backgroundColor: themeBg('#f0f0f0'), color: 'rgba(0,0,0,0.65)' }}
                     />
                 )}
             </div>
@@ -234,11 +235,11 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                                     role={onSelectTask ? 'button' : undefined}
                                     onClick={() => onSelectTask?.(task)}
                                     style={{
-                                        border: '1px solid #f0f0f0',
+                                        border: `1px solid ${themeBorder('#f0f0f0')}`,
                                         borderLeft: `4px solid ${resolveEntityColor(task.status?.color ?? task.color)}`,
                                         borderRadius: 8,
                                         padding: '8px 10px',
-                                        background: '#fff',
+                                        background: themeBg('#fff'),
                                         cursor: onSelectTask ? 'pointer' : 'default',
                                     }}
                                 >

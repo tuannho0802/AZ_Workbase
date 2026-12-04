@@ -54,6 +54,7 @@ import {
     useBulkDeleteMedia,
     useUploadMediaLibraryImage,
 } from '@/lib/hooks/useStorage';
+import { themeBg } from '@/lib/user-settings/themed-colors';
 
 // 2 bucket được phép dọn hàng loạt ở tab "Dọn dẹp Media" - media-library đã
 // có luồng xoá từng ảnh riêng ở tab của nó (chọn/thêm/xoá thủ công từng
@@ -152,7 +153,7 @@ function UsageBar({ canManage }: { canManage: boolean }) {
                           const b = cache.buckets[key];
                           return (
                               <Col xs={24} sm={8} key={key}>
-                                  <Card size="small" variant="borderless" style={{ background: '#fafafa' }}>
+                                  <Card size="small" variant="borderless" style={{ background: themeBg('#fafafa') }}>
                                       <Text strong style={{ fontSize: 12 }}>{STORAGE_BUCKET_LABELS[key]}</Text>
                                       <div style={{ fontSize: 13 }}>{formatBytes(b?.usedBytes ?? 0)}</div>
                                       <Text type="secondary" style={{ fontSize: 12 }}>{b?.objectCount ?? 0} file</Text>
