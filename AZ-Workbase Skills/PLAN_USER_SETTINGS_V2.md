@@ -543,5 +543,11 @@ và xác nhận; patch đã push lên `main`; mục 12 được đánh dấu.
     đang dùng về 'default' trong cùng transaction. Contract test quyền; nhãn `shared_fonts` + nhãn Audit ở FE; PERMISSIONS.md.
   - FE: loader chung `loadFont({kind,id})`, family `AZ Shared Font <id>`; Font chữ: khối "Font của công ty", nhãn
     Đủ dấu / Thiếu N ký tự / Chưa kiểm tra + Kiểm tra lại, hộp thoại "Vẫn dùng / Xoá font" sau khi upload font thiếu dấu.
-- [ ] GĐ F - #11 Xuất / nhập cài đặt
+- [x] GĐ F - #11 Xuất / nhập cài đặt (chỉ FE, không thêm API / migration)
+  - `lib/user-settings/settings-export.ts` (thuần + test): `buildSettingsExport` (font `custom:` -> 'default' + `customFontName`;
+    font `shared:` giữ nguyên), mã base64 UTF-8, `exportFileName` không dấu, `parseSettingsExport` (nhận cả JSON lẫn mã; sai
+    app/type, v > 2, JSON hỏng -> lỗi; trường lẻ sai kiểu -> bỏ + cảnh báo), `changedSections` (Sidebar v1/v2 tương đương
+    không tính là đổi), `buildImportPayload` theo phần chọn, `countUnavailableSidebarKeys`.
+  - Tab **Sao lưu** (`SettingsBackup`): Tải file / Sao chép mã; Nhập file hoặc dán mã -> bảng Hiện tại → Sau khi nhập + chọn
+    4 phần -> `PUT /me/preferences`. Font công ty trong file đã bị xoá -> về mặc định kèm cảnh báo.
 - [ ] Cập nhật `PLAN_MOBILE_SIDEBAR.md` mục 12: S2/S3 → "Thay bằng bản 1 Cài đặt (bảng user_preferences) + plan này"

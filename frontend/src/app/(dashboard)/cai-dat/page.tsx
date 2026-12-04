@@ -3,11 +3,12 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Popconfirm, Tabs } from 'antd';
-import { BgColorsOutlined, FontSizeOutlined, MenuOutlined, UndoOutlined } from '@ant-design/icons';
+import { BgColorsOutlined, CloudSyncOutlined, FontSizeOutlined, MenuOutlined, UndoOutlined } from '@ant-design/icons';
 import { PageHeader } from '@/components/common/PageHeader';
 import { AppearanceSettings } from '@/components/user-settings/AppearanceSettings';
 import { FontSettings } from '@/components/user-settings/FontSettings';
 import { SidebarSettings } from '@/components/user-settings/SidebarSettings';
+import { SettingsBackup } from '@/components/user-settings/SettingsBackup';
 import { userPreferencesApi, type CustomFont, type UpdateUserPreferencesPayload, type UserPreferences } from '@/lib/api/user-preferences.api';
 import { useUiPrefsStore } from '@/lib/stores/ui-prefs.store';
 import { useAuthStore } from '@/lib/stores/auth.store';
@@ -182,6 +183,34 @@ export default function SettingsPage() {
                                     } catch {
                                         // lỗi đã báo ở onError của mutation (và đã hoàn tác)
                                     }
+                                }}
+                            />
+                        ),
+                    },
+                    {
+                        key: 'backup',
+                        label: (
+                            <span>
+                                <CloudSyncOutlined /> Sao lưu
+                            </span>
+                        ),
+                        children: (
+                            <SettingsBackup
+                                current={{
+                                    themeMode: prefs.themeMode,
+                                    primaryColor: prefs.primaryColor,
+                                    fontFamily: prefs.fontFamily,
+                                    fontSize: prefs.fontSize,
+                                    density: prefs.density,
+                                    sidebarTheme: prefs.sidebarTheme,
+                                    sidebarConfig: prefs.sidebarConfig,
+                                }}
+                                customFonts={prefs.customFonts}
+                                userName={user?.name}
+                                visibleNavKeys={navItems.map((i) => i.key)}
+                                saving={update.isPending}
+                                onApply={async (payload) => {
+                                    await update.mutateAsync(payload);
                                 }}
                             />
                         ),

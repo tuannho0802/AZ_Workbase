@@ -11,7 +11,7 @@ permissions: []
 
 ## Trang này để làm gì
 
-Trang **Cài đặt** cho bạn tự chỉnh **giao diện của riêng mình**: chế độ **Sáng / Tối**, **màu chủ đạo**, **font chữ** (kể cả font tự upload), **cỡ chữ & mật độ hiển thị** và cách **sắp xếp / nhóm Sidebar**. Thay đổi chỉ áp dụng cho tài khoản của bạn, không ảnh hưởng người khác, và được lưu lại nên đăng nhập máy khác vẫn giữ nguyên.
+Trang **Cài đặt** cho bạn tự chỉnh **giao diện của riêng mình**: chế độ **Sáng / Tối**, **màu chủ đạo**, **font chữ** (kể cả font tự upload), **cỡ chữ & mật độ hiển thị** và cách **sắp xếp / nhóm Sidebar**, và **sao lưu / chuyển cài đặt** sang máy hoặc tài khoản khác. Thay đổi chỉ áp dụng cho tài khoản của bạn, không ảnh hưởng người khác, và được lưu lại nên đăng nhập máy khác vẫn giữ nguyên.
 
 ## Ai dùng được
 
@@ -74,6 +74,17 @@ Mỗi font upload được kiểm tra có đủ **134 chữ có dấu** của ti
 - **Chỉ mở 1 nhóm một lúc** (khi bật nhóm): mở nhóm này thì nhóm khác tự đóng. Các nhóm đang mở/đóng được **nhớ lại sau khi tải lại trang** (lưu riêng trên máy bạn đang dùng).
 - Khung **Xem trước Sidebar** cập nhật theo thao tác. Bấm **Lưu Sidebar** để áp dụng; **Huỷ thay đổi** để bỏ; **Khôi phục mặc định** để về thứ tự gốc và tắt nhóm.
 - Sidebar chỉ hiện các trang bạn **có quyền** vào - cài đặt chỉ sắp xếp, không thêm/bớt quyền. Trang mới hệ thống thêm sau sẽ tự nằm cuối danh sách (hoặc trong nhóm **Khác**).
+
+## Sao lưu (xuất / nhập cài đặt)
+
+Tab **Sao lưu** giúp mang giao diện của bạn sang máy khác, tài khoản khác hoặc gửi cho đồng nghiệp.
+
+- **Xuất**: bấm **Tải file cài đặt (.json)**, hoặc **Sao chép mã** rồi dán qua Zalo/Slack. File/mã gồm Sáng/Tối, màu chủ đạo, font, cỡ chữ, mật độ và toàn bộ Sidebar (kiểu, thứ tự, nhóm, ghim, ẩn).
+- **Nhập**: bấm **Chọn file cài đặt (.json)**, hoặc dán mã vào ô rồi bấm **Đọc mã**. Hệ thống hiện bảng **Hiện tại → Sau khi nhập** để bạn xem trước; bỏ chọn phần nào không muốn đổi (Giao diện & màu / Chữ & mật độ / Font chữ / Sidebar) rồi bấm **Áp dụng**.
+- Lưu ý:
+  - **Font tự upload** thuộc tài khoản người xuất nên không mang theo được - người nhập dùng font mặc định (có thông báo). Font **của công ty** thì mang theo bình thường.
+  - Trang trong Sidebar mà bạn **không có quyền** xem sẽ tự bỏ qua (có dòng thông báo số mục), không bao giờ hiện thêm trang bạn không được vào.
+  - File hỏng, không phải file cài đặt của AZWorkbase hoặc xuất từ bản mới hơn sẽ bị báo lỗi và **không thay đổi gì**.
 
 ## Khôi phục mặc định
 
