@@ -5,31 +5,31 @@ import { readTaskPagePrefs, writeTaskPagePrefs, type TaskPageView } from '@/lib/
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import {
-    Table,
-    Button,
-    Tag,
-    Space,
-    Modal,
-    Form,
-    Input,
-    Select,
-    DatePicker,
-    TimePicker,
-    App,
-    Typography,
-    Tooltip,
-    Row,
-    Col,
-    ColorPicker,
-    Alert,
-    Avatar,
-    Segmented,
-    Switch,
-    Badge,
-    Empty,
-    Pagination,
-    Spin,
+  Table,
+  Button,
+  Space,
+  Modal,
+  Form,
+  Input,
+  Select,
+  DatePicker,
+  TimePicker,
+  App,
+  Typography,
+  Tooltip,
+  Row,
+  Col,
+  ColorPicker,
+  Alert,
+  Avatar,
+  Segmented,
+  Switch,
+  Badge,
+  Empty,
+  Pagination,
+  Spin,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
     PlusOutlined,
     EyeOutlined,
@@ -123,6 +123,7 @@ import { SimpleList } from '@/components/common/SimpleList';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { CustomerQuickFilterButton, CustomerQuickFilters, EMPTY_CUSTOMER_QUICK_FILTERS } from '@/components/common/customer-quick-filter';
 import { PeriodTypeTag } from '@/components/periodic-tasks/PeriodTypeTag';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -1229,7 +1230,7 @@ function PeriodicTasksPageContent() {
                                     }
                                 >
                                     <Text type="secondary" style={{ fontSize: 12, display: 'inline-block', maxWidth: '100%', verticalAlign: 'top' }}>
-                                        <span style={{ fontWeight: 600, fontSize: 13, color: 'rgba(0,0,0,0.75)' }}>Mô tả:</span>{' '}
+                                        <span style={{ fontWeight: 600, fontSize: 13, color: themeText('rgba(0,0,0,0.75)') }}>Mô tả:</span>{' '}
                                         <LinkifiedText text={record.description} maxLength={60} />
                                     </Text>
                                 </Tooltip>
@@ -1245,7 +1246,7 @@ function PeriodicTasksPageContent() {
                                     }
                                 >
                                     <Text type="secondary" italic style={{ fontSize: 12, display: 'inline-block', maxWidth: '100%', verticalAlign: 'top' }}>
-                                        <span style={{ fontWeight: 600, fontSize: 13, color: 'rgba(0,0,0,0.75)', fontStyle: 'normal' }}>
+                                        <span style={{ fontWeight: 600, fontSize: 13, color: themeText('rgba(0,0,0,0.75)'), fontStyle: 'normal' }}>
                                             Ghi chú:
                                         </span>{' '}
                                         <LinkifiedText text={record.note} maxLength={60} />
@@ -1648,7 +1649,7 @@ function PeriodicTasksPageContent() {
                 {/* Mobile dùng ô chọn Khoảng thời gian ở hàng lọc nhanh phía trên (trước: dải nút cuộn ngang bị cắt). */}
                 <Col span={24} style={isMobile ? { display: 'none' } : undefined}>
                     <Space size={8} wrap>
-                        <span style={{ color: 'rgba(0,0,0,0.45)', fontSize: 13, whiteSpace: 'nowrap' }}>Lọc nhanh:</span>
+                        <span style={{ color: themeText('rgba(0,0,0,0.45)'), fontSize: 13, whiteSpace: 'nowrap' }}>Lọc nhanh:</span>
                         {QUICK_RANGES.map(({ key, label }) => (
                             <Button
                                 key={key}

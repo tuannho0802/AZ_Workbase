@@ -3,8 +3,17 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Button, Space, App, Modal, Form, Select, Input, Typography, Spin, Tag,
+  Button,
+  Space,
+  App,
+  Modal,
+  Form,
+  Select,
+  Input,
+  Typography,
+  Spin,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CheckOutlined, CloseOutlined, MailOutlined, PhoneOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { usersApi, PendingUser } from '@/lib/api/users.api';

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Collapse, Badge, Tag, Typography, Table, Pagination, Empty, Spin, Alert } from 'antd';
+import { Collapse, Badge, Typography, Table, Pagination, Empty, Spin, Alert } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { MobileRecordList } from './MobileRecordList';
 import type { TableProps } from 'antd';
 import { useQuery } from '@tanstack/react-query';

@@ -3,7 +3,8 @@
 import { UtmTag } from '@/components/utms/UtmTag';
 import { useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { Alert, Card, Col, Descriptions, Empty, Grid, Modal, Row, Skeleton, Space, Statistic, Table, Tabs, Tag, Timeline, Typography } from 'antd';
+import { Alert, Card, Col, Descriptions, Empty, Grid, Modal, Row, Skeleton, Space, Statistic, Table, Tabs, Timeline, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { DatePicker } from 'antd';
 import { useReportCustomerDetail } from '@/lib/hooks/useReports';

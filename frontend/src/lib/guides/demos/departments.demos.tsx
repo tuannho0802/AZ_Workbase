@@ -1,6 +1,7 @@
 'use client';
 
-import { Alert, Avatar, Button, ColorPicker, Form, Input, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Alert, Avatar, Button, ColorPicker, Form, Input, Select, Space, Switch, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, UserOutlined } from '@ant-design/icons';
 import { UserMiniCard } from '@/app/(dashboard)/attendance-device/UserMiniCard';

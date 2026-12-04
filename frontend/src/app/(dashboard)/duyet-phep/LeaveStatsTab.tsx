@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Button, Card, Col, Empty, Progress, Row, Segmented, Select, Space, Spin, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Col, Empty, Progress, Row, Segmented, Select, Space, Spin, Table, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { ClearOutlined, DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
 import {

@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
-import { Button, Card, Col, DatePicker, Row, Segmented, Space, Statistic, Tag, Typography } from 'antd';
+import { Button, Card, Col, DatePicker, Row, Segmented, Space, Statistic, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { ArrowDownOutlined, ArrowUpOutlined, CloseCircleOutlined, DownOutlined, FilterOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useCustomerPeriodStats } from '@/lib/hooks/useCustomerStats';

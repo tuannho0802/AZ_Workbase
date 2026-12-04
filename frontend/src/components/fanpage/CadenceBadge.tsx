@@ -1,6 +1,7 @@
 'use client';
 
-import { Tag, Tooltip } from 'antd';
+import { Tooltip } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { FanpageCadence } from '@/lib/api/fanpages.api';
 import { CADENCE_META, formatSinceLastPost, formatWeekProgress } from '@/lib/utils/fanpageCadence';
 

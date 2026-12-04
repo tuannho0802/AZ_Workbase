@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Drawer, Select, Switch, Typography, Spin, Empty, Button, Space, App, Alert, Divider, Tag } from 'antd';
+import { Drawer, Select, Switch, Typography, Spin, Empty, Button, Space, App, Alert, Divider } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { UndoOutlined, SaveOutlined, EyeInvisibleOutlined } from '@ant-design/icons';
 import { useRoles } from '@/lib/hooks/useRoles';
 import { useRoleUiVisibilityRules, useUpsertUiVisibilityRules, useDeleteUiVisibilityRules } from '@/lib/hooks/useUiVisibility';

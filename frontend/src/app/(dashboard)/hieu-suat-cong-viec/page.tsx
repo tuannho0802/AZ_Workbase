@@ -3,7 +3,8 @@
 import dynamic from 'next/dynamic';
 import { ChartSkeleton } from '@/components/common/ChartSkeleton';
 import { useMemo, useState } from 'react';
-import { App, Alert, Avatar, Button, Card, Col, Empty, Progress, Row, Segmented, Select, Space, Statistic, Table, Tag, Tooltip, Typography, DatePicker } from 'antd';
+import { App, Alert, Avatar, Button, Card, Col, Empty, Progress, Row, Segmented, Select, Space, Statistic, Table, Tooltip, Typography, DatePicker } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { BarChartOutlined, InfoCircleOutlined, ReloadOutlined, SearchOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { Dayjs } from 'dayjs';

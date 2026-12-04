@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Card, Space, Tag, Typography } from 'antd';
+import { App, Button, Card, Space, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { PlusOutlined, StopOutlined, UnlockOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';

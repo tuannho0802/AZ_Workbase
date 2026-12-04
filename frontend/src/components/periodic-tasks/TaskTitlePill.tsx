@@ -1,6 +1,7 @@
 'use client';
 
-import { Tag, Tooltip } from 'antd';
+import { Tooltip } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { LinkOutlined } from '@ant-design/icons';
 import { PeriodicTask } from '@/lib/api/periodic-tasks.api';
 import { resolveEntityColor } from '@/lib/utils/entityColor';

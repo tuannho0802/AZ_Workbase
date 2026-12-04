@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Button, Space, Table, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { DisconnectOutlined, LinkOutlined, SyncOutlined } from '@ant-design/icons';
 import type { GuideDemo } from '../guide-demo.types';

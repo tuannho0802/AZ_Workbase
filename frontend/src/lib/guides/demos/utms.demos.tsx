@@ -1,6 +1,7 @@
 'use client';
 
-import { Alert, Button, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Space, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { CrownOutlined, DeleteOutlined, EditOutlined, LockOutlined, MergeCellsOutlined, TeamOutlined, UnlockOutlined, UserOutlined } from '@ant-design/icons';
 import { UtmTag } from '@/components/utms/UtmTag';

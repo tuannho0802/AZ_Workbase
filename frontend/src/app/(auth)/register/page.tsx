@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Form, Input, Button, Card, Select, App, Typography, Tag } from 'antd';
+import { Form, Input, Button, Card, Select, App, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { UserOutlined, LockOutlined, MailOutlined, PhoneOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';

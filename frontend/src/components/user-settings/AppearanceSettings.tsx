@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Card, ColorPicker, Input, Segmented, Select, Space, Table, Tag, Tooltip, Typography, theme } from 'antd';
+import { Button, Card, ColorPicker, Input, Segmented, Select, Space, Table, Tooltip, Typography, theme } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CheckOutlined, DesktopOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons';
 import { usePrefersDark } from '@/lib/hooks/useResolvedThemeMode';
 import type { ThemeMode } from '@/lib/api/user-preferences.api';

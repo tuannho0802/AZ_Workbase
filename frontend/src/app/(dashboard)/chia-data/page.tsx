@@ -2,10 +2,28 @@
 
 import { useState, useEffect } from 'react';
 import {
-  Table, Select, Button, Modal, Tag, Space, Input,
-  Typography, Row, Col, Statistic, Divider, Tabs,
-  Avatar, Tooltip, Badge, App, Card, Pagination, Popconfirm, DatePicker
+  Table,
+  Select,
+  Button,
+  Modal,
+  Space,
+  Input,
+  Typography,
+  Row,
+  Col,
+  Statistic,
+  Divider,
+  Tabs,
+  Avatar,
+  Tooltip,
+  Badge,
+  App,
+  Card,
+  Pagination,
+  Popconfirm,
+  DatePicker,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import dayjs, { Dayjs } from 'dayjs';
 import { useCustomerStatuses } from '@/lib/hooks/useCustomerStatuses';
 import {

@@ -1,6 +1,7 @@
 'use client';
 
-import { Alert, Button, ColorPicker, Divider, Form, Input, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Alert, Button, ColorPicker, Divider, Form, Input, Select, Space, Switch, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, UndoOutlined, SaveOutlined } from '@ant-design/icons';
 import type { GuideDemo } from '../guide-demo.types';

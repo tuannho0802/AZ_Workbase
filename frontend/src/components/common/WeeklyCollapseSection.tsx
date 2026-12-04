@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Collapse, Badge, Tag, Typography, Table, Pagination, Empty, Alert } from 'antd';
+import { Collapse, Badge, Typography, Table, Pagination, Empty, Alert } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { TableProps } from 'antd';
 import { MobileRecordList } from './MobileRecordList';
 import dayjs from 'dayjs';

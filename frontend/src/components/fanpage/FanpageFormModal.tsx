@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo } from 'react';
-import { App, Form, Input, InputNumber, Modal, Select, Tag } from 'antd';
+import { App, Form, Input, InputNumber, Modal, Select } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
   useCreateFanpage,
   useFanpageHealthStatuses,

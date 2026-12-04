@@ -1,7 +1,8 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { Avatar, Select, Space, Tag } from 'antd';
+import { Avatar, Select, Space } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 

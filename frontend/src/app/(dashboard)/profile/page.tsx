@@ -4,11 +4,26 @@ import { passwordPolicyRules, PASSWORD_POLICY_HINT } from '@/lib/utils/password-
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
-  Card, Table, Button, Space, Tag, App,
-  Spin, Typography, Avatar,
-  Descriptions, Divider, Drawer, Row, Col,
-  Form, Input, Modal, Popconfirm, Select,
+  Card,
+  Table,
+  Button,
+  Space,
+  App,
+  Spin,
+  Typography,
+  Avatar,
+  Descriptions,
+  Divider,
+  Drawer,
+  Row,
+  Col,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
   ReloadOutlined,
   MailOutlined, PhoneOutlined, ApartmentOutlined, ClockCircleOutlined,

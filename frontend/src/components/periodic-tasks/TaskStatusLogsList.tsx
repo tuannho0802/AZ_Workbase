@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Empty, Spin, Tag, Timeline, Typography } from 'antd';
+import { Empty, Spin, Timeline, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import dayjs from 'dayjs';
 import { usePeriodicTaskStatusLogs } from '@/lib/hooks/usePeriodicTasks';
 

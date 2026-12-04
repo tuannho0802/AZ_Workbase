@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { App, Avatar, Button, Divider, Empty, Input, Modal, Popconfirm, Spin, Tag, Timeline, Tooltip, Typography, theme } from 'antd';
+import { App, Avatar, Button, Divider, Empty, Input, Modal, Popconfirm, Spin, Timeline, Tooltip, Typography, theme } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { DeleteOutlined, EditOutlined, HistoryOutlined, SendOutlined, UserOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { PeriodicTask } from '@/lib/api/periodic-tasks.api';

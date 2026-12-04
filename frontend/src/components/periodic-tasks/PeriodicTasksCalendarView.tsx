@@ -3,7 +3,8 @@
 import { ChainAssigneeText, type ChainTaskRef } from './TaskTitlePill';
 import { TaskAssignees } from './TaskAssignees';
 import { useMemo, useState } from 'react';
-import { Calendar, Tag, Tooltip, Badge, Typography } from 'antd';
+import { Calendar, Tooltip, Badge, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { FlagFilled, LinkOutlined, MessageOutlined } from '@ant-design/icons';
 import { TaskFeedbackButton } from './TaskFeedbackButton';
 import type { Dayjs } from 'dayjs';
@@ -14,7 +15,7 @@ import { getOverdueDays, isOverdueFlagged } from '@/lib/utils/periodicTaskOverdu
 import { TaskChainInfo } from '@/lib/utils/taskLinkChains';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
-import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
+import { themeBg, themeBorder, themeText } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -181,7 +182,7 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                 {dayTasks.length > 3 && (
                     <Badge
                         count={`+${dayTasks.length - 3}`}
-                        style={{ backgroundColor: themeBg('#f0f0f0'), color: 'rgba(0,0,0,0.65)' }}
+                        style={{ backgroundColor: themeBg('#f0f0f0'), color: themeText('rgba(0,0,0,0.65)') }}
                     />
                 )}
             </div>
@@ -253,7 +254,7 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                                             {task.status && <Tag color={resolveEntityColor(task.status.color)} style={{ margin: 0 }}>{task.status.name}</Tag>}
                                         </span>
                                     </div>
-                                    <div style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)', marginTop: 2 }}>
+                                    <div style={{ fontSize: 12, color: themeText('rgba(0,0,0,0.45)'), marginTop: 2 }}>
                                         {task.primaryAssignee?.name ?? `#${task.primaryAssigneeId}`} · {PERIOD_TYPE_LABELS[task.periodType]} · {dayjs(task.periodStartDate).format('DD/MM')} → {dayjs(task.periodEndDate).format('DD/MM')}
                                     </div>
                                 </div>

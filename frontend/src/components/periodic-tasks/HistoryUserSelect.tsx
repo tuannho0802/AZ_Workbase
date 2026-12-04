@@ -1,6 +1,7 @@
 'use client';
 
-import { Avatar, Select, Space, Tag } from 'antd';
+import { Avatar, Select, Space } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { useRoleColorMap } from '@/lib/hooks/useRoleColorMap';
 
 export interface HistoryUserOption {

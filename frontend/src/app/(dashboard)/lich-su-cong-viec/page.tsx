@@ -4,9 +4,19 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { REFERENCE_DATA_STALE_MS } from '@/lib/query-stale';
 import {
-  Card, Tag, Button, Space, Row, Col, Typography,
-  Input, Select, DatePicker, App, Badge,
+  Card,
+  Button,
+  Space,
+  Row,
+  Col,
+  Typography,
+  Input,
+  Select,
+  DatePicker,
+  App,
+  Badge,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
   SearchOutlined, ReloadOutlined, HistoryOutlined,
   DeleteOutlined, ClearOutlined, ExclamationCircleOutlined,

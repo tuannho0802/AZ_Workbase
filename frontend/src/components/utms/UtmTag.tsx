@@ -1,6 +1,6 @@
 'use client';
 
-import { Tag } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 
 interface Props {

@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Alert, Button, Card, Col, Progress, Row, Select, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Progress, Row, Select, Space, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CheckCircleOutlined, DollarOutlined, ReloadOutlined, SafetyCertificateOutlined, UsergroupAddOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useCustomerQualityReport, useCustomerReport } from '@/lib/hooks/useReports';

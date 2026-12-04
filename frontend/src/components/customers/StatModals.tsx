@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Modal, Table, Tabs, Tag, Typography, Tooltip, Divider, DatePicker, Space, Statistic } from 'antd';
+import { Modal, Table, Tabs, Typography, Tooltip, Divider, DatePicker, Space, Statistic } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { Customer, Deposit } from '@/lib/types/customer.types';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';

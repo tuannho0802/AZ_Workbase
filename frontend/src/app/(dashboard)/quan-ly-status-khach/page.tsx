@@ -3,19 +3,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-    Button,
-    Tag,
-    Space,
-    Modal,
-    Form,
-    Input,
-    InputNumber,
-    Select,
-    App,
-    Typography,
-    Alert,
-    ColorPicker,
+  Button,
+  Space,
+  Modal,
+  Form,
+  Input,
+  InputNumber,
+  Select,
+  App,
+  Typography,
+  Alert,
+  ColorPicker,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
     PlusOutlined,
     EditOutlined,

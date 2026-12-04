@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import { creatorRoleInTask, CREATOR_ROLE_TAG, orderCreatorGroups, shouldGroupChecklistByCreator } from '@/lib/utils/checklistCreatorGroups';
-import { Modal, Typography, Progress, Button, App, Popconfirm, Checkbox, Space, Empty, Spin, Divider, Tag, Pagination, Collapse, Select, Switch, Tooltip } from 'antd';
+import { Modal, Typography, Progress, Button, App, Popconfirm, Checkbox, Space, Empty, Spin, Divider, Pagination, Collapse, Select, Switch, Tooltip } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { ChecklistTextArea } from './ChecklistTextArea';
 import { DeleteOutlined, PlusOutlined, ArrowUpOutlined, ArrowDownOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
@@ -25,7 +26,7 @@ import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { SimpleList } from '@/components/common/SimpleList';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { PeriodTypeTag } from './PeriodTypeTag';
-import { themeBorder } from '@/lib/user-settings/themed-colors';
+import { themeBorder, themeText } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -380,7 +381,7 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
                                 style={{
                                     display: 'block',
                                     textDecoration: item.isDone ? 'line-through' : undefined,
-                                    color: item.isDone ? 'rgba(0,0,0,0.45)' : undefined,
+                                    color: item.isDone ? themeText('rgba(0,0,0,0.45)') : undefined,
                                     cursor: canEdit ? 'pointer' : undefined,
                                 }}
                                 onClick={() => canEdit && startEdit(item)}
@@ -636,7 +637,7 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
                                 <Text
                                     style={{
                                         textDecoration: c.isDone ? 'line-through' : undefined,
-                                        color: c.isDone ? 'rgba(0,0,0,0.45)' : undefined,
+                                        color: c.isDone ? themeText('rgba(0,0,0,0.45)') : undefined,
                                     }}
                                 >
                                     {c.title}

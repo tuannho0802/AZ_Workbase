@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Collapse, Badge, Tag, Typography, Empty, Spin } from 'antd';
+import { Collapse, Badge, Typography, Empty, Spin } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
 import { PeriodicTask } from '@/lib/api/periodic-tasks.api';

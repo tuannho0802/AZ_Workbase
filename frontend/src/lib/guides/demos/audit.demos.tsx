@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Card, Cascader, Col, DatePicker, Input, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Button, Card, Cascader, Col, DatePicker, Input, Row, Select, Space, Table, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { InfoCircleOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { ACTION_GROUP_LABELS, ACTION_GROUP_ORDER, ACTION_META, ENTITY_TYPE_LABELS, getActionMeta } from '@/lib/api/audit-meta';

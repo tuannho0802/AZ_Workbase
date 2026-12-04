@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Card, Form, Input, Space, Select, Switch, Button, Tag, Typography, Empty, App, Popconfirm } from 'antd';
+import { Card, Form, Input, Space, Select, Switch, Button, Typography, Empty, App, Popconfirm } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { PlusOutlined, EditOutlined, DeleteOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { CustomerNote } from '@/lib/types/customer.types';
 import { customersApi } from '@/lib/api/customers.api';

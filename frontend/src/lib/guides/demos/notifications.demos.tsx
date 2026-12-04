@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Segmented, Space, Switch, Tag, Typography } from 'antd';
+import { Button, Segmented, Space, Switch, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { ArrowRightOutlined } from '@ant-design/icons';
 import type { GuideDemo } from '../guide-demo.types';
 import type { NotificationItem } from '../../types/notification.types';

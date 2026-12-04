@@ -2,10 +2,28 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Card, Tag, Button, Space, Row, Col, Typography,
-  Tooltip, Input, Select, Cascader, DatePicker, Drawer, App,
-  Badge, Avatar, Divider, Switch, InputNumber, Alert, Tabs
+  Card,
+  Button,
+  Space,
+  Row,
+  Col,
+  Typography,
+  Tooltip,
+  Input,
+  Select,
+  Cascader,
+  DatePicker,
+  Drawer,
+  App,
+  Badge,
+  Avatar,
+  Divider,
+  Switch,
+  InputNumber,
+  Alert,
+  Tabs,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
   SearchOutlined, ReloadOutlined, InfoCircleOutlined,
   UserOutlined, FileTextOutlined,

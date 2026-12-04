@@ -1,6 +1,7 @@
 'use client';
 
-import { Badge, Button, Input, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Badge, Button, Input, Select, Space, Table, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { ArrowRightOutlined, DeleteOutlined, SearchOutlined, UndoOutlined } from '@ant-design/icons';
 import type { GuideDemo } from '../guide-demo.types';

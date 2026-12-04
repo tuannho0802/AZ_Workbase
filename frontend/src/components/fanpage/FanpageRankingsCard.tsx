@@ -1,6 +1,7 @@
 'use client';
 
-import { Alert, Card, Empty, Skeleton, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Card, Empty, Skeleton, Table, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { TrophyOutlined } from '@ant-design/icons';
 import type { RankingRow, StatsRange } from '@/lib/api/fanpages.api';

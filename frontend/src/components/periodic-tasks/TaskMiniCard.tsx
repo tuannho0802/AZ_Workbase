@@ -1,6 +1,7 @@
 'use client';
 
-import { Card, Progress, Tag, Tooltip, Typography } from 'antd';
+import { Card, Progress, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { ExclamationCircleOutlined, FlagFilled, LockOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { TaskAssignees } from './TaskAssignees';
@@ -13,7 +14,7 @@ import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { PeriodTypeTag } from './PeriodTypeTag';
 import { getChecklistProgress, getChecklistTone } from '@/lib/utils/checklistProgress';
 import { getOverdueDays, isManualOverdueActive, isTaskOverdue } from '@/lib/utils/periodicTaskOverdue';
-import { themeBg } from '@/lib/user-settings/themed-colors';
+import { themeBg, themeText } from '@/lib/user-settings/themed-colors';
 
 const TONE_COLOR = { red: '#ff4d4f', gold: '#faad14', green: '#52c41a' } as const;
 
@@ -253,7 +254,7 @@ export function TaskMiniCardView({
                                 }
                             >
                                 <Text type="secondary" style={ellipsisTextStyle} ellipsis>
-                                    <span style={{ fontWeight: 600, fontSize: 13, color: 'rgba(0,0,0,0.75)' }}>Mô tả:</span>{' '}
+                                    <span style={{ fontWeight: 600, fontSize: 13, color: themeText('rgba(0,0,0,0.75)') }}>Mô tả:</span>{' '}
                                     <LinkifiedText text={task.description ?? ''} />
                                 </Text>
                             </Tooltip>
@@ -269,7 +270,7 @@ export function TaskMiniCardView({
                                 }
                             >
                                 <Text type="secondary" italic style={ellipsisTextStyle} ellipsis>
-                                    <span style={{ fontWeight: 600, fontSize: 13, color: 'rgba(0,0,0,0.75)', fontStyle: 'normal' }}>
+                                    <span style={{ fontWeight: 600, fontSize: 13, color: themeText('rgba(0,0,0,0.75)'), fontStyle: 'normal' }}>
                                         Ghi chú:
                                     </span>{' '}
                                     <LinkifiedText text={task.note ?? ''} />

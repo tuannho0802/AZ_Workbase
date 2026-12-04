@@ -1,6 +1,7 @@
 'use client';
 
-import { Form, Input, Radio, Select, Alert, Avatar, Space, Tag, Typography } from 'antd';
+import { Form, Input, Radio, Select, Alert, Avatar, Space, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { BroadcastComposeState, UserOption } from '@/lib/hooks/useBroadcastCompose';
 import type { Department } from '@/lib/api/departments.api';
 import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';

@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Input, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Button, Input, Select, Space, Switch, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { CrownOutlined, DeleteOutlined, EditOutlined, KeyOutlined, ReloadOutlined, UserAddOutlined } from '@ant-design/icons';
 import type { GuideDemo } from '../guide-demo.types';

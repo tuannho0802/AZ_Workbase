@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Typography, Row, Col, Card, Space, Tag, Avatar, Skeleton } from 'antd';
+import { Typography, Row, Col, Card, Space, Avatar, Skeleton } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { RightOutlined, BankOutlined, IdcardOutlined, StarFilled } from '@ant-design/icons';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { getVisibleNavItems } from '@/lib/nav-config';

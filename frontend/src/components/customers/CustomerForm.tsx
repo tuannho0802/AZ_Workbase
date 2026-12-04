@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Modal, Form, Input, Select, DatePicker, Row, Col, App, Tag, Typography, Button, Space } from 'antd';
+import { Modal, Form, Input, Select, DatePicker, Row, Col, App, Typography, Button, Space } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { PlusOutlined, WarningOutlined } from '@ant-design/icons';
 import { customersApi } from '@/lib/api/customers.api';
 import { UserMiniCard } from '@/app/(dashboard)/attendance-device/UserMiniCard';

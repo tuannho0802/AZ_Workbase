@@ -21,7 +21,7 @@ import { PeriodicTaskChecklistItem } from '@/lib/api/periodic-tasks.api';
 import { CHECKLIST_PAGE_SIZE } from '@/lib/api/periodic-task-checklist-items.api';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
-import { themeBorder } from '@/lib/user-settings/themed-colors';
+import { themeBorder, themeText } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -251,7 +251,7 @@ export function TaskChecklistInline({ taskId, task, canEdit, onOpenFull, default
                                 display: 'block',
                                 fontSize: 13,
                                 textDecoration: item.isDone ? 'line-through' : undefined,
-                                color: item.isDone ? 'rgba(0,0,0,0.45)' : undefined,
+                                color: item.isDone ? themeText('rgba(0,0,0,0.45)') : undefined,
                                 cursor: canEdit ? 'pointer' : undefined,
                             }}
                             onClick={() => canEdit && startEdit(item)}

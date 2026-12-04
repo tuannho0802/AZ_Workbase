@@ -1,5 +1,6 @@
 'use client';
-import { Select, Avatar, Typography, Space, Tag, Card } from 'antd';
+import { Select, Avatar, Typography, Space, Card } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { UserOutlined, SearchOutlined } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';

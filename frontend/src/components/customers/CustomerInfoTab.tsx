@@ -1,7 +1,8 @@
 'use client';
 
 import { UtmTag } from '@/components/utms/UtmTag';
-import { Descriptions, Tag, Button, Typography, Space } from 'antd';
+import { Descriptions, Button, Typography, Space } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CalendarOutlined, EditOutlined } from '@ant-design/icons';
 import { Customer } from '@/lib/types/customer.types';
 import { SourceTag } from './SourceTag';

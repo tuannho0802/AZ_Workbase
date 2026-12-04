@@ -1,7 +1,8 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Alert, Avatar, Badge, Button, Card, Collapse, DatePicker, Input, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Avatar, Badge, Button, Card, Collapse, DatePicker, Input, Select, Space, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { ReloadOutlined, SearchOutlined, UserOutlined, ExclamationCircleFilled } from '@ant-design/icons';
 import dayjs from 'dayjs';

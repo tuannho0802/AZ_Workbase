@@ -2,8 +2,23 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Table, Card, Button, Space, Tag, App, Popconfirm, Input, Typography, Pagination, Badge, Grid, Tooltip, Select, DatePicker, Avatar
+  Table,
+  Card,
+  Button,
+  Space,
+  App,
+  Popconfirm,
+  Input,
+  Typography,
+  Pagination,
+  Badge,
+  Grid,
+  Tooltip,
+  Select,
+  DatePicker,
+  Avatar,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
   UndoOutlined, DeleteOutlined, ReloadOutlined, SearchOutlined, UserOutlined
 } from '@ant-design/icons';

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { App, Button, Modal, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { App, Button, Modal, Select, Space, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { EditOutlined, HomeOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { securityApi } from '@/lib/api/security.api';

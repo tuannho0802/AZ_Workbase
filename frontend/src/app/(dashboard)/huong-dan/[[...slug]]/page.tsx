@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { App, Alert, Button, Empty, Menu, Popconfirm, Skeleton, Space, Tag, Typography } from 'antd';
+import { App, Alert, Button, Empty, Menu, Popconfirm, Skeleton, Space, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';

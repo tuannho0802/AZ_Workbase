@@ -1,6 +1,7 @@
 'use client';
 
-import { Tag, Typography } from 'antd';
+import { Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 
 const { Text } = Typography;

@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Popconfirm, Tag, Tooltip } from 'antd';
+import { Button, Popconfirm, Tooltip } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CloseOutlined, DeleteOutlined, RedoOutlined } from '@ant-design/icons';
 import type { NotificationItem } from '@/lib/types/notification.types';
 import { resolveNotificationTarget } from '@/lib/notifications/resolve-link';

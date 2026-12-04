@@ -1,6 +1,7 @@
 'use client';
 
-import { Tag, Tooltip } from 'antd';
+import { Tooltip } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { LockOutlined } from '@ant-design/icons';
 import { countryName } from '@/lib/utils/country';
 import { formatCountdown, useCountdown } from '@/lib/hooks/useCountdown';

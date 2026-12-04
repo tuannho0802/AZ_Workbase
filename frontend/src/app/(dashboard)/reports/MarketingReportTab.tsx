@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Alert, Button, Card, Col, Empty, Row, Segmented, Select, Space, Spin, Statistic, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Col, Empty, Row, Segmented, Select, Space, Spin, Statistic, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { ClearOutlined, ReloadOutlined, WarningOutlined } from '@ant-design/icons';
 import {
   Area,

@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Alert, App, Button, Empty, List, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Empty, List, Select, Space, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CrownOutlined, LockOutlined } from '@ant-design/icons';
 import type { AxiosError } from 'axios';
 import type { Fanpage, FanpageUtmBlocked, FanpageUtmChip } from '@/lib/api/fanpages.api';

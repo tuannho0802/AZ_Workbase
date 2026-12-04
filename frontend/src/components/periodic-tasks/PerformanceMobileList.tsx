@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Empty, Pagination, Progress, Space, Tag, Typography, theme } from 'antd';
+import { Button, Empty, Pagination, Progress, Space, Typography, theme } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { RightOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import type { PerformanceUserRow } from '@/lib/api/periodic-task-performance.api';

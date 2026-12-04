@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Select, Tag } from 'antd';
+import { Select } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { KeyOutlined } from '@ant-design/icons';
 import type { GuidePermissionBrief } from '@/lib/api/guides.api';
 import { groupPermissionOptions, matchPermissionOption } from '@/lib/guides/guide-permission-groups';

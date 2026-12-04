@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Space, Tag, Tooltip, Typography } from 'antd';
+import { Space, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { RobotOutlined } from '@ant-design/icons';
 import type { FanpageKpiLastScan } from '@/lib/api/fanpage-kpi.api';
 

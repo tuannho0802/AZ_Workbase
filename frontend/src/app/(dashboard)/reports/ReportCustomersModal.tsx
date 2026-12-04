@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { Alert, Button, DatePicker, Input, Modal, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, DatePicker, Input, Modal, Segmented, Select, Space, Table, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { EyeOutlined, SearchOutlined } from '@ant-design/icons';
 import { useReportCustomerList } from '@/lib/hooks/useReports';

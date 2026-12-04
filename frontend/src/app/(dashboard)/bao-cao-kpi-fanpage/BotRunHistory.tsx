@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Collapse, InputNumber, Modal, Popconfirm, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
+import { App, Button, Collapse, InputNumber, Modal, Popconfirm, Space, Switch, Table, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { DeleteOutlined, FileSearchOutlined, SettingOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { fanpageKpiApi, type BotRun, type RunLogSettings } from '@/lib/api/fanpage-kpi.api';

@@ -1,10 +1,12 @@
 'use client';
 
-import { Button, Empty, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
+import { Button, Empty, Popconfirm, Space, Spin, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { DesktopOutlined, LogoutOutlined } from '@ant-design/icons';
 import type { SessionView } from '@/lib/api/sessions.api';
 import { IpWithFlag } from '@/components/security/IpWithFlag';
 import { formatAgo } from '@/lib/utils/format-ago';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -51,7 +53,7 @@ export function SessionList({
                                     {s.isCurrent && <Tag color="green" style={{ marginInlineEnd: 0 }}>Thiết bị này</Tag>}
                                 </Space>
                                 <div>
-                                    <Space size={12} wrap style={{ color: 'rgba(0,0,0,0.45)' }}>
+                                    <Space size={12} wrap style={{ color: themeText('rgba(0,0,0,0.45)') }}>
                                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>IP: <IpWithFlag ip={s.ip} countryCode={s.countryCode} ipKind={s.ipKind} geoSource={s.geoSource} readOnly /></span>
                                         <span>Hoạt động: {formatAgo(s.lastActiveAgoSeconds)}</span>
                                         <span>Đăng nhập: {formatAgo(s.createdAgoSeconds)}</span>

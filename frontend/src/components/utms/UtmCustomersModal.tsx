@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { Alert, App, Button, Col, Input, Modal, Popconfirm, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Col, Input, Modal, Popconfirm, Row, Select, Space, Table, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ColumnsType } from 'antd/es/table';
 import { DeleteOutlined, DisconnectOutlined, EditOutlined, SearchOutlined, UndoOutlined } from '@ant-design/icons';

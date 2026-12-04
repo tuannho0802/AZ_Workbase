@@ -3,7 +3,23 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Button, Modal, Form, Select, DatePicker, TimePicker, Input, Tag, App, Card, Divider, Typography, Row, Col, Tooltip, Segmented } from 'antd';
+  Button,
+  Modal,
+  Form,
+  Select,
+  DatePicker,
+  TimePicker,
+  Input,
+  App,
+  Card,
+  Divider,
+  Typography,
+  Row,
+  Col,
+  Tooltip,
+  Segmented,
+} from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { PlusOutlined, CloseCircleOutlined, CalendarOutlined, ClockCircleOutlined, FileTextOutlined, UserOutlined, SearchOutlined } from '@ant-design/icons';
 import { leaveRequestsApi, LeaveRequest } from '@/lib/api/leave-requests.api';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';

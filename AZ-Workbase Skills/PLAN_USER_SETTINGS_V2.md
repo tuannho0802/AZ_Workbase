@@ -556,4 +556,15 @@ và xác nhận; patch đã push lên `main`; mục 12 được đánh dấu.
   (1 `PUT` gộp) / **Huỷ**. Rời trang (unmount) hoặc F5 = bỏ nháp (`beforeunload` hỏi trước). Chọn lại đúng giá trị đã
   lưu -> tự bỏ khỏi nháp. Không đổi: Lưu Sidebar (sắp xếp/nhóm/ghim/ẩn), upload/xoá font, Khôi phục mặc định, Nhập cài đặt
   (đều đã là thao tác có nút xác nhận riêng). Test: store + trang (`cai-dat/page.test.tsx`: nhiều lần bấm = 0 request, Lưu = 1).
+- [x] Sau GĐ F (2026-12-04) - **Rà soát Dark mode lần 2 (Tag màu + chữ đen bán trong suốt)**
+  - Nguyên nhân Tag sáng chói: antd 6.3.5 tô Tag có màu HEX (phòng ban, trạng thái, vai trò, tiêu đề Task...) bằng nền
+    nhạt tính sẵn gắn vào style inline (vd `rgb(254,246,230)`), KHÔNG theo chế độ Tối. Sửa gốc: `components/common/ThemedTag.tsx`
+    (`Tag` dùng chung, 165 file đổi import từ 'antd' sang đây): Sáng = y hệt antd; Tối + màu hex/rgb = nền màu đó 18% trong
+    suốt, viền 45%, chữ pha trắng tới độ sáng ≥ 0.35. Preset antd / `variant="solid"` / style người dùng truyền: giữ nguyên.
+  - Chữ `rgba(0,0,0,a)` (nhãn "Mô tả:", "Ghi chú:", "Lọc nhanh:", "Tạo 11:08"...) -> `themeText(...)` (bảng quy đổi thêm
+    rgba đen -> colorText / Secondary / Tertiary / Quaternary). Script quét màu bắt thêm `rgba(0,0,0,≥0.25)` ở thuộc tính chữ
+    (bánh cóc = 0).
+  - Kiểm tra: script Playwright dò trên MỌI trang dashboard ở Tối (35 trang + 4 kiểu xem Công việc): phần tử nền sáng
+    (độ sáng ≥ 0.8) + chữ tương phản < 3:1 với nền thật bên dưới. Trước sửa: Kanban/Bảng 8 chữ lỗi, /users 13 nền sáng,
+    /phong-ban 9 nền sáng...; sau sửa: 0 (trừ minh hoạ thẻ "Sáng" ở Cài đặt - cố ý).
 - [ ] Cập nhật `PLAN_MOBILE_SIDEBAR.md` mục 12: S2/S3 → "Thay bằng bản 1 Cài đặt (bảng user_preferences) + plan này"

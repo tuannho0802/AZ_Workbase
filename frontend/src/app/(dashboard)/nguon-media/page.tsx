@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Button,
-  Tag,
   Space,
   Modal,
   Form,
@@ -15,6 +14,7 @@ import {
   Alert,
   ColorPicker,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
   PlusOutlined,
   EditOutlined,

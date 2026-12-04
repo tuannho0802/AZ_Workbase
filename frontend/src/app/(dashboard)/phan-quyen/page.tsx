@@ -3,10 +3,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Button, Tag, Space, Modal, Form, Input, App,
-  Popconfirm, Typography, Drawer, Segmented, Empty, Spin,
-  Alert, Checkbox,
+  Button,
+  Space,
+  Modal,
+  Form,
+  Input,
+  App,
+  Popconfirm,
+  Typography,
+  Drawer,
+  Segmented,
+  Empty,
+  Spin,
+  Alert,
+  Checkbox,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
   PlusOutlined, EditOutlined, DeleteOutlined, SafetyOutlined,
   SaveOutlined, LockOutlined,
@@ -26,7 +38,7 @@ import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { RESOURCE_LABEL } from '@/lib/permissions/resource-labels';
 import { PageHeader } from '@/components/common/PageHeader';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
-import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
+import { themeBg, themeBorder, themeText } from '@/lib/user-settings/themed-colors';
 
 const { Title, Text } = Typography;
 
@@ -389,7 +401,7 @@ function RolePermissionsEditor({
             boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
           }}
         >
-          <span style={{ fontSize: 13, color: dirtyCount > 0 ? '#ad6800' : 'rgba(0, 0, 0, 0.45)' }}>
+          <span style={{ fontSize: 13, color: dirtyCount > 0 ? '#ad6800' : themeText('rgba(0, 0, 0, 0.45)') }}>
             {dirtyCount > 0 ? (
               <>
                 <b>{dirtyCount}</b> thay đổi chưa lưu

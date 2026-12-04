@@ -2,7 +2,7 @@
 
 import { ReactNode } from 'react';
 import { Spin, Empty } from 'antd';
-import { themeBorder } from '@/lib/user-settings/themed-colors';
+import { themeBorder, themeText } from '@/lib/user-settings/themed-colors';
 
 /**
  * SimpleList
@@ -98,7 +98,7 @@ export function SimpleList<T>({
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 500 }}>{meta.title}</div>
                     {meta.description && (
-                      <div style={{ color: 'rgba(0,0,0,0.45)', fontSize: 13 }}>
+                      <div style={{ color: themeText('rgba(0,0,0,0.45)'), fontSize: 13 }}>
                         {meta.description}
                       </div>
                     )}

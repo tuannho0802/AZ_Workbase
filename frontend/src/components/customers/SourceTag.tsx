@@ -1,6 +1,6 @@
 'use client';
 
-import { Tag } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { useMemo } from 'react';
 import { useMediaSources } from '@/lib/hooks/useMediaSources';
 

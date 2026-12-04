@@ -1,6 +1,7 @@
 'use client';
 
-import { Avatar, Tag, Typography } from 'antd';
+import { Avatar, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;

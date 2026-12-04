@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Table, DatePicker, Select, Space, Tag, Typography, Tooltip, Button, App, Avatar } from 'antd';
+import { Table, DatePicker, Select, Space, Typography, Tooltip, Button, App, Avatar } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { FileExcelOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useQuery } from '@tanstack/react-query';

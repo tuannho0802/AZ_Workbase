@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Select, DatePicker, Space, Tag, Button, Tooltip, App, Avatar } from 'antd';
+import { Select, DatePicker, Space, Button, Tooltip, App, Avatar } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { WeeklyCollapseSection } from '@/components/common/WeeklyCollapseSection';
 import { ReloadOutlined, FileExcelOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';

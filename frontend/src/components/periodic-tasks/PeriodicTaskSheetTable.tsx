@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Tag, Tooltip, Typography, theme } from 'antd';
+import { Tooltip, Typography, theme } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { LockOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
@@ -18,7 +19,7 @@ import { getTaskCardBackground, resolveEntityColor } from '@/lib/utils/entityCol
 import { formatDoneAt, resolveTaskState } from '@/lib/utils/periodicTaskState';
 import { groupTasksByAssignee, linkLabel, safeHttpUrl, sheetNameColor } from '@/lib/utils/taskSheet';
 import { sortTasksByPeriodHierarchy, TaskChainInfo } from '@/lib/utils/taskLinkChains';
-import { themeBg } from '@/lib/user-settings/themed-colors';
+import { themeBg, themeText } from '@/lib/user-settings/themed-colors';
 
 const { Text } = Typography;
 
@@ -83,7 +84,7 @@ function TaskState({ task }: { task: PeriodicTask }) {
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
             <Tag color={st.color} style={{ margin: 0 }}>{st.label}</Tag>
             {st.doneAt && (
-                <span style={{ fontSize: 11, color: 'rgba(0,0,0,0.45)' }} title={`Hoàn thành lúc ${st.doneAt.format('HH:mm DD/MM/YYYY')}`}>
+                <span style={{ fontSize: 11, color: themeText('rgba(0,0,0,0.45)') }} title={`Hoàn thành lúc ${st.doneAt.format('HH:mm DD/MM/YYYY')}`}>
                     {formatDoneAt(st.doneAt)}
                 </span>
             )}

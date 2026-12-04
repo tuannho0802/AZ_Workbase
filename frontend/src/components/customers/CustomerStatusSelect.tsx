@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Select, Tag, App } from 'antd';
+import { Select, App } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { customersApi } from '@/lib/api/customers.api';
 import { useCustomerStatuses } from '@/lib/hooks/useCustomerStatuses';
 

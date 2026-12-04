@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Popover, Select, Button, Badge, Space, Tag, Avatar, DatePicker } from 'antd';
+import { Popover, Select, Button, Badge, Space, Avatar, DatePicker } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { FilterOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useMediaSources } from '@/lib/hooks/useMediaSources';
@@ -9,6 +10,7 @@ import { AssignmentGroupUser } from '@/lib/api/assignment-groups.api';
 import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { SourceTag } from '@/components/customers/SourceTag';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { RangePicker } = DatePicker;
 
@@ -114,7 +116,7 @@ export function CustomerQuickFilterButton({ value, onChange }: CustomerQuickFilt
   const content = (
     <Space orientation="vertical" size={10} style={{ width: 260 }}>
       <div>
-        <div style={{ fontSize: 12, marginBottom: 4, color: 'rgba(0,0,0,0.65)' }}>Nguồn</div>
+        <div style={{ fontSize: 12, marginBottom: 4, color: themeText('rgba(0,0,0,0.65)') }}>Nguồn</div>
         <Select
           allowClear
           style={{ width: '100%' }}
@@ -125,7 +127,7 @@ export function CustomerQuickFilterButton({ value, onChange }: CustomerQuickFilt
         />
       </div>
       <div>
-        <div style={{ fontSize: 12, marginBottom: 4, color: 'rgba(0,0,0,0.65)' }}>Trạng thái</div>
+        <div style={{ fontSize: 12, marginBottom: 4, color: themeText('rgba(0,0,0,0.65)') }}>Trạng thái</div>
         <Select
           allowClear
           style={{ width: '100%' }}
@@ -146,7 +148,7 @@ export function CustomerQuickFilterButton({ value, onChange }: CustomerQuickFilt
         />
       </div>
       <div>
-        <div style={{ fontSize: 12, marginBottom: 4, color: 'rgba(0,0,0,0.65)' }}>Sales phụ trách</div>
+        <div style={{ fontSize: 12, marginBottom: 4, color: themeText('rgba(0,0,0,0.65)') }}>Sales phụ trách</div>
         <Select
           allowClear
           showSearch={{ optionFilterProp: 'label' }}
@@ -161,7 +163,7 @@ export function CustomerQuickFilterButton({ value, onChange }: CustomerQuickFilt
         />
       </div>
       <div>
-        <div style={{ fontSize: 12, marginBottom: 4, color: 'rgba(0,0,0,0.65)' }}>Ngày nhập khách</div>
+        <div style={{ fontSize: 12, marginBottom: 4, color: themeText('rgba(0,0,0,0.65)') }}>Ngày nhập khách</div>
         <RangePicker
           style={{ width: '100%' }}
           format="DD/MM/YYYY"

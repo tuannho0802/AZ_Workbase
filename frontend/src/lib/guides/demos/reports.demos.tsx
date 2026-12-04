@@ -1,6 +1,7 @@
 'use client';
 
-import { Card, Col, Row, Statistic, Table, Tag, Typography } from 'antd';
+import { Card, Col, Row, Statistic, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { GuideDemo } from '../guide-demo.types';
 
 const { Text } = Typography;

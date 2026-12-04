@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Table, Tag, Typography, Space, Empty, Alert } from 'antd';
+import { Table, Typography, Space, Empty, Alert } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { ArrowRightOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { StatusTag } from '@/components/customers/StatusTag';

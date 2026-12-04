@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Card, Col, Collapse, Empty, Input, Modal, Popconfirm, Row, Space, Tag, Tooltip, Typography, Upload, theme } from 'antd';
+import { App, Button, Card, Col, Collapse, Empty, Input, Modal, Popconfirm, Row, Space, Tooltip, Typography, Upload, theme } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
     BankOutlined,
     CheckCircleFilled,

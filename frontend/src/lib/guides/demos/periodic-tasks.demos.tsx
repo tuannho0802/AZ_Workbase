@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Alert, Avatar, Badge, Calendar, Checkbox, Col, Collapse, ColorPicker, DatePicker, Divider, Form, Input, Progress, Row, Segmented, Select, Space, Table, Tag, Tooltip, Typography, Button } from 'antd';
+import { Alert, Avatar, Badge, Calendar, Checkbox, Col, Collapse, ColorPicker, DatePicker, Divider, Form, Input, Progress, Row, Segmented, Select, Space, Table, Tooltip, Typography, Button } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { CheckCircleFilled, CloseCircleFilled, DeleteOutlined, LockOutlined, MinusCircleFilled, PlusOutlined, UserOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';

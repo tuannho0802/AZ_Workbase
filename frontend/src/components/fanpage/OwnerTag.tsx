@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Tag } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { FanpageUserBrief } from '@/lib/api/fanpages.api';
 import { ownerTagColor } from '@/lib/utils/fanpageColors';
 

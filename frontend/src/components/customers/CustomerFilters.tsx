@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Row, Col, Input, Select, DatePicker, Space, Avatar, Tag } from 'antd';
+import { Row, Col, Input, Select, DatePicker, Space, Avatar } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { SearchOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useMediaSources } from '@/lib/hooks/useMediaSources';

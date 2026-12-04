@@ -2,7 +2,8 @@
 
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Space, App, Modal, Typography, Spin, Tag } from 'antd';
+import { Button, Space, App, Modal, Typography, Spin } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { UndoOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { usersApi, TrashedUser } from '@/lib/api/users.api';

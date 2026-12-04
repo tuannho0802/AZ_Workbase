@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Divider, InputNumber, Radio, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Divider, InputNumber, Radio, Space, Switch, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { PlayCircleOutlined, SaveOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';

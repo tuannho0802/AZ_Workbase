@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Select, Space, Tag } from 'antd';
+import { Button, Select, Space } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { SelectProps } from 'antd';
 import { ClearOutlined } from '@ant-design/icons';
 import type { UtmStatsUtmBrief } from '@/lib/api/utms.api';

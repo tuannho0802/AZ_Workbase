@@ -1,10 +1,12 @@
 'use client';
 
-import { Button, DatePicker, Space, Tag, Tooltip } from 'antd';
+import { Button, DatePicker, Space, Tooltip } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { LeftOutlined, RightOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { FanpageKpiDates } from '@/lib/api/fanpage-kpi.api';
 import { addDaysKpi, kpiDateBounds, stepKpiDate } from './kpi-format';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const FMT = 'YYYY-MM-DD';
 
@@ -76,7 +78,7 @@ export default function KpiDateFilter({
             );
           }}
           renderExtraFooter={() => (
-            <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>
+            <span style={{ fontSize: 12, color: themeText('rgba(0,0,0,0.45)') }}>
               Chấm xanh: đã chốt · chấm cam: tạm tính · chỉ chọn được từ {dayjs(bounds.min, FMT).format('DD/MM/YYYY')}
             </span>
           )}

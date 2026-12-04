@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { App, Avatar, Button, Modal, Popconfirm, Tag, Typography } from 'antd';
+import { App, Avatar, Button, Modal, Popconfirm, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CrownOutlined, DeleteOutlined, PlusOutlined, SwapOutlined, UserOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { usersApi } from '@/lib/api/users.api';

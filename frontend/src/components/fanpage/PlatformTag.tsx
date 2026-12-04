@@ -1,4 +1,4 @@
-import { Tag } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { FanpagePlatform } from '@/lib/api/fanpages.api';
 
 /** Tag nền tảng theo màu cấu hình; nền tảng đã khoá hiện mờ + hậu tố để người xem biết. */

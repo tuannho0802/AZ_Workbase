@@ -1,6 +1,7 @@
 'use client';
 
-import { Tag, Tooltip } from 'antd';
+import { Tooltip } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { PeriodicTask } from '@/lib/api/periodic-tasks.api';
 import { UserMiniCard } from '@/app/(dashboard)/attendance-device/UserMiniCard';
 import { useRoleColorMap } from '@/lib/hooks/useRoleColorMap';

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Empty, Segmented, Spin, Tag, Timeline, Typography } from 'antd';
+import { Button, Empty, Segmented, Spin, Timeline, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { RobotOutlined, UserOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { FanpageActivityItem } from '@/lib/api/fanpages.api';

@@ -1,10 +1,12 @@
 'use client';
 
 import React from 'react';
-import { Tag, Tooltip } from 'antd';
+import { Tooltip } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { ClockCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { PeriodicTask } from '@/lib/api/periodic-tasks.api';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 /**
  * Hiện log giờ ngay dưới "Ngày thực hiện":
@@ -39,7 +41,7 @@ export const TaskTimeLog: React.FC<{ task: PeriodicTask }> = ({ task }) => {
         </Tooltip>
       )}
       {created && (
-        <span style={{ fontSize: 11, color: 'rgba(0,0,0,0.45)' }} title={`Tạo lúc ${created.format('HH:mm DD/MM/YYYY')}`}>
+        <span style={{ fontSize: 11, color: themeText('rgba(0,0,0,0.45)') }} title={`Tạo lúc ${created.format('HH:mm DD/MM/YYYY')}`}>
           Tạo {created.format('HH:mm')}
         </span>
       )}

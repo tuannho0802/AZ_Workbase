@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Button, Select, Input, Typography, App, Space, Tag } from 'antd';
+import { Modal, Button, Select, Input, Typography, App, Space } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { UserAddOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useBulkUndoToast } from '@/lib/hooks/useBulkUndoToast';

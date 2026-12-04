@@ -1,4 +1,4 @@
-import { Tag } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { TeamOutlined } from '@ant-design/icons';
 import type { FanpageTeamChip } from '@/lib/api/fanpages.api';
 

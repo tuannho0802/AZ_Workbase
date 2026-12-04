@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Input, Checkbox, Tag, Empty, Spin, Typography, Button, Space } from 'antd';
+import { Modal, Input, Checkbox, Empty, Spin, Typography, Button, Space } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { LinkOutlined, SearchOutlined } from '@ant-design/icons';
 import { LinkGroup } from '@/lib/api/link-groups.api';
 

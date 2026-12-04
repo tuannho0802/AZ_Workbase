@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Button, Card, Empty, Progress, Segmented, Switch, Table, Tag, Tooltip, Typography } from 'antd';
+import { Button, Card, Empty, Progress, Segmented, Switch, Table, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import type { MarketingUserRow } from '@/lib/types/reports.types';
 import { filterUserRows, fmtCount, formatUsd, pct, rowRates, sumRows } from '@/lib/utils/marketingReport';

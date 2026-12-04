@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, App, Button, Card, Empty, InputNumber, Progress, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Card, Empty, InputNumber, Progress, Space, Table, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { LockOutlined, RobotOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';

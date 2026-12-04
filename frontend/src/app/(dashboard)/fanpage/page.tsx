@@ -2,7 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { App, Badge, Button, Card, Dropdown, Empty, Grid, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { App, Badge, Button, Card, Dropdown, Empty, Grid, Space, Table, Tabs, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { MenuProps } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { DeleteOutlined, DownloadOutlined, EditOutlined, EyeOutlined, InboxOutlined, LinkOutlined, MoreOutlined, PlusOutlined, SettingOutlined, TeamOutlined, UndoOutlined } from '@ant-design/icons';

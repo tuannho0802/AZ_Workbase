@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, App, Button, Card, Checkbox, Col, Empty, Input, Row, Space, Table, Tag, Typography, Upload, theme } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Col, Empty, Input, Row, Space, Table, Typography, Upload, theme } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CopyOutlined, DownloadOutlined, FileTextOutlined, ImportOutlined, UploadOutlined } from '@ant-design/icons';
 import type { CustomFont, UpdateUserPreferencesPayload } from '@/lib/api/user-preferences.api';
 import { SHARED_FONTS_QUERY_KEY, sharedFontsApi, type SharedFont } from '@/lib/api/shared-fonts.api';

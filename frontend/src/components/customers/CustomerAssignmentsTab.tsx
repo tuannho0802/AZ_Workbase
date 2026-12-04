@@ -6,7 +6,6 @@ import {
   Button,
   Space,
   Typography,
-  Tag,
   Popconfirm,
   App,
   Select,
@@ -14,6 +13,7 @@ import {
   Modal,
   Form,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
   ReloadOutlined,
   EditOutlined,

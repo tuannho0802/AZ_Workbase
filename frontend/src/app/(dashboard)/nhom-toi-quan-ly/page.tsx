@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Table, Tag, Typography, Space, Button, Empty } from 'antd';
+import { Table, Typography, Space, Button, Empty } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { LinkOutlined, TeamOutlined, CrownOutlined, UserOutlined } from '@ant-design/icons';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { MobileRecordList } from '@/components/common/MobileRecordList';

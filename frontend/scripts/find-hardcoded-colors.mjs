@@ -38,7 +38,9 @@ const PROP = {
 // Nền trắng bán trong suốt (rgba(255,255,255,a) với a ≥ 0.5) cũng là "nền sáng" ở chế độ Tối.
 const WHITE_RGBA = /rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*(0?\.[5-9]\d*|1(?:\.0+)?)\s*\)/g;
 // Mã hex đã đi qua hàm theo theme (lib/user-settings/themed-colors.ts) hoặc làm giá trị dự phòng trong var() -> không tính.
-const THEMED = /\b(?:themeBg|themeText|themeBorder)\(\s*['"`]#[0-9a-fA-F]{3,8}['"`]\s*\)|var\([^()]*\)/g;
+const THEMED = /\b(?:themeBg|themeText|themeBorder)\(\s*['"`](?:#[0-9a-fA-F]{3,8}|rgba?\([^()'"`]*\))['"`]\s*\)|var\([^()]*\)/g;
+// Chữ đen bán trong suốt rgba(0,0,0,a) với a ≥ 0.25 (kiểu chữ antd Sáng) - ở Tối thành chữ đen trên nền đen.
+const BLACK_RGBA = /rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*(0?\.(?:2[5-9]|[3-9])\d*|1(?:\.0+)?)\s*\)/g;
 
 /** Độ sáng tương đối (WCAG 2.x) của 1 mã hex #rgb / #rrggbb / #rrggbbaa. */
 export function luminance(hex) {
@@ -60,6 +62,7 @@ export function scanSource(text) {
         const value = m[1].replace(THEMED, '');
         for (const h of value.matchAll(HEX)) if (hit[k](luminance(h[0]))) out[k]++;
         if (k === 'lightBg') out[k] += (value.match(WHITE_RGBA) || []).length;
+        if (k === 'darkText') out[k] += (value.match(BLACK_RGBA) || []).length;
       }
     }
   }

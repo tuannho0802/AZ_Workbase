@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Select, DatePicker, Space, Tag, Button, Modal, App, Typography, Avatar } from 'antd';
+import { Select, DatePicker, Space, Button, Modal, App, Typography, Avatar } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { WeeklyLazySection } from '@/components/common/WeeklyLazySection';
 import { zkDeviceApi } from '@/lib/api/zk-device.api';
 import { ReloadOutlined, DeleteOutlined, FileExcelOutlined, UserOutlined } from '@ant-design/icons';

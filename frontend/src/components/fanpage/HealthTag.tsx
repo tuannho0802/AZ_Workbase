@@ -1,6 +1,7 @@
 'use client';
 
-import { Tag, Tooltip } from 'antd';
+import { Tooltip } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { FanpageHealthBrief } from '@/lib/api/fanpages.api';
 
 interface Props {

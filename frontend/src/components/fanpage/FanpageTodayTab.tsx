@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Card, Collapse, Empty, Result, Skeleton, Space, Tag, Typography } from 'antd';
+import { Button, Card, Collapse, Empty, Result, Skeleton, Space, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { LinkOutlined } from '@ant-design/icons';
 import type { FanpageTodayItem } from '@/lib/api/fanpages.api';
 import { useFanpageToday } from '@/lib/hooks/useFanpages';

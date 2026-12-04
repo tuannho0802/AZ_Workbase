@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { luminance, scanProject, scanSource } from '../../../scripts/find-hardcoded-colors.mjs';
 import { HEX_TO_TOKEN, tokenForHex } from './theme-tokens';
+import { themeText } from './themed-colors';
 
 /** GĐ B đã đưa cả 3 nhóm về 0 (2026-12-03) - từ giờ màu mới trong style phải dùng themeBg/themeText/themeBorder hoặc token. */
 const BASELINE = { lightBg: 0, darkText: 0, lightBorder: 0 };
@@ -54,8 +55,18 @@ describe('scanSource', () => {
 });
 
 describe('theme-tokens', () => {
-  it('mọi khoá là mã hex chữ thường hợp lệ', () => {
-    for (const k of Object.keys(HEX_TO_TOKEN)) expect(k).toMatch(/^#[0-9a-f]{3}([0-9a-f]{3})?$/);
+  it('mọi khoá là mã hex chữ thường hợp lệ, hoặc chữ đen bán trong suốt rgba(0,0,0,a) viết liền', () => {
+    for (const k of Object.keys(HEX_TO_TOKEN)) expect(k).toMatch(/^(#[0-9a-f]{3}([0-9a-f]{3})?|rgba\(0,0,0,0\.\d+\))$/);
+  });
+  it('chữ đen bán trong suốt -> token chữ (không phân biệt khoảng trắng); themeText đổi sang biến theo theme', () => {
+    expect(tokenForHex('rgba(0, 0, 0, 0.45)')).toBe('colorTextTertiary');
+    expect(tokenForHex('rgba(0,0,0,0.88)')).toBe('colorText');
+    expect(themeText('rgba(0,0,0,0.65)')).toBe('var(--az-c-text-secondary, rgba(0,0,0,0.65))');
+  });
+  it('script quét bắt chữ đen bán trong suốt chưa qua themeText', () => {
+    expect(scanSource("<span style={{ color: 'rgba(0,0,0,0.45)' }}>")).toMatchObject({ darkText: 1 });
+    expect(scanSource("<span style={{ color: themeText('rgba(0,0,0,0.45)') }}>")).toMatchObject({ darkText: 0 });
+    expect(scanSource("<span style={{ color: 'rgba(0,0,0,0.1)' }}>")).toMatchObject({ darkText: 0 });
   });
   it('tra không phân biệt hoa thường', () => {
     expect(tokenForHex('#FAFAFA')).toBe('colorFillQuaternary');

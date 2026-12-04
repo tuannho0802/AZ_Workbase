@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Table, Button, Tag, Space, Modal, App, Alert, Popconfirm, DatePicker, Radio } from 'antd';
+import { Table, Button, Space, Modal, App, Alert, Popconfirm, DatePicker, Radio } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { MobileRecordList } from '@/components/common/MobileRecordList';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { LinkOutlined, DisconnectOutlined, SyncOutlined } from '@ant-design/icons';

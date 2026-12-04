@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, Tag, Space, Modal, Form, Input, Select, App, Typography } from 'antd';
+import { Button, Space, Modal, Form, Input, Select, App, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useDepartments } from '@/lib/hooks/useDepartments';

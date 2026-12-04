@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Alert, Button, Card, Col, DatePicker, Progress, Row, Segmented, Select, Space, Statistic, Switch, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, DatePicker, Progress, Row, Segmented, Select, Space, Statistic, Switch, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { BarChartOutlined, FlagFilled, UnorderedListOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';

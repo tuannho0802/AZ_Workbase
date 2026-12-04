@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { App, Button, DatePicker, Empty, Modal, Progress, Select, Space, Table, Tag, Typography } from 'antd';
+import { App, Button, DatePicker, Empty, Modal, Progress, Select, Space, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CheckCircleFilled, MinusCircleOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';

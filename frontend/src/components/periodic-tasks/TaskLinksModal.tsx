@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import { clampRange, getThisWeekRange, formatPeriodRange, DateRangeTuple } from '@/lib/utils/periodicTaskRange';
-import { Modal, Typography, Divider, Progress, Select, Button, App, Popconfirm, Tag, Space } from 'antd';
+import { Modal, Typography, Divider, Progress, Select, Button, App, Popconfirm, Space } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useRoleColorMap } from '@/lib/hooks/useRoleColorMap';

@@ -4,9 +4,24 @@ import { passwordPolicyRules, PASSWORD_POLICY_HINT } from '@/lib/utils/password-
 import { PasswordExpiryField } from '@/components/users/PasswordExpiryField';
 import { useState, useEffect } from 'react';
 import {
-  Table, Card, Button, Space, Tag, App, Modal, Form,
-  Input, Select, Switch, Spin, Typography, Divider, Pagination, Tabs, Badge
+  Table,
+  Card,
+  Button,
+  Space,
+  App,
+  Modal,
+  Form,
+  Input,
+  Select,
+  Switch,
+  Spin,
+  Typography,
+  Divider,
+  Pagination,
+  Tabs,
+  Badge,
 } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
   UserAddOutlined, EditOutlined, KeyOutlined,
   ReloadOutlined, MailOutlined, TeamOutlined, DeleteOutlined, CrownOutlined,

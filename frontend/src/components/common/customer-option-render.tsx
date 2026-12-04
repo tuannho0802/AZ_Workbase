@@ -1,7 +1,9 @@
-import { Space, Tag } from 'antd';
+import { Space } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { Customer } from '@/lib/types/customer.types';
 import { CustomerStatus } from '@/lib/api/customer-statuses.api';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 /**
  * customerPhoneDisplay - tránh hiện chữ "null"/"undefined" ra UI khi Customer
@@ -49,7 +51,7 @@ export function renderCustomerOption(
   return (
     <Space size={4} align="center">
       <span style={{ fontSize: 13 }}>{c.name}</span>
-      <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>- {customerPhoneDisplay(c.phone)}</span>
+      <span style={{ fontSize: 12, color: themeText('rgba(0,0,0,0.45)') }}>- {customerPhoneDisplay(c.phone)}</span>
       {c.salesUser && (
         <Tag color="blue" style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px', margin: 0 }}>
           PTC: {c.salesUser.name}

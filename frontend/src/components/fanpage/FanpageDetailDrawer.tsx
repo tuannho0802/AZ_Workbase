@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, Button, Descriptions, Drawer, Result, Spin, Tabs, Tag } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Result, Spin, Tabs } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { EditOutlined, LinkOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { Fanpage } from '@/lib/api/fanpages.api';

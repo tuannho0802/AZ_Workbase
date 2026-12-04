@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
-import { App, Spin, Empty, Switch, Tag, Typography, Avatar } from 'antd';
+import { App, Spin, Empty, Switch, Typography, Avatar } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { LinkOutlined, CheckCircleFilled } from '@ant-design/icons';
 import { customerGroupMembershipsApi, GroupMembershipRow } from '@/lib/api/link-groups.api';
 import { SimpleList } from '@/components/common/SimpleList';

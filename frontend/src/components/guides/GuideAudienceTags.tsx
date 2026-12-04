@@ -1,7 +1,8 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Tag, Tooltip } from 'antd';
+import { Tooltip } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { ApartmentOutlined, IdcardOutlined, KeyOutlined, SafetyCertificateOutlined, StopOutlined } from '@ant-design/icons';
 
 export interface AudienceItem {

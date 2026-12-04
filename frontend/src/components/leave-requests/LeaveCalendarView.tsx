@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Badge, Calendar, Checkbox, Col, Empty, Modal, Row, Select, Spin, Tag, Tooltip, Typography } from 'antd';
+import { Badge, Calendar, Checkbox, Col, Empty, Modal, Row, Select, Spin, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import dayjs, { Dayjs } from 'dayjs';
 import type { LeaveCalendarItem } from '@/lib/api/leave-requests.api';
 import { useLeaveCalendar, LeaveCalendarMode } from '@/lib/hooks/useLeaveCalendar';

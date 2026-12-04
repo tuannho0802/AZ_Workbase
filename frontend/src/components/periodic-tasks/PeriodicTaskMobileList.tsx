@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Tag, Tooltip, Typography, theme } from 'antd';
+import { Tooltip, Typography, theme } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CalendarOutlined, ClockCircleOutlined, LinkOutlined, LockOutlined, EditOutlined, MessageOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { PeriodicTask, UpdatePeriodicTaskPayload } from '@/lib/api/periodic-tasks.api';

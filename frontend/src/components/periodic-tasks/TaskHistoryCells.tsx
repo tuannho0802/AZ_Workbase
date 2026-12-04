@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Avatar, Space, Tag, Tooltip, Typography } from 'antd';
+import { Avatar, Space, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { ExportOutlined, UserOutlined } from '@ant-design/icons';
 import { useRoleColorMap } from '@/lib/hooks/useRoleColorMap';
 import { periodicTaskFocusHref, type PeriodicTaskAuditLogGlobal } from '@/lib/types/periodic-task-audit.types';

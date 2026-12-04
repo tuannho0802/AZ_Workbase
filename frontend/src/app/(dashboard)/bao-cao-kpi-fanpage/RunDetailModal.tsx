@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Descriptions, Empty, Modal, Skeleton, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, Descriptions, Empty, Modal, Skeleton, Space, Table, Tabs, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { fanpageKpiApi, type BotRun, type RunBotPage, type RunIngestPage, type RunPageSnapshot } from '@/lib/api/fanpage-kpi.api';
 import { botRunTypeLabel, dmy, fmtNum, sourceLabel, vnClock } from './kpi-format';

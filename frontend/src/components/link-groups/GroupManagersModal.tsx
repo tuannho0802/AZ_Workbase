@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Modal, Avatar, Tag, Button, Typography, App, Popconfirm, Divider } from 'antd';
+import { Modal, Avatar, Button, Typography, App, Popconfirm, Divider } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { UserOutlined, DeleteOutlined, PlusOutlined, CrownOutlined, EditOutlined } from '@ant-design/icons';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import {

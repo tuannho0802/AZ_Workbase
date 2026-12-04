@@ -1,6 +1,7 @@
 'use client';
 
-import { Avatar, Button, Input, Progress, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Avatar, Button, Input, Progress, Select, Space, Table, Tabs, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import type { GuideDemo } from '../guide-demo.types';

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Select, Tag, Space, Typography, Alert, Empty, Spin, Button } from 'antd';
+import { Select, Space, Typography, Alert, Empty, Spin, Button } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CopyOutlined, IdcardOutlined, UndoOutlined } from '@ant-design/icons';
 import { App } from 'antd';
 import { usePositions } from '@/lib/hooks/usePositions';

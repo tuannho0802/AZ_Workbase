@@ -23,7 +23,7 @@ export const cssVarName = (t: ColorTokenName) => `--az-c-${t.replace(/^color/, '
 
 /** Các token được xuất thành biến CSS (mọi token có trong bảng quy đổi + vài token hay dùng). */
 export const EXPORTED_TOKENS: readonly ColorTokenName[] = Array.from(
-  new Set<ColorTokenName>([...(Object.values(HEX_TO_TOKEN) as ColorTokenName[]), 'colorBgContainer', 'colorBgElevated', 'colorBgLayout']),
+  new Set<ColorTokenName>([...(Object.values(HEX_TO_TOKEN) as ColorTokenName[]), 'colorBgContainer', 'colorBgElevated', 'colorBgLayout', 'colorText', 'colorTextQuaternary']),
 );
 
 /** Tỷ lệ giữ sắc màu nền nhấn / chữ có màu theo chế độ. */

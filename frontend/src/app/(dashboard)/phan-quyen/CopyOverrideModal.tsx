@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, Modal, Select, Space, Tag, Typography } from 'antd';
+import { Alert, Modal, Select, Space, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { useDepartmentOverrides, usePositionOverrides, useRoles } from '@/lib/hooks/useRoles';
 import { RoleWithPermissions, RolePermissionEntry } from '@/lib/types/roles.types';
 import { resolveEntityColor } from '@/lib/utils/entityColor';

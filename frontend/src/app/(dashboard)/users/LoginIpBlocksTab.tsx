@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Space, Tag } from 'antd';
+import { Alert, App, Button, Space } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { LockOutlined, ReloadOutlined, SafetyOutlined, StopOutlined, UnlockOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { securityApi, type IpBlockItem } from '@/lib/api/security.api';

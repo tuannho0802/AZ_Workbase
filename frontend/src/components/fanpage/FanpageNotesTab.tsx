@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { App, Button, Card, Collapse, Empty, Form, Input, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
+import { App, Button, Card, Collapse, Empty, Form, Input, Popconfirm, Space, Spin, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { DeleteOutlined, EditOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { FanpageFlags } from '@/lib/api/fanpages.api';

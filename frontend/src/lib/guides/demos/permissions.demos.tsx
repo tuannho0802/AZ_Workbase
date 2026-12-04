@@ -1,6 +1,7 @@
 'use client';
 
-import { Alert, Button, Checkbox, Segmented, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Checkbox, Segmented, Space, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { LockOutlined, SaveOutlined } from '@ant-design/icons';
 import type { GuideDemo } from '../guide-demo.types';

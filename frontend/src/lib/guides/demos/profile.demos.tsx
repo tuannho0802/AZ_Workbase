@@ -1,6 +1,7 @@
 'use client';
 
-import { Avatar, Button, Descriptions, Form, Input, Space, Table, Tag, Typography } from 'antd';
+import { Avatar, Button, Descriptions, Form, Input, Space, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CrownOutlined, EditOutlined, LockOutlined, SaveOutlined, TeamOutlined, UserOutlined } from '@ant-design/icons';
 import type { GuideDemo } from '../guide-demo.types';
 

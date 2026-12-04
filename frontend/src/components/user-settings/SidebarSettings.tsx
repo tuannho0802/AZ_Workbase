@@ -17,7 +17,8 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Alert, Button, Card, Col, ConfigProvider, Dropdown, Empty, Input, Menu, Popconfirm, Row, Segmented, Space, Switch, Tag, Tooltip, Typography, theme } from 'antd';
+import { Alert, Button, Card, Col, ConfigProvider, Dropdown, Empty, Input, Menu, Popconfirm, Row, Segmented, Space, Switch, Tooltip, Typography, theme } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import {
     AppstoreOutlined,
     ArrowDownOutlined,

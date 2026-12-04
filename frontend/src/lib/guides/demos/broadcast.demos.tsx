@@ -1,6 +1,7 @@
 'use client';
 
-import { Alert, Button, Input, Radio, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Input, Radio, Select, Space, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { GuideDemo } from '../guide-demo.types';
 
 const { TextArea } = Input;

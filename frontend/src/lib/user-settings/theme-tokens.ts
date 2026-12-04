@@ -69,6 +69,14 @@ export const HEX_TO_TOKEN: Readonly<Record<string, ColorTokenName>> = {
   '#94a3b8': 'colorTextTertiary',
   '#999': 'colorTextTertiary',
   '#bfbfbf': 'colorTextQuaternary',
+  // Chữ đen bán trong suốt (kiểu chữ mặc định của antd Sáng) - ở Tối thành chữ đen trên nền đen nếu để nguyên.
+  'rgba(0,0,0,0.88)': 'colorText',
+  'rgba(0,0,0,0.85)': 'colorText',
+  'rgba(0,0,0,0.75)': 'colorText',
+  'rgba(0,0,0,0.65)': 'colorTextSecondary',
+  'rgba(0,0,0,0.6)': 'colorTextSecondary',
+  'rgba(0,0,0,0.45)': 'colorTextTertiary',
+  'rgba(0,0,0,0.25)': 'colorTextQuaternary',
   '#cbd5e1': 'colorTextQuaternary',
   // Nền nhấn nhạt theo ý nghĩa
   '#e6f4ff': 'colorPrimaryBg',
@@ -85,7 +93,7 @@ export const HEX_TO_TOKEN: Readonly<Record<string, ColorTokenName>> = {
 
 /** Token tương ứng 1 mã hex (không phân biệt hoa thường), `undefined` nếu chưa có trong bảng. */
 export function tokenForHex(hex: string): ColorTokenName | undefined {
-  return HEX_TO_TOKEN[hex.trim().toLowerCase()];
+  return HEX_TO_TOKEN[hex.trim().toLowerCase().replace(/\s+/g, '')];
 }
 
 /** Lấy giá trị màu theo token hiện tại cho 1 mã hex cũ; mã chưa có trong bảng -> trả lại nguyên mã. */

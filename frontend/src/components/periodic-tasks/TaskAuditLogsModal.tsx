@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Modal, Typography, Tag, Avatar, Collapse, Empty, Spin, Pagination, Space } from 'antd';
+import { Modal, Typography, Avatar, Collapse, Empty, Spin, Pagination, Space } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { UserOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { usePeriodicTaskAuditLogs } from '@/lib/hooks/usePeriodicTaskAuditLogs';

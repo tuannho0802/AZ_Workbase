@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { App, Divider, Empty, Pagination, Select, Spin, Tag, Tooltip, Typography } from 'antd';
+import { App, Divider, Empty, Pagination, Select, Spin, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { useQueryClient } from '@tanstack/react-query';
 import { useGuardedUpdatePeriodicTask } from '@/lib/hooks/useGuardedUpdatePeriodicTask';
 import { usePeriodicTaskStatuses } from '@/lib/hooks/usePeriodicTaskStatuses';

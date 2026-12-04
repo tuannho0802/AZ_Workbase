@@ -10,6 +10,7 @@ import {
     getThisMonthRange,
     MAX_TASK_RANGE_DAYS,
 } from '@/lib/utils/periodicTaskRange';
+import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { RangePicker } = DatePicker;
 
@@ -70,7 +71,7 @@ export function TaskPeriodFilterButton({ value, onChange, label = 'Công việc 
                 ))}
             </Space.Compact>
             <div>
-                <div style={{ fontSize: 12, marginBottom: 4, color: 'rgba(0,0,0,0.65)' }}>
+                <div style={{ fontSize: 12, marginBottom: 4, color: themeText('rgba(0,0,0,0.65)') }}>
                     Khoảng Ngày kỳ (tối đa {MAX_TASK_RANGE_DAYS} ngày)
                 </div>
                 <RangePicker

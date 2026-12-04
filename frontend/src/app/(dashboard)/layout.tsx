@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { Layout, Menu, Avatar, Dropdown, Button, Tag, Drawer, ConfigProvider, theme } from 'antd';
+import { Layout, Menu, Avatar, Dropdown, Button, Drawer, ConfigProvider, theme } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { MenuProps } from 'antd';
 import {
   LogoutOutlined,

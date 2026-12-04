@@ -1,6 +1,7 @@
 'use client';
 
-import { App, Button, ColorPicker, Form, Input, Modal, Space, Switch, Table, Tag, Typography } from 'antd';
+import { App, Button, ColorPicker, Form, Input, Modal, Space, Switch, Table, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { PlusOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import type { Color } from 'antd/es/color-picker';

@@ -1,6 +1,7 @@
 'use client';
 
-import { Space, Tag, Tooltip } from 'antd';
+import { Space, Tooltip } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 
 /**
  * Ô "trình bày thuần" của bảng Khách hàng (Sales Chính+Phụ / Marketing / Đã joined nhóm).
