@@ -1,3 +1,4 @@
+import { buildUpdatedAuditDiff } from './helpers/audit-diff.util';
 import {
   Injectable,
   NotFoundException,
@@ -1072,12 +1073,21 @@ export class PeriodicTasksService {
       department: newDepartment,
     });
 
-    // Phase 7 (PLAN mục 2.6): action `updated` chung cho MỌI lần PATCH, cộng
+    // [Cũ - trước khi gộp log] Phase 7 (PLAN mục 2.6): action `updated` chung cho MỌI lần PATCH, cộng
     // thêm 2 action CHUYÊN BIỆT `status_changed`/`primary_assignee_changed`
     // nếu đúng field đó thật sự đổi giá trị (1 lần PATCH có thể ghi nhiều
     // dòng audit nếu đổi cùng lúc nhiều field quan trọng - đúng ý PLAN liệt
     // kê đây là các action TÁCH BIỆT nhau, không phải biến thể của nhau).
-    this.auditService.logActionAsync(saved.id, user.id, PeriodicTaskAuditAction.UPDATED, before, after);
+    // GỘP LOG (chống trùng + phình DB - xem `audit-diff.util.ts`): dòng `updated` chỉ ghi các trường THẬT SỰ đổi mà
+    // chưa có dòng chuyên biệt riêng (`status_changed` / `primary_assignee_changed` bên dưới). Chỉ đổi trạng thái ->
+    // CHỈ 1 dòng "Đổi trạng thái" thay vì 2 dòng giống hệt nhau. Không đổi gì -> không ghi.
+    const coveredKeys: string[] = [];
+    if (dto.statusId !== undefined && beforeStatusId !== saved.statusId) coveredKeys.push('status');
+    if (dto.primaryAssigneeId !== undefined && beforePrimaryAssigneeId !== saved.primaryAssigneeId) coveredKeys.push('primaryAssignee');
+    const updatedDiff = buildUpdatedAuditDiff(before, after, coveredKeys);
+    if (updatedDiff) {
+      this.auditService.logActionAsync(saved.id, user.id, PeriodicTaskAuditAction.UPDATED, updatedDiff.oldData, updatedDiff.newData);
+    }
     if (dto.statusId !== undefined && beforeStatusId !== saved.statusId) {
       this.auditService.logActionAsync(
         saved.id,

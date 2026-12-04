@@ -183,6 +183,9 @@ export class PeriodicTaskAuditService {
       .select(['log.id', 'log.taskId', 'log.userId', 'log.action', 'log.ipAddress', 'log.userAgent', 'log.createdAt'])
       .innerJoin('log.task', 'task')
       .addSelect(['task.id', 'task.title', 'task.deletedAt'])
+      // Cột "Người phụ trách" (người phụ trách CHÍNH hiện tại của Task) - khác với "Người thực hiện" (người bấm action).
+      .leftJoin('task.primaryAssignee', 'taskAssignee')
+      .addSelect(['taskAssignee.id', 'taskAssignee.name', 'taskAssignee.role'])
       // [AGENT] OLD CODE (Plan CPU 14B-4): .leftJoinAndSelect('log.user', 'user') (User đầy đủ)
       .leftJoin('log.user', 'user')
       .addSelect(['user.id', 'user.name', 'user.role'])
@@ -208,7 +211,7 @@ export class PeriodicTaskAuditService {
       qb.andWhere('log.createdAt < :toDate', { toDate: end.toISOString() });
     }
     if (search) {
-      qb.andWhere('(task.title LIKE :search OR user.name LIKE :search)', { search: `%${search}%` });
+      qb.andWhere('(task.title LIKE :search OR user.name LIKE :search OR taskAssignee.name LIKE :search)', { search: `%${search}%` });
     }
 
     // ⚠️ WEEK-MODE (FE gom Collapse theo tuần): phân trang theo N TUẦN thay vì N

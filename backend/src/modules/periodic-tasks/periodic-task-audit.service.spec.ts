@@ -271,7 +271,7 @@ describe('PeriodicTaskAuditService', () => {
       expect(qb.andWhere).toHaveBeenCalledWith('log.action = :action', { action: PeriodicTaskAuditAction.UPDATED });
       expect(qb.andWhere).toHaveBeenCalledWith('log.createdAt >= :fromDate', { fromDate: '2026-09-01T00:00:00.000Z' });
       expect(qb.andWhere).toHaveBeenCalledWith(
-        '(task.title LIKE :search OR user.name LIKE :search)',
+        '(task.title LIKE :search OR user.name LIKE :search OR taskAssignee.name LIKE :search)',
         { search: '%Nguyen%' },
       );
     });

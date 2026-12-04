@@ -670,6 +670,24 @@ describe('PeriodicTasksService', () => {
         { status: null },
         { status: expect.objectContaining({ id: 2 }) },
       );
+      // GỘP LOG: chỉ đổi trạng thái -> CHỈ 1 dòng "Đổi trạng thái", không ghi thêm dòng "Cập nhật" trùng nội dung.
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalledWith(1, 9, PeriodicTaskAuditAction.UPDATED, expect.anything(), expect.anything());
+    });
+
+    it('GỘP LOG: đổi trạng thái + tiêu đề -> "Cập nhật" chỉ còn tiêu đề (không lặp trạng thái); PATCH không đổi gì -> không ghi', async () => {
+      const task: any = { id: 1, statusId: 1, title: 'Cũ', periodStartDate: '2026-09-14', periodEndDate: '2026-09-14' };
+      mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder({ getOne: task }));
+      mockTaskRepo.save.mockImplementation((t) => Promise.resolve(t));
+      mockStatusRepo.findOne.mockResolvedValue({ id: 2 });
+      mockAuditService.logActionAsync.mockClear();
+      await service.update(1, { statusId: 2, title: 'Mới' }, { id: 9, role: Role.ADMIN }, 'all');
+      expect(mockAuditService.logActionAsync).toHaveBeenCalledWith(1, 9, PeriodicTaskAuditAction.UPDATED, { title: 'Cũ' }, { title: 'Mới' });
+
+      const same: any = { id: 1, title: 'Giữ nguyên', periodStartDate: '2026-09-14', periodEndDate: '2026-09-14' };
+      mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder({ getOne: same }));
+      mockAuditService.logActionAsync.mockClear();
+      await service.update(1, { title: 'Giữ nguyên' }, { id: 9, role: Role.ADMIN }, 'all');
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
     });
 
     describe('completed_at (mốc hoàn thành khi đổi status)', () => {

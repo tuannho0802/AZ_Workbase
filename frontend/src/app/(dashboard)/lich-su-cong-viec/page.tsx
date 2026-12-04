@@ -5,10 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import { REFERENCE_DATA_STALE_MS } from '@/lib/query-stale';
 import {
   Card, Tag, Button, Space, Row, Col, Typography,
-  Input, Select, DatePicker, App, Badge, Avatar,
+  Input, Select, DatePicker, App, Badge,
 } from 'antd';
 import {
-  SearchOutlined, ReloadOutlined, UserOutlined, HistoryOutlined,
+  SearchOutlined, ReloadOutlined, HistoryOutlined,
   DeleteOutlined, ClearOutlined, ExclamationCircleOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
@@ -23,26 +23,18 @@ import {
 import { PERIODIC_TASK_FIELD_LABELS } from '@/components/periodic-tasks/TaskAuditLogsModal';
 import { LazyAuditDiff } from '@/components/audit/LazyAuditDiff';
 import { WeeklyLazySection, type WeekBucketDto } from '@/components/common/WeeklyLazySection';
+import { PersonCell, TaskLink } from '@/components/periodic-tasks/TaskHistoryCells';
 import dayjs from 'dayjs';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { RetentionSettingsPanel } from '@/components/system/RetentionSettingsPanel';
-import { useRoleColorMap } from '@/lib/hooks/useRoleColorMap';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { CleanupRangesModal } from '@/components/audit/CleanupRangesModal';
 
 const { Text, Title } = Typography;
 const { RangePicker } = DatePicker;
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: 'Admin',
-  manager: 'Manager',
-  assistant: 'Assistant',
-  employee: 'Employee',
-};
-
 const TaskHistoryMobileCard = ({ record }: { record: PeriodicTaskAuditLogGlobal }) => {
   const meta = PERIODIC_TASK_AUDIT_ACTION_META[record.action];
-  const { getRoleColor } = useRoleColorMap();
   const [showDiff, setShowDiff] = useState(false);
 
   return (
@@ -55,19 +47,19 @@ const TaskHistoryMobileCard = ({ record }: { record: PeriodicTaskAuditLogGlobal 
       </div>
 
       <div style={{ marginBottom: 6 }}>
-        <Text strong style={{ fontSize: 13, color: '#1890ff' }}>{record.task.title}</Text>
-        {record.task.deletedAt && <Tag color="error" style={{ fontSize: 10, marginLeft: 6 }}>Task đã xoá</Tag>}
+        <TaskLink task={record.task} />
       </div>
 
-      <Space>
-        <Avatar size={18} icon={<UserOutlined />} style={{ backgroundColor: '#1890ff' }} />
-        <Text style={{ fontSize: 12 }}>{record.user?.name ?? `User #${record.userId}`}</Text>
-        {record.user?.role && (
-          <Tag color={getRoleColor(record.user.role)} style={{ fontSize: 9, margin: 0 }}>
-            {ROLE_LABELS[record.user.role] || record.user.role}
-          </Tag>
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 8px', alignItems: 'center' }}>
+        <Text type="secondary" style={{ fontSize: 11 }}>Thực hiện</Text>
+        {record.user ? (
+          <PersonCell compact person={record.user} hint={record.task.primaryAssignee?.id === record.userId ? 'Người phụ trách' : undefined} />
+        ) : (
+          <Text style={{ fontSize: 12 }}>{`User #${record.userId}`}</Text>
         )}
-      </Space>
+        <Text type="secondary" style={{ fontSize: 11 }}>Phụ trách</Text>
+        <PersonCell compact person={record.task.primaryAssignee} />
+      </div>
 
       <div style={{ marginTop: 8 }}>
         <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setShowDiff((v) => !v)}>
@@ -120,7 +112,6 @@ export default function TaskHistoryPage() {
   const { user } = useAuthStore();
   const router = useRouter();
   const { message, modal } = App.useApp();
-  const { getRoleColor } = useRoleColorMap();
   // Bulk-xoá/dọn dẹp log CHỈ cho scope 'all' (BE cũng chặn) - scope 'own' chỉ để xoá Task của mình.
   const canManage = can('periodic_tasks.delete') && scope('periodic_tasks.delete') === 'all';
   const [cleanupOpen, setCleanupOpen] = useState(false);
@@ -335,32 +326,26 @@ export default function TaskHistoryPage() {
       title: 'Công việc',
       key: 'task',
       width: 240,
-      render: (_, record) => (
-        <Space size={4}>
-          <Text style={{ fontSize: 13, fontWeight: 500, color: '#1890ff' }}>{record.task.title}</Text>
-          {record.task.deletedAt && <Tag color="error" style={{ fontSize: 10 }}>Đã xoá</Tag>}
-        </Space>
-      ),
+      // Bấm tên -> mở đúng Task ở trang Công việc định kỳ (tự lọc đúng kỳ, tô sáng, mở chi tiết).
+      render: (_, record) => <TaskLink task={record.task} />,
+    },
+    {
+      title: 'Người phụ trách',
+      key: 'assignee',
+      width: 190,
+      render: (_, record) => <PersonCell person={record.task.primaryAssignee} />,
     },
     {
       title: 'Người thực hiện',
       key: 'user',
-      width: 200,
-      render: (_, record) => {
-        const u = record.user;
-        if (!u) return <Text type="secondary">—</Text>;
-        return (
-          <Space>
-            <Avatar size={28} icon={<UserOutlined />} style={{ backgroundColor: '#1890ff' }} />
-            <Space orientation="vertical" size={0}>
-              <Text strong style={{ fontSize: 13 }}>{u.name}</Text>
-              <Tag color={getRoleColor(u.role)} style={{ fontSize: 10, margin: 0 }}>
-                {ROLE_LABELS[u.role] || u.role}
-              </Tag>
-            </Space>
-          </Space>
-        );
-      },
+      width: 210,
+      render: (_, record) => (
+        <PersonCell
+          person={record.user}
+          // Người bấm action cũng chính là người phụ trách -> nhãn nhỏ để phân biệt nhanh với người khác sửa hộ.
+          hint={record.user && record.task.primaryAssignee?.id === record.userId ? 'Chính người phụ trách' : undefined}
+        />
+      ),
     },
     {
       title: 'Hành động',

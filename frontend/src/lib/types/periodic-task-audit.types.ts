@@ -46,7 +46,12 @@ export interface PeriodicTaskAuditLogTaskRef {
   id: number;
   title: string;
   deletedAt: string | null;
+  /** Người phụ trách CHÍNH hiện tại của Task (cột "Người phụ trách") - khác người thực hiện action (`log.user`). */
+  primaryAssignee?: { id: number; name: string; role: string } | null;
 }
+
+/** Link mở đúng Task ở trang Công việc định kỳ (tự lọc đúng kỳ, tô sáng + mở chi tiết - cơ chế `?focus=`). */
+export const periodicTaskFocusHref = (taskId: number) => `/cong-viec-dinh-ky?focus=${taskId}`;
 
 export interface PeriodicTaskAuditLogGlobal extends PeriodicTaskAuditLog {
   task: PeriodicTaskAuditLogTaskRef;
