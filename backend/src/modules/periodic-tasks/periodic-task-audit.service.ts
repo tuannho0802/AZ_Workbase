@@ -42,6 +42,9 @@ export const PeriodicTaskAuditAction = {
   RESTORED: 'restored',
   CHECKLIST_ITEM_ADDED: 'checklist_item_added',
   CHECKLIST_ITEM_UPDATED: 'checklist_item_updated',
+  /** Tick / bỏ tick 1 checklist item (tách khỏi "Sửa checklist item" - sửa = chỉ khi đổi NỘI DUNG). */
+  CHECKLIST_ITEM_CHECKED: 'checklist_item_checked',
+  CHECKLIST_ITEM_UNCHECKED: 'checklist_item_unchecked',
   CHECKLIST_ITEM_REMOVED: 'checklist_item_removed',
   FEEDBACK_ADDED: 'feedback_added',
   FEEDBACK_UPDATED: 'feedback_updated',

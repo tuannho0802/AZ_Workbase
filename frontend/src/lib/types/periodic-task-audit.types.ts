@@ -122,6 +122,9 @@ export const PERIODIC_TASK_AUDIT_ACTION_META: Record<string, { label: string; co
   restored: { label: 'Khôi phục', color: 'green' },
   checklist_item_added: { label: 'Thêm Checklist item', color: 'cyan' },
   checklist_item_updated: { label: 'Sửa Checklist item', color: 'blue' },
+  // Tick / bỏ tick tách riêng khỏi "Sửa" (sửa = chỉ khi đổi nội dung).
+  checklist_item_checked: { label: 'Tick Checklist', color: 'green' },
+  checklist_item_unchecked: { label: 'Bỏ tick Checklist', color: 'gold' },
   checklist_item_removed: { label: 'Xoá Checklist item', color: 'orange' },
   checklist_items_reordered: { label: 'Sắp xếp lại Checklist', color: 'default' },
   checklist_items_synced: { label: 'Tick/Bỏ tick hàng loạt Checklist (theo đổi trạng thái)', color: 'geekblue' },

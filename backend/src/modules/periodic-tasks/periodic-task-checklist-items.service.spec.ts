@@ -368,13 +368,52 @@ describe('PeriodicTaskChecklistItemsService', () => {
       // [PERF] chỉ UPDATE cột đổi, không save() (tránh SELECT thừa)
       expect(mockChecklistRepo.update).toHaveBeenCalledWith({ id: 5, taskId }, { content: 'Mới', isDone: true });
       expect(mockChecklistRepo.save).not.toHaveBeenCalled();
+      // Đổi cả nội dung + tick trong 1 lần -> 2 dòng log, mỗi dòng đúng 1 hành động.
       expect(mockAuditService.logActionAsync).toHaveBeenCalledWith(
         taskId,
         employeeUser.id,
         PeriodicTaskAuditAction.CHECKLIST_ITEM_UPDATED,
-        { itemId: 5, content: 'Cũ', isDone: false },
+        { itemId: 5, content: 'Cũ' },
+        { itemId: 5, content: 'Mới' },
+      );
+      expect(mockAuditService.logActionAsync).toHaveBeenCalledWith(
+        taskId,
+        employeeUser.id,
+        PeriodicTaskAuditAction.CHECKLIST_ITEM_CHECKED,
+        null,
         { itemId: 5, content: 'Mới', isDone: true },
       );
+    });
+
+    it('CHỈ tick -> log "Tick checklist" (kèm nội dung item), KHÔNG log "Sửa checklist item", nội dung không bị ghi thành Trống', async () => {
+      mockChecklistRepo.findOne.mockResolvedValue({ id: 5, taskId, content: 'EDIT VIDEO GV 9H30', isDone: false, position: 0 });
+      mockAuditService.logActionAsync.mockClear();
+      // DTO thật có thể mang khoá `content: undefined`
+      await service.update(taskId, 5, { content: undefined, isDone: true }, employeeUser, 'own');
+      expect(mockChecklistRepo.update).toHaveBeenCalledWith({ id: 5, taskId }, { isDone: true });
+      expect(mockAuditService.logActionAsync).toHaveBeenCalledTimes(1);
+      expect(mockAuditService.logActionAsync).toHaveBeenCalledWith(
+        taskId,
+        employeeUser.id,
+        PeriodicTaskAuditAction.CHECKLIST_ITEM_CHECKED,
+        null,
+        { itemId: 5, content: 'EDIT VIDEO GV 9H30', isDone: true },
+      );
+    });
+
+    it('bỏ tick -> "Bỏ tick checklist"; gửi lại đúng giá trị cũ (không đổi gì) -> không log', async () => {
+      mockChecklistRepo.findOne.mockResolvedValue({ id: 5, taskId, content: 'A', isDone: true, position: 0 });
+      mockAuditService.logActionAsync.mockClear();
+      await service.update(taskId, 5, { isDone: false }, employeeUser, 'own');
+      expect(mockAuditService.logActionAsync).toHaveBeenCalledWith(taskId, employeeUser.id, PeriodicTaskAuditAction.CHECKLIST_ITEM_UNCHECKED, null, {
+        itemId: 5,
+        content: 'A',
+        isDone: false,
+      });
+      mockChecklistRepo.findOne.mockResolvedValue({ id: 5, taskId, content: 'A', isDone: false, position: 0 });
+      mockAuditService.logActionAsync.mockClear();
+      await service.update(taskId, 5, { isDone: false, content: 'A' }, employeeUser, 'own');
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
     });
   });
 

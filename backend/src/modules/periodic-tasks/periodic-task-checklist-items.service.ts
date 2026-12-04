@@ -259,8 +259,13 @@ export class PeriodicTaskChecklistItemsService {
       statusChanged = true;
     }
     const isDoneToggled = itemChanges.isDone !== undefined && itemChanges.isDone !== item.isDone;
+    const contentChanged = itemChanges.content !== undefined && itemChanges.content !== item.content;
 
-    Object.assign(item, itemChanges);
+    // [AGENT] OLD CODE (lỗi log): Object.assign(item, itemChanges);
+    // DTO có thể mang khoá `content: undefined` (chỉ tick) -> Object.assign ghi đè `item.content = undefined` -> log
+    // "Nội dung: ... → Trống" dù DB không đổi. Chỉ gán trường THẬT SỰ có giá trị.
+    if (itemChanges.content !== undefined) item.content = itemChanges.content;
+    if (itemChanges.isDone !== undefined) item.isDone = itemChanges.isDone;
     // [PERF] `repo.save()` trên entity đã nạp vẫn chạy thêm 1 SELECT theo id trước khi UPDATE. Item đã được nạp ở
     // `findItemOrFail` nên chỉ UPDATE đúng các cột thật sự đổi (bỏ qua giá trị undefined).
     // [AGENT] OLD CODE (giữ lại để rollback): await this.checklistRepo.save(item);
@@ -272,13 +277,27 @@ export class PeriodicTaskChecklistItemsService {
       item.updatedAt = new Date();
     }
 
-    this.auditService.logActionAsync(
-      taskId,
-      user.id,
-      PeriodicTaskAuditAction.CHECKLIST_ITEM_UPDATED,
-      { itemId, content: before.content, isDone: before.isDone },
-      { itemId, content: item.content, isDone: item.isDone },
-    );
+    // Log ĐÚNG hành động: tick / bỏ tick là 1 action riêng ("Tick checklist" / "Bỏ tick checklist", ghi kèm nội dung
+    // item để biết tick mục nào); "Sửa checklist item" CHỈ khi đổi nội dung (chỉ ghi nội dung cũ -> mới).
+    // Gửi cả 2 trong 1 lần (hiếm) -> 2 dòng log, mỗi dòng đúng 1 hành động.
+    if (isDoneToggled) {
+      this.auditService.logActionAsync(
+        taskId,
+        user.id,
+        item.isDone ? PeriodicTaskAuditAction.CHECKLIST_ITEM_CHECKED : PeriodicTaskAuditAction.CHECKLIST_ITEM_UNCHECKED,
+        null,
+        { itemId, content: item.content, isDone: item.isDone },
+      );
+    }
+    if (contentChanged) {
+      this.auditService.logActionAsync(
+        taskId,
+        user.id,
+        PeriodicTaskAuditAction.CHECKLIST_ITEM_UPDATED,
+        { itemId, content: before.content },
+        { itemId, content: item.content },
+      );
+    }
 
     this.emitChecklistChanged(taskId, task, user.id);
 

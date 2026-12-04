@@ -56,6 +56,21 @@ describe('AuditDiffViewer', () => {
     expect(screen.getByText('Giá trị mới')).toBeInTheDocument();
   });
 
+  // Tick / bỏ tick checklist: 1 chiều (chỉ newData) -> hiện nội dung item + "Đã xong"/"Chưa xong" (không phải true/false).
+  it.each([
+    ['checklist_item_checked', true, 'Đã xong'],
+    ['checklist_item_unchecked', false, 'Chưa xong'],
+  ])('"%s" hiện nội dung item và trạng thái bằng chữ', (action, isDone, label) => {
+    renderViewer({ action, oldData: null, newData: { itemId: 5, content: 'EDIT VIDEO GV 9H30', isDone }, extraFieldLabels: { content: 'Nội dung', isDone: 'Đã xong' } });
+    expect(screen.getByText('EDIT VIDEO GV 9H30')).toBeInTheDocument();
+    expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    expect(screen.queryByText('true')).not.toBeInTheDocument();
+    expect(screen.queryByText('false')).not.toBeInTheDocument();
+    expect(screen.queryByText('Trống')).not.toBeInTheDocument();
+    // mã nội bộ của mục không hiện khi đã có nội dung
+    expect(screen.queryByText('Mục checklist')).not.toBeInTheDocument();
+  });
+
   // Không regress: DELETE_CUSTOMER (đặt tên rõ ràng, có sẵn "DELETE") vẫn
   // đúng kiểu xoá như trước khi sửa.
   it('DELETE_CUSTOMER vẫn render kiểu xoá như trước (không regress)', () => {

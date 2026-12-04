@@ -444,6 +444,11 @@ export const AuditDiffViewer: React.FC<AuditDiffViewerProps> = ({
       return <Tag>{NOTE_TYPE_LABELS[val] ?? val}</Tag>;
     }
 
+    // Checklist item: hiện "Đã xong / Chưa xong" thay vì true/false thô.
+    if (key === 'isDone' && typeof val === 'boolean') {
+      return val ? <Tag color="success">Đã xong</Tag> : <Tag>Chưa xong</Tag>;
+    }
+
     if (key === 'isImportant') {
       return val ? <Tag color="error">Quan trọng</Tag> : <Tag>Bình thường</Tag>;
     }
@@ -658,7 +663,9 @@ export const AuditDiffViewer: React.FC<AuditDiffViewerProps> = ({
     // tuý là nhiễu với họ (đúng góp ý: "End-user chẳng hiểu và chẳng cần").
     // `formatValue()` vẫn giữ chặn giá trị làm lớp phòng thủ thứ 2 phòng khi
     // có key nhạy cảm nào đó không khớp pattern lọt qua tới đây.
-    return Array.from(keys).filter(k => !ignoreKeys.includes(k) && !isSensitiveKey(k));
+    // Checklist: đã có `content` (tên mục) thì ẩn `itemId` (mã nội bộ, vd "Mục checklist: 9" - không giúp gì người xem).
+    const hasChecklistContent = oldData?.content != null || newData?.content != null;
+    return Array.from(keys).filter(k => !ignoreKeys.includes(k) && !isSensitiveKey(k) && !(k === 'itemId' && hasChecklistContent));
   };
 
   const keys = getRelevantKeys();
