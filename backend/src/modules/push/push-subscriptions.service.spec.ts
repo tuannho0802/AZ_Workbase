@@ -243,4 +243,17 @@ describe('PushSubscriptionsService', () => {
     expect(r.quietDays).toEqual([]);
     expect(r.disabledKeys).toEqual(['task.locked']);
   });
+
+  it('config: module "Giám sát Công việc" chỉ hiện khi người dùng đang là người giám sát', async () => {
+    const make = (count: number) => {
+      const subRepo = { find: jest.fn().mockResolvedValue([]) };
+      const settingRepo = { findOne: jest.fn().mockResolvedValue(null) };
+      const sender = { isConfigured: () => true, getPublicKey: () => 'PUB' };
+      const perms = { checkerFor: jest.fn(async () => () => true) };
+      const supervisorRepo = { count: jest.fn().mockResolvedValue(count) };
+      return new PushSubscriptionsService(subRepo as never, settingRepo as never, sender as never, perms as never, supervisorRepo as never);
+    };
+    expect((await make(0).getConfig(1)).modules.map((m) => m.key)).not.toContain('supervisor');
+    expect((await make(1).getConfig(1)).modules.map((m) => m.key)).toContain('supervisor');
+  });
 });

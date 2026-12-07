@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PeriodicTask } from '../../database/entities/periodic-task.entity';
@@ -6,6 +6,7 @@ import { todayVnStr } from '../../common/utils/date-vn.util';
 import { addDaysToDateString } from './helpers/list-window.helper';
 import { AUTO_LOCK_NOTE, COMPLETED_STATUS_CODES, OVERDUE_AFTER_DAYS } from './helpers/overdue.helper';
 import { LATE_GRACE_DAYS } from './periodic-task-performance.service';
+import { PeriodicTaskBulkNotifyService } from './periodic-task-bulk-notify.service';
 
 export interface AutoOverdueSweepResult {
   todayVn: string;
@@ -44,6 +45,8 @@ export class PeriodicTaskAutoOverdueService {
   constructor(
     @InjectRepository(PeriodicTask)
     private readonly taskRepo: Repository<PeriodicTask>,
+    // Thông báo quá hạn / tự khoá gộp theo người nhận (tuỳ chọn để test cũ khởi tạo không cần truyền).
+    @Optional() private readonly bulkNotify?: PeriodicTaskBulkNotifyService,
   ) {}
 
   async runSweep(options: { dryRun?: boolean } = {}): Promise<AutoOverdueSweepResult> {
@@ -94,6 +97,13 @@ export class PeriodicTaskAutoOverdueService {
           .set({ isLocked: true, lockedAt: now, lockedById: null, lockNote: AUTO_LOCK_NOTE })
           .whereInIds(toLock.slice(i, i + CHUNK))
           .execute();
+      }
+      // Báo người phụ trách + người giám sát (gộp "N công việc" theo người nhận). Task vừa bị KHOÁ trong cùng đợt chỉ
+      // nhận thông báo khoá (khoá đã ngầm là quá hạn) - tránh 2 thông báo cho cùng 1 Task.
+      if (this.bulkNotify) {
+        const locking = new Set(toLock);
+        await this.bulkNotify.notifyGrouped('task.overdue', toMark.filter((id) => !locking.has(id)), todayVn);
+        await this.bulkNotify.notifyGrouped('task.locked', toLock, todayVn);
       }
       if (toMark.length || toLock.length) {
         this.logger.log(`[AutoOverdue] ${todayVn}: đánh dấu quá hạn ${toMark.length}, khoá ${toLock.length} Task (quá ân hạn ${LATE_GRACE_DAYS} ngày).`);

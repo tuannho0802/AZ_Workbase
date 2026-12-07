@@ -2,11 +2,13 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PushSubscription } from '../../database/entities/push-subscription.entity';
 import { PushSetting } from '../../database/entities/push-setting.entity';
+import { PeriodicTaskSupervisor } from '../../database/entities/periodic-task-supervisor.entity';
 import { PushSender } from './push-sender';
 import { PushPermissions } from './push-permissions';
 import { effectiveSetting } from './push-dispatch.service';
@@ -89,7 +91,20 @@ export class PushSubscriptionsService {
     private readonly settingRepo: Repository<PushSetting>,
     private readonly sender: PushSender,
     private readonly perms: PushPermissions,
+    // Có cấu hình giám sát đang bật -> hiện module "Giám sát Công việc" (tuỳ chọn để test cũ khởi tạo không cần truyền).
+    @Optional()
+    @InjectRepository(PeriodicTaskSupervisor)
+    private readonly supervisorRepo?: Repository<PeriodicTaskSupervisor>,
   ) {}
+
+  private async isSupervisor(userId: number): Promise<boolean> {
+    if (!this.supervisorRepo) return false;
+    try {
+      return (await this.supervisorRepo.count({ where: { userId, isActive: true } })) > 0;
+    } catch {
+      return false;
+    }
+  }
 
   async getConfig(userId: number): Promise<PushConfigView> {
     const [settings, devices, can] = await Promise.all([
@@ -97,7 +112,9 @@ export class PushSubscriptionsService {
       this.listDevices(userId),
       this.perms.checkerFor(userId),
     ]);
-    const modules = visiblePushModules(can).map((m) => ({
+    const modules = visiblePushModules(can, {
+      isSupervisor: await this.isSupervisor(userId),
+    }).map((m) => ({
       key: m.key,
       label: m.label,
       warnOff: m.warnOff,

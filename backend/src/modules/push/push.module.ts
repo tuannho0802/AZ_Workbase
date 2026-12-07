@@ -4,6 +4,7 @@ import { PushSubscription } from '../../database/entities/push-subscription.enti
 import { PushSetting } from '../../database/entities/push-setting.entity';
 import { Notification } from '../../database/entities/notification.entity';
 import { User } from '../../database/entities/user.entity';
+import { PeriodicTaskSupervisor } from '../../database/entities/periodic-task-supervisor.entity';
 import { PushPermissions } from './push-permissions';
 import { PushCronController } from './push-cron.controller';
 import { PushController } from './push.controller';
@@ -19,6 +20,7 @@ import { PushDispatchService } from './push-dispatch.service';
       PushSetting,
       Notification,
       User,
+      PeriodicTaskSupervisor,
     ]),
   ],
   controllers: [PushController, PushCronController],

@@ -17,6 +17,9 @@ describe('PeriodicTaskSupervisorsService', () => {
   let secRepo: ReturnType<typeof mk>;
   let deptRepo: ReturnType<typeof mk>;
   let userRepo: ReturnType<typeof mk>;
+  let managerRepo: ReturnType<typeof mk>;
+  // Mặc định: người giám sát xem được MỌI Task (để các test quản lý cũ không vướng kiểm tra quyền).
+  const permissions = { getRolePermissions: jest.fn() };
   const notifications = { registerRecipientEnricher: jest.fn() };
   const audit = { logActionAsync: jest.fn() };
   let s: PeriodicTaskSupervisorsService;
@@ -31,8 +34,19 @@ describe('PeriodicTaskSupervisorsService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    [repo, taskRepo, secRepo, deptRepo, userRepo] = [mk(), mk(), mk(), mk(), mk()];
-    s = new PeriodicTaskSupervisorsService(repo as never, taskRepo as never, secRepo as never, deptRepo as never, userRepo as never, notifications as never, audit as never);
+    [repo, taskRepo, secRepo, deptRepo, userRepo, managerRepo] = [mk(), mk(), mk(), mk(), mk(), mk()];
+    permissions.getRolePermissions.mockResolvedValue(new Map([['periodic_tasks.view', 'all']]));
+    s = new PeriodicTaskSupervisorsService(
+      repo as never,
+      taskRepo as never,
+      secRepo as never,
+      deptRepo as never,
+      userRepo as never,
+      notifications as never,
+      audit as never,
+      permissions as never,
+      managerRepo as never,
+    );
   });
 
   it('khởi động: đăng ký bổ sung người nhận cho thông báo periodic_task', () => {
@@ -60,7 +74,7 @@ describe('PeriodicTaskSupervisorsService', () => {
       { userId: 3, scope: 'users', departmentIds: null, watchedUserIds: [77] },
       { userId: 4, scope: 'users', departmentIds: null, watchedUserIds: [88] },
     ]);
-    taskRepo.findOne.mockResolvedValue({ id: 5, departmentId: 10, primaryAssigneeId: 50 });
+    taskRepo.findOne.mockResolvedValue({ id: 5, departmentId: 10, primaryAssigneeId: 50, createdById: 99 });
     secRepo.find.mockResolvedValue([{ userId: 60 }]);
     const ctx = await s.enrichRecipients(input({ type: 'task.primary_changed', recipients: { newUserIds: [50], previousUserIds: [77] } }));
     expect(ctx.task?.supervisorIds).toEqual([2, 3]);
@@ -68,11 +82,66 @@ describe('PeriodicTaskSupervisorsService', () => {
     expect(taskRepo.findOne).toHaveBeenCalledWith(expect.objectContaining({ withDeleted: true }));
   });
 
-  it('nhắc hạn tự động (không phải thay đổi) -> không bổ sung người giám sát', async () => {
+  it('nhắc hạn + quá hạn: người giám sát cũng được báo (theo dõi việc trễ)', async () => {
     repo.find.mockResolvedValue([{ userId: 1, scope: 'all' }]);
-    const ctx = await s.enrichRecipients(input({ type: 'task.deadline_reminder' }));
-    expect(ctx.task?.supervisorIds).toBeUndefined();
-    expect(repo.find).not.toHaveBeenCalled();
+    expect((await s.enrichRecipients(input({ type: 'task.deadline_reminder' }))).task?.supervisorIds).toEqual([1]);
+    expect((await s.enrichRecipients(input({ type: 'task.overdue' }))).task?.supervisorIds).toEqual([1]);
+  });
+
+  it('phạm vi theo người: khớp cả NGƯỜI TẠO Task', async () => {
+    repo.find.mockResolvedValue([{ userId: 3, scope: 'users', departmentIds: null, watchedUserIds: [99] }]);
+    taskRepo.findOne.mockResolvedValue({ id: 5, departmentId: 10, primaryAssigneeId: 50, createdById: 99 });
+    expect((await s.enrichRecipients(input())).task?.supervisorIds).toEqual([3]);
+  });
+
+  it('Task chuyển phòng: người giám sát phòng CŨ cũng được báo', async () => {
+    repo.find.mockResolvedValue([{ userId: 2, scope: 'departments', departmentIds: [10], watchedUserIds: null }]);
+    taskRepo.findOne.mockResolvedValue({ id: 5, departmentId: 12, primaryAssigneeId: 50, createdById: 9 });
+    const ctx = await s.enrichRecipients(
+      input({ type: 'task.department_changed', recipients: { task: { primaryAssigneeId: 50, previousDepartmentId: 10 } } }),
+    );
+    expect(ctx.task?.supervisorIds).toEqual([2]);
+  });
+
+  describe('kiểm tra quyền truy cập khi bổ nhiệm', () => {
+    beforeEach(() => {
+      userRepo.findOne.mockResolvedValue({ id: 3, name: 'Hân', role: 'employee', isRootAdmin: false, departmentId: 1, positionId: null, isActive: true });
+      deptRepo.find.mockResolvedValue([
+        { id: 1, name: 'Phòng Media' },
+        { id: 2, name: 'Phòng Kinh doanh' },
+      ]);
+    });
+
+    it('scope department: phòng mình + phòng mình quản lý; thiếu phòng -> cảnh báo đúng tên phòng + chặn lưu', async () => {
+      permissions.getRolePermissions.mockResolvedValue(new Map([['periodic_tasks.view', 'department']]));
+      managerRepo.find.mockResolvedValue([]);
+      const r = await s.checkAccess(3, { scope: 'departments', departmentIds: [1, 2] });
+      expect(r.ok).toBe(false);
+      expect(r.message).toBe(
+        'Nhân viên "Hân" không có quyền truy cập phòng ban "Phòng Kinh doanh", bạn hãy setup lại quyền truy cập trước khi bổ nhiệm giám sát viên.',
+      );
+      deptRepo.count.mockResolvedValue(2);
+      await expect(s.upsert(3, { scope: 'departments', departmentIds: [1, 2] }, 1)).rejects.toThrow(/Phòng Kinh doanh/);
+      expect(repo.save).not.toHaveBeenCalled();
+      // là quản lý phòng 2 -> đủ quyền
+      managerRepo.find.mockResolvedValue([{ departmentId: 2 }]);
+      expect((await s.checkAccess(3, { scope: 'departments', departmentIds: [1, 2] })).ok).toBe(true);
+    });
+
+    it('không có quyền xem / chỉ xem của mình -> chặn; tạm dừng giám sát thì vẫn cho lưu', async () => {
+      permissions.getRolePermissions.mockResolvedValue(new Map());
+      expect((await s.checkAccess(3, { scope: 'all' })).reason).toBe('no_view');
+      permissions.getRolePermissions.mockResolvedValue(new Map([['periodic_tasks.view', 'own']]));
+      expect((await s.checkAccess(3, { scope: 'all' })).message).toMatch(/chính mình, không phải toàn bộ hệ thống/);
+      await s.upsert(3, { scope: 'all', isActive: false }, 1);
+      expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ isActive: false }));
+    });
+
+    it('Root Admin / scope all -> luôn đủ quyền (không cần tra phòng quản lý)', async () => {
+      userRepo.findOne.mockResolvedValue({ id: 3, name: 'Boss', role: 'admin', isRootAdmin: true, departmentId: null, positionId: null });
+      expect((await s.checkAccess(3, { scope: 'all' })).ok).toBe(true);
+      expect(permissions.getRolePermissions).not.toHaveBeenCalled();
+    });
   });
 
   describe('quản lý', () => {

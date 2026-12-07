@@ -261,4 +261,51 @@ describe('CustomersBulkService (P7)', () => {
             expect(updates).toHaveLength(0);
         });
     });
+
+    describe('thông báo đổi trạng thái hàng loạt (gộp theo người nhận)', () => {
+        it('mỗi Sale / Marketing / Sale được chia nhận 1 thông báo "N khách hàng"; người thao tác tự bị loại ở emitNow', async () => {
+            const notifications = { isEnabled: jest.fn().mockReturnValue(true), emitNow: jest.fn().mockResolvedValue(undefined) };
+            const customerFind = jest.fn().mockResolvedValue([
+                { id: 1, name: 'Anh A', salesUserId: 10, marketingUserId: 20 },
+                { id: 2, name: 'Chị B', salesUserId: 10, marketingUserId: null },
+            ]);
+            const assignFind = jest.fn().mockResolvedValue([{ customerId: 2, assignedToId: 30 }]);
+            const repo = {
+                ...customersRepo,
+                find: customerFind,
+                manager: { ...customersRepo.manager, getRepository: jest.fn(() => ({ find: assignFind })) },
+            };
+            const svc = new CustomersBulkService(repo as never, statusRepo as never, audit as never, bulkOps as never, notifications as never);
+            statusRepo.findOne.mockResolvedValue({ id: 1, code: 'closed', name: 'Đã chốt' });
+            visibleQb.getMany.mockResolvedValue([
+                { id: 1, status: 'new', closedDate: null, updatedById: 1 },
+                { id: 2, status: 'new', closedDate: null, updatedById: 1 },
+            ]);
+            await svc.bulkUpdateStatus([1, 2], 'closed', { id: 9, role: 'admin' }, 'all');
+            await new Promise((r) => setImmediate(r));
+
+            const calls = notifications.emitNow.mock.calls.map((c) => c[0]);
+            const byUser = new Map(calls.map((c) => [c.recipients.customer.salesUserId, c]));
+            expect([...byUser.keys()].sort()).toEqual([10, 20, 30]);
+            expect(byUser.get(10)).toMatchObject({
+                type: 'customer.bulk_status_changed',
+                actorId: 9,
+                count: 2,
+                entity: { type: 'customer', id: null },
+                params: { toStatus: 'Đã chốt', entityIds: [1, 2] },
+                dedupeSuffix: '77:10',
+            });
+            expect(byUser.get(20)).toMatchObject({ count: 1, entity: { type: 'customer', id: 1 }, entityName: 'Anh A', params: { toStatus: 'Đã chốt' } });
+            expect(byUser.get(30)).toMatchObject({ count: 1, entity: { id: 2 } });
+        });
+
+        it('không có gì đổi / tắt thông báo -> không gửi', async () => {
+            const notifications = { isEnabled: jest.fn().mockReturnValue(false), emitNow: jest.fn() };
+            const svc = new CustomersBulkService(customersRepo as never, statusRepo as never, audit as never, bulkOps as never, notifications as never);
+            visibleQb.getMany.mockResolvedValue([{ id: 1, status: 'new', closedDate: null, updatedById: 1 }]);
+            await svc.bulkUpdateStatus([1], 'closed', { id: 9, role: 'admin' }, 'all');
+            await new Promise((r) => setImmediate(r));
+            expect(notifications.emitNow).not.toHaveBeenCalled();
+        });
+    });
 });

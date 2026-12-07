@@ -159,6 +159,7 @@ export class PeriodicTaskLinksService {
     this.auditService.logActionAsync(childId, user.id, PeriodicTaskAuditAction.PARENT_LINKED, null, {
       parentTask: { id: parent.id, name: parent.title },
     });
+    this.notifyParentLink('task.parent_linked', child, parent.title, user.id);
 
     return saved;
   }
@@ -188,8 +189,33 @@ export class PeriodicTaskLinksService {
     this.auditService.logActionAsync(childId, user.id, PeriodicTaskAuditAction.PARENT_UNLINKED, {
       parentTask: { id: parentId, name: parentTask?.title ?? null },
     });
+    this.notifyParentLink('task.parent_unlinked', child, parentTask?.title ?? null, user.id);
 
     return { deleted: true };
+  }
+
+  /** Liên kết / gỡ Task CON khỏi Task cha -> báo người phụ trách (+ người giám sát) của Task con. Chạy nền. */
+  private notifyParentLink(
+    type: 'task.parent_linked' | 'task.parent_unlinked',
+    child: { id: number; title: string; primaryAssigneeId: number | null },
+    parentTitle: string | null,
+    actorId: number,
+  ): void {
+    void this.tasksService.notifyTaskSafely(type, async () => {
+      this.tasksService.emitTaskNotification({
+        type,
+        actorId,
+        entity: { type: 'periodic_task', id: child.id },
+        entityName: child.title,
+        recipients: {
+          task: {
+            primaryAssigneeId: child.primaryAssigneeId,
+            secondaryAssigneeIds: await this.tasksService.getSecondaryAssigneeIds(child.id),
+          },
+        },
+        params: parentTitle ? { parentName: parentTitle } : undefined,
+      });
+    });
   }
 
   async getChildren(

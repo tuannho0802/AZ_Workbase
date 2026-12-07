@@ -5,6 +5,7 @@ import { PeriodicTask } from '../../database/entities/periodic-task.entity';
 import { PeriodicTaskAuditLog } from '../../database/entities/periodic-task-audit-log.entity';
 import { AuditService } from '../audit/audit.service';
 import { PeriodicTaskTrashService } from './periodic-task-trash.service';
+import { PeriodicTaskBulkNotifyService } from './periodic-task-bulk-notify.service';
 import { PeriodicTaskAuditService } from './periodic-task-audit.service';
 
 describe('PeriodicTaskTrashService', () => {
@@ -27,6 +28,7 @@ describe('PeriodicTaskTrashService', () => {
   const mockAuditLogRepo = { find: jest.fn() };
   const mockAuditService = { logAction: jest.fn() };
   const mockTaskAudit = { logActionAsync: jest.fn() };
+  const mockBulkNotify = { notifyEach: jest.fn().mockResolvedValue(undefined) };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -38,6 +40,7 @@ describe('PeriodicTaskTrashService', () => {
         { provide: getRepositoryToken(PeriodicTaskAuditLog), useValue: mockAuditLogRepo },
         { provide: AuditService, useValue: mockAuditService },
         { provide: PeriodicTaskAuditService, useValue: mockTaskAudit },
+        { provide: PeriodicTaskBulkNotifyService, useValue: mockBulkNotify },
       ],
     }).compile();
     service = module.get(PeriodicTaskTrashService);
@@ -97,6 +100,8 @@ describe('PeriodicTaskTrashService', () => {
       expect(res).toEqual({ restored: 2, skipped: 1 });
       expect(mockTaskAudit.logActionAsync).toHaveBeenCalledTimes(2);
       expect(mockTaskAudit.logActionAsync).toHaveBeenCalledWith(1, 9, 'restored', null, { title: 'T1' });
+      // Báo người phụ trách + người giám sát đúng các Task THẬT SỰ được khôi phục.
+      expect(mockBulkNotify.notifyEach).toHaveBeenCalledWith('task.restored', [1, 3], 9);
     });
   });
 

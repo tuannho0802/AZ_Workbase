@@ -46,6 +46,11 @@ export interface EmitInput {
   params?: Record<string, unknown>;
   /** Khoá chống trùng cho sự kiện KHÔNG gộp (vd `updatedAt` ms); mặc định = now */
   dedupeSuffix?: string | number;
+  /**
+   * Bỏ qua bộ bổ sung người nhận (vd người giám sát) - dùng khi người gọi ĐÃ tự tính đủ người nhận cho thông báo
+   * GỘP (đợt quá hạn tự động: mỗi người 1 thông báo "N công việc", đã chia sẵn ai là phụ trách / ai là giám sát).
+   */
+  skipEnrichment?: boolean;
 }
 
 /**
@@ -67,6 +72,8 @@ export interface DeliveredNotification {
   important?: boolean;
   /** Khoá đẩy (PLAN_PUSH mục 5) - để người dùng tắt riêng từng loại. null = checklist không rõ khoá con. */
   pushKey?: string | null;
+  /** Vai trò người nhận (`RecipientRelation`) - TASK_SUPERVISOR dùng nhóm đẩy "Giám sát Công việc" riêng. */
+  relation?: string | null;
 }
 
 /** Kênh giao thêm (vd Web Push) - nhận danh sách SAU KHI đã ghi hộp thư; lỗi của kênh không ảnh hưởng hộp thư. */
@@ -189,7 +196,12 @@ export class NotificationsService {
   }
 
   /** Lỗi ở bộ bổ sung KHÔNG được làm mất thông báo của người nhận chính -> dùng ngữ cảnh gốc. */
-  private async enrichRecipients(input: EmitInput): Promise<RecipientContext> {
+  /**
+   * Người nhận sau khi chạy bộ bổ sung (vd `recipients.task.supervisorIds`) - KHÔNG throw. Public để luồng gửi GỘP
+   * (đợt quá hạn tự động) tự chia người nhận theo từng Task trước khi gom "N công việc" cho mỗi người.
+   */
+  async enrichRecipients(input: EmitInput): Promise<RecipientContext> {
+    if (input.skipEnrichment) return input.recipients;
     const enricher = this.recipientEnrichers.get(input.entity.type);
     if (!enricher) return input.recipients;
     try {
@@ -352,8 +364,9 @@ export class NotificationsService {
           entityId: input.entity.id,
           title: text.title,
           body: text.body ?? null,
-          important: def.mandatory || input.type === 'task.deadline_reminder',
+          important: def.mandatory || input.type === 'task.deadline_reminder' || input.type === 'task.overdue',
           pushKey: pushKeyFor(input.type, params),
+          relation: r.relation,
         });
         values.push(
           r.userId,

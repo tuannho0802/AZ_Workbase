@@ -213,6 +213,23 @@ describe('PushDispatchService - GĐ 3 (loại theo Module)', () => {
   });
 });
 
+describe('PushDispatchService - Người giám sát (module "Giám sát Công việc" riêng)', () => {
+  it('tắt riêng phần giám sát: vẫn nhận việc của mình, không nhận thông báo giám sát', async () => {
+    const { svc, sender } = setup({ subs: [sub(1, 1)], settings: [{ userId: 1, enabled: true, disabledKeys: ['module:supervisor'] }] });
+    await svc.dispatch([
+      item(1, { eventType: 'task.status_changed', relation: 'TASK_SUPERVISOR', title: '[Giám sát] X' }),
+      item(1, { eventType: 'task.status_changed', relation: 'TASK_PRIMARY_ASSIGNEE', title: 'Việc của tôi' }),
+    ]);
+    expect(sender.send.mock.calls.map((c) => c[1].body)).toEqual(['Việc của tôi']);
+  });
+
+  it('tắt "Đổi trạng thái" của Công việc KHÔNG tắt phần giám sát (2 công tắc độc lập)', async () => {
+    const { svc, sender } = setup({ subs: [sub(1, 1)], settings: [{ userId: 1, enabled: true, disabledKeys: ['task.status_changed'] }] });
+    await svc.dispatch([item(1, { eventType: 'task.status_changed', relation: 'TASK_SUPERVISOR', title: '[Giám sát] X' })]);
+    expect(sender.send).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('PushDispatchService - GĐ 4 (giờ yên lặng + gửi bù)', () => {
   it('đang giờ yên lặng -> giữ lại (không đẩy, không gửi bù)', async () => {
     const { svc, sender, notificationRepo } = setup({ subs: [sub(1, 1)], settings: [quiet(1)] });

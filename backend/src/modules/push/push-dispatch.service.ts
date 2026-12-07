@@ -13,9 +13,9 @@ import { PushSetting } from '../../database/entities/push-setting.entity';
 import { Notification } from '../../database/entities/notification.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
-  isPushAllowed,
-  moduleOfEvent,
+  isPushTargetAllowed,
   pushKeyFor,
+  pushTargetFor,
   PUSH_MODULES,
 } from '../notifications/catalog/push-catalog';
 import { PushSender } from './push-sender';
@@ -115,14 +115,14 @@ export function effectiveSetting(
 /** Người này được đẩy thông báo này không (khoá + quyền Module). Không xét giờ yên lặng. */
 export function passesFilters(
   st: EffectiveSetting,
-  n: Pick<DeliveredNotification, 'eventType' | 'pushKey'>,
+  n: Pick<DeliveredNotification, 'eventType' | 'pushKey' | 'relation'>,
   can: PermissionChecker,
 ): boolean {
   if (!st.enabled) return false;
-  const key = n.pushKey !== undefined ? n.pushKey : pushKeyFor(n.eventType);
-  if (!isPushAllowed(st.disabledKeys, n.eventType, key)) return false;
-  const mod = moduleOfEvent(n.eventType);
-  const perm = mod ? PERMISSION_OF_MODULE.get(mod) : null;
+  // Module + khoá theo sự kiện VÀ vai trò người nhận (người giám sát -> module "Giám sát Công việc" riêng).
+  const target = pushTargetFor(n);
+  if (!isPushTargetAllowed(st.disabledKeys, n.eventType, target)) return false;
+  const perm = target.module ? PERMISSION_OF_MODULE.get(target.module) : null;
   return !perm || can(perm);
 }
 
@@ -374,6 +374,7 @@ export class PushDispatchService implements OnModuleInit {
         'title',
         'params',
         'occurrences',
+        'relation',
         'createdAt',
       ],
       order: { createdAt: 'DESC' },
@@ -402,6 +403,7 @@ export class PushDispatchService implements OnModuleInit {
         entityId: r.entityId,
         title: r.title,
         pushKey,
+        relation: r.relation,
       };
     });
   }

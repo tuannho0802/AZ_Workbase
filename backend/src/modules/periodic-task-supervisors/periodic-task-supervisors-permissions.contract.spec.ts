@@ -9,7 +9,7 @@ describe('Người giám sát Task: hợp đồng permission', () => {
   const routes = Object.getOwnPropertyNames(proto).filter((n) => n !== 'constructor');
 
   it('MỌI route cần periodic_task_supervisors.manage', () => {
-    expect(routes.sort()).toEqual(['list', 'remove', 'upsert']);
+    expect(routes.sort()).toEqual(['checkAccess', 'list', 'remove', 'upsert']);
     for (const n of routes) expect(Reflect.getMetadata(PERMISSION_KEY, proto[n])).toBe('periodic_task_supervisors.manage');
   });
 

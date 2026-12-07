@@ -40,6 +40,13 @@ export function resolveNotificationTarget(n: LinkInput): NotificationTarget {
   if (n.entityType === 'periodic_task' && typeof n.entityId === 'number') {
     return { kind: 'navigate', href: `/cong-viec-dinh-ky?focus=${n.entityId}&nid=${n.id}` };
   }
+  // Thông báo GỘP nhiều Task (đợt tự động: "N công việc quá hạn" / "đã khoá N công việc") -> danh sách Công việc,
+  // bật sẵn lọc Quá hạn.
+  if (n.entityType === 'periodic_task') {
+    return n.eventType === 'task.overdue' || n.eventType === 'task.locked'
+      ? { kind: 'navigate', href: '/cong-viec-dinh-ky?overdue=1' }
+      : { kind: 'navigate', href: '/cong-viec-dinh-ky' };
+  }
 
   // Nhắc việc Fanpage (im lặng / nguy cơ trễ tuần): mở Drawer của Page (`/fanpage?id=`, trang tự bỏ `id` khỏi URL sau khi mở).
   if (n.entityType === 'fanpage' && typeof n.entityId === 'number') {

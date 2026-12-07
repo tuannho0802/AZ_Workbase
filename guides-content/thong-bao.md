@@ -65,7 +65,7 @@ notification-list view=hidden
 
 - Trình duyệt **tự kiểm tra thông báo mới khoảng 2 phút một lần**, nên thông báo có thể đến chậm đôi chút. Khi có thông báo mới, góc màn hình hiện thông báo nổi, tối đa 3 cái mỗi lần, phần dư gộp thành “và N thông báo mới khác”. Lần kiểm tra đầu tiên khi mở phiên không hiện thông báo nổi.
 - Nội dung thông báo chỉ hiển thị dạng chữ thuần.
-- Thông báo **tự động** (Khách hàng, Công việc) do hệ thống tạo theo sự kiện (được chia khách, đổi trạng thái việc…). Muốn gửi thông báo cho người khác, xem [Gửi thông báo](/huong-dan/gui-thong-bao).
+- Thông báo **tự động** (Khách hàng, Công việc) do hệ thống tạo theo sự kiện (được chia khách, đổi trạng thái việc, việc bị đánh dấu quá hạn, khôi phục việc từ thùng rác, sửa/xoá feedback, liên kết việc cha - con, đổi trạng thái khách hàng loạt…). Thay đổi **hàng loạt** được gộp thành 1 thông báo cho mỗi người, ví dụ "đổi trạng thái 12 khách hàng bạn phụ trách"; bấm vào sẽ mở trang danh sách. Muốn gửi thông báo cho người khác, xem [Gửi thông báo](/huong-dan/gui-thong-bao).
 
 ## Vì sao tôi không thấy …?
 

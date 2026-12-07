@@ -56,6 +56,7 @@ export const NOTIFICATION_EVENT_TYPES = [
   'customer.updated',
   'customer.note_created',
   'customer.deleted',
+  'customer.bulk_status_changed',
   // Task
   'task.created',
   'task.primary_changed',
@@ -67,10 +68,17 @@ export const NOTIFICATION_EVENT_TYPES = [
   'task.customer_unlinked',
   'task.checklist_changed',
   'task.feedback_added',
+  'task.feedback_updated',
+  'task.feedback_deleted',
+  'task.parent_linked',
+  'task.parent_unlinked',
+  'task.department_changed',
   'task.locked',
   'task.unlocked',
   'task.deleted',
+  'task.restored',
   'task.deadline_reminder',
+  'task.overdue',
   // Fanpage (nhắc việc do cron Uptime gọi, actor = Hệ thống)
   'fanpage.silent',
   'fanpage.weekly_at_risk',
@@ -135,6 +143,20 @@ const TASK_STAKEHOLDERS: RecipientRelation[] = [
 /** Số hữu hạn từ `params` (an toàn khi thiếu/kiểu lạ) - template KHÔNG bao giờ in "undefined". */
 const numParam = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
+
+/** Chuỗi không rỗng từ `params` (đã qua sanitizeParams: cắt 100 ký tự) - thiếu/kiểu lạ -> null. */
+const strParam = (v: unknown): string | null =>
+  typeof v === 'string' && v.trim() ? v.trim() : null;
+
+/** "từ phòng "A" sang phòng "B"" - thiếu tên thì nói gọn, không in "undefined"/"null". */
+function departmentMove(i: TemplateInput): string {
+  const from = strParam(i.params.fromDepartment);
+  const to = strParam(i.params.toDepartment);
+  if (from && to) return `từ phòng "${from}" sang phòng "${to}"`;
+  if (to) return `sang phòng "${to}"`;
+  if (from) return `ra khỏi phòng "${from}"`;
+  return 'sang phòng ban khác';
+}
 
 const t =
   (title: (i: TemplateInput) => string): Template =>
@@ -297,6 +319,26 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
   },
 
   // ───────────────────────────── TASK ─────────────────────────────
+  // Đổi trạng thái HÀNG LOẠT (customers-bulk): gộp theo NGƯỜI NHẬN - count > 1 -> "N khách hàng" (mở trang Khách hàng).
+  'customer.bulk_status_changed': {
+    type: 'customer.bulk_status_changed',
+    category: NotificationCategory.CUSTOMER,
+    entityType: 'customer',
+    mandatory: false,
+    coalesce: false,
+    defaultEnabled: true,
+    emittable: true,
+    relations: CUSTOMER_STAKEHOLDERS,
+    templates: {
+      default: t((i) => {
+        const to = strParam(i.params.toStatus);
+        const tail = to ? ` sang "${to}"` : '';
+        return i.count > 1
+          ? `${i.actorName} đổi trạng thái ${i.count} khách hàng bạn phụ trách${tail}.`
+          : `${i.actorName} đổi trạng thái khách hàng ${i.entityName}${tail}.`;
+      }),
+    },
+  },
   'task.created': {
     type: 'task.created',
     category: NotificationCategory.TASK,
@@ -467,6 +509,81 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
       ),
     },
   },
+  'task.feedback_updated': {
+    type: 'task.feedback_updated',
+    category: NotificationCategory.TASK,
+    entityType: 'periodic_task',
+    mandatory: false,
+    coalesce: true,
+    defaultEnabled: true,
+    emittable: true,
+    relations: TASK_STAKEHOLDERS,
+    templates: {
+      default: t((i) => `${i.actorName} vừa sửa feedback của công việc ${i.entityName}.`),
+    },
+  },
+  'task.feedback_deleted': {
+    type: 'task.feedback_deleted',
+    category: NotificationCategory.TASK,
+    entityType: 'periodic_task',
+    mandatory: false,
+    coalesce: false,
+    defaultEnabled: true,
+    emittable: true,
+    relations: TASK_STAKEHOLDERS,
+    templates: {
+      default: t((i) => `${i.actorName} vừa xoá 1 feedback của công việc ${i.entityName}.`),
+    },
+  },
+  'task.parent_linked': {
+    type: 'task.parent_linked',
+    category: NotificationCategory.TASK,
+    entityType: 'periodic_task',
+    mandatory: false,
+    coalesce: false,
+    defaultEnabled: true,
+    emittable: true,
+    relations: TASK_STAKEHOLDERS,
+    templates: {
+      default: t((i) =>
+        strParam(i.params.parentName)
+          ? `${i.actorName} vừa liên kết công việc ${i.entityName} vào công việc cha "${strParam(i.params.parentName)}".`
+          : `${i.actorName} vừa liên kết công việc ${i.entityName} vào 1 công việc cha.`,
+      ),
+    },
+  },
+  'task.parent_unlinked': {
+    type: 'task.parent_unlinked',
+    category: NotificationCategory.TASK,
+    entityType: 'periodic_task',
+    mandatory: false,
+    coalesce: false,
+    defaultEnabled: true,
+    emittable: true,
+    relations: TASK_STAKEHOLDERS,
+    templates: {
+      default: t((i) =>
+        strParam(i.params.parentName)
+          ? `${i.actorName} vừa gỡ công việc ${i.entityName} khỏi công việc cha "${strParam(i.params.parentName)}".`
+          : `${i.actorName} vừa gỡ công việc ${i.entityName} khỏi công việc cha.`,
+      ),
+    },
+  },
+  // Đổi phòng ban của Task: người phụ trách CỐ Ý không được báo (PLAN 4.4 - phòng ban/note/màu im lặng); CHỈ người
+  // giám sát (phòng CŨ lẫn MỚI) nhận - relation TASK_SUPERVISOR được gắn ở khối "NGƯỜI GIÁM SÁT TASK" bên dưới.
+  'task.department_changed': {
+    type: 'task.department_changed',
+    category: NotificationCategory.TASK,
+    entityType: 'periodic_task',
+    mandatory: false,
+    coalesce: false,
+    defaultEnabled: true,
+    emittable: true,
+    relations: [],
+    templates: {
+      default: t((i) => `${i.actorName} chuyển công việc ${i.entityName} ${departmentMove(i)}.`),
+    },
+  },
   'task.locked': {
     type: 'task.locked',
     category: NotificationCategory.TASK,
@@ -477,7 +594,12 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
     emittable: true,
     relations: TASK_STAKEHOLDERS,
     templates: {
-      default: t((i) => `${i.actorName} đã khoá công việc ${i.entityName}.`),
+      // count > 1: đợt tự khoá hằng ngày (Task quá ân hạn) gộp theo người nhận.
+      default: t((i) =>
+        i.count > 1
+          ? `${i.actorName} đã khoá ${i.count} công việc quá hạn của bạn.`
+          : `${i.actorName} đã khoá công việc ${i.entityName}.`,
+      ),
     },
   },
   'task.unlocked': {
@@ -510,6 +632,19 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
   // `helpers/deadline-reminder.helper.ts`). `actorId=null` -> "Hệ thống".
   // `coalesce=false` + `dedupeSuffix=<ngày VN>` (đặt ở call site) đảm bảo mỗi
   // Task chỉ nhận ĐÚNG 1 dòng nhắc / ngày dù cron gọi lặp lại nhiều lần.
+  'task.restored': {
+    type: 'task.restored',
+    category: NotificationCategory.TASK,
+    entityType: 'periodic_task',
+    mandatory: false,
+    coalesce: false,
+    defaultEnabled: true,
+    emittable: true,
+    relations: TASK_STAKEHOLDERS,
+    templates: {
+      default: t((i) => `${i.actorName} đã khôi phục công việc ${i.entityName} từ thùng rác.`),
+    },
+  },
   'task.deadline_reminder': {
     type: 'task.deadline_reminder',
     category: NotificationCategory.TASK,
@@ -521,6 +656,25 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
     relations: TASK_STAKEHOLDERS,
     templates: {
       default: t((i) => `${i.actorName} nhắc bạn: công việc ${i.entityName} sắp đến hạn, kiểm tra và hoàn thành trước khi hết hạn nhé.`),
+    },
+  },
+  // Quá hạn: đánh dấu THỦ CÔNG (actor = người bấm, 1 Task) hoặc đợt TỰ ĐỘNG hằng ngày (actor = Hệ thống, gộp theo
+  // người nhận: count > 1 -> "N công việc", không có entityId -> mở trang Công việc định kỳ).
+  'task.overdue': {
+    type: 'task.overdue',
+    category: NotificationCategory.TASK,
+    entityType: 'periodic_task',
+    mandatory: false,
+    coalesce: false,
+    defaultEnabled: true,
+    emittable: true,
+    relations: TASK_STAKEHOLDERS,
+    templates: {
+      default: t((i) =>
+        i.count > 1
+          ? `${i.actorName} đánh dấu ${i.count} công việc của bạn là quá hạn - hãy hoàn thành sớm nhé.`
+          : `${i.actorName} đánh dấu công việc ${i.entityName} là quá hạn - hãy hoàn thành sớm nhé.`,
+      ),
     },
   },
 
@@ -633,6 +787,11 @@ const PARAM_ALLOWLIST = new Set([
   'senderName',
   'actorName',
   'entityName',
+  // Liên kết Task cha / đổi phòng ban (tên hiển thị, không PII) + đợt tự động (quá hạn / tự khoá)
+  'parentName',
+  'fromDepartment',
+  'toDepartment',
+  'auto',
   // Thông báo đẩy: khoá con của sự kiện gộp (vd checklist tick / bỏ tick / thêm / sửa / xoá) - PLAN_PUSH mục 5
   'pushKey',
   // Fanpage nhắc việc: số ngày im lặng / tiến độ tuần (chỉ số, không PII)
@@ -683,8 +842,8 @@ export function renderNotification(
 }
 // ─────────────── NGƯỜI GIÁM SÁT TASK (relation TASK_SUPERVISOR) ───────────────
 // Gắn THÊM relation `TASK_SUPERVISOR` (đứng cuối) cho mọi sự kiện THAY ĐỔI của Task - câu chữ riêng, mở đầu
-// "[Giám sát]" và KHÔNG xưng "bạn" (người giám sát không phải người làm). `task.deadline_reminder` cố ý KHÔNG gắn
-// (nhắc hạn là lời nhắc người làm, không phải thay đổi). Danh sách người giám sát do
+// "[Giám sát]" và KHÔNG xưng "bạn" (người giám sát không phải người làm). Từ 2026-12-07 gắn cả nhắc hạn + quá hạn
+// (trước đây nhắc hạn cố ý không gắn - người giám sát không biết việc trễ). Danh sách người giám sát do
 // `PeriodicTaskSupervisorsService` bổ sung vào `recipients.task.supervisorIds` ngay trước khi gửi.
 const statusTo = (i: TemplateInput) => (typeof i.params.toStatus === 'string' ? i.params.toStatus : null);
 export const SUPERVISOR_TASK_TITLES: Partial<Record<NotificationEventType, (i: TemplateInput) => string>> = {
@@ -701,9 +860,25 @@ export const SUPERVISOR_TASK_TITLES: Partial<Record<NotificationEventType, (i: T
   'task.customer_unlinked': (i) => `${i.actorName} vừa gỡ liên kết khách hàng khỏi công việc ${i.entityName}.`,
   'task.checklist_changed': (i) => `${i.actorName} vừa thay đổi checklist của công việc ${i.entityName}.`,
   'task.feedback_added': (i) => `${i.actorName} vừa gửi feedback cho công việc ${i.entityName}.`,
-  'task.locked': (i) => `${i.actorName} đã khoá công việc ${i.entityName}.`,
+  'task.feedback_updated': (i) => `${i.actorName} vừa sửa feedback của công việc ${i.entityName}.`,
+  'task.feedback_deleted': (i) => `${i.actorName} vừa xoá 1 feedback của công việc ${i.entityName}.`,
+  'task.parent_linked': (i) =>
+    strParam(i.params.parentName)
+      ? `${i.actorName} vừa liên kết công việc ${i.entityName} vào công việc cha "${strParam(i.params.parentName)}".`
+      : `${i.actorName} vừa liên kết công việc ${i.entityName} vào 1 công việc cha.`,
+  'task.parent_unlinked': (i) => `${i.actorName} vừa gỡ công việc ${i.entityName} khỏi công việc cha.`,
+  'task.department_changed': (i) => `${i.actorName} chuyển công việc ${i.entityName} ${departmentMove(i)}.`,
+  'task.locked': (i) =>
+    i.count > 1 ? `${i.actorName} đã khoá ${i.count} công việc quá hạn.` : `${i.actorName} đã khoá công việc ${i.entityName}.`,
   'task.unlocked': (i) => `${i.actorName} đã mở khoá công việc ${i.entityName}.`,
   'task.deleted': (i) => `${i.actorName} đã xoá công việc ${i.entityName}.`,
+  'task.restored': (i) => `${i.actorName} đã khôi phục công việc ${i.entityName} từ thùng rác.`,
+  // Người giám sát cần theo dõi việc TRỄ: nhắc hạn 18:00 + quá hạn (thủ công / đợt tự động gộp "N công việc").
+  'task.deadline_reminder': (i) => `${i.actorName} nhắc: công việc ${i.entityName} sắp đến hạn mà chưa hoàn thành.`,
+  'task.overdue': (i) =>
+    i.count > 1
+      ? `${i.actorName} đánh dấu ${i.count} công việc là quá hạn.`
+      : `${i.actorName} đánh dấu công việc ${i.entityName} là quá hạn.`,
 };
 for (const [type, title] of Object.entries(SUPERVISOR_TASK_TITLES) as [NotificationEventType, (i: TemplateInput) => string][]) {
   const def = EVENT_CATALOG[type];

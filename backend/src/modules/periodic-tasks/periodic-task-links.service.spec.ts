@@ -57,6 +57,10 @@ describe('PeriodicTaskLinksService', () => {
     findForChecklist: jest.fn(),
     assertCanView: jest.fn(),
     assertEditableWhenLocked: jest.fn(),
+    // Thông báo liên kết / gỡ Task cha: chạy callback ngay để kiểm tra nội dung phát ra.
+    notifyTaskSafely: jest.fn((_label: string, run: () => Promise<void>) => run()),
+    emitTaskNotification: jest.fn(),
+    getSecondaryAssigneeIds: jest.fn().mockResolvedValue([7]),
   };
   const mockAuditService = {
     logActionAsync: jest.fn(),
@@ -239,6 +243,16 @@ describe('PeriodicTaskLinksService', () => {
         userId,
         PeriodicTaskAuditAction.PARENT_UNLINKED,
         { parentTask: { id: 2, name: 'Task 2' } },
+      );
+      // Báo người phụ trách (+ người giám sát) của Task CON, kèm tên Task cha.
+      await new Promise((r) => setImmediate(r));
+      expect(mockTasksService.emitTaskNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'task.parent_unlinked',
+          entity: { type: 'periodic_task', id: 1 },
+          recipients: { task: expect.objectContaining({ secondaryAssigneeIds: [7] }) },
+          params: { parentName: 'Task 2' },
+        }),
       );
     });
   });

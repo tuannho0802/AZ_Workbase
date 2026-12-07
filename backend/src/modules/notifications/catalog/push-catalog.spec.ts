@@ -1,4 +1,4 @@
-import { EVENT_CATALOG } from './event-catalog';
+import { EVENT_CATALOG, RecipientRelation } from './event-catalog';
 import {
   ALL_PUSH_KEYS,
   CHECKLIST_PUSH_KEYS,
@@ -6,17 +6,25 @@ import {
   moduleOfEvent,
   PUSH_MODULES,
   pushKeyFor,
+  pushTargetFor,
+  SUPERVISOR_PUSH_KEY_OF,
+  isPushTargetAllowed,
   sanitizeDisabledKeys,
   visiblePushModules,
 } from './push-catalog';
 
 describe('push-catalog', () => {
-  it('HỢP ĐỒNG: mọi sự kiện trong EVENT_CATALOG đều có khoá đẩy (checklist tách 5 khoá con)', () => {
-    for (const type of Object.keys(EVENT_CATALOG)) {
+  it('HỢP ĐỒNG: mọi sự kiện trong EVENT_CATALOG đều có khoá đẩy (checklist tách 5 khoá con; người giám sát có khoá riêng)', () => {
+    for (const [type, def] of Object.entries(EVENT_CATALOG)) {
+      const nonSupervisor = def.relations.filter((r) => r !== RecipientRelation.TASK_SUPERVISOR);
       if (type === 'task.checklist_changed') {
         for (const k of CHECKLIST_PUSH_KEYS) expect(ALL_PUSH_KEYS.has(k)).toBe(true);
-      } else {
+      } else if (nonSupervisor.length) {
         expect({ type, has: ALL_PUSH_KEYS.has(type) }).toEqual({ type, has: true });
+      }
+      if (def.relations.includes(RecipientRelation.TASK_SUPERVISOR)) {
+        const key = SUPERVISOR_PUSH_KEY_OF[type];
+        expect({ type, key: !!key && ALL_PUSH_KEYS.has(key) }).toEqual({ type, key: true });
       }
     }
   });
@@ -68,5 +76,23 @@ describe('push-catalog', () => {
     expect(visiblePushModules(() => false).map((m) => m.key)).toEqual(['manual']);
     expect(visiblePushModules((p) => p === 'customers.view').map((m) => m.key)).toEqual(['customer', 'manual']);
     expect(visiblePushModules(() => true)).toHaveLength(4);
+  });
+
+  it('người giám sát: thông báo nhận với vai trò giám sát dùng module + khoá riêng', () => {
+    const sup = pushTargetFor({ eventType: 'task.status_changed', relation: 'TASK_SUPERVISOR' });
+    expect(sup).toEqual({ module: 'supervisor', key: 'supervisor.status' });
+    expect(pushTargetFor({ eventType: 'task.status_changed', relation: 'TASK_PRIMARY_ASSIGNEE' })).toEqual({ module: 'task', key: 'task.status_changed' });
+    expect(pushTargetFor({ eventType: 'task.brand_new', relation: 'TASK_SUPERVISOR' })).toEqual({ module: 'supervisor', key: 'supervisor.content' });
+    // tắt riêng phần giám sát -> vẫn nhận việc của mình
+    expect(isPushTargetAllowed(['module:supervisor'], 'task.status_changed', sup)).toBe(false);
+    expect(isPushTargetAllowed(['module:supervisor'], 'task.status_changed', pushTargetFor({ eventType: 'task.status_changed' }))).toBe(true);
+    expect(isPushTargetAllowed(['supervisor.status'], 'task.status_changed', sup)).toBe(false);
+    expect(isPushTargetAllowed(['task.status_changed'], 'task.status_changed', sup)).toBe(true);
+  });
+
+  it('Module "Giám sát Công việc" chỉ hiện cho người đang là người giám sát', () => {
+    expect(visiblePushModules(() => true).map((m) => m.key)).not.toContain('supervisor');
+    expect(visiblePushModules(() => true, { isSupervisor: true }).map((m) => m.key)).toContain('supervisor');
+    expect(visiblePushModules(() => false, { isSupervisor: true }).map((m) => m.key)).toEqual(['manual']);
   });
 });

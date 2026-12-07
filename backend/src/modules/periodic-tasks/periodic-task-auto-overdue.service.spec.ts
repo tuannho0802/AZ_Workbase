@@ -89,4 +89,23 @@ describe('PeriodicTaskAutoOverdueService', () => {
     expect(res).toMatchObject({ candidates: 0, markedOverdue: 0, locked: 0 });
     expect(updateQbs).toHaveLength(0);
   });
+
+  it('báo người phụ trách + người giám sát: quá hạn và tự khoá gộp theo người; Task vừa bị khoá chỉ nhận thông báo khoá', async () => {
+    const { selectQb } = setup([]);
+    void selectQb;
+    const rows = [
+      { id: 1, periodEndDate: '2026-09-10', overdueMarkedAt: null, isLocked: false }, // đánh dấu + khoá -> chỉ báo khoá
+      { id: 2, periodEndDate: '2026-09-10', overdueMarkedAt: new Date(), isLocked: false }, // chỉ khoá
+      { id: 4, periodEndDate: '2026-09-25', overdueMarkedAt: null, isLocked: false }, // chỉ đánh dấu
+    ];
+    const { service: base } = setup(rows);
+    const bulkNotify = { notifyGrouped: jest.fn().mockResolvedValue({ recipients: 1 }) };
+    const service = new PeriodicTaskAutoOverdueService((base as any).taskRepo, bulkNotify as any);
+    await service.runSweep();
+    expect(bulkNotify.notifyGrouped).toHaveBeenCalledWith('task.overdue', [4], '2026-09-28');
+    expect(bulkNotify.notifyGrouped).toHaveBeenCalledWith('task.locked', [1, 2], '2026-09-28');
+    bulkNotify.notifyGrouped.mockClear();
+    await service.runSweep({ dryRun: true });
+    expect(bulkNotify.notifyGrouped).not.toHaveBeenCalled();
+  });
 });

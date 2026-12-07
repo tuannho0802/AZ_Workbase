@@ -45,7 +45,7 @@ Trình duyệt sẽ **không hỏi lại**. Tab **Thông báo đẩy** hiện c�
 
 ## Chọn loại thông báo
 
-Thẻ **Loại thông báo** chia theo **Module**: Công việc định kỳ, Khách hàng, Fanpage, Thông báo từ quản lý. Bạn chỉ thấy Module mà mình có quyền xem.
+Thẻ **Loại thông báo** chia theo **Module**: Công việc định kỳ, Khách hàng, Fanpage, Thông báo từ quản lý. Bạn chỉ thấy Module mà mình có quyền xem. Nếu bạn là **người giám sát** Công việc, có thêm Module **Giám sát Công việc**: thông báo bạn nhận với vai trò giám sát (mở đầu "[Giám sát]") đi theo công tắc riêng này. Bạn tắt riêng phần giám sát mà vẫn nhận thông báo việc của chính mình, và ngược lại.
 
 - Mỗi Module có **1 công tắc tổng** (mặc định bật hết). Tắt = không đẩy gì của Module đó.
 - Bấm vào tên Module để bật/tắt **từng loại**. Ví dụ ở Công việc định kỳ, nhóm **Checklist** tách riêng **Thêm / Sửa / Xoá / Tick / Bỏ tick** - bạn có thể chỉ tắt "Tick mục checklist" mà vẫn nhận phần còn lại.

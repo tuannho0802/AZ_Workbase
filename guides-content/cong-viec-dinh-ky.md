@@ -150,6 +150,8 @@ task-actions-by-viewer scenario=locked-manual
 
 Việc **đã qua hạn kỳ mà chưa xong** được tính là quá hạn. Người có quyền Duyệt có nút **Đánh dấu quá hạn** (chỉ khi còn trong 7 ngày ân hạn) và **Gỡ quá hạn** (khi đã đánh dấu nhầm hoặc việc được kéo dài kỳ). Hệ thống cũng tự đánh dấu việc quá hạn và tự khoá khi hết ân hạn (qua tác vụ định kỳ chạy nền, nên có thể chậm hơn một chút so với lúc hết hạn).
 
+Khi việc bị đánh dấu quá hạn (bằng tay hoặc tự động) hay bị tự khoá, **người phụ trách chính, phụ và người giám sát** nhận thông báo. Đợt tự động gộp thành 1 thông báo cho mỗi người, ví dụ "Hệ thống đánh dấu 3 công việc của bạn là quá hạn". Bấm vào sẽ mở danh sách Công việc đã bật sẵn lọc **Quá hạn**.
+
 ### 8. Xem Lịch sử của một việc
 
 Bấm **Lịch sử** trên dòng việc để xem ai đã làm gì, lúc nào; mở từng dòng để xem giá trị **trước và sau** khi thay đổi. Chỉ xem, không sửa được.

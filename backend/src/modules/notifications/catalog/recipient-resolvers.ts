@@ -23,6 +23,8 @@ export interface RecipientContext {
     createdById?: number | null;
     /** Người giám sát khớp phạm vi (do `PeriodicTaskSupervisorsService` bổ sung - call site không cần truyền). */
     supervisorIds?: number[];
+    /** Phòng ban CŨ khi Task vừa chuyển phòng - để người giám sát phòng cũ cũng được báo (`task.department_changed`). */
+    previousDepartmentId?: number | null;
   };
   fanpage?: {
     /** TẤT CẢ người phụ trách Page (không chỉ người chính). */

@@ -61,6 +61,12 @@ describe('PeriodicTaskFeedbacksService', () => {
     await expect(service.remove(7, 11, { id: 5, role: 'manager' })).rejects.toThrow(ForbiddenException);
     await expect(service.remove(7, 11, { id: 1, role: 'admin' })).resolves.toEqual({ deleted: true });
     expect(feedbackRepo.delete).toHaveBeenCalledWith({ id: 11 });
+    // xoá thành công -> báo người phụ trách (+ người giám sát); bị chặn thì không báo
+    await new Promise((r) => setImmediate(r));
+    expect(tasksService.emitTaskNotification).toHaveBeenCalledTimes(1);
+    expect(tasksService.emitTaskNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'task.feedback_deleted', actorId: 1, recipients: { task: { primaryAssigneeId: 2, secondaryAssigneeIds: [3] } } }),
+    );
   });
 
   it('tóm tắt cho danh sách: đếm + tối đa 5 feedback mới nhất/Task; người gửi đã xoá cứng vẫn có tên chụp lại', async () => {
@@ -103,12 +109,15 @@ describe('PeriodicTaskFeedbacksService', () => {
       expect(r).toMatchObject({ content: 'mới', editCount: 1 });
       expect(r.editedAt).toBeInstanceOf(Date);
       expect(auditService.logActionAsync).toHaveBeenCalledWith(7, 5, 'feedback_updated', { feedbackId: 11, content: 'cũ' }, { feedbackId: 11, content: 'mới' });
+      await new Promise((r) => setImmediate(r));
+      expect(tasksService.emitTaskNotification).toHaveBeenCalledWith(expect.objectContaining({ type: 'task.feedback_updated', actorId: 5 }));
     });
 
-    it('nội dung không đổi -> không ghi lịch sử', async () => {
+    it('nội dung không đổi -> không ghi lịch sử, không báo', async () => {
       feedbackRepo.findOne.mockResolvedValue(own());
       await service.update(7, 11, 'cũ', { id: 5, role: 'manager' });
       expect(txEditInsert).not.toHaveBeenCalled();
+      expect(tasksService.emitTaskNotification).not.toHaveBeenCalled();
     });
 
     it('xem lịch sử sửa: áp phạm vi XEM Task của người gọi, trả mới nhất trước', async () => {

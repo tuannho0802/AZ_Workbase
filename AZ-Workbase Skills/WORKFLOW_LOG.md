@@ -8726,3 +8726,23 @@ Now [deploy]
 Uptime `push-cron/catch-up` 15 phút; `guides:sync` cho bài `thong-bao-day` (đang `published: false`); chạy checklist thiết bị thật.
 
 Test done for Push now Deploy [deploy]
+
+## [2026-12-07 10:30] | Rà soát + vá hệ thống thông báo & Người giám sát | [Status: Success (BE jest 3334 pass, FE vitest liên quan pass, tsc sạch; chưa chạy trên DB thật)]
+
+**Rà soát (25 sự kiện đều có chỗ phát; người thao tác / user khoá bị loại; waitUntil) - chỗ hổng đã vá:**
+
+- **Quá hạn** (mới `task.overdue`): đánh dấu thủ công (`markOverdue`) + đợt tự động (`PeriodicTaskAutoOverdueService`) - đợt tự động
+  CŨNG tự khoá nhưng trước đây không báo gì. MỚI `PeriodicTaskBulkNotifyService.notifyGrouped`: gộp theo người nhận ("N công việc"),
+  tách phần giám sát; Task vừa bị khoá trong cùng đợt chỉ nhận `task.locked` (template hỗ trợ count > 1). Khoá chống trùng =
+  ngày + vai trò + người + sha1(tập Task). FE: Task không có id -> `/cong-viec-dinh-ky` (`?overdue=1` cho quá hạn / khoá -> bật lọc).
+- **Người giám sát**: nhận cả nhắc hạn + quá hạn; phạm vi "theo người" khớp cả NGƯỜI TẠO; chuyển phòng ban -> mới
+  `task.department_changed` CHỈ gửi người giám sát phòng cũ + mới (`recipients.task.previousDepartmentId`); cache 60s -> 5s.
+- **Kiểm tra quyền khi bổ nhiệm**: `supervisor-access.ts` (`evaluateSupervisorAccess`, khớp `PeriodicTaskAccessHelper.applyViewFilter`
+  + `department_managers`), `POST :userId/check-access`, `upsert` chặn 400 khi đang bật. FE Modal: Alert cảnh báo + khoá nút Lưu.
+- **Đẩy**: module "Giám sát Công việc" (`supervisor.*`, chỉ hiện cho người giám sát) - `DeliveredNotification.relation`,
+  `pushTargetFor` / `isPushTargetAllowed` (cả gửi bù đọc `notifications.relation`). Quá hạn đẩy urgency high.
+- **Khách hàng**: đổi trạng thái HÀNG LOẠT (`customers-bulk`) -> mới `customer.bulk_status_changed` gộp theo người nhận (Sale chính /
+  Marketing / Sale được chia - `helpers/bulk-status-recipients.ts`).
+- **Mục thấp**: `task.restored` (khôi phục thùng rác), `task.feedback_updated` (gộp) / `task.feedback_deleted`,
+  `task.parent_linked/unlinked` (báo Task con, kèm tên Task cha).
+- Không đổi DB / không migration (sự kiện mới chỉ là chuỗi `event_type`).

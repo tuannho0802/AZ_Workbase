@@ -52,7 +52,9 @@ interface FormValues {
 /**
  * Cài đặt NGƯỜI GIÁM SÁT Công việc định kỳ (quyền `periodic_task_supervisors.manage`, mặc định chỉ Admin).
  * Người giám sát nhận thông báo thay đổi của Task không phải của mình theo phạm vi: toàn bộ hệ thống / N phòng ban /
- * N người (Task họ phụ trách chính hoặc phụ). Họ KHÔNG hiện trên giao diện của Task.
+ * N người (Task họ phụ trách chính / phụ hoặc tạo). Họ KHÔNG hiện trên giao diện của Task.
+ * Người được bổ nhiệm phải XEM ĐƯỢC các Task trong phạm vi (bấm thông báo -> mở Task): Modal kiểm tra quyền thật của
+ * họ (`check-access`), thiếu thì cảnh báo + khoá nút Lưu (BE cũng chặn).
  */
 export function TaskSupervisorsDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { message } = App.useApp();
@@ -65,6 +67,34 @@ export function TaskSupervisorsDrawer({ open, onClose }: { open: boolean; onClos
   const [formInit, setFormInit] = useState<FormValues>({ scope: 'all', isActive: true });
   const scope = Form.useWatch('scope', form);
   const selectedUserId = Form.useWatch('userId', form);
+  const watchedDeptIds = Form.useWatch('departmentIds', form);
+  const watchedUserIds = Form.useWatch('userIds', form);
+  const activeSwitch = Form.useWatch('isActive', form);
+  const targetUserId = editing === 'new' ? selectedUserId : (editing as TaskSupervisor | null)?.userId;
+
+  // Kiểm tra quyền truy cập của người được bổ nhiệm theo phạm vi đang chọn (chỉ đọc, BE không lưu gì).
+  const accessPayload = useMemo(
+    () => ({
+      scope: (scope ?? 'all') as SupervisorScope,
+      departmentIds: scope === 'departments' ? [...(watchedDeptIds ?? [])].sort((a, b) => a - b) : undefined,
+      userIds: scope === 'users' ? [...(watchedUserIds ?? [])].sort((a, b) => a - b) : undefined,
+    }),
+    [scope, watchedDeptIds, watchedUserIds],
+  );
+  const accessReady =
+    !!editing &&
+    !!targetUserId &&
+    (accessPayload.scope === 'all' ||
+      (accessPayload.scope === 'departments' && !!accessPayload.departmentIds?.length) ||
+      (accessPayload.scope === 'users' && !!accessPayload.userIds?.length));
+  const access = useQuery({
+    queryKey: ['periodic-task-supervisors', 'check-access', targetUserId, accessPayload],
+    queryFn: () => taskSupervisorsApi.checkAccess(targetUserId as number, accessPayload),
+    enabled: accessReady,
+    staleTime: 30_000,
+  });
+  // Chỉ chặn khi ĐANG BẬT nhận thông báo (tạm dừng thì cho lưu để sửa dần - BE cũng vậy).
+  const accessBlocked = accessReady && activeSwitch !== false && access.data?.ok === false;
 
   const q = useQuery({ queryKey: TASK_SUPERVISORS_QUERY_KEY, queryFn: taskSupervisorsApi.list, enabled: open });
   const { users } = useUsersList();
@@ -168,11 +198,15 @@ export function TaskSupervisorsDrawer({ open, onClose }: { open: boolean; onClos
         title="Người giám sát nhận thông báo thay đổi của Công việc mà họ không phụ trách"
         description={
           <ul style={{ margin: '4px 0 0', paddingInlineStart: 18 }}>
-            <li>Nhận đúng các thông báo như người phụ trách chính/phụ (tạo, đổi trạng thái, đổi người phụ trách, checklist, feedback, khoá, xoá...), mở đầu bằng “[Giám sát]”. Không nhận nhắc hạn tự động.</li>
             <li>
-              Phạm vi: <b>Toàn bộ hệ thống</b>, <b>Theo phòng ban</b> (Task thuộc các phòng ban đã chọn) hoặc <b>Theo người</b> (Task mà những người đã
-              chọn là phụ trách chính hoặc phụ).
+              Nhận đúng các thông báo như người phụ trách chính/phụ (tạo, đổi trạng thái, đổi người phụ trách, checklist, feedback, khoá, xoá,
+              khôi phục...) kèm <b>nhắc hạn, quá hạn</b> và <b>chuyển phòng ban</b>, mở đầu bằng “[Giám sát]”.
             </li>
+            <li>
+              Phạm vi: <b>Toàn bộ hệ thống</b>, <b>Theo phòng ban</b> (Task thuộc hoặc vừa rời các phòng ban đã chọn) hoặc <b>Theo người</b> (Task mà
+              những người đã chọn là phụ trách chính, phụ hoặc người tạo).
+            </li>
+            <li>Người giám sát phải có quyền <b>xem</b> các Công việc trong phạm vi giám sát - thiếu quyền sẽ được cảnh báo khi bổ nhiệm.</li>
             <li>Người giám sát <b>không hiện</b> trên giao diện của bất kỳ Công việc nào.</li>
           </ul>
         }
@@ -259,6 +293,7 @@ export function TaskSupervisorsDrawer({ open, onClose }: { open: boolean; onClos
         okText="Lưu"
         cancelText="Huỷ"
         confirmLoading={save.isPending}
+        okButtonProps={{ disabled: accessBlocked }}
         onOk={() => void submit()}
         onCancel={() => setEditing(null)}
         destroyOnHidden
@@ -300,7 +335,7 @@ export function TaskSupervisorsDrawer({ open, onClose }: { open: boolean; onClos
             <Form.Item
               name="userIds"
               label="Những người được giám sát"
-              extra="Công việc mà một trong những người này là phụ trách chính hoặc phụ."
+              extra="Công việc mà một trong những người này là phụ trách chính, phụ hoặc người tạo."
               rules={[{ required: true, type: 'array', min: 1, message: 'Chọn ít nhất 1 người' }]}
             >
               <Select
@@ -312,6 +347,16 @@ export function TaskSupervisorsDrawer({ open, onClose }: { open: boolean; onClos
                   .map((u) => ({ value: u.id, label: u.name }))}
               />
             </Form.Item>
+          )}
+          {accessBlocked && access.data?.message && (
+            <Alert
+              type="warning"
+              showIcon
+              role="alert"
+              style={{ marginBottom: 16 }}
+              title={access.data.message}
+              description="Vào Phân quyền, cấp quyền “Xem” Công việc định kỳ với phạm vi đủ rộng (Toàn bộ, hoặc Phòng ban kèm phân công quản lý phòng ban), rồi quay lại bổ nhiệm. Hoặc chọn Tạm dừng để lưu trước."
+            />
           )}
           <Form.Item name="isActive" label="Nhận thông báo" valuePropName="checked">
             <Switch checkedChildren="Bật" unCheckedChildren="Tạm dừng" />

@@ -924,6 +924,29 @@ describe('PeriodicTasksService', () => {
       expect(result.departmentId).toBe(8);
     });
 
+    it('đổi phòng ban -> CHỈ báo người giám sát (task.department_changed kèm phòng cũ để người giám sát phòng cũ biết)', async () => {
+      mockNotificationsService.isEnabled.mockReturnValue(true);
+      const task: any = { id: 1, title: 'TASK', departmentId: 3, primaryAssigneeId: 5, periodStartDate: '2026-09-14', periodEndDate: '2026-09-14' };
+      mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder({ getOne: task }));
+      mockTaskRepo.save.mockImplementation((t) => Promise.resolve(t));
+      (mockDepartmentRepo as any).find = jest.fn().mockResolvedValue([
+        { id: 3, name: 'Media' },
+        { id: 8, name: 'Kinh doanh' },
+      ]);
+
+      await service.update(1, { departmentId: 8 }, { id: 9, role: Role.ADMIN }, 'all');
+      await new Promise((r) => setImmediate(r));
+
+      const types = mockNotificationsService.emit.mock.calls.map((c) => c[0].type);
+      expect(types).toEqual(['task.department_changed']);
+      expect(mockNotificationsService.emit.mock.calls[0][0]).toMatchObject({
+        actorId: 9,
+        entity: { type: 'periodic_task', id: 1 },
+        recipients: { task: { primaryAssigneeId: 5, previousDepartmentId: 3 } },
+        params: { fromDepartment: 'Media', toDepartment: 'Kinh doanh' },
+      });
+    });
+
     it('cho phép sửa color tự do, kể cả về null', async () => {
       const task: any = {
         id: 1,
@@ -1081,6 +1104,27 @@ describe('PeriodicTasksService', () => {
         null,
         { periodEndDate: '2000-01-01' },
       );
+    });
+
+    it('đánh dấu thủ công -> báo người phụ trách chính + phụ (+ người giám sát) task.overdue; đã có dấu thì không báo lại', async () => {
+      mockNotificationsService.isEnabled.mockReturnValue(true);
+      mockSecondaryAssigneeRepo.find.mockResolvedValue([{ userId: 4 }]);
+      mockFind({ id: 1, title: 'TASK', primaryAssigneeId: 5, periodEndDate: '2000-01-01', status: { code: 'in_progress' }, overdueMarkedAt: null });
+      await service.markOverdue(1, admin, 'all');
+      await new Promise((r) => setImmediate(r));
+      expect(mockNotificationsService.emit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'task.overdue',
+          actorId: 9,
+          entity: { type: 'periodic_task', id: 1 },
+          recipients: { task: { primaryAssigneeId: 5, secondaryAssigneeIds: [4] } },
+        }),
+      );
+      mockNotificationsService.emit.mockClear();
+      mockFind({ id: 1, periodEndDate: '2000-01-01', status: { code: 'in_progress' }, overdueMarkedAt: new Date() });
+      await service.markOverdue(1, admin, 'all');
+      await new Promise((r) => setImmediate(r));
+      expect(mockNotificationsService.emit).not.toHaveBeenCalled();
     });
 
     it('từ chối (400) khi Task CHƯA qua hạn kỳ', async () => {

@@ -32,6 +32,13 @@ describe('resolveNotificationTarget', () => {
     ).toEqual({ kind: 'navigate', href: '/cong-viec-dinh-ky?focus=12&nid=9' });
   });
 
+  it('task gộp nhiều Task (entityId null) → danh sách Công việc; quá hạn / tự khoá bật sẵn lọc Quá hạn', () => {
+    const base = { id: 9, category: 'task' as const, entityType: 'periodic_task' as const, entityId: null, params: { count: 3 } };
+    expect(resolveNotificationTarget({ ...base, eventType: 'task.overdue' } as never)).toEqual({ kind: 'navigate', href: '/cong-viec-dinh-ky?overdue=1' });
+    expect(resolveNotificationTarget({ ...base, eventType: 'task.locked' } as never)).toEqual({ kind: 'navigate', href: '/cong-viec-dinh-ky?overdue=1' });
+    expect(resolveNotificationTarget({ ...base, eventType: 'task.restored' } as never)).toEqual({ kind: 'navigate', href: '/cong-viec-dinh-ky' });
+  });
+
   it('fanpage (nhắc im lặng / nguy cơ trễ) → mở Drawer Page qua ?id=', () => {
     expect(
       resolveNotificationTarget(base({ category: 'task', eventType: 'fanpage.silent', entityType: 'fanpage', entityId: 7 })),
@@ -68,6 +75,7 @@ describe('resolveNotificationTarget', () => {
   it('không có entity/loại lạ → none (chỉ đánh dấu đã đọc)', () => {
     expect(resolveNotificationTarget(base({ entityType: null, entityId: null }))).toEqual({ kind: 'none' });
     expect(resolveNotificationTarget(base({ entityType: 'something_else' }))).toEqual({ kind: 'none' });
-    expect(resolveNotificationTarget(base({ entityType: 'periodic_task', entityId: null }))).toEqual({ kind: 'none' });
+    // Task không có id = thông báo GỘP nhiều Task -> mở danh sách Công việc (trước 2026-12-07 là none).
+    expect(resolveNotificationTarget(base({ entityType: 'periodic_task', entityId: null }))).toEqual({ kind: 'navigate', href: '/cong-viec-dinh-ky' });
   });
 });

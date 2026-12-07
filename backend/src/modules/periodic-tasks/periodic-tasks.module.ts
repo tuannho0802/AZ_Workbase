@@ -30,6 +30,7 @@ import { PeriodicTaskAutoOverdueService } from './periodic-task-auto-overdue.ser
 import { PeriodicTaskRemindersCronController } from './periodic-task-reminders-cron.controller';
 import { PeriodicTaskFeedbacksService } from './periodic-task-feedbacks.service';
 import { PeriodicTaskFeedbacksController } from './periodic-task-feedbacks.controller';
+import { PeriodicTaskBulkNotifyService } from './periodic-task-bulk-notify.service';
 
 // PermissionsService KHÔNG cần import ở `imports` - PermissionsModule là
 // @Global() (xem permissions.module.ts), inject thẳng vào
@@ -72,6 +73,7 @@ import { PeriodicTaskFeedbacksController } from './periodic-task-feedbacks.contr
     PeriodicTaskRemindersService,
     PeriodicTaskAutoOverdueService,
     PeriodicTaskFeedbacksService,
+    PeriodicTaskBulkNotifyService,
   ],
   exports: [
     PeriodicTasksService,

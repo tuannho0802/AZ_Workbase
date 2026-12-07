@@ -2,6 +2,7 @@ import {
   AUTO_TITLE_MAX,
   EVENT_CATALOG,
   NOTIFICATION_EVENT_TYPES,
+  NotificationEventType,
   PARAMS_ENTITY_IDS_MAX,
   RecipientRelation,
   renderNotification,
@@ -52,6 +53,7 @@ describe('event-catalog', () => {
         'task.customer_linked',
         'task.customer_unlinked',
         'task.checklist_changed',
+        'task.feedback_updated',
       ].sort(),
     );
     expect(EVENT_CATALOG['manual.broadcast'].emittable).toBe(false);
@@ -219,14 +221,10 @@ describe('event-catalog - Fanpage (GĐ3)', () => {
     expect(sanitizeParams({ days: 7, weekCount: 2, target: 5, phone: '0901234567' })).toEqual({ days: 7, weekCount: 2, target: 5 });
   });
 
-  it('Người giám sát Task: có ở mọi sự kiện thay đổi (đứng cuối), KHÔNG có ở nhắc hạn; câu chữ "[Giám sát]", không xưng "bạn"', () => {
+  it('Người giám sát Task: có ở MỌI sự kiện Task (đứng cuối, kể cả nhắc hạn / quá hạn); câu chữ "[Giám sát]", không xưng "bạn"', () => {
     const input = { actorName: 'Lan', entityName: 'TASK A', count: 1, params: { toStatus: 'Đang làm' } };
     for (const type of NOTIFICATION_EVENT_TYPES.filter((t) => t.startsWith('task.'))) {
       const def = EVENT_CATALOG[type];
-      if (type === 'task.deadline_reminder') {
-        expect(def.relations).not.toContain(RecipientRelation.TASK_SUPERVISOR);
-        continue;
-      }
       expect(def.relations[def.relations.length - 1]).toBe(RecipientRelation.TASK_SUPERVISOR);
       const title = renderNotification(def, RecipientRelation.TASK_SUPERVISOR, input).title;
       expect(title.startsWith('[Giám sát] Lan')).toBe(true);
@@ -234,6 +232,45 @@ describe('event-catalog - Fanpage (GĐ3)', () => {
     }
     expect(renderNotification(EVENT_CATALOG['task.status_changed'], RecipientRelation.TASK_SUPERVISOR, input).title).toBe(
       '[Giám sát] Lan chuyển công việc TASK A sang "Đang làm".',
+    );
+    // Đổi phòng ban: CHỈ người giám sát nhận (người phụ trách cố ý không được báo).
+    expect(EVENT_CATALOG['task.department_changed'].relations).toEqual([RecipientRelation.TASK_SUPERVISOR]);
+  });
+
+  it('gộp "N công việc" (đợt tự động): quá hạn / tự khoá - người phụ trách và người giám sát', () => {
+    const batch = { actorName: 'Hệ thống', entityName: '', count: 3, params: { auto: true } };
+    expect(renderNotification(EVENT_CATALOG['task.overdue'], RecipientRelation.TASK_PRIMARY_ASSIGNEE, batch).title).toBe(
+      'Hệ thống đánh dấu 3 công việc của bạn là quá hạn - hãy hoàn thành sớm nhé.',
+    );
+    expect(renderNotification(EVENT_CATALOG['task.overdue'], RecipientRelation.TASK_SUPERVISOR, batch).title).toBe(
+      '[Giám sát] Hệ thống đánh dấu 3 công việc là quá hạn.',
+    );
+    expect(renderNotification(EVENT_CATALOG['task.locked'], RecipientRelation.TASK_PRIMARY_ASSIGNEE, batch).title).toBe(
+      'Hệ thống đã khoá 3 công việc quá hạn của bạn.',
+    );
+    const one = { actorName: 'Lan', entityName: 'TASK A', count: 1, params: {} };
+    expect(renderNotification(EVENT_CATALOG['task.overdue'], RecipientRelation.TASK_PRIMARY_ASSIGNEE, one).title).toBe(
+      'Lan đánh dấu công việc TASK A là quá hạn - hãy hoàn thành sớm nhé.',
+    );
+  });
+
+  it('đổi phòng ban / liên kết Task cha / đổi trạng thái khách hàng loạt: câu chữ đủ thông tin, thiếu tên vẫn hợp lệ', () => {
+    const r = (type: NotificationEventType, relation: RecipientRelation, params: Record<string, unknown>, count = 1, entityName = 'X') =>
+      renderNotification(EVENT_CATALOG[type], relation, { actorName: 'Lan', entityName, count, params }).title;
+    const SUP = RecipientRelation.TASK_SUPERVISOR;
+    expect(r('task.department_changed', SUP, { fromDepartment: 'Media', toDepartment: 'Kinh doanh' })).toBe(
+      '[Giám sát] Lan chuyển công việc X từ phòng "Media" sang phòng "Kinh doanh".',
+    );
+    expect(r('task.department_changed', SUP, {})).toBe('[Giám sát] Lan chuyển công việc X sang phòng ban khác.');
+    expect(r('task.parent_linked', RecipientRelation.TASK_PRIMARY_ASSIGNEE, { parentName: 'Kế hoạch tháng' })).toBe(
+      'Lan vừa liên kết công việc X vào công việc cha "Kế hoạch tháng".',
+    );
+    expect(r('task.parent_linked', RecipientRelation.TASK_PRIMARY_ASSIGNEE, {})).toBe('Lan vừa liên kết công việc X vào 1 công việc cha.');
+    expect(r('customer.bulk_status_changed', RecipientRelation.CUSTOMER_PRIMARY_SALES, { toStatus: 'Đã chốt' }, 12, '')).toBe(
+      'Lan đổi trạng thái 12 khách hàng bạn phụ trách sang "Đã chốt".',
+    );
+    expect(r('customer.bulk_status_changed', RecipientRelation.CUSTOMER_PRIMARY_SALES, {}, 1, 'Anh B')).toBe(
+      'Lan đổi trạng thái khách hàng Anh B.',
     );
   });
 });

@@ -8,7 +8,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, SelectQueryBuilder } from 'typeorm';
+import { In, Repository, SelectQueryBuilder } from 'typeorm';
 import { waitUntil } from '@vercel/functions';
 import { PeriodicTask } from '../../database/entities/periodic-task.entity';
 import { PeriodicTaskStatus } from '../../database/entities/periodic-task-status.entity';
@@ -948,6 +948,7 @@ export class PeriodicTasksService {
     const beforeStatusId = task.statusId;
     const beforeStatus = task.status ?? null; // chụp TRƯỚC khi `task.status` bị ghi đè bằng `{ id }` bên dưới
     const beforePrimaryAssigneeId = task.primaryAssigneeId;
+    const beforeDepartmentId = task.departmentId ?? null;
     const before = this.buildAuditSnapshot(task);
 
     // Giữ sẵn entity ĐẦY ĐỦ (name/color/...) của status/primaryAssignee/
@@ -1121,6 +1122,24 @@ export class PeriodicTasksService {
       dto.periodEndDate !== undefined ||
       dto.description !== undefined;
 
+    // Chuyển phòng ban: người phụ trách CỐ Ý không được báo (PLAN 4.4) - chỉ NGƯỜI GIÁM SÁT phòng cũ lẫn mới.
+    const departmentChanged = dto.departmentId !== undefined && beforeDepartmentId !== (saved.departmentId ?? null);
+    if (departmentChanged) {
+      void this.notifyTaskSafely('department_changed', async () => {
+        const ids = [beforeDepartmentId, saved.departmentId].filter((v): v is number => typeof v === 'number');
+        const depts = ids.length ? await this.departmentRepo.find({ where: { id: In(ids) }, select: ['id', 'name'] }) : [];
+        const nameOf = (id: number | null | undefined) => (id == null ? undefined : depts.find((d) => d.id === id)?.name);
+        this.emitTaskNotification({
+          type: 'task.department_changed',
+          actorId: user.id,
+          entity: { type: 'periodic_task', id: saved.id },
+          entityName: saved.title,
+          recipients: { task: { primaryAssigneeId: saved.primaryAssigneeId, previousDepartmentId: beforeDepartmentId } },
+          params: { fromDepartment: nameOf(beforeDepartmentId), toDepartment: nameOf(saved.departmentId) },
+        });
+      });
+    }
+
     if (statusChanged || primaryChanged || coreFieldsChanged) {
       void this.notifyTaskSafely('update', async () => {
         const entity = { type: 'periodic_task' as const, id: saved.id };
@@ -1253,6 +1272,19 @@ export class PeriodicTasksService {
     task.overdueMarkedAt = new Date();
     task.overdueMarkedById = user.id;
     const saved = await this.taskRepo.save(task);
+
+    // Báo người phụ trách (chính + phụ) + người giám sát: Task bị đánh dấu quá hạn.
+    void this.notifyTaskSafely('overdue', async () => {
+      this.emitTaskNotification({
+        type: 'task.overdue',
+        actorId: user.id,
+        entity: { type: 'periodic_task', id: saved.id },
+        entityName: saved.title,
+        recipients: {
+          task: { primaryAssigneeId: saved.primaryAssigneeId, secondaryAssigneeIds: await this.getSecondaryAssigneeIds(saved.id) },
+        },
+      });
+    });
 
     this.auditService.logActionAsync(saved.id, user.id, PeriodicTaskAuditAction.OVERDUE_MARKED, null, {
       periodEndDate: saved.periodEndDate,

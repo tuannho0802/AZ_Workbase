@@ -1,10 +1,13 @@
-import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
+import { waitUntil } from '@vercel/functions';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { Customer } from '../../database/entities/customer.entity';
 import { CustomerStatus } from '../../database/entities/customer-status.entity';
 import { AssignmentStatus, CustomerAssignment } from '../../database/entities/customer-assignment.entity';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { groupCustomersByRecipient } from './helpers/bulk-status-recipients';
 import { todayVnStr } from '../../common/utils/date-vn.util';
 import { CustomerAccessHelper } from './helpers/customer-access.helper';
 import { BulkOperationsService, BulkUndoContext, BulkUndoResult } from '../bulk-operations/bulk-operations.service';
@@ -59,6 +62,8 @@ export class CustomersBulkService implements OnModuleInit {
         @InjectRepository(CustomerStatus) private readonly customerStatusRepository: Repository<CustomerStatus>,
         private readonly auditService: AuditService,
         private readonly bulkOperations: BulkOperationsService,
+        // Báo Sale / Marketing phụ trách khi đổi trạng thái hàng loạt (tuỳ chọn để test cũ khởi tạo không cần truyền).
+        @Optional() private readonly notificationsService?: NotificationsService,
     ) { }
 
     onModuleInit(): void {
@@ -160,10 +165,55 @@ export class CustomersBulkService implements OnModuleInit {
             );
         }
 
+        // Đổi trạng thái 1 khách (update()) có báo Sale/Marketing phụ trách -> hàng loạt cũng báo, nhưng GỘP theo người
+        // nhận ("N khách hàng bạn phụ trách") thay vì N thông báo. Chạy nền, lỗi không ảnh hưởng kết quả.
+        if (this.notificationsService) {
+            const job = this.notifyBulkStatus(changedIds, exists.name, user.id, recorded.operationId ?? `${Date.now()}`);
+            try {
+                waitUntil(job);
+            } catch {
+                // Ngoài Vercel: promise vẫn chạy.
+            }
+        }
+
         result.succeeded = changedIds;
         result.operationId = recorded.operationId;
         result.undoExpiresInSeconds = recorded.undoExpiresInSeconds;
         return result;
+    }
+
+    /** 1 thông báo / người nhận (Sale chính, Sale được chia, Marketing) cho các khách vừa đổi trạng thái. Không throw. */
+    private async notifyBulkStatus(customerIds: number[], statusName: string, actorId: number, opKey: string | number): Promise<void> {
+        try {
+            if (!this.notificationsService?.isEnabled() || !customerIds.length) return;
+            const [rows, shared] = await Promise.all([
+                this.customersRepository.find({
+                    where: { id: In(customerIds) },
+                    select: ['id', 'name', 'salesUserId', 'marketingUserId'],
+                }),
+                this.customersRepository.manager.getRepository(CustomerAssignment).find({
+                    where: { customerId: In(customerIds), status: AssignmentStatus.ACTIVE },
+                    select: ['customerId', 'assignedToId'],
+                }),
+            ]);
+            const byUser = groupCustomersByRecipient(rows, shared);
+            for (const [userId, list] of byUser) {
+                const single = list.length === 1;
+                await this.notificationsService.emitNow({
+                    type: 'customer.bulk_status_changed',
+                    actorId,
+                    entity: { type: 'customer', id: single ? list[0].id : null },
+                    entityName: single ? (list[0].name ?? '') : '',
+                    count: list.length,
+                    recipients: { customer: { salesUserId: userId } },
+                    params: { toStatus: statusName, ...(single ? {} : { entityIds: list.map((c) => c.id).slice(0, 50) }) },
+                    dedupeSuffix: `${opKey}:${userId}`,
+                });
+            }
+        } catch (error) {
+            const err = error as Error;
+            this.logger.error(`Thông báo đổi trạng thái hàng loạt thất bại: ${err?.message}`, err?.stack);
+        }
     }
 
     // ───────────────────────── Hoàn tác ─────────────────────────

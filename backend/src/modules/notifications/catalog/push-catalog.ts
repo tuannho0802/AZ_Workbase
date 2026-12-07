@@ -4,9 +4,15 @@
  * `module:<key>` trong danh sách tắt = tắt cả Module. Module chỉ hiện / chỉ đẩy khi người dùng có `permission`.
  *
  * Khoá thường = `event_type`. Riêng `task.checklist_changed` (trong app GỘP 1 dòng) tách thành 5 khoá con qua
- * `params.pushKey` do `PeriodicTaskChecklistItemsService` truyền vào.
+ * `params.pushKey` do `PeriodicTaskChecklistItemsService` truyền vào. Thông báo nhận với vai trò NGƯỜI GIÁM SÁT dùng
+ * module `supervisor` riêng (xem `SUPERVISOR_PUSH_KEY_OF`) -> tắt riêng phần giám sát, vẫn nhận việc của chính mình.
  */
-export type PushModuleKey = 'customer' | 'task' | 'fanpage' | 'manual';
+export type PushModuleKey =
+  | 'customer'
+  | 'task'
+  | 'fanpage'
+  | 'manual'
+  | 'supervisor';
 
 export interface PushKeyDef {
   key: string;
@@ -23,6 +29,8 @@ export interface PushModuleDef {
   permission: string | null;
   /** Cảnh báo khi tắt (vd thông báo từ quản lý). */
   warnOff?: string;
+  /** Chỉ hiện cho người đang là NGƯỜI GIÁM SÁT Task (có cấu hình giám sát đang bật). */
+  onlySupervisors?: boolean;
   groups: PushGroupDef[];
 }
 
@@ -77,22 +85,65 @@ export const PUSH_MODULES: readonly PushModuleDef[] = [
       },
       {
         label: 'Feedback',
-        keys: [{ key: 'task.feedback_added', label: 'Feedback mới' }],
+        keys: [
+          { key: 'task.feedback_added', label: 'Feedback mới' },
+          { key: 'task.feedback_updated', label: 'Sửa feedback' },
+          { key: 'task.feedback_deleted', label: 'Xoá feedback' },
+        ],
+      },
+      {
+        label: 'Liên kết Task',
+        keys: [
+          { key: 'task.parent_linked', label: 'Liên kết vào Task cha' },
+          { key: 'task.parent_unlinked', label: 'Gỡ khỏi Task cha' },
+        ],
       },
       {
         label: 'Khoá & xoá',
         keys: [
-          { key: 'task.locked', label: 'Khoá Task' },
+          {
+            key: 'task.locked',
+            label: 'Khoá Task (kể cả tự khoá khi quá hạn)',
+          },
           { key: 'task.unlocked', label: 'Mở khoá Task' },
           { key: 'task.deleted', label: 'Xoá Task' },
+          { key: 'task.restored', label: 'Khôi phục Task từ thùng rác' },
         ],
       },
       {
-        label: 'Nhắc hạn',
+        label: 'Hạn & quá hạn',
         keys: [
           {
             key: 'task.deadline_reminder',
             label: 'Nhắc Task sắp đến hạn (18:00)',
+          },
+          { key: 'task.overdue', label: 'Task bị đánh dấu quá hạn' },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'supervisor',
+    label: 'Giám sát Công việc',
+    permission: 'periodic_tasks.view',
+    onlySupervisors: true,
+    groups: [
+      {
+        label: 'Thông báo với vai trò người giám sát',
+        keys: [
+          {
+            key: 'supervisor.assignment',
+            label: 'Tạo Task, đổi người phụ trách, chuyển phòng ban',
+          },
+          { key: 'supervisor.status', label: 'Đổi trạng thái' },
+          {
+            key: 'supervisor.content',
+            label: 'Nội dung, checklist, feedback, liên kết',
+          },
+          { key: 'supervisor.deadline', label: 'Nhắc hạn & quá hạn' },
+          {
+            key: 'supervisor.lifecycle',
+            label: 'Khoá, mở khoá, xoá, khôi phục',
           },
         ],
       },
@@ -123,6 +174,10 @@ export const PUSH_MODULES: readonly PushModuleDef[] = [
         label: 'Nội dung',
         keys: [
           { key: 'customer.updated', label: 'Thông tin khách được cập nhật' },
+          {
+            key: 'customer.bulk_status_changed',
+            label: 'Đổi trạng thái hàng loạt',
+          },
           { key: 'customer.note_created', label: 'Ghi chú mới trên khách' },
           { key: 'customer.deleted', label: 'Khách bị xoá' },
         ],
@@ -174,7 +229,35 @@ const MODULE_KEYS: ReadonlySet<string> = new Set(
 
 export const moduleToken = (m: PushModuleKey) => `module:${m}`;
 
-/** Khoá đẩy của 1 thông báo. Checklist không rõ khoá con (dữ liệu cũ) -> null (xem `isPushAllowed`). */
+/** Quan hệ "người giám sát" (khớp `RecipientRelation.TASK_SUPERVISOR` - không import để tránh vòng phụ thuộc). */
+export const SUPERVISOR_RELATION = 'TASK_SUPERVISOR';
+
+/** Sự kiện Task -> khoá đẩy khi nhận với vai trò NGƯỜI GIÁM SÁT. Sự kiện Task mới chưa phân loại -> `supervisor.content`. */
+export const SUPERVISOR_PUSH_KEY_OF: Readonly<Record<string, string>> = {
+  'task.created': 'supervisor.assignment',
+  'task.primary_changed': 'supervisor.assignment',
+  'task.secondary_added': 'supervisor.assignment',
+  'task.secondary_removed': 'supervisor.assignment',
+  'task.department_changed': 'supervisor.assignment',
+  'task.status_changed': 'supervisor.status',
+  'task.updated': 'supervisor.content',
+  'task.customer_linked': 'supervisor.content',
+  'task.customer_unlinked': 'supervisor.content',
+  'task.checklist_changed': 'supervisor.content',
+  'task.feedback_added': 'supervisor.content',
+  'task.feedback_updated': 'supervisor.content',
+  'task.feedback_deleted': 'supervisor.content',
+  'task.parent_linked': 'supervisor.content',
+  'task.parent_unlinked': 'supervisor.content',
+  'task.deadline_reminder': 'supervisor.deadline',
+  'task.overdue': 'supervisor.deadline',
+  'task.locked': 'supervisor.lifecycle',
+  'task.unlocked': 'supervisor.lifecycle',
+  'task.deleted': 'supervisor.lifecycle',
+  'task.restored': 'supervisor.lifecycle',
+};
+
+/** Khoá đẩy của 1 thông báo. Checklist không rõ khoá con (dữ liệu cũ) -> null (xem `isPushTargetAllowed`). */
 export function pushKeyFor(
   eventType: string,
   params?: Record<string, unknown> | null,
@@ -198,21 +281,62 @@ export function moduleOfEvent(eventType: string): PushModuleKey | null {
   return MODULE_KEYS.has(prefix) ? (prefix as PushModuleKey) : null;
 }
 
+export interface PushTarget {
+  module: PushModuleKey | null;
+  /** null = checklist không rõ khoá con (dữ liệu cũ / đã gộp nhiều lần) - xem `isPushTargetAllowed`. */
+  key: string | null;
+}
+
 /**
- * Khoá này có được đẩy theo danh sách tắt không. `key = null` cho checklist không rõ khoá con: đẩy nếu CÒN ÍT NHẤT 1
- * khoá checklist bật. Sự kiện không có trong danh mục (mới thêm ở BE, chưa phân loại) -> theo Module của nó, mặc định bật.
+ * Module + khoá đẩy của 1 thông báo đã giao: theo sự kiện, khoá con checklist (`pushKey`) và VAI TRÒ người nhận
+ * (`relation` = TASK_SUPERVISOR -> module `supervisor`). `pushKey` không truyền -> tính từ `eventType`.
  */
+export function pushTargetFor(n: {
+  eventType: string;
+  pushKey?: string | null;
+  relation?: string | null;
+}): PushTarget {
+  if (n.relation === SUPERVISOR_RELATION && n.eventType.startsWith('task.')) {
+    return {
+      module: 'supervisor',
+      key: SUPERVISOR_PUSH_KEY_OF[n.eventType] ?? 'supervisor.content',
+    };
+  }
+  return {
+    module: moduleOfEvent(n.eventType),
+    key: n.pushKey !== undefined ? n.pushKey : pushKeyFor(n.eventType),
+  };
+}
+
+/**
+ * Được đẩy theo danh sách TẮT không: `module:<m>` tắt cả Module; khoá bị tắt; checklist không rõ khoá con -> đẩy nếu
+ * CÒN ÍT NHẤT 1 khoá checklist bật. Sự kiện chưa có trong danh mục -> theo Module của nó, mặc định bật.
+ */
+export function isPushTargetAllowed(
+  disabledKeys: readonly string[] | null | undefined,
+  eventType: string,
+  target: PushTarget,
+): boolean {
+  const off = new Set(disabledKeys ?? []);
+  if (target.module && off.has(moduleToken(target.module))) return false;
+  if (target.key === null) {
+    return eventType === 'task.checklist_changed'
+      ? CHECKLIST_PUSH_KEYS.some((k) => !off.has(k))
+      : true;
+  }
+  return !off.has(target.key);
+}
+
+/** Dạng rút gọn cho người nhận KHÔNG phải người giám sát (giữ tương thích). */
 export function isPushAllowed(
   disabledKeys: readonly string[] | null | undefined,
   eventType: string,
   key: string | null,
 ): boolean {
-  const off = new Set(disabledKeys ?? []);
-  const mod = moduleOfEvent(eventType);
-  if (mod && off.has(moduleToken(mod))) return false;
-  if (key === null && eventType === 'task.checklist_changed')
-    return CHECKLIST_PUSH_KEYS.some((k) => !off.has(k));
-  return !off.has(key ?? eventType);
+  return isPushTargetAllowed(disabledKeys, eventType, {
+    module: moduleOfEvent(eventType),
+    key,
+  });
 }
 
 /** Chỉ giữ khoá / `module:*` hợp lệ, bỏ trùng (giới hạn 200). */
@@ -231,9 +355,14 @@ export function sanitizeDisabledKeys(input: unknown): string[] {
   return [...out];
 }
 
-/** Module người dùng được thấy theo quyền. */
+/** Module người dùng được thấy theo quyền (Module "Giám sát Công việc" chỉ cho người đang là người giám sát). */
 export function visiblePushModules(
   can: (permission: string) => boolean,
+  opts: { isSupervisor?: boolean } = {},
 ): PushModuleDef[] {
-  return PUSH_MODULES.filter((m) => !m.permission || can(m.permission));
+  return PUSH_MODULES.filter(
+    (m) =>
+      (!m.permission || can(m.permission)) &&
+      (!m.onlySupervisors || opts.isSupervisor === true),
+  );
 }

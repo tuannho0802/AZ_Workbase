@@ -10,8 +10,12 @@ export interface ActiveSupervisor {
 
 /** Dữ kiện của 1 Task cần để so phạm vi giám sát. */
 export interface TaskFacts {
-  departmentId: number | null;
-  /** Người phụ trách chính + phụ (cả hiện tại lẫn vừa bị thay/gỡ trong chính thay đổi này). */
+  /** Phòng ban HIỆN TẠI + phòng ban CŨ nếu vừa chuyển phòng trong chính thay đổi này (người giám sát phòng cũ cũng biết). */
+  departmentIds: number[];
+  /**
+   * Người liên quan để khớp phạm vi "theo người": phụ trách chính + phụ (cả hiện tại lẫn vừa bị thay/gỡ trong chính
+   * thay đổi này) + NGƯỜI TẠO Task.
+   */
   assigneeIds: number[];
 }
 
@@ -20,15 +24,15 @@ export const needsTaskFacts = (supervisors: ActiveSupervisor[]) => supervisors.s
 
 /**
  * Người giám sát khớp 1 Task (logic thuần):
- *  - 'all': mọi Task;  - 'departments': Task thuộc 1 trong các phòng ban;
- *  - 'users': Task mà 1 trong những người được chọn là phụ trách chính HOẶC phụ.
+ *  - 'all': mọi Task;  - 'departments': Task thuộc (hoặc vừa rời) 1 trong các phòng ban;
+ *  - 'users': Task mà 1 trong những người được chọn là phụ trách chính / phụ HOẶC người tạo.
  */
 export function matchSupervisors(supervisors: ActiveSupervisor[], task: TaskFacts | null): number[] {
   const out: number[] = [];
   for (const s of supervisors) {
     const hit =
       s.scope === 'all' ||
-      (s.scope === 'departments' && task?.departmentId != null && s.departmentIds.includes(task.departmentId)) ||
+      (s.scope === 'departments' && !!task && task.departmentIds.some((id) => s.departmentIds.includes(id))) ||
       (s.scope === 'users' && !!task && task.assigneeIds.some((id) => s.watchedUserIds.includes(id)));
     if (hit && !out.includes(s.userId)) out.push(s.userId);
   }

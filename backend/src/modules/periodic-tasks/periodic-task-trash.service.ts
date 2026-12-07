@@ -1,4 +1,5 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { waitUntil } from '@vercel/functions';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Not, Repository } from 'typeorm';
 import { PeriodicTask } from '../../database/entities/periodic-task.entity';
@@ -6,6 +7,7 @@ import { PeriodicTaskAuditLog } from '../../database/entities/periodic-task-audi
 import { AuditService } from '../audit/audit.service';
 import { PeriodicTaskAuditAction, PeriodicTaskAuditService } from './periodic-task-audit.service';
 import { PeriodicTaskTrashFiltersDto } from './dto/periodic-task-trash.dto';
+import { PeriodicTaskBulkNotifyService } from './periodic-task-bulk-notify.service';
 
 /**
  * Thùng rác Công việc định kỳ - CHỈ 3 việc, gate bằng 1 permission duy nhất
@@ -32,6 +34,8 @@ export class PeriodicTaskTrashService {
     private readonly auditLogRepo: Repository<PeriodicTaskAuditLog>,
     private readonly auditService: AuditService,
     private readonly periodicTaskAuditService: PeriodicTaskAuditService,
+    // Báo người phụ trách + người giám sát khi Task được khôi phục (tuỳ chọn để test cũ khởi tạo không cần truyền).
+    @Optional() private readonly bulkNotify?: PeriodicTaskBulkNotifyService,
   ) {}
 
   async getTrash(dto: PeriodicTaskTrashFiltersDto) {
@@ -131,6 +135,16 @@ export class PeriodicTaskTrashService {
       });
     }
     this.logger.log(`Admin #${adminId} restored ${restored} periodic task(s)`);
+
+    // Lúc xoá người phụ trách + người giám sát đã nhận "đã xoá" -> báo cả lúc khôi phục. Chạy nền, không chặn phản hồi.
+    if (this.bulkNotify) {
+      const job = this.bulkNotify.notifyEach('task.restored', trashed.map((t) => t.id), adminId);
+      try {
+        waitUntil(job);
+      } catch {
+        // Ngoài Vercel: promise vẫn chạy.
+      }
+    }
 
     return { restored, skipped: uniqueIds.length - trashed.length };
   }

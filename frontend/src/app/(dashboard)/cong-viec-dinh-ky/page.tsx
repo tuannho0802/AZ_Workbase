@@ -336,6 +336,16 @@ function PeriodicTasksPageContent() {
     const [departmentId, setDepartmentId] = useState<number | undefined>(initialPrefs.departmentId);
     // Chỉ hiện Task QUÁ HẠN (đủ 3 ngày sau hạn kỳ, chưa xong) - lọc ở BE (`overdueOnly`), dùng chung mọi view.
     const [overdueOnly, setOverdueOnly] = useState(initialPrefs.overdueOnly);
+    // Thông báo gộp "N công việc quá hạn" (đợt tự động) mở `/cong-viec-dinh-ky?overdue=1` -> bật lọc Quá hạn 1 lần rồi
+    // xoá param (F5 / quay lại không bật lại). Không ghi đè bộ lọc đã lưu của người dùng ngoài lần mở này.
+    useEffect(() => {
+        if (searchParams.get('overdue') !== '1') return;
+        void Promise.resolve().then(() => {
+            setOverdueOnly(true);
+            router.replace(pathname);
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParams]);
     // Đã lưu kiểu xem Lịch tháng -> mở đúng tháng hiện tại (khoảng nhanh đã lưu dùng lại khi rời Lịch).
     const [dateRange, setDateRangeRaw] = useState<DateRangeTuple>(() =>
         initialPrefs.view === 'calendar' ? getMonthRange(dayjs()) : initialQuickRange,

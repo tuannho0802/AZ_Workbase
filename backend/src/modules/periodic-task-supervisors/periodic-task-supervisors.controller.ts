@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
@@ -20,6 +20,13 @@ export class PeriodicTaskSupervisorsController {
   @ApiOperation({ summary: 'Danh sách người giám sát + phạm vi' })
   list() {
     return this.service.list();
+  }
+
+  @Post(':userId/check-access')
+  @RequirePermission('periodic_task_supervisors.manage')
+  @ApiOperation({ summary: 'Kiểm tra người này có quyền xem đủ phạm vi giám sát không (cảnh báo ở Modal, không lưu gì)' })
+  checkAccess(@Param('userId', ParseIntPipe) userId: number, @Body() dto: UpsertSupervisorDto) {
+    return this.service.checkAccess(userId, dto);
   }
 
   @Put(':userId')

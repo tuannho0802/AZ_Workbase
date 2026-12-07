@@ -13,13 +13,17 @@ describe('Người giám sát: khớp phạm vi', () => {
     expect(matchSupervisors([S(1, 'all')], null)).toEqual([1]);
   });
   it('theo N phòng ban: chỉ Task thuộc 1 trong các phòng ban đó', () => {
-    expect(matchSupervisors(list, { departmentId: 11, assigneeIds: [] })).toEqual([1, 2]);
-    expect(matchSupervisors(list, { departmentId: 12, assigneeIds: [] })).toEqual([1]);
-    expect(matchSupervisors(list, { departmentId: null, assigneeIds: [] })).toEqual([1]);
+    expect(matchSupervisors(list, { departmentIds: [11], assigneeIds: [] })).toEqual([1, 2]);
+    expect(matchSupervisors(list, { departmentIds: [12], assigneeIds: [] })).toEqual([1]);
+    expect(matchSupervisors(list, { departmentIds: [], assigneeIds: [] })).toEqual([1]);
   });
   it('theo N người: Task mà 1 trong số họ là phụ trách chính HOẶC phụ', () => {
-    expect(matchSupervisors(list, { departmentId: null, assigneeIds: [99, 51] })).toEqual([1, 3]);
-    expect(matchSupervisors(list, { departmentId: null, assigneeIds: [99] })).toEqual([1]);
+    expect(matchSupervisors(list, { departmentIds: [], assigneeIds: [99, 51] })).toEqual([1, 3]);
+    expect(matchSupervisors(list, { departmentIds: [], assigneeIds: [99] })).toEqual([1]);
+  });
+  it('Task vừa chuyển phòng: người giám sát phòng CŨ và MỚI đều khớp', () => {
+    // [phòng mới 12, phòng cũ 10] -> người giám sát phòng 10 (id 2) vẫn biết Task rời phòng mình
+    expect(matchSupervisors(list, { departmentIds: [12, 10], assigneeIds: [] })).toEqual([1, 2]);
   });
   it('chỉ cần query Task khi có người giám sát theo phòng ban / người', () => {
     expect(needsTaskFacts([S(1, 'all')])).toBe(false);

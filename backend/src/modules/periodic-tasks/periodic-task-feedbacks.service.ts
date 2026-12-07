@@ -134,7 +134,7 @@ export class PeriodicTaskFeedbacksService {
     user: RequestingUser,
     scope?: string | null,
   ): Promise<{ deleted: true }> {
-    await this.tasksService.findForChecklist(taskId, user.id, user.role, scope);
+    const task = await this.tasksService.findForChecklist(taskId, user.id, user.role, scope);
     const fb = await this.feedbackRepo.findOne({
       where: { id: feedbackId, taskId },
     });
@@ -155,7 +155,30 @@ export class PeriodicTaskFeedbacksService {
         author: fb.userName,
       },
     );
+    this.notifyFeedbackChange('task.feedback_deleted', task, user.id);
     return { deleted: true };
+  }
+
+  /** Sửa / xoá feedback -> báo người phụ trách chính + phụ (+ người giám sát). Chạy nền, không bao giờ throw. */
+  private notifyFeedbackChange(
+    type: 'task.feedback_updated' | 'task.feedback_deleted',
+    task: { id: number; title: string; primaryAssigneeId: number | null },
+    actorId: number,
+  ): void {
+    void this.tasksService.notifyTaskSafely(type, async () => {
+      this.tasksService.emitTaskNotification({
+        type,
+        actorId,
+        entity: { type: 'periodic_task', id: task.id },
+        entityName: task.title,
+        recipients: {
+          task: {
+            primaryAssigneeId: task.primaryAssigneeId,
+            secondaryAssigneeIds: await this.tasksService.getSecondaryAssigneeIds(task.id),
+          },
+        },
+      });
+    });
   }
 
   private async findFeedbackOrFail(
@@ -182,7 +205,7 @@ export class PeriodicTaskFeedbacksService {
     user: RequestingUser,
     scope?: string | null,
   ): Promise<FeedbackView> {
-    await this.tasksService.findForChecklist(taskId, user.id, user.role, scope);
+    const task = await this.tasksService.findForChecklist(taskId, user.id, user.role, scope);
     const fb = await this.findFeedbackOrFail(taskId, feedbackId);
     if (fb.userId == null || fb.userId !== user.id) {
       throw new ForbiddenException(
@@ -226,6 +249,7 @@ export class PeriodicTaskFeedbacksService {
       { feedbackId: fb.id, content: oldContent },
       { feedbackId: fb.id, content: next },
     );
+    this.notifyFeedbackChange('task.feedback_updated', task, user.id);
     return toFeedbackView(fb);
   }
 
