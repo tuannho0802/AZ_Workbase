@@ -313,4 +313,34 @@ describe('ZkDeviceService', () => {
       expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
     });
   });
+
+  describe('ingestPushAttendance - retry khi DB lỗi tạm thời', () => {
+    const body = '5\t2026-12-04 18:00:56\t1\t1\t0\t0\t0\n';
+    const mkQb = (execute: jest.Mock) => {
+      const qb: any = {
+        insert: jest.fn().mockReturnThis(),
+        into: jest.fn().mockReturnThis(),
+        values: jest.fn().mockReturnThis(),
+        orIgnore: jest.fn().mockReturnThis(),
+        updateEntity: jest.fn().mockReturnThis(),
+        execute,
+      };
+      return qb;
+    };
+
+    it('lỗi lần 1 rồi thành công -> vẫn ghi được, không ném lỗi', async () => {
+      const execute = jest.fn().mockRejectedValueOnce(new Error('Too many connections')).mockResolvedValue({ raw: { affectedRows: 1 } });
+      mockAttendanceLogRepo.createQueryBuilder.mockReturnValue(mkQb(execute));
+      const n = await service.ingestPushAttendance('SN', body);
+      expect(n).toBe(1);
+      expect(execute).toHaveBeenCalledTimes(2);
+    });
+
+    it('lỗi liên tục -> ném lỗi ra (để controller trả 500, máy gửi lại)', async () => {
+      const execute = jest.fn().mockRejectedValue(new Error('down'));
+      mockAttendanceLogRepo.createQueryBuilder.mockReturnValue(mkQb(execute));
+      await expect(service.ingestPushAttendance('SN', body)).rejects.toThrow('down');
+      expect(execute).toHaveBeenCalledTimes(3);
+    });
+  });
 });

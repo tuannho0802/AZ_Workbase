@@ -91,7 +91,14 @@ export class AdmsController {
       this.logger.error(
         `[ADMS] Lỗi xử lý push (SN=${sn}, table=${table}): ${message}`,
       );
-      // Không throw - vẫn ACK OK bên dưới để tránh máy gửi lại vô hạn.
+      // [AGENT] OLD CODE (giữ lại để rollback): không throw - vẫn ACK "OK" ở dưới cho MỌI lỗi.
+      // Lỗi ở đây chỉ có thể là lỗi DB tạm thời (dòng hỏng đã được bỏ qua êm trong ingestPushAttendance, và
+      // INSERT IGNORE nên gửi lại không nhân đôi) -> với ATTLOG trả 500 để máy GIỮ log trong hàng đợi và gửi lại
+      // sau `ErrorDelay` (30s, xem handshake). Trả "OK" ở đây = máy xoá log khỏi hàng đợi = mất lượt chấm công.
+      if (table === 'ATTLOG') {
+        res.status(500).type('text/plain').send('ERROR');
+        return;
+      }
     }
 
     res.status(200).type('text/plain').send('OK');

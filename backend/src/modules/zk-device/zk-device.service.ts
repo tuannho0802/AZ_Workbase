@@ -1231,16 +1231,36 @@ export class ZkDeviceService {
    * timeout...) - nhờ UNIQUE (device_serial_number, device_user_id, record_time)
    * trên bảng attendance_logs, dòng đã tồn tại sẽ tự bị bỏ qua (INSERT IGNORE).
    */
+  /** Thử lại thao tác DB vài lần (nghỉ ngắn) trước khi bỏ cuộc - dùng cho ADMS push. Lỗi cuối cùng được ném ra. */
+  private async withDbRetry<T>(label: string, fn: () => Promise<T>, attempts = 3, delayMs = 400): Promise<T> {
+    let lastErr: unknown;
+    for (let i = 1; i <= attempts; i++) {
+      try {
+        return await fn();
+      } catch (err) {
+        lastErr = err;
+        this.logger.warn(`[${label}] lỗi DB lần ${i}/${attempts}: ${(err as Error).message}`);
+        if (i < attempts) await new Promise((r) => setTimeout(r, delayMs * i));
+      }
+    }
+    throw lastErr;
+  }
+
   async ingestPushAttendance(deviceSerialNumber: string, rawBody: string): Promise<number> {
     if (!rawBody?.trim()) return 0;
 
     const lines = rawBody.split('\n').map((l) => l.trim()).filter(Boolean);
     if (lines.length === 0) return 0;
 
-    const mappedUsers = await this.userRepo.find({
-      where: { zkDeviceUserId: Not(IsNull()) },
-      select: ['id', 'zkDeviceUserId'],
-    });
+    // [AGENT] NEW: toàn bộ phần chạm DB bọc retry - lúc cao điểm (~18:00 cả công ty quẹt ra cùng lúc) pool
+    // chỉ có 3 connection + DB free tier có thể đang wake -> lỗi tạm thời. Trước đây lỗi này bị nuốt và vẫn
+    // ACK "OK" cho máy => lượt quẹt ra MẤT VĨNH VIỄN (máy tưởng đã gửi xong, đúng triệu chứng "thiếu chấm ra").
+    const mappedUsers = await this.withDbRetry('ADMS tải user đã map', () =>
+      this.userRepo.find({
+        where: { zkDeviceUserId: Not(IsNull()) },
+        select: ['id', 'zkDeviceUserId'],
+      }),
+    );
     const userIdByDeviceUserId = new Map(
       mappedUsers.map((u) => [u.zkDeviceUserId as string, u.id]),
     );
@@ -1274,18 +1294,20 @@ export class ZkDeviceService {
 
     if (values.length === 0) return 0;
 
-    const result = await this.attendanceLogRepo
-      .createQueryBuilder()
-      .insert()
-      .into(AttendanceLog)
-      .values(values)
-      .orIgnore() // INSERT IGNORE - máy gửi lại log cũ (do mất mạng/timeout) sẽ tự bị bỏ qua, không nhân đôi
-      // Cùng lý do như syncNow(): tắt updateEntity để tránh lỗi "Cannot update
-      // entity because entity id is not set" khi máy gửi BÙ nhiều dòng ATTLOG
-      // trong 1 lần POST (sau khi mất mạng) -> đây là insert hàng loạt, dính
-      // đúng bug TypeORM + MySQL + INSERT IGNORE đã giải thích ở syncNow().
-      .updateEntity(false)
-      .execute();
+    const result = await this.withDbRetry('ADMS ghi log', () =>
+      this.attendanceLogRepo
+        .createQueryBuilder()
+        .insert()
+        .into(AttendanceLog)
+        .values(values)
+        .orIgnore() // INSERT IGNORE - máy gửi lại log cũ (do mất mạng/timeout) sẽ tự bị bỏ qua, không nhân đôi
+        // Cùng lý do như syncNow(): tắt updateEntity để tránh lỗi "Cannot update
+        // entity because entity id is not set" khi máy gửi BÙ nhiều dòng ATTLOG
+        // trong 1 lần POST (sau khi mất mạng) -> đây là insert hàng loạt, dính
+        // đúng bug TypeORM + MySQL + INSERT IGNORE đã giải thích ở syncNow().
+        .updateEntity(false)
+        .execute(),
+    );
 
     // affectedRows của MySQL với INSERT IGNORE chỉ đếm dòng THẬT SỰ mới insert.
     const insertedCount = result.raw?.affectedRows ?? 0;
