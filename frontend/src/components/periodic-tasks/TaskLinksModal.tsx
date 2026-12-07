@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import dayjs from 'dayjs';
 import { clampRange, getThisWeekRange, formatPeriodRange, DateRangeTuple } from '@/lib/utils/periodicTaskRange';
 import { Modal, Typography, Divider, Progress, Select, Button, App, Popconfirm, Space } from 'antd';
@@ -26,6 +27,7 @@ import { customerPhoneDisplay, customerPlainLabel, renderCustomerOption } from '
 import { CustomerQuickFilterButton, CustomerQuickFilters, EMPTY_CUSTOMER_QUICK_FILTERS } from '@/components/common/customer-quick-filter';
 import { PeriodicTask, PERIOD_TYPE_LABELS, canLinkAsParent } from '@/lib/api/periodic-tasks.api';
 import { Customer } from '@/lib/types/customer.types';
+import { periodicTaskFocusHref } from '@/lib/types/periodic-task-audit.types';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { SimpleList } from '@/components/common/SimpleList';
 import { PeriodTypeTag } from './PeriodTypeTag';
@@ -116,6 +118,7 @@ interface Props {
  */
 export function TaskLinksModal({ open, onClose, task }: Props) {
     const { message } = App.useApp();
+    const router = useRouter();
     const { can } = useMyPermissions();
     const hasEditPermission = can('periodic_tasks.edit');
     // Không có `customers.view` -> ẩn hẳn phần Khách hàng liên quan + không fetch GET /customers.
@@ -351,6 +354,13 @@ export function TaskLinksModal({ open, onClose, task }: Props) {
         onClose();
     };
 
+    // Bấm 1 Task cha/con -> đóng modal + điều hướng `?focus=<id>`: trang tự lọc đúng kỳ,
+    // cuộn tới hàng, tô sáng và mở chi tiết Task đó (cơ chế sẵn có của page).
+    const handleOpenTask = (id: number) => {
+        resetAndClose();
+        router.push(periodicTaskFocusHref(id));
+    };
+
     const handleAddParent = () => {
         if (!task || !selectedParentId) return;
         addMutation.mutate(
@@ -500,6 +510,7 @@ export function TaskLinksModal({ open, onClose, task }: Props) {
                         size="small"
                         dataSource={parents}
                         rowKey={(p) => p.id}
+                        onItemClick={(p) => handleOpenTask(p.id)}
                         emptyText="Chưa liên kết với Công việc cha nào"
                         renderMeta={(p) => ({
                             title: p.title,
@@ -517,8 +528,8 @@ export function TaskLinksModal({ open, onClose, task }: Props) {
                         renderActions={(p) =>
                             canEditLinks
                                 ? [
+                                    <span key="remove-parent" onClick={(e) => e.stopPropagation()}>
                                     <Popconfirm
-                                        key="remove-parent"
                                         title={`Gỡ liên kết cha "${p.title}"?`}
                                         onConfirm={() => handleRemoveParent(p.id, p.title)}
                                         okText="Gỡ"
@@ -531,7 +542,8 @@ export function TaskLinksModal({ open, onClose, task }: Props) {
                                             icon={<DeleteOutlined />}
                                             loading={removeMutation.isPending && removeMutation.variables?.parentTaskId === p.id}
                                         />
-                                    </Popconfirm>,
+                                    </Popconfirm>
+                                    </span>,
                                 ]
                                 : []
                         }
@@ -578,6 +590,7 @@ export function TaskLinksModal({ open, onClose, task }: Props) {
                         size="small"
                         dataSource={children}
                         rowKey={(c) => c.id}
+                        onItemClick={(c) => handleOpenTask(c.id)}
                         emptyText="Chưa có Công việc con nào"
                         renderMeta={(c) => ({
                             title: c.title,
@@ -595,8 +608,8 @@ export function TaskLinksModal({ open, onClose, task }: Props) {
                         renderActions={(c) =>
                             canEditLinks
                                 ? [
+                                    <span key="remove-child" onClick={(e) => e.stopPropagation()}>
                                     <Popconfirm
-                                        key="remove-child"
                                         title={`Gỡ liên kết con "${c.title}"?`}
                                         onConfirm={() => handleRemoveChild(c.id, c.title)}
                                         okText="Gỡ"
@@ -609,7 +622,8 @@ export function TaskLinksModal({ open, onClose, task }: Props) {
                                             icon={<DeleteOutlined />}
                                             loading={removeMutation.isPending && removeMutation.variables?.childId === c.id}
                                         />
-                                    </Popconfirm>,
+                                    </Popconfirm>
+                                    </span>,
                                 ]
                                 : []
                         }
