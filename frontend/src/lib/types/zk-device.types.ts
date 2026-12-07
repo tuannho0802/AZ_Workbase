@@ -15,6 +15,17 @@ export interface DeviceUser {
   mappedUserName: string | null;
 }
 
+/** Kết quả "Đồng bộ Local" (ingest log do Local Bridge đọc từ máy). */
+export interface LocalSyncSummary {
+  received: number;
+  accepted: number;
+  insertedNew: number;
+  alreadyExisted: number;
+  matchedToUser: number;
+  invalidCount: number;
+  unmatchedDeviceUserIds: string[];
+}
+
 export interface SyncSummary {
   startedAt: string;
   finishedAt: string;

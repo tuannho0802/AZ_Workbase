@@ -19,6 +19,7 @@ import { MapDeviceUserDto } from './dto/map-device-user.dto';
 import { QueryAttendanceLogDto } from './dto/query-attendance-log.dto';
 import { QueryAttendanceSummaryDto } from './dto/query-attendance-summary.dto';
 import { CleanupAttendanceLogsDto } from './dto/cleanup-attendance-logs.dto';
+import { IngestLocalLogsDto } from './dto/ingest-local-logs.dto';
 import { SyncAttendanceDto } from './dto/sync-attendance.dto';
 import {
   parseLocalDateStart,
@@ -135,6 +136,16 @@ export class ZkDeviceController {
   })
   async getAttendanceSummary(@Query() query: QueryAttendanceSummaryDto, @Request() req: any, @GetPermissionScope() scope?: string | null) {
     return this.zkDeviceService.getAttendanceSummary(query, req.user.id, req.user.role, scope);
+  }
+
+  @Post('ingest-local')
+  @RequirePermission('attendance.manage')
+  @ApiOperation({
+    summary:
+      'Nhận lô log chấm công do Local Bridge (chạy trong mạng LAN công ty) đọc từ máy rồi trình duyệt chuyển lên - dùng khi backend trên Vercel không với tới được máy. Tối đa 1000 dòng/lần, INSERT IGNORE nên gọi lặp an toàn.',
+  })
+  async ingestLocal(@Body() dto: IngestLocalLogsDto, @Request() req: any) {
+    return this.zkDeviceService.ingestLocalLogs(dto, req.user.id);
   }
 
   @Post('sync')

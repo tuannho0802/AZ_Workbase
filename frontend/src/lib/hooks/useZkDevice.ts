@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zkDeviceApi } from '../api/zk-device.api';
 import { attendanceExportApi } from '../api/attendance-export.api';
+import { probeBridge, pullFromBridge } from '../api/zk-local-bridge';
 import { AttendanceLogQuery, AttendanceSummaryQuery } from '../types/zk-device.types';
 import { bumpDomainNonce } from '../api/ref-cache-version';
 
@@ -66,6 +67,41 @@ export const useSyncDeviceNow = () => {
       queryClient.invalidateQueries({ queryKey: ['zk-attendance-logs'] });
       queryClient.invalidateQueries({ queryKey: ['zk-attendance-summary'] });
       queryClient.invalidateQueries({ queryKey: ['zk-device-users'] });
+    },
+  });
+};
+
+/**
+ * Phát hiện máy đang CHUNG MẠNG với máy chấm công: trên máy này có Local Bridge chạy VÀ bridge với tới được máy chấm công.
+ * `available` = true mới hiện nút "Đồng bộ Local". Tự kiểm tra lại mỗi 60s và khi quay lại tab.
+ */
+export const useZkLocalBridge = (enabled: boolean) => {
+  const query = useQuery({
+    queryKey: ['zk-local-bridge'],
+    queryFn: probeBridge,
+    enabled,
+    retry: false,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+  return { available: query.data?.deviceReachable === true, health: query.data ?? null, recheck: query.refetch };
+};
+
+/** Đồng bộ Local: Bridge (LAN) đọc máy -> trình duyệt gửi lên backend bằng JWT của người dùng. */
+export const useSyncDeviceLocal = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (range?: { from?: string; to?: string }) => {
+      const pulled = await pullFromBridge(range);
+      const summary = await zkDeviceApi.ingestLocal(pulled.logs, pulled.users);
+      return { ...summary, totalOnDevice: pulled.totalOnDevice, sent: pulled.logs.length };
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['zk-attendance-logs'] });
+      queryClient.invalidateQueries({ queryKey: ['zk-attendance-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['zk-device-users'] });
+      bumpDomainNonce('attendance'); // đổi khoá cache HTTP `?v=` để F5 không dính bản cũ (giống các mutation sync khác)
     },
   });
 };

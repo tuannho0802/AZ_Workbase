@@ -13,6 +13,7 @@ import { PermissionScope } from '../../database/entities/role-permission.entity'
 import { AttendanceSource } from '../../common/enums/attendance-source.enum';
 import { QueryAttendanceLogDto } from './dto/query-attendance-log.dto';
 import { QueryAttendanceSummaryDto } from './dto/query-attendance-summary.dto';
+import { IngestLocalLogsDto } from './dto/ingest-local-logs.dto';
 import {
   decodeDeviceLocalTime,
   toNaiveApiString,
@@ -1244,6 +1245,92 @@ export class ZkDeviceService {
       }
     }
     throw lastErr;
+  }
+
+  /**
+   * Nhận log do "Local Bridge" (backend/scripts/zk-local-bridge.ts, chạy trong mạng LAN công ty) đọc từ máy rồi được
+   * trình duyệt người dùng chuyển lên. Dùng khi backend trên Vercel KHÔNG với tới được IP LAN của máy.
+   * Ghi y hệt nhánh DEVICE_PULL của syncNow() (INSERT IGNORE, khoá chống trùng UQ_device_pull_log/UQ_device_push_log)
+   * nên gọi lặp an toàn. Serial máy LẤY TỪ CẤU HÌNH SERVER, không tin client.
+   */
+  async ingestLocalLogs(dto: IngestLocalLogsDto, callerId?: number) {
+    await this.rematchUnmatchedLogs();
+
+    if (dto.users?.length) {
+      await this.withDbRetry('LOCAL cache user', () =>
+        this.upsertDeviceUserCache(
+          dto.users!.map((u) => ({ uid: 0, role: 0, password: '', cardno: 0, userId: u.userId, name: u.name ?? '' }) as DeviceUser),
+        ),
+      );
+    }
+
+    const mappedUsers = await this.withDbRetry('LOCAL tải user đã map', () =>
+      this.userRepo.find({ where: { zkDeviceUserId: Not(IsNull()) }, select: ['id', 'zkDeviceUserId'] }),
+    );
+    const userIdByDeviceUserId = new Map(mappedUsers.map((u) => [u.zkDeviceUserId as string, u.id]));
+
+    const maxTime = Date.now() + 2 * 24 * 3600 * 1000; // chặn log "tương lai" (máy sai giờ/dữ liệu giả)
+    let invalidCount = 0;
+    let matchedToUser = 0;
+    const unmatched = new Set<string>();
+    const values: Array<Record<string, unknown>> = [];
+
+    for (const l of dto.logs) {
+      // Chuỗi KHÔNG có Z => V8 parse bằng local constructor - đối xứng nhánh push/pull (xem decode-device-time.util.ts)
+      const recordTime = new Date(l.recordTime);
+      if (Number.isNaN(recordTime.getTime()) || recordTime.getFullYear() < 2015 || recordTime.getTime() > maxTime) {
+        invalidCount++;
+        continue;
+      }
+      const matchedUserId = userIdByDeviceUserId.get(l.deviceUserId) ?? null;
+      if (matchedUserId) matchedToUser++;
+      else unmatched.add(l.deviceUserId);
+      values.push({
+        deviceSerialNumber: this.deviceSerial,
+        deviceUserId: l.deviceUserId,
+        userSn: l.userSn ?? null,
+        recordTime,
+        matchedUserId,
+        source: AttendanceSource.DEVICE_PULL,
+      });
+    }
+
+    let insertedNew = 0;
+    if (values.length > 0) {
+      const result = await this.withDbRetry('LOCAL ghi log', () =>
+        this.attendanceLogRepo
+          .createQueryBuilder()
+          .insert()
+          .into(AttendanceLog)
+          .values(values as any)
+          .orIgnore()
+          .updateEntity(false) // xem giải thích ở syncNow: bulk INSERT IGNORE + updateEntity gây lỗi "entity id is not set"
+          .execute(),
+      );
+      insertedNew = result.raw?.affectedRows ?? 0;
+    }
+
+    const summary = {
+      received: dto.logs.length,
+      accepted: values.length,
+      insertedNew,
+      alreadyExisted: values.length - insertedNew,
+      matchedToUser,
+      unmatchedDeviceUserIds: Array.from(unmatched),
+      invalidCount,
+    };
+    this.logger.log(`[LOCAL] nhận ${summary.received}, ghi mới ${insertedNew}, trùng ${summary.alreadyExisted}, hỏng ${invalidCount}.`);
+    if (callerId) {
+      this.auditService.logActionAsync(callerId, 'SYNC_ATTENDANCE_LOGS', 'attendance_log', 0, null, {
+        via: 'local_bridge',
+        received: summary.received,
+        insertedNew: summary.insertedNew,
+        matchedToUser: summary.matchedToUser,
+        unmatchedDeviceUserCount: unmatched.size,
+        invalidCount: summary.invalidCount,
+      });
+    }
+    return summary;
   }
 
   async ingestPushAttendance(deviceSerialNumber: string, rawBody: string): Promise<number> {

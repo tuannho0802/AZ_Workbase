@@ -1,11 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Table, Button, Space, Modal, App, Alert, Popconfirm, DatePicker, Radio } from 'antd';
+import { Table, Button, Space, Modal, App, Alert, Popconfirm, DatePicker, Radio, Tooltip } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { MobileRecordList } from '@/components/common/MobileRecordList';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
-import { LinkOutlined, DisconnectOutlined, SyncOutlined } from '@ant-design/icons';
+import { LinkOutlined, DisconnectOutlined, SyncOutlined, WifiOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import {
   useDeviceUsers,
@@ -13,6 +13,8 @@ import {
   useUnmapDeviceUser,
   useSyncDeviceNow,
   useRematchDeviceLogs,
+  useSyncDeviceLocal,
+  useZkLocalBridge,
 } from '@/lib/hooks/useZkDevice';
 import { useUsersList } from '@/lib/hooks/useUsers';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
@@ -70,6 +72,11 @@ export default function DeviceMappingTab() {
   const unmapMutation = useUnmapDeviceUser();
   const syncMutation = useSyncDeviceNow();
   const rematchMutation = useRematchDeviceLogs();
+  // "Đồng bộ Local": chỉ hiện khi máy đang dùng CHUNG MẠNG với máy chấm công (Local Bridge chạy trên máy này và với
+  // tới được máy chấm công) - xem backend/scripts/zk-local-bridge.ts. Backend Vercel không tự với tới IP LAN được.
+  const localMutation = useSyncDeviceLocal();
+  const { available: localBridgeAvailable } = useZkLocalBridge(canManage);
+  const [syncMode, setSyncMode] = useState<'server' | 'local'>('server');
 
   // Tra cứu role/department/position HỆ THỐNG của user đã map, theo id
   // (`record.mappedUserId`) - dùng cho Tag ở cột "Trạng thái map".
@@ -118,7 +125,40 @@ export default function DeviceMappingTab() {
     });
   };
 
+  const handleSyncLocal = (range?: { from?: string; to?: string }) => {
+    setSyncModalOpen(false);
+    localMutation.mutate(range, {
+      onSuccess: (r) => {
+        rematchMutation.mutate(undefined);
+        modal.success({
+          title: 'Đồng bộ Local hoàn tất',
+          width: 480,
+          content: (
+            <div>
+              <p>Máy chấm công hiện có: <b>{r.totalOnDevice}</b> log; đã gửi lên <b>{r.sent}</b> log (theo khoảng ngày đã chọn).</p>
+              <p>Ghi mới: <b>{r.insertedNew}</b> · Đã có sẵn: <b>{r.alreadyExisted}</b> · Hỏng/bỏ qua: <b>{r.invalidCount}</b></p>
+              <p>Khớp được nhân viên: <b>{r.matchedToUser}</b> log</p>
+              {r.unmatchedDeviceUserIds.length > 0 && (
+                <p style={{ color: '#faad14' }}>
+                  ⚠️ Mã máy chưa map nhân viên: {r.unmatchedDeviceUserIds.join(', ')}
+                </p>
+              )}
+            </div>
+          ),
+        });
+      },
+      onError: (err: any) => {
+        message.error(
+          err?.response?.data?.message ||
+            err?.message ||
+            'Đồng bộ Local thất bại - kiểm tra Local Bridge (npm run zk:bridge) đang chạy.',
+        );
+      },
+    });
+  };
+
   const handleSync = (range?: { from?: string; to?: string }) => {
+    if (syncMode === 'local') return handleSyncLocal(range);
     setSyncModalOpen(false);
     syncMutation.mutate(range, {
       onSuccess: (summary) => {
@@ -278,10 +318,23 @@ export default function DeviceMappingTab() {
             type="primary"
             icon={<SyncOutlined spin={syncMutation.isPending} />}
             loading={syncMutation.isPending}
-            onClick={() => setSyncModalOpen(true)}
+            onClick={() => { setSyncMode('server'); setSyncModalOpen(true); }}
           >
           Đồng bộ ngay
           </Button>}
+        {canManage && localBridgeAvailable && (
+          <Tooltip title="Phát hiện máy này đang chung mạng với máy chấm công - đọc log trực tiếp qua Local Bridge rồi gửi lên hệ thống">
+            <Button
+              style={{ marginLeft: 8 }}
+              icon={<WifiOutlined />}
+              loading={localMutation.isPending}
+              disabled={syncMutation.isPending}
+              onClick={() => { setSyncMode('local'); setSyncModalOpen(true); }}
+            >
+              Đồng bộ Local
+            </Button>
+          </Tooltip>
+        )}
       </div>
 
       {isMobile ? (
@@ -313,7 +366,7 @@ export default function DeviceMappingTab() {
       </Modal>
 
       <Modal
-        title="Đồng bộ log chấm công"
+        title={syncMode === 'local' ? 'Đồng bộ Local log chấm công' : 'Đồng bộ log chấm công'}
         open={syncModalOpen}
         onCancel={() => setSyncModalOpen(false)}
         footer={null}

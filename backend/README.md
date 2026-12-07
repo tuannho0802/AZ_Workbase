@@ -121,6 +121,11 @@ npm run import:data | import:clear | import:full
 npm run zk:test | b2:test-presign | sentry:smoke
 ```
 
+**Đồng bộ Local (máy chấm công)**: backend trên Vercel không với tới IP LAN của máy chấm công. Chạy `npm run zk:bridge` trên 1 máy
+CHUNG MẠNG với máy chấm công (env: `ZK_DEVICE_IP`, `ZK_DEVICE_PORT`, `ZK_BRIDGE_PORT`=4777, `ZK_BRIDGE_ALLOWED_ORIGINS`=`https://<domain-vercel>`).
+Bridge chỉ bind `127.0.0.1`, chỉ đọc máy; trang web (trên chính máy đó) phát hiện bridge qua `GET /health` và hiện nút **Đồng bộ Local**
+ở tab Mapping nhân viên (cần quyền `attendance.manage`). Log đi qua trình duyệt lên `POST /api/zk-device/ingest-local` (INSERT IGNORE, gọi lặp an toàn).
+
 Cron (Vercel, khai trong `vercel.json`): `/api/zk-device-cron/sync-today` (T2–T6 13:00 UTC = 20:00 giờ VN, SAU giờ ra ca; quét từ hôm qua đến hôm nay),
 `/api/periodic-tasks-cron/auto-overdue` (T2–T6 02:00) và `/api/fanpage-kpi-cron/cleanup-runs` (hằng ngày 20:30 UTC = 03:30
 giờ VN: dọn log lịch sử bot KPI Fanpage cũ hơn số ngày giữ, **mặc định tắt** - bật ở trang Báo cáo KPI Fanpage). Endpoint `/api/system-cron/retention` (Retention) KHÔNG nằm trong

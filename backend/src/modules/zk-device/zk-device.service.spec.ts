@@ -343,4 +343,55 @@ describe('ZkDeviceService', () => {
       expect(execute).toHaveBeenCalledTimes(3);
     });
   });
+
+  describe('ingestLocalLogs (Local Bridge)', () => {
+    const mockInsertQb = (execute: jest.Mock, values: jest.Mock) =>
+      mockAttendanceLogRepo.createQueryBuilder.mockReturnValue({
+        insert: jest.fn().mockReturnThis(),
+        into: jest.fn().mockReturnThis(),
+        values,
+        orIgnore: jest.fn().mockReturnThis(),
+        updateEntity: jest.fn().mockReturnThis(),
+        execute,
+      });
+
+    it('ghi log hợp lệ, bỏ log hỏng/tương lai, đếm đúng matched/unmatched, serial lấy từ server', async () => {
+      jest.spyOn(service, 'rematchUnmatchedLogs').mockResolvedValue(0);
+      mockUserRepo.find.mockResolvedValue([{ id: 7, zkDeviceUserId: '5' }]);
+      const execute = jest.fn().mockResolvedValue({ raw: { affectedRows: 1 } });
+      const values = jest.fn().mockReturnThis();
+      mockInsertQb(execute, values);
+
+      const res = await service.ingestLocalLogs(
+        {
+          logs: [
+            { deviceUserId: '5', userSn: 1, recordTime: '2026-12-04T18:00:56' },
+            { deviceUserId: '9', userSn: 2, recordTime: '2026-12-04T09:00:00' },
+            { deviceUserId: '5', userSn: 3, recordTime: '2999-01-01T00:00:00' },
+          ],
+        } as any,
+        1,
+      );
+
+      expect(res).toMatchObject({
+        received: 3, accepted: 2, insertedNew: 1, alreadyExisted: 1,
+        matchedToUser: 1, invalidCount: 1, unmatchedDeviceUserIds: ['9'],
+      });
+      const rows = values.mock.calls[0][0];
+      expect(rows[0]).toMatchObject({ deviceUserId: '5', matchedUserId: 7, userSn: 1, source: 'device_pull' });
+      expect(rows[0].deviceSerialNumber).toBeTruthy();
+      // 18:00:56 giờ máy phải giữ nguyên 6 con số (không lệch múi giờ)
+      expect(rows[0].recordTime.getHours()).toBe(18);
+    });
+
+    it('danh sách rỗng thì không gọi INSERT', async () => {
+      jest.spyOn(service, 'rematchUnmatchedLogs').mockResolvedValue(0);
+      mockUserRepo.find.mockResolvedValue([]);
+      const execute = jest.fn();
+      mockInsertQb(execute, jest.fn().mockReturnThis());
+      const res = await service.ingestLocalLogs({ logs: [] } as any, 1);
+      expect(res.received).toBe(0);
+      expect(execute).not.toHaveBeenCalled();
+    });
+  });
 });
