@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { IS_LEGACY_WINDOWS, IS_SERVICE, LEGACY_PROFILE_DIR, ROOT, SESSION_FILE } from './paths.mjs';
+import { ACTIVE_ID, isLoggedInState, readSessionState, writeActiveState, writeBackupState } from './fb-sessions.mjs';
 
 export { ROOT, SESSION_FILE };
 
@@ -56,23 +57,8 @@ export async function browserInfo() {
 
 export const hasSession = () => fs.existsSync(SESSION_FILE);
 
-function readSession() {
-  try {
-    return JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
-  } catch {
-    return undefined;
-  }
-}
-
-/** Ghi phiên đăng nhập (ghi ra file tạm rồi đổi tên để không bao giờ để lại file hỏng). */
-function writeSession(state) {
-  fs.mkdirSync(path.dirname(SESSION_FILE), { recursive: true });
-  const tmp = `${SESSION_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(state));
-  fs.renameSync(tmp, SESSION_FILE);
-}
-
-const isLoggedInState = (state) => !!state?.cookies?.some((c) => c.name === 'c_user' && /facebook\.com$/.test(c.domain.replace(/^\./, '')));
+/** Ghi phiên đang dùng (ghi ra file tạm rồi đổi tên để không bao giờ để lại file hỏng). */
+const writeSession = (state) => writeActiveState(state);
 
 /** Bản cũ lưu đăng nhập trong profile/ (persistent context). Cùng tài khoản Windows thì đọc được -> chuyển 1 lần sang SESSION_FILE. */
 async function migrateLegacyProfile(chromium, launchOpts) {
@@ -91,9 +77,11 @@ async function migrateLegacyProfile(chromium, launchOpts) {
 /**
  * Mở trình duyệt + 1 tab. Trả { browser, ctx, page, saveSession, close }.
  *  - headless: mặc định ẩn khi chạy dịch vụ (IS_SERVICE), hiện cửa sổ khi chạy tay (đổi bằng HEADLESS=true/false).
- *  - close(): lưu lại cookie mới nhất (Facebook làm mới cookie định kỳ) rồi đóng trình duyệt.
+ *  - sessionId: phiên đăng nhập dùng ('active' = phiên đang dùng, mặc định; id phiên dự phòng; null = trình duyệt trống
+ *    để đăng nhập tài khoản mới).
+ *  - close(): lưu lại cookie mới nhất (Facebook làm mới cookie định kỳ) vào ĐÚNG phiên đã mở rồi đóng trình duyệt.
  */
-export async function openBrowser({ headless } = {}) {
+export async function openBrowser({ headless, sessionId = ACTIVE_ID } = {}) {
   const { chromium, legacy, executablePath } = await loadPlaywright();
   const wantHeadless = headless ?? (process.env.HEADLESS ? process.env.HEADLESS === 'true' : IS_SERVICE);
   const args = [];
@@ -113,7 +101,7 @@ export async function openBrowser({ headless } = {}) {
   await migrateLegacyProfile(chromium, launchOpts);
   const browser = await chromium.launch(launchOpts);
   const major = String(browser.version()).split('.')[0];
-  const state = readSession();
+  const state = sessionId ? readSessionState(sessionId) : undefined;
   const ctx = await browser.newContext({
     ...(state ? { storageState: state } : {}),
     viewport: { width: 1280, height: 900 },
@@ -126,10 +114,13 @@ export async function openBrowser({ headless } = {}) {
   });
   const page = await ctx.newPage();
 
+  /** Lưu cookie hiện tại vào phiên đã mở (trình duyệt trống: không tự lưu - người gọi tự chọn lưu thành phiên nào). */
   async function saveSession() {
+    if (!sessionId) return false;
     const s = await ctx.storageState();
     if (!isLoggedInState(s)) return false;
-    writeSession(s);
+    if (sessionId === ACTIVE_ID) writeSession(s);
+    else return writeBackupState(sessionId, s);
     return true;
   }
   async function close() {
@@ -138,5 +129,5 @@ export async function openBrowser({ headless } = {}) {
     } catch {}
     await browser.close().catch(() => {});
   }
-  return { browser, ctx, page, saveSession, close, legacy, version: browser.version() };
+  return { browser, ctx, page, saveSession, close, legacy, version: browser.version(), sessionId };
 }

@@ -200,6 +200,10 @@ export const PUSH_MODULES: readonly PushModuleDef[] = [
           },
         ],
       },
+      {
+        label: 'Bot KPI Fanpage',
+        keys: [{ key: 'fanpage_kpi.bot_account', label: 'Tài khoản Facebook của bot bị đăng xuất / bắt xác minh' }],
+      },
     ],
   },
   {

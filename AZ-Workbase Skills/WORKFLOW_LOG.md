@@ -8768,3 +8768,31 @@ hồi feedback của quản lý thì quản lý không được báo. Mới rela
 = người từng gửi feedback) + `TASK_CREATOR` cho `task.feedback_added`; người giám sát vẫn đứng cuối.
 
 Không đổi DB / không migration.
+
+## [2026-12-07 16:30] | Bot KPI Fanpage v1.0.3: kiểm tra phiên Facebook thật, phiên dự phòng, Trình duyệt Facebook của bot, chặn ghi 0, sao lưu 24h+ | [Status: Success (bot node --test, BE jest, FE vitest, tsc; Chromium thật cho nhận diện checkpoint + trình duyệt xem; chưa chạy với Facebook thật)]
+
+**Sự cố 07/12/2026**: Facebook đăng xuất / bắt xác minh trên VPS. Đèn "Đã đăng nhập" chỉ xét file phiên; `assertLoggedIn` không nhận
+trang checkpoint -> mọi Page "0 video" -> ingest replace ghi 0 đè ngày 01/12 (4 -> 0 clip).
+
+**Bot** (`bot-kpi-fanpage`, 1.0.2 -> 1.0.3):
+- `facebook.mjs`: `NotLoggedInError.kind` (logged_out | checkpoint), `sessionStateOf` (URL + chữ trang xác minh / captcha / khoá; bỏ qua khi trang có link video),
+  `checkFacebookSession` (mở trang chủ, kiểm tra cookie c_user). `scanPage` gắn `diag.emptyList` khi cả 2 tab không liệt kê video.
+- `fb-sessions.mjs` (mới): phiên đang dùng (`fb-session.json`, tương thích bản cũ) + N phiên dự phòng `fb-sessions/<id>.json`, index nhãn / tài khoản
+  (c_user) / kết quả kiểm tra; `promoteBackup` đổi phiên (phiên hỏng xuống dự phòng, giữ dấu hỏng); `browser.openBrowser({ sessionId })`.
+- `run.mjs`: `openVerifiedBrowser` kiểm tra phiên trước khi quét, hỏng -> đổi dự phòng hoặc ném lỗi (KHÔNG quét / gửi); giữa lượt phiên hỏng -> đổi phiên,
+  quét lại Page đó; cả 2 tab trống + phiên tốt -> bỏ qua Page (không gửi, không chặn mốc catchup); nghỉ `PAGE_DELAY_SECONDS` (30) giữa 2 Page;
+  quét ngày cũ cuộn sâu theo số ngày lùi lại.
+- `fb-viewer.mjs` (mới) + routes `/api/viewer/*`: Chromium ẩn, giao diện hiện ảnh chụp + chuyển click / phím / cuộn; chỉ mở domain Facebook;
+  lưu thành phiên đang dùng / dự phòng; tự đóng sau 15 phút. Chạy được bản Production (SYSTEM).
+- `agent.mjs`: trạng thái phiên từ kiểm tra thật (`state.fbCheck`), tự kiểm tra mỗi `FB_CHECK_HOURS`, đổi trạng thái -> heartbeat ngay (`facebook`
+  trong heartbeat / wait, tự bỏ nếu backend cũ); routes `/api/sessions/*`; cấu hình mới trong `/api/config`. UI: thẻ "Tài khoản Facebook của bot".
+
+**Backend**: chặn ghi 0 trong `ingest` (replace + 0 clip + đang có clip -> giữ, `keptExisting`; `allowEmpty` để ghi thật); bảng `fanpage_kpi_backups`
+(migration 1786532000000) chụp trước mỗi lần ghi đè có thay đổi, `listBackups` / `restoreBackup` (sao lưu số hiện tại trước) / `cleanupBackups`
+(`FANPAGE_KPI_BACKUP_DAYS`, mặc định 7, tối thiểu 1); heartbeat `facebook` -> `fbStatusChange` -> sự kiện `fanpage_kpi.bot_account` (relation
+`FANPAGE_KPI_MANAGER` = root admin + người có `fanpage_kpi.manage`), khoá đẩy cùng tên trong nhóm Fanpage.
+
+**FE**: BotPanel hiện "Facebook: …" + cảnh báo đỏ khi hỏng; nút **Bản sao lưu** (`KpiBackupsModal`, Khôi phục); Chi tiết lượt quét có nhãn "Giữ nguyên";
+thông báo `fanpage_kpi.*` mở `/bao-cao-kpi-fanpage`.
+
+Số liệu ngày 01/12 đã mất TRƯỚC bản vá này: chỉ khôi phục được bằng quét lại (Facebook còn liệt kê) hoặc backup DB.

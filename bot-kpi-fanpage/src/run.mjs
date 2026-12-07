@@ -2,10 +2,56 @@
 // Dùng chung cho `npm start/now/dry-run` (index.mjs) và agent (agent.mjs, khi Admin bấm "Quét ngay" hoặc tới lịch).
 import { openBrowser } from './browser.mjs';
 import { config, readState, writeState } from './common.mjs';
-import { describeDiag, NotLoggedInError, readVideo, scanPage } from './facebook.mjs';
-import { finalDatesToSend, kpiDateOf, kpiWindow, parseCount } from './kpi-time.mjs';
+import { checkFacebookSession, describeDiag, NotLoggedInError, readVideo, scanPage } from './facebook.mjs';
+import * as fbSessions from './fb-sessions.mjs';
+import { addDays, finalDatesToSend, kpiDateOf, kpiWindow, parseCount } from './kpi-time.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const STATUS_TEXT = { ok: 'bình thường', logged_out: 'bị đăng xuất', checkpoint: 'bị Facebook bắt xác minh', error: 'không kiểm tra được', missing: 'chưa đăng nhập' };
+export const sessionStatusText = (st) => STATUS_TEXT[st] ?? st;
+
+/** Số ngày từ `date` tới ngày KPI hiện tại (để cuộn sâu hơn khi quét lại ngày cũ). */
+export function daysBack(date, now = new Date(), h = config.startHour) {
+  const cur = kpiDateOf(now, h);
+  let n = 0;
+  for (let d = date; d < cur && n < 400; d = addDays(d, 1)) n++;
+  return n;
+}
+
+const DEFAULT_DEPS = { openBrowser, scanPage, readVideo, checkSession: checkFacebookSession, sessions: fbSessions, pageDelay: sleep };
+
+/**
+ * Mở trình duyệt với phiên ĐANG DÙNG và KIỂM TRA THẬT phiên đó trước khi quét (v1.0.3): Facebook đăng xuất / bắt xác minh
+ * thì KHÔNG quét (tránh ghi 0 đè số liệu như sự cố 07/12/2026). Còn phiên dự phòng tốt (và bật tự đổi) -> đổi sang phiên đó,
+ * kiểm tra lại. Hết phiên dùng được -> ném NotLoggedInError. `onSession(check, sessionInfo)` báo kết quả cho agent (gửi web).
+ */
+export async function openVerifiedBrowser({ deps = DEFAULT_DEPS, log = console.log, onSession = () => {}, autoSwitch = config.autoSwitchSession } = {}) {
+  const sessions = deps.sessions ?? fbSessions;
+  const checkSession = deps.checkSession ?? checkFacebookSession;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const b = await deps.openBrowser();
+    const chk = await checkSession(b.page);
+    sessions.recordCheck?.(fbSessions.ACTIVE_ID, chk);
+    onSession(chk);
+    if (chk.status === 'ok') {
+      log(`Phiên Facebook: bình thường${chk.accountId ? ` (tài khoản …${String(chk.accountId).slice(-4)})` : ''}.`);
+      return b;
+    }
+    await b.close().catch(() => {});
+    if (chk.status === 'error') throw new Error(chk.detail || 'Không kiểm tra được phiên Facebook');
+    log(`! Phiên Facebook đang dùng ${sessionStatusText(chk.status)}: ${chk.detail}`);
+    const cand = autoSwitch ? (sessions.backupCandidates?.() ?? []).find((c) => !fbSessions.BAD_STATUSES.has(c.lastCheck?.status)) : null;
+    if (!cand)
+      throw new NotLoggedInError(
+        `Phiên Facebook ${sessionStatusText(chk.status)} (${chk.detail})${autoSwitch ? ' và không còn phiên dự phòng dùng được' : ''}. ` +
+          'Không quét để giữ nguyên số liệu cũ. Mở "Trình duyệt Facebook của bot" trong giao diện bot để đăng nhập / xác minh lại, hoặc thêm phiên dự phòng.',
+        chk.status,
+      );
+    sessions.promoteBackup(cand.id);
+    log(`=> Đổi sang phiên dự phòng${cand.label ? ` "${cand.label}"` : ''} (tài khoản …${String(cand.accountId ?? '').slice(-4)}), kiểm tra lại...`);
+  }
+  throw new NotLoggedInError('Đổi phiên quá nhiều lần mà chưa có phiên dùng được.', 'logged_out');
+}
 
 /**
  * Các ngày cần quét theo chế độ:
@@ -54,10 +100,13 @@ export async function runScan({
   log = console.log,
   onProgress = () => {},
   report = { pages: [] },
+  /** Kết quả kiểm tra phiên Facebook (trước khi quét / khi nghi phiên hỏng) -> agent báo web. */
+  onSession = () => {},
   // Cho test thay trình duyệt / hàm quét Facebook bằng bản giả.
-  deps = { openBrowser, scanPage, readVideo },
+  deps: depsIn = {},
 }) {
-  if (mode === 'backfill') return runBackfill({ api, date, runId, dryRun, log, onProgress, report, deps });
+  const deps = { ...DEFAULT_DEPS, ...depsIn };
+  if (mode === 'backfill') return runBackfill({ api, date, runId, dryRun, log, onProgress, report, deps, onSession });
   const now = new Date();
   const { finals, provisional } = planDates({ mode, date }, now);
   const allDates = [...finals, ...(provisional ? [provisional] : [])];
@@ -81,7 +130,12 @@ export async function runScan({
   const lastEnd = kpiWindow(allDates[allDates.length - 1], h).end;
   const to = lastEnd > now ? now : lastEnd;
   const failed = [];
+  /** Page không liệt kê được video nào dù phiên Facebook bình thường -> KHÔNG gửi (giữ số cũ), không chặn mốc catchup. */
+  const skipped = [];
   const sent = new Set();
+  const delayMs = Math.max(0, config.pageDelaySeconds) * 1000;
+  // Quét lại ngày cũ: danh sách Reels mới nhất ở đầu -> cuộn sâu hơn theo số ngày lùi lại (tối đa ~40 lượt).
+  const scrollRounds = 3 + Math.min(Math.max(allDates.length, daysBack(allDates[0], now, h) + 1), 17);
   /** Ngày nào server xác nhận "đã chốt" ở MỌI lần gửi (để dời mốc lastSentFinal của chế độ catchup). */
   const finalByDate = Object.fromEntries(allDates.map((d) => [d, true]));
   let postsCreated = 0;
@@ -113,27 +167,64 @@ export async function runScan({
     }
   }
 
-  const { page, close } = await deps.openBrowser();
+  let browser = await openVerifiedBrowser({ deps, log, onSession });
+  /** Phiên hỏng giữa lượt -> đóng trình duyệt, đổi phiên dự phòng (nếu có) rồi mở lại. Không còn phiên -> ném lỗi. */
+  const reopen = async () => {
+    await browser.close().catch(() => {});
+    browser = null;
+    browser = await openVerifiedBrowser({ deps, log, onSession });
+  };
   try {
     for (const [i, p] of pages.entries()) {
+      if (i > 0 && delayMs) {
+        onProgress(`Nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp (${i + 1}/${pages.length})`);
+        log(`  (nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp để Facebook không nghi ngờ)`);
+        await deps.pageDelay(delayMs);
+      }
       log(`Quét "${p.name}"...`);
       onProgress(`Đang quét "${p.name}" (${i + 1}/${pages.length})`);
       const t0 = Date.now();
       let scanned;
-      try {
-        scanned = await deps.scanPage(page, p.url, from, to, {
-          scrollRounds: 3 + Math.min(allDates.length, 7),
-          log,
-        });
-      } catch (e) {
-        const error = String(e.message).split('\n')[0];
-        report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, error: error.slice(0, 500), durationMs: Date.now() - t0 });
-        if (e instanceof NotLoggedInError) throw e;
-        failed.push(p.name);
-        log(`  ! Lỗi khi quét "${p.name}": ${error}`);
+      for (let attempt = 0; ; attempt++) {
+        try {
+          scanned = await deps.scanPage(browser.page, p.url, from, to, { scrollRounds, log });
+          // Cả 2 tab trống -> kiểm tra phiên ngay: hỏng thì coi như bị đăng xuất (đổi phiên / dừng), KHÔNG ghi 0.
+          if (scanned.diag?.emptyList) {
+            const chk = await deps.checkSession(browser.page);
+            deps.sessions.recordCheck?.(fbSessions.ACTIVE_ID, chk);
+            onSession(chk);
+            if (chk.status === 'logged_out' || chk.status === 'checkpoint')
+              throw new NotLoggedInError(`Phiên Facebook ${sessionStatusText(chk.status)}: ${chk.detail}`, chk.status);
+          }
+          break;
+        } catch (e) {
+          if (e instanceof NotLoggedInError && attempt === 0) {
+            log(`  ! ${String(e.message).split('\n')[0]} -> kiểm tra / đổi phiên rồi quét lại Page này`);
+            try {
+              await reopen();
+              continue;
+            } catch (e2) {
+              e = e2;
+            }
+          }
+          const error = String(e.message).split('\n')[0];
+          report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, error: error.slice(0, 500), durationMs: Date.now() - t0 });
+          if (e instanceof NotLoggedInError) throw e;
+          failed.push(p.name);
+          log(`  ! Lỗi khi quét "${p.name}": ${error}`);
+          scanned = null;
+          break;
+        }
+      }
+      if (!scanned) continue;
+      const { clips, followers, diag } = scanned;
+      if (diag?.emptyList) {
+        const error = 'Không thấy video nào ở tab Reels lẫn tab Video (phiên Facebook vẫn bình thường). KHÔNG gửi để giữ nguyên số liệu cũ - kiểm tra link Page / Page bị ẩn.';
+        report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, skipped: true, error, durationMs: Date.now() - t0, diag: describeDiag(diag).slice(0, 500) });
+        skipped.push(p.name);
+        log(`  ! "${p.name}": ${error}`);
         continue;
       }
-      const { clips, followers, diag } = scanned;
       const perDate = [];
       const entries = [];
       for (const d of allDates) {
@@ -169,7 +260,7 @@ export async function runScan({
       }
     }
   } finally {
-    await close();
+    if (browser) await browser.close();
   }
 
   // Chỉ chế độ catchup mới dời mốc "đã gửi tới ngày" (quét lại 1 ngày lẻ không làm mất ngày ở giữa); Page lỗi -> chưa dời.
@@ -177,14 +268,15 @@ export async function runScan({
     const lastFinal = [...allDates].reverse().find((d) => sent.has(d) && finalByDate[d]);
     if (lastFinal) writeState({ lastSentFinal: lastFinal, lastRunAt: new Date().toISOString() });
   }
-  const pagesOk = pages.length - failed.length;
+  const pagesOk = pages.length - failed.length - skipped.length;
   if (failed.length) log(`Có Page quét lỗi (${failed.join(', ')}). Lần chạy sau sẽ quét lại các ngày này.`);
+  const skippedText = skipped.length ? `, bỏ qua (không thấy video, giữ số cũ): ${skipped.join(', ')}` : '';
   const message = dryRun
-    ? `Quét thử (không gửi) ${allDates.join(', ')}: ${pagesOk}/${pages.length} Page OK`
-    : `Đã gửi ${[...sent].join(', ') || '(không có)'}: ${pagesOk}/${pages.length} Page OK, ${postsCreated} bài đăng mới${failed.length ? `, lỗi: ${failed.join(', ')}` : ''}`;
+    ? `Quét thử (không gửi) ${allDates.join(', ')}: ${pagesOk}/${pages.length} Page OK${skippedText}`
+    : `Đã gửi ${[...sent].join(', ') || '(không có)'}: ${pagesOk}/${pages.length} Page OK, ${postsCreated} bài đăng mới${failed.length ? `, lỗi: ${failed.join(', ')}` : ''}${skippedText}`;
   log('Xong.');
   return {
-    status: failed.length && pagesOk === 0 ? 'failed' : 'success',
+    status: (failed.length || skipped.length) && pagesOk === 0 ? 'failed' : 'success',
     message,
     dates: allDates,
     pagesOk,
@@ -202,7 +294,8 @@ export async function runScan({
  *    không đụng follower). Bài ngoài khung giờ -> chỉ cập nhật số liệu bài đăng (`post-metrics`).
  *  - Đọc không được 1 reel thì giữ nguyên số cũ của reel đó (không ghi 0).
  */
-export async function runBackfill({ api, date, runId, dryRun = false, log = console.log, onProgress = () => {}, report = { pages: [] }, deps }) {
+export async function runBackfill({ api, date, runId, dryRun = false, log = console.log, onProgress = () => {}, report = { pages: [] }, deps: depsIn = {}, onSession = () => {} }) {
+  const deps = { ...DEFAULT_DEPS, ...depsIn };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new Error(`Ngày không hợp lệ: ${date}`);
   const h = config.startHour;
   if (date > kpiDateOf(new Date(), h)) throw new Error(`Ngày KPI ${date} chưa bắt đầu.`);
@@ -220,9 +313,15 @@ export async function runBackfill({ api, date, runId, dryRun = false, log = cons
   let updated = 0;
   let unreadable = 0;
   let done = 0;
-  const { page, close } = await deps.openBrowser();
+  const browser = await openVerifiedBrowser({ deps, log, onSession });
+  const { page, close } = browser;
+  const delayMs = Math.max(0, config.pageDelaySeconds) * 1000;
   try {
-    for (const p of pages) {
+    for (const [pi, p] of pages.entries()) {
+      if (pi > 0 && delayMs) {
+        log(`  (nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp)`);
+        await deps.pageDelay(delayMs);
+      }
       const t0 = Date.now();
       log(`Quét bù "${p.name}" (${p.items.length} mục)...`);
       const clips = [];

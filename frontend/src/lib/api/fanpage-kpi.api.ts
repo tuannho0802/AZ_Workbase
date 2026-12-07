@@ -106,6 +106,42 @@ export interface UpdateFanpageKpiSettingsPayload {
   perPage: { fanpageId: number; minClips?: number; minViews?: number }[];
 }
 
+/** ok = vào được Facebook; logged_out = bị đăng xuất; checkpoint = Facebook bắt xác minh / captcha; missing = chưa có phiên. */
+export type BotFbStatus = 'ok' | 'logged_out' | 'checkpoint' | 'error' | 'missing' | 'unknown';
+export interface BotFacebookStatus {
+  status: BotFbStatus;
+  checkedAt?: string;
+  detail?: string;
+  account?: string;
+  label?: string;
+  backups?: number;
+  healthyBackups?: number;
+}
+export interface KpiBackupTotals {
+  clipCount: number;
+  totalViews: number;
+  totalLikes: number;
+  totalComments: number;
+  totalShares: number;
+  followers: number | null;
+}
+export interface KpiBackup {
+  id: number;
+  fanpageId: number;
+  pageName: string;
+  /** replace = trước khi bot quét lại ghi đè; merge = trước khi quét bù; restore = trước khi khôi phục. */
+  reason: 'replace' | 'merge' | 'restore' | string;
+  runId: string | null;
+  createdAt: string;
+  backup: KpiBackupTotals;
+  current: KpiBackupTotals | null;
+}
+export interface KpiBackupList {
+  date: string;
+  retentionDays: number;
+  backups: KpiBackup[];
+}
+
 // ===== Bot quét Facebook (agent chạy trên máy văn phòng, gọi ra backend bằng heartbeat) =====
 /** backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI. */
 export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill';
@@ -143,6 +179,8 @@ export interface FanpageKpiBotStatus {
     message?: string;
     pollSeconds?: number;
     nextScheduledAt?: string;
+    /** Trạng thái tài khoản Facebook của bot (bot v1.0.3+), từ lần kiểm tra thật gần nhất. */
+    facebook?: BotFacebookStatus;
   } | null;
   request: BotScanRequest | null;
   runs: BotRun[];
@@ -179,6 +217,8 @@ export interface RunIngestPage {
   clipsRemoved: number;
   skippedOutsideWindow: number;
   sync: { postsCreated: number; postsUpdated: number; postsSkipped: number; postsFilled?: number; followers: 'saved' | 'skipped_manual' | 'none' };
+  /** true = bot gửi 0 clip đè lên ngày đang có clip -> server GIỮ NGUYÊN số liệu cũ. */
+  keptExisting?: boolean;
 }
 export interface RunIngest {
   date: string;
@@ -288,6 +328,14 @@ export const fanpageKpiApi = {
   },
   updateSettings: async (payload: UpdateFanpageKpiSettingsPayload): Promise<FanpageKpiSettings> => {
     const response = await axiosInstance.put<FanpageKpiSettings>('/fanpage-kpi/settings', payload);
+    return response.data;
+  },
+  getBackups: async (date: string): Promise<KpiBackupList> => {
+    const response = await axiosInstance.get<KpiBackupList>('/fanpage-kpi/backups', { params: { date } });
+    return response.data;
+  },
+  restoreBackup: async (id: number): Promise<{ restored: boolean; fanpageId: number; date: string; clipCount: number; totalViews: number }> => {
+    const response = await axiosInstance.post(`/fanpage-kpi/backups/${id}/restore`);
     return response.data;
   },
   getLastScans: async (): Promise<{ pages: FanpageKpiLastScan[] }> => {

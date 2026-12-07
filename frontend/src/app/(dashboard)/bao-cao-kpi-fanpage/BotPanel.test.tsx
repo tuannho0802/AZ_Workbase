@@ -31,6 +31,23 @@ vi.mock('@/lib/api/fanpage-kpi.api', () => ({
         getBotRunDetail: vi.fn(),
         requestBotScan: vi.fn(),
         cancelBotScan: vi.fn(),
+        getBackups: vi.fn(async () => ({
+            date: '2026-12-01',
+            retentionDays: 7,
+            backups: [
+                {
+                    id: 5,
+                    fanpageId: 7,
+                    pageName: 'Vàng Mỗi Ngày',
+                    reason: 'replace',
+                    runId: 'r1',
+                    createdAt: '2026-12-07T04:46:00.000Z',
+                    backup: { clipCount: 4, totalViews: 76900, totalLikes: 1010, totalComments: 45, totalShares: 10, followers: 8100 },
+                    current: { clipCount: 0, totalViews: 0, totalLikes: 0, totalComments: 0, totalShares: 0, followers: 8100 },
+                },
+            ],
+        })),
+        restoreBackup: vi.fn(async () => ({ restored: true, fanpageId: 7, date: '2026-12-01', clipCount: 4, totalViews: 76900 })),
     },
 }));
 
@@ -96,5 +113,32 @@ describe('BotPanel', () => {
         expect(screen.queryByRole('button', { name: /Quét/ })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Xoá log' })).toBeNull();
         expect(screen.queryByRole('button', { name: /Cài đặt log/ })).toBeNull();
+    });
+
+    it('tài khoản Facebook của bot bị bắt xác minh -> badge + cảnh báo đỏ, hướng dẫn mở Trình duyệt Facebook của bot', async () => {
+        const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
+        vi.mocked(fanpageKpiApi.getBotStatus).mockResolvedValueOnce({
+            ...status,
+            heartbeat: { ...status.heartbeat, facebook: { status: 'checkpoint', checkedAt: '2026-12-07T04:50:00.000Z', detail: 'Facebook đang bắt xác minh tài khoản (checkpoint)', backups: 1, healthyBackups: 0 } },
+        } as never);
+        renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
+        expect(await screen.findByText(/Facebook: bị Facebook bắt xác minh/)).toBeInTheDocument();
+        expect(screen.getByText(/Tài khoản Facebook của bot bị Facebook bắt xác minh .* bot DỪNG QUÉT/)).toBeInTheDocument();
+        expect(screen.getByText('Mở Facebook bằng phiên đang dùng')).toBeInTheDocument();
+        expect(screen.getByText(/1 phiên dự phòng \(0 còn tốt\)/)).toBeInTheDocument();
+    });
+
+    it('Bản sao lưu: liệt kê bản trước khi bot ghi đè + nút Khôi phục', async () => {
+        const { fireEvent } = await import('@testing-library/react');
+        const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
+        renderPanel({ canManage: true, selectedDate: '2026-12-01', currentKpiDate: '2026-12-07' });
+        fireEvent.click(await screen.findByRole('button', { name: /Bản sao lưu/ }));
+        expect(await screen.findByText('Vàng Mỗi Ngày')).toBeInTheDocument();
+        expect(screen.getByText('Trước khi bot quét lại')).toBeInTheDocument();
+        expect(fanpageKpiApi.getBackups).toHaveBeenCalledWith('2026-12-01');
+        fireEvent.click(screen.getByRole('button', { name: 'Khôi phục' }));
+        const ok = await screen.findAllByRole('button', { name: 'Khôi phục' });
+        fireEvent.click(ok[ok.length - 1]);
+        await vi.waitFor(() => expect(fanpageKpiApi.restoreBackup).toHaveBeenCalledWith(5));
     });
 });

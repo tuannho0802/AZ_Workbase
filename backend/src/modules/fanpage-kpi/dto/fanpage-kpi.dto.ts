@@ -234,6 +234,14 @@ export class IngestFanpageKpiDto {
   @IsOptional()
   @Matches(RUN_ID_RE, { message: 'runId không hợp lệ' })
   runId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Chế độ replace: true = cho phép ghi 0 clip đè lên ngày đang có clip (mặc định KHÔNG - giữ số cũ, tránh ghi 0 khi bot đọc hỏng Facebook)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  allowEmpty?: boolean;
 }
 
 // ===== Cầu nối web <-> bot (heartbeat, Quét ngay, lịch sử chạy) =====
@@ -256,6 +264,49 @@ export class RequestBotScanDto {
   @IsOptional()
   @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
   date?: string;
+}
+
+export class BotFacebookStatusDto {
+  @ApiProperty({ enum: ['ok', 'logged_out', 'checkpoint', 'error', 'missing', 'unknown'] })
+  @IsIn(['ok', 'logged_out', 'checkpoint', 'error', 'missing', 'unknown'])
+  status: 'ok' | 'logged_out' | 'checkpoint' | 'error' | 'missing' | 'unknown';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  checkedAt?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  detail?: string;
+
+  @ApiPropertyOptional({ example: '…1234' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  account?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  label?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(50)
+  backups?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(50)
+  healthyBackups?: number;
 }
 
 export class BotHeartbeatDto {
@@ -303,6 +354,11 @@ export class BotHeartbeatDto {
   @IsOptional()
   @IsBoolean()
   claim?: boolean;
+  @ApiPropertyOptional({ type: BotFacebookStatusDto, description: 'Trạng thái tài khoản Facebook của bot (v1.0.3+)' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BotFacebookStatusDto)
+  facebook?: BotFacebookStatusDto;
 }
 
 export class BotStartRunDto {

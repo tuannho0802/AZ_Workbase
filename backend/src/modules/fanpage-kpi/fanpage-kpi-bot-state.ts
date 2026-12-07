@@ -51,6 +51,33 @@ export interface BotRun {
   message?: string;
 }
 
+/** Trạng thái tài khoản Facebook của bot (bot v1.0.3+, từ lần KIỂM TRA THẬT gần nhất). */
+export const BOT_FB_STATUSES = ['ok', 'logged_out', 'checkpoint', 'error', 'missing', 'unknown'] as const;
+export type BotFbStatus = (typeof BOT_FB_STATUSES)[number];
+/** Trạng thái làm bot KHÔNG quét được (cần người đăng nhập / xác minh lại). */
+export const BOT_FB_BAD: ReadonlySet<string> = new Set(['logged_out', 'checkpoint', 'missing']);
+export interface BotFacebookStatus {
+  status: BotFbStatus;
+  checkedAt?: string;
+  detail?: string;
+  /** 4 số cuối id tài khoản Facebook đang dùng ("…1234"). */
+  account?: string;
+  label?: string;
+  backups?: number;
+  healthyBackups?: number;
+}
+
+/**
+ * Trạng thái tài khoản Facebook của bot vừa ĐỔI theo hướng cần báo người quản lý: tốt/chưa rõ -> hỏng (trả trạng thái
+ * hỏng), hoặc hỏng -> tốt lại (trả 'ok'). Lần đầu nhận trạng thái (bot vừa nâng cấp) mà đã hỏng cũng báo. Còn lại: null.
+ */
+export function fbStatusChange(prev: string | null, next: string | null): string | null {
+  if (!next || next === prev) return null;
+  if (BOT_FB_BAD.has(next)) return prev && BOT_FB_BAD.has(prev) ? null : next;
+  if (next === 'ok' && prev && BOT_FB_BAD.has(prev)) return 'ok';
+  return null;
+}
+
 export interface BotHeartbeat {
   at: string;
   /** stopped = bot đã TẮT bằng nút nguồn trên máy bot (không tự chạy lại) -> web hiện "Đã tắt" ngay, không chờ hết hạn. */
@@ -60,6 +87,7 @@ export interface BotHeartbeat {
   message?: string;
   pollSeconds?: number;
   nextScheduledAt?: string;
+  facebook?: BotFacebookStatus;
 }
 
 export interface BotState {

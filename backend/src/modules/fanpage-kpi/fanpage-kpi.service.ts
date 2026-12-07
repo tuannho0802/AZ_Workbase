@@ -1,11 +1,12 @@
 import { onlyActiveHealth } from './fanpage-kpi-pages';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { Brackets, DataSource, In, IsNull, Repository } from 'typeorm';
+import { Brackets, DataSource, In, IsNull, LessThan, Repository } from 'typeorm';
 import { Fanpage } from '../../database/entities/fanpage.entity';
 import { FanpageKpiDaily } from '../../database/entities/fanpage-kpi-daily.entity';
 import { FanpageKpiClip } from '../../database/entities/fanpage-kpi-clip.entity';
 import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
+import { FanpageKpiBackup } from '../../database/entities/fanpage-kpi-backup.entity';
 import { FanpagePost } from '../../database/entities/fanpage-post.entity';
 import { FanpageActivityLog } from '../../database/entities/fanpage-activity-log.entity';
 import { Setting } from '../../database/entities/setting.entity';
@@ -25,6 +26,9 @@ import { kpiDateOf, kpiWindow, previousDate } from './fanpage-kpi-window';
 import { addDaysStr, buildTrend, dateRange, TREND_MAX_DAYS } from './fanpage-kpi-trend';
 import { applyKpiSync, KpiSyncResult, planPostMetrics, videoIdOf } from './fanpage-kpi-sync';
 import { clipTotals, isClipMissingEngagement, KpiClipRow, mergeKpiClips } from './fanpage-kpi-clips';
+import { backupRetentionDays, dailyToBackup, kpiDataChanged, parseBackupClips } from './fanpage-kpi-backups';
+
+const EMPTY_SYNC: KpiSyncResult = { postsCreated: 0, postsUpdated: 0, postsSkipped: 0, followers: 'none' };
 import {
   addIngest,
   diffClipIds,
@@ -49,6 +53,97 @@ export class FanpageKpiService {
     @InjectRepository(User) private readonly userRepo: Repository<User>,
     @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
+
+  // ===== Sao lưu trước khi ghi đè (khôi phục khi bot quét lại sai) =====
+
+  /** Bản sao lưu của 1 ngày KPI (mới nhất trước), kèm tên Page + tổng để so với số hiện tại. */
+  async listBackups(date: string) {
+    const rows = await this.dataSource.getRepository(FanpageKpiBackup).find({
+      where: { reportDate: date },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      take: 500,
+    });
+    const ids = [...new Set(rows.map((r) => r.fanpageId))];
+    const pages = ids.length ? await this.fanpageRepo.find({ where: { id: In(ids) }, select: ['id', 'name'], withDeleted: true }) : [];
+    const nameOf = new Map(pages.map((p) => [p.id, p.name]));
+    const current = ids.length ? await this.dailyRepo.find({ where: { reportDate: date, fanpageId: In(ids) } }) : [];
+    const curOf = new Map(current.map((d) => [d.fanpageId, d]));
+    return {
+      date,
+      retentionDays: backupRetentionDays(),
+      backups: rows.map((r) => {
+        const d = JSON.parse(r.daily) as ReturnType<typeof dailyToBackup>;
+        const cur = curOf.get(r.fanpageId);
+        return {
+          id: r.id,
+          fanpageId: r.fanpageId,
+          pageName: nameOf.get(r.fanpageId) ?? `Page ${r.fanpageId}`,
+          reason: r.reason,
+          runId: r.runId,
+          createdAt: r.createdAt,
+          backup: { clipCount: d.clipCount, totalViews: d.totalViews, totalLikes: d.totalLikes, totalComments: d.totalComments, totalShares: d.totalShares, followers: d.followers },
+          current: cur
+            ? { clipCount: cur.clipCount, totalViews: cur.totalViews, totalLikes: cur.totalLikes, totalComments: cur.totalComments, totalShares: cur.totalShares, followers: cur.followers }
+            : null,
+        };
+      }),
+    };
+  }
+
+  /**
+   * Khôi phục 1 bản sao lưu: số liệu hiện tại của (Page, ngày) được sao lưu trước (lý do `restore`, khôi phục ngược lại
+   * được), rồi ghi lại tổng + danh sách clip như lúc sao lưu. Không đụng bài đăng bên module Fanpage.
+   */
+  async restoreBackup(id: number, actorId?: number) {
+    return this.dataSource.transaction(async (em) => {
+      const b = await em.findOne(FanpageKpiBackup, { where: { id } });
+      if (!b) throw new BadRequestException('Không tìm thấy bản sao lưu (có thể đã quá hạn giữ và bị dọn)');
+      const snap = JSON.parse(b.daily) as ReturnType<typeof dailyToBackup>;
+      const clips = parseBackupClips(b.clips);
+      let daily = await em.findOne(FanpageKpiDaily, { where: { fanpageId: b.fanpageId, reportDate: b.reportDate } });
+      if (daily) {
+        const curClips: KpiClipRow[] = await em.find(FanpageKpiClip, {
+          where: { dailyId: daily.id },
+          select: ['externalId', 'url', 'title', 'publishedAt', 'views', 'viewsText', 'likes', 'comments', 'shares'],
+        });
+        if (kpiDataChanged({ daily: dailyToBackup(daily), clips: curClips }, { daily: snap, clips }))
+          await em.insert(FanpageKpiBackup, {
+            fanpageId: b.fanpageId,
+            reportDate: b.reportDate,
+            reason: 'restore',
+            runId: null,
+            daily: JSON.stringify(dailyToBackup(daily)),
+            clips: JSON.stringify(curClips),
+          });
+      } else daily = em.create(FanpageKpiDaily, { fanpageId: b.fanpageId, reportDate: b.reportDate });
+      Object.assign(daily, {
+        ...clipTotals(clips),
+        followers: snap.followers,
+        newFollowers: snap.newFollowers,
+        isFinal: snap.isFinal,
+        scannedAt: snap.scannedAt ? new Date(snap.scannedAt) : new Date(),
+      });
+      daily = await em.save(FanpageKpiDaily, daily);
+      const dailyId = daily.id;
+      await em.delete(FanpageKpiClip, { dailyId });
+      if (clips.length) await em.insert(FanpageKpiClip, clips.map((c) => ({ ...c, dailyId })));
+      this.logger.log(`Khôi phục KPI Page ${b.fanpageId} ngày ${b.reportDate} từ bản sao lưu #${b.id} (user ${actorId ?? '?'}): ${clips.length} clip`);
+      return { restored: true, fanpageId: b.fanpageId, date: b.reportDate, clipCount: clips.length, totalViews: daily.totalViews };
+    });
+  }
+
+  /** Dọn bản sao lưu quá `FANPAGE_KPI_BACKUP_DAYS` ngày (cron hằng ngày). */
+  async cleanupBackups(now = new Date()) {
+    const days = backupRetentionDays();
+    const cutoff = new Date(now.getTime() - days * 86_400_000);
+    try {
+      const r = await this.dataSource.getRepository(FanpageKpiBackup).delete({ createdAt: LessThan(cutoff) });
+      return { backupsDeleted: r.affected ?? 0, backupRetentionDays: days };
+    } catch (e) {
+      this.logger.warn(`Dọn bản sao lưu KPI lỗi: ${(e as Error).message}`);
+      return { backupsDeleted: 0, backupRetentionDays: days };
+    }
+  }
 
   /**
    * Page Facebook đang hoạt động - danh sách bot cần quét + nguồn của báo cáo / xu hướng / cài đặt KPI:
@@ -110,9 +205,12 @@ export class FanpageKpiService {
       skippedOutsideWindow: number;
       /** Đã đồng bộ sang module Fanpage (bài đăng + follower + nhật ký). */
       sync: KpiSyncResult;
+      /** true = bot gửi 0 clip đè lên ngày đang có clip -> GIỮ NGUYÊN số liệu cũ (không ghi). */
+      keptExisting?: boolean;
     }[] = [];
 
     const logPages: RunIngestPage[] = [];
+    let backedUp = 0;
     await this.dataSource.transaction(async (em) => {
       for (const page of dto.pages) {
         const seen = new Set<string>();
@@ -155,8 +253,29 @@ export class FanpageKpiService {
               select: ['externalId', 'url', 'title', 'publishedAt', 'views', 'viewsText', 'likes', 'comments', 'shares'],
             })
           : [];
+        // CHẶN GHI 0 (sự cố 07/12/2026): bot gửi 0 clip ở chế độ replace trong khi ngày đó đang có clip -> gần như chắc
+        // chắn bot không đọc được Facebook (đăng xuất / bị chặn), không phải Page mất hết clip. Giữ nguyên số liệu cũ,
+        // ghi nhận vào "Chi tiết". Muốn xoá thật thì bot gửi `allowEmpty: true`.
+        if (mode === 'replace' && !clips.length && beforeClips.length && !dto.allowEmpty && daily && before) {
+          result.push({ fanpageId: page.fanpageId, clips: beforeClips.length, skippedOutsideWindow: page.clips.length, sync: EMPTY_SYNC, keptExisting: true });
+          logPages.push({
+            fanpageId: page.fanpageId,
+            pageName: nameById.get(page.fanpageId) ?? `Page ${page.fanpageId}`,
+            before,
+            after: before,
+            newFollowers: daily.newFollowers ?? null,
+            clipsAdded: 0,
+            clipsRemoved: 0,
+            skippedOutsideWindow: page.clips.length,
+            sync: EMPTY_SYNC,
+            keptExisting: true,
+          });
+          continue;
+        }
         // replace: danh sách gửi lên = toàn bộ clip ngày đó; merge (quét bù): chỉ cập nhật / thêm clip gửi lên.
         const merged = mergeKpiClips(beforeClips, clips, mode);
+        // SAO LƯU trước khi ghi đè (chỉ khi số liệu thật sự đổi) -> khôi phục được nếu lượt quét này đọc sai.
+        const beforeBackup = daily ? dailyToBackup(daily) : null;
         if (!daily)
           daily = em.create(FanpageKpiDaily, {
             fanpageId: page.fanpageId,
@@ -170,6 +289,22 @@ export class FanpageKpiService {
           scannedAt: now,
         });
         daily = await em.save(FanpageKpiDaily, daily);
+        if (beforeBackup && kpiDataChanged({ daily: beforeBackup, clips: beforeClips }, { daily: dailyToBackup(daily), clips: merged.clips })) {
+          // Phụ trợ: lỗi (vd chưa chạy migration bảng sao lưu) KHÔNG được làm hỏng lần gửi số liệu.
+          try {
+            await em.insert(FanpageKpiBackup, {
+              fanpageId: page.fanpageId,
+              reportDate: dto.date,
+              reason: mode,
+              runId: dto.runId ?? null,
+              daily: JSON.stringify(beforeBackup),
+              clips: JSON.stringify(beforeClips),
+            });
+            backedUp++;
+          } catch (e) {
+            this.logger.warn(`Không sao lưu được số liệu KPI Page ${page.fanpageId} ngày ${dto.date}: ${(e as Error).message}`);
+          }
+        }
 
         // Ghi lại toàn bộ clip của (Page, ngày) theo danh sách đã gộp -> gửi lại không bị nhân đôi.
         await em.delete(FanpageKpiClip, { dailyId: daily.id });
@@ -243,7 +378,7 @@ export class FanpageKpiService {
       }
     });
 
-    return { date: dto.date, isFinal, mode, window: { start, end }, pages: result };
+    return { date: dto.date, isFinal, mode, window: { start, end }, pages: result, backedUp };
   }
 
   /** Bài đăng (module Fanpage) có ngày đăng = `date` và link reel/video, theo Page. Dùng cho phát hiện thiếu số liệu + quét bù. */

@@ -4,12 +4,16 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, LessThan, Not, Repository } from 'typeorm';
 import { Setting } from '../../database/entities/setting.entity';
 import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
 import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
+import { User } from '../../database/entities/user.entity';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PermissionsService } from '../permissions/permissions.service';
 import {
   cutoffOf,
   normalizePaging,
@@ -37,6 +41,7 @@ import {
   BotState,
   BotUserRef,
   cancelScan,
+  fbStatusChange,
   finishRun,
   parseBotState,
   queueScan,
@@ -65,6 +70,9 @@ export class FanpageKpiBotControlService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @InjectRepository(FanpageKpiBotRun)
     private readonly runRepo: Repository<FanpageKpiBotRun>,
+    @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly permissions?: PermissionsService,
+    @Optional() @InjectRepository(User) private readonly userRepo?: Repository<User>,
   ) {}
 
   /**
@@ -139,12 +147,58 @@ export class FanpageKpiBotControlService {
 
   async heartbeat(input: Omit<BotHeartbeat, 'at'> & { claim?: boolean }) {
     const { claim, ...hb } = input;
-    const { job, run } = await this.mutate((s, now) => {
+    const { job, run, prevFb } = await this.mutate((s, now) => {
+      const prevFb = s.heartbeat?.facebook?.status ?? null;
       const r = applyHeartbeat(s, hb, now, claim !== false);
-      return { job: r.job, run: r.job ? s.runs.find((x) => x.id === r.job!.id) : null };
+      return { job: r.job, run: r.job ? s.runs.find((x) => x.id === r.job!.id) : null, prevFb };
     });
     if (run) await this.persistRun(run);
+    const change = fbStatusChange(prevFb, hb.facebook?.status ?? null);
+    if (change) void this.notifyBotAccount(change, hb);
     return { job, serverTime: new Date().toISOString() };
+  }
+
+  /**
+   * Báo NGAY cho người quản lý Báo cáo KPI Fanpage khi tài khoản Facebook của bot hỏng (đăng xuất / bắt xác minh) hoặc
+   * hoạt động lại. Chống trùng theo (trạng thái, lúc kiểm tra) -> bot gửi lại cùng kết quả không báo nhiều lần.
+   */
+  private async notifyBotAccount(status: string, hb: Omit<BotHeartbeat, 'at'>) {
+    try {
+      if (!this.notifications?.isEnabled() || !this.userRepo || !this.permissions) return;
+      const managerIds = await this.kpiManagerIds();
+      if (!managerIds.length) return;
+      await this.notifications.emitNow({
+        type: 'fanpage_kpi.bot_account',
+        actorId: null,
+        entity: { type: 'fanpage', id: null },
+        entityName: 'Bot KPI Fanpage',
+        recipients: { fanpageKpi: { managerIds } },
+        params: { fbStatus: status, ...(hb.host ? { host: String(hb.host).slice(0, 60) } : {}) },
+        dedupeSuffix: `${status}:${hb.facebook?.checkedAt ?? new Date().toISOString().slice(0, 13)}`.slice(0, 60),
+      });
+    } catch (e) {
+      this.logger.warn(`Báo trạng thái tài khoản Facebook của bot lỗi: ${(e as Error).message}`);
+    }
+  }
+
+  /** Người dùng đang hoạt động có quyền `fanpage_kpi.manage` (root admin luôn có). */
+  private async kpiManagerIds(): Promise<number[]> {
+    const users = await this.userRepo!.find({
+      where: { isActive: true },
+      select: ['id', 'role', 'departmentId', 'positionId', 'isRootAdmin'],
+    });
+    const cache = new Map<string, boolean>();
+    const out: number[] = [];
+    for (const u of users) {
+      if (u.isRootAdmin) {
+        out.push(u.id);
+        continue;
+      }
+      const k = `${u.role}|${u.departmentId ?? ''}|${u.positionId ?? ''}`;
+      if (!cache.has(k)) cache.set(k, (await this.permissions!.hasPermission(u.role, 'fanpage_kpi.manage', u.departmentId, u.positionId)).allowed);
+      if (cache.get(k)) out.push(u.id);
+    }
+    return out;
   }
 
   /**

@@ -152,6 +152,23 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
     }
   };
 
+  // Backend bản cũ chưa nhận trạng thái tài khoản Facebook (`facebook`) trong heartbeat -> nhớ lại, gửi bản không có field đó.
+  let noFacebookField = false;
+  const hbBody = (hb) => {
+    if (!noFacebookField || !hb?.facebook) return hb;
+    const { facebook, ...rest } = hb;
+    return rest;
+  };
+  const withFbCompat = async (fn, hb) => {
+    try {
+      return await fn(hbBody(hb));
+    } catch (e) {
+      if (noFacebookField || !hb?.facebook || !isUnknownField(e, ['facebook'])) throw e;
+      noFacebookField = true;
+      return fn(hbBody(hb));
+    }
+  };
+
   return {
     base,
     ping: () => call('/fanpage-kpi-bot/ping'),
@@ -171,18 +188,22 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
     backfillTargets: (date) => call(`/fanpage-kpi-bot/backfill-targets?date=${encodeURIComponent(date)}`),
     /** Quét bù: cập nhật số liệu bài đăng nằm ngoài khung giờ của ngày (không phải clip KPI). */
     postMetrics: (payload) => post('/fanpage-kpi-bot/post-metrics', payload),
-    heartbeat: (hb) => post('/fanpage-kpi-bot/heartbeat', hb),
+    heartbeat: (hb) => withFbCompat((b) => post('/fanpage-kpi-bot/heartbeat', b), hb),
     /**
      * CHỜ TÍN HIỆU (long-poll): web giữ kết nối tối đa `waitSeconds` giây, có lệnh "Quét" thì trả `job` ngay.
      * Gọi 1 lần (không tự thử lại) - vòng lặp của agent tự xử lý lỗi/timeout. `abortSignal` để huỷ sớm.
      */
     wait: (hb, waitSeconds, abortSignal) =>
-      once('/fanpage-kpi-bot/wait', {
-        method: 'POST',
-        body: JSON.stringify({ ...hb, waitSeconds }),
-        timeoutMs: (waitSeconds + 20) * 1000,
-        abortSignal,
-      }),
+      withFbCompat(
+        (b) =>
+          once('/fanpage-kpi-bot/wait', {
+            method: 'POST',
+            body: JSON.stringify({ ...b, waitSeconds }),
+            timeoutMs: (waitSeconds + 20) * 1000,
+            abortSignal,
+          }),
+        hb,
+      ),
     /** Báo web "bot đã TẮT bằng nút nguồn". Backend bản cũ chưa biết trạng thái 'stopped' -> gửi 'idle' kèm lời nhắn. */
     reportStopped: async (hb) => {
       try {
@@ -200,7 +221,8 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
         ...(Array.isArray(r.dates) ? { dates: r.dates.slice(0, 31) } : {}),
         ...(Number.isInteger(r.pagesOk) ? { pagesOk: r.pagesOk } : {}),
         ...(Array.isArray(r.pagesFailed) ? { pagesFailed: r.pagesFailed.slice(0, 500).map((n) => String(n).slice(0, 200)) } : {}),
-        ...(Array.isArray(r.pages) ? { pages: r.pages.slice(0, 500) } : {}),
+        // `skipped` chỉ dùng trong bot (Page bỏ qua vẫn gửi dạng ok=false + lý do) -> không gửi field lạ cho backend.
+        ...(Array.isArray(r.pages) ? { pages: r.pages.slice(0, 500).map(({ skipped, ...p }) => p) } : {}),
         ...(Array.isArray(r.logs) ? { logs: r.logs.slice(-400) } : {}),
       }, ['pages', 'logs']),
   };

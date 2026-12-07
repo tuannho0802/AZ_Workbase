@@ -48,6 +48,8 @@ export function resolveNotificationTarget(n: LinkInput): NotificationTarget {
       : { kind: 'navigate', href: '/cong-viec-dinh-ky' };
   }
 
+  // Bot KPI Fanpage (tài khoản Facebook của bot bị đăng xuất / bắt xác minh): mở trang Báo cáo KPI Fanpage.
+  if (n.eventType.startsWith('fanpage_kpi.')) return { kind: 'navigate', href: '/bao-cao-kpi-fanpage' };
   // Nhắc việc Fanpage (im lặng / nguy cơ trễ tuần): mở Drawer của Page (`/fanpage?id=`, trang tự bỏ `id` khỏi URL sau khi mở).
   if (n.entityType === 'fanpage' && typeof n.entityId === 'number') {
     return { kind: 'navigate', href: `/fanpage?id=${n.entityId}` };

@@ -4,6 +4,7 @@
 // Mỗi bước sai đều in ra CÁCH SỬA cụ thể. Thoát mã 1 nếu có bước lỗi.
 import { createApi, normalizeApiUrl } from './api.mjs';
 import { browserInfo, hasSession, openBrowser, SESSION_FILE } from './browser.mjs';
+import { checkFacebookSession } from './facebook.mjs';
 import { config, ENV_FILE, HOST, VERSION } from './common.mjs';
 import { HOW_TO_EDIT_CONFIG, HOW_TO_LOGIN, IS_INSTALLED, IS_LEGACY_WINDOWS } from './paths.mjs';
 
@@ -85,11 +86,11 @@ else {
   try {
     const { page, close } = await openBrowser({ headless: true });
     try {
-      await page.goto('https://www.facebook.com/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-      await page.waitForTimeout(4000);
-      const loginForm = await page.$('input[name="pass"]');
-      if (loginForm || /login|checkpoint/.test(page.url())) bad(`Facebook đã đăng xuất hoặc đang bắt xác minh. Làm: ${HOW_TO_LOGIN}.`);
-      else ok('Facebook vẫn đăng nhập');
+      const chk = await checkFacebookSession(page);
+      if (chk.status === 'ok') ok(`Facebook vẫn đăng nhập${chk.accountId ? ` (tài khoản …${String(chk.accountId).slice(-4)})` : ''}`);
+      else if (chk.status === 'checkpoint') bad(`Facebook đang BẮT XÁC MINH tài khoản (${chk.detail}). Mở "Trình duyệt Facebook của bot" trong giao diện bot để xác minh, hoặc đổi phiên dự phòng.`);
+      else if (chk.status === 'logged_out') bad(`Facebook đã ĐĂNG XUẤT. Đăng nhập lại: mở "Trình duyệt Facebook của bot" trong giao diện bot (hoặc ${HOW_TO_LOGIN}).`);
+      else bad(chk.detail);
     } finally {
       await close();
     }

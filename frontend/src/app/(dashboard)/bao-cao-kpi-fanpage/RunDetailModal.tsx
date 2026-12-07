@@ -79,6 +79,11 @@ const ingestColumns: ColumnsType<RunIngestPage> = [
     render: (_, p) => (
       <Space orientation="vertical" size={0}>
         <Change before={p.before} after={p.after} field="clipCount" />
+        {p.keptExisting && (
+          <Tag color="warning" style={{ marginTop: 2, whiteSpace: 'normal' }}>
+            Giữ nguyên: bot gửi 0 clip (đọc Facebook lỗi), không ghi đè
+          </Tag>
+        )}
         {(p.clipsAdded > 0 || p.clipsRemoved > 0) && (
           <Text type="secondary" style={{ fontSize: 12 }}>
             {p.clipsAdded > 0 ? `+${p.clipsAdded} clip mới` : ''}{p.clipsAdded > 0 && p.clipsRemoved > 0 ? ', ' : ''}

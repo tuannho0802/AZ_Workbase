@@ -54,10 +54,18 @@ Desktop / Start Menu > **AZ Bot KPI Fanpage** mở `http://127.0.0.1:<cổng>` (
 - **Nút nguồn "Tắt bot"** (góc trên bên phải): tắt hẳn bot, web hiện **Bot: Đã tắt**. Bot **không tự chạy lại**, kể cả khi khởi động lại máy, cho tới khi bật bằng Start Menu > **Bat bot** (hoặc mở shortcut Desktop và chọn bật). Start Menu > **Tat bot (khong tu chay lai)** làm việc tương tự khi không mở được giao diện.
 - **Nhật ký**: tự làm mới.
 
-Ở chế độ Production, bot chạy bằng tài khoản hệ thống nên không mở được cửa sổ đăng nhập từ giao diện. Khi cần đăng nhập lại Facebook, dùng Start Menu > *Dang nhap Facebook* (qua RDP).
+- **Tài khoản Facebook của bot** (v1.0.3):
+  - Bảng phiên: phiên **đang dùng** + tối đa N phiên **dự phòng** (tài khoản Facebook khác), kèm kết quả **kiểm tra thật** gần nhất (bot mở Facebook và xem Facebook hiện gì: đăng nhập tốt / bị đăng xuất / bị bắt xác minh). Nút **Kiểm tra**, **Dùng phiên này**, **Đổi nhãn**, **Xoá**.
+  - **Trình duyệt Facebook của bot**: xem và thao tác Facebook ngay trong giao diện (ảnh màn hình trang + bấm chuột / gõ phím), dùng đúng phiên, IP và trình duyệt của bot. Chạy được cả bản **Production** (VPS). Dùng để xem vì sao bot ra 0 video, đăng nhập lại, làm bước xác minh, hoặc đăng nhập tài khoản mới rồi **Lưu làm phiên đang dùng / dự phòng**. Không thao tác 15 phút thì tự đóng; đang mở thì bot tạm không tự quét.
+  - Trước mỗi lượt quét bot kiểm tra phiên. Phiên hỏng thì **không quét** (không ghi 0 đè số liệu), tự đổi sang phiên dự phòng còn tốt (nếu bật), và **báo ngay lên web** (web gửi thông báo cho người quản lý báo cáo).
+  - Cả tab Reels lẫn tab Video không liệt kê nổi video nào: bot kiểm tra lại phiên; phiên vẫn tốt thì **bỏ qua Page đó** (không gửi số 0).
+  - Cài đặt: **nghỉ giữa 2 Page** khi quét (mặc định 30 giây, tránh bị Facebook nghi ngờ), tự kiểm tra phiên mỗi N giờ, số phiên dự phòng tối đa, tự đổi phiên.
+- **Quét 1 ngày bất kỳ**: tab **1 ngày** + ô chọn ngày (mặc định hôm qua). Ngày càng cũ bot càng cuộn sâu trong tab Reels.
+
+Cửa sổ đăng nhập riêng (Start Menu > *Dang nhap Facebook*, qua RDP) vẫn dùng được, nhưng với bản Production nên dùng **Trình duyệt Facebook của bot** ở trên.
 
 ### Ghi chú
-- Dữ liệu ở `C:\ProgramData\AZBotKpiFanpage`: `bot.env` (cấu hình), `fb-session.json` (phiên đăng nhập Facebook), `logs\`. Thư mục này chỉ SYSTEM + Administrators đọc được; chế độ Local thêm quyền cho người dùng đang cài. Nâng cấp hay gỡ cài đặt **không** xóa thư mục này.
+- Dữ liệu ở `C:\ProgramData\AZBotKpiFanpage`: `bot.env` (cấu hình), `fb-session.json` (phiên đăng nhập Facebook đang dùng), `fb-sessions\` (phiên dự phòng + kết quả kiểm tra, chỉ chứa cookie, không có mật khẩu), `logs\`. Thư mục này chỉ SYSTEM + Administrators đọc được; chế độ Local thêm quyền cho người dùng đang cài. Nâng cấp hay gỡ cài đặt **không** xóa thư mục này.
 - Windows 8.1 / Server 2012 R2 tự nhận **Chromium 109** (bản cuối chạy được). Windows mới dùng Chromium mới.
 - Nâng cấp: chạy bộ cài bản mới đè lên. Chế độ, cấu hình, cổng, toggle tự chạy và phiên đăng nhập đều được giữ nguyên.
 - Cài im lặng: `AZBotKpiFanpage-Setup.exe /VERYSILENT /MODE=prod /APIURL=https://<backend>/api /SECRET=<mã> [/AUTOSTART=1|0] [/PORT=47890]`.

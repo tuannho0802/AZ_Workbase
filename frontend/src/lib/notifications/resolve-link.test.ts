@@ -39,6 +39,12 @@ describe('resolveNotificationTarget', () => {
     expect(resolveNotificationTarget({ ...base, eventType: 'task.restored' } as never)).toEqual({ kind: 'navigate', href: '/cong-viec-dinh-ky' });
   });
 
+  it('Bot KPI Fanpage (tài khoản Facebook của bot) → trang Báo cáo KPI Fanpage', () => {
+    expect(
+      resolveNotificationTarget(base({ category: 'task', eventType: 'fanpage_kpi.bot_account', entityType: 'fanpage', entityId: null })),
+    ).toEqual({ kind: 'navigate', href: '/bao-cao-kpi-fanpage' });
+  });
+
   it('fanpage (nhắc im lặng / nguy cơ trễ) → mở Drawer Page qua ?id=', () => {
     expect(
       resolveNotificationTarget(base({ category: 'task', eventType: 'fanpage.silent', entityType: 'fanpage', entityId: 7 })),

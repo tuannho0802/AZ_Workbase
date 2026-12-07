@@ -14,7 +14,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ApiError, createApi, normalizeApiUrl } from './api.mjs';
 import { autostartSupported, getAutostart, setAutostart } from './autostart.mjs';
-import { hasSession, SESSION_FILE } from './browser.mjs';
+import { hasSession, openBrowser, SESSION_FILE } from './browser.mjs';
+import { ACTIVE_ID, BAD_STATUSES, listSessions, promoteBackup, readSessionState, recordCheck, removeBackup, sessionSummary, setLabel } from './fb-sessions.mjs';
+import { startViewer, stopViewer, viewerFrame, viewerInfo, viewerInput, viewerOpen, viewerSave } from './fb-viewer.mjs';
 import {
   acquireLock,
   config,
@@ -33,11 +35,11 @@ import {
   VERSION,
   writeState,
 } from './common.mjs';
-import { NotLoggedInError } from './facebook.mjs';
+import { checkFacebookSession, NotLoggedInError } from './facebook.mjs';
 import { addDays, kpiDateOf, kpiWindow } from './kpi-time.mjs';
 import { HOW_TO_LOGIN, IS_INSTALLED, IS_LEGACY_WINDOWS, IS_SERVICE, MODE, ROOT, STOP_FLAG_FILE, UI_PORT_FILE } from './paths.mjs';
 import { checkForUpdate, cleanupUpdateTask, compareVersions, downloadUpdate, launchInstaller } from './updater.mjs';
-import { planDates, runScan } from './run.mjs';
+import { planDates, runScan, sessionStatusText } from './run.mjs';
 import { startUiServer, UiError } from './ui-server.mjs';
 
 const RETRY_AFTER_FAIL_MS = 60 * 60 * 1000;
@@ -65,6 +67,9 @@ let lastContactError = false;
 // Cập nhật phiên bản
 let update = { checking: false, applying: false, checkedAt: null, latest: null, newer: false, error: '', message: '' };
 let lastUpdateCheckMs = 0;
+// Kết quả KIỂM TRA THẬT phiên Facebook gần nhất (v1.0.3) - đèn trạng thái + báo web dựa vào đây, không dựa file phiên.
+let fbCheck = readState().fbCheck ?? null;
+let fbChecking = false;
 
 // Ngủ có thể bị đánh thức (lưu cấu hình / bấm Quét ngay ở giao diện thì chạy ngay, không chờ hết chu kỳ).
 let wakeUp = () => {};
@@ -100,6 +105,21 @@ function nextScheduledAt(now = new Date()) {
   return nextStart(now).toISOString();
 }
 
+/** Trạng thái tài khoản Facebook gửi web (không có cookie; id tài khoản chỉ 4 số cuối). */
+function facebookReport() {
+  const sum = sessionSummary();
+  const status = !hasSession() ? 'missing' : (fbCheck?.status ?? 'unknown');
+  return {
+    status,
+    ...(fbCheck?.at ? { checkedAt: fbCheck.at } : {}),
+    ...(fbCheck?.detail && status !== 'ok' ? { detail: String(fbCheck.detail).slice(0, 300) } : {}),
+    ...(sum.activeAccount ? { account: sum.activeAccount } : {}),
+    ...(sum.activeLabel ? { label: String(sum.activeLabel).slice(0, 60) } : {}),
+    backups: sum.backups,
+    healthyBackups: sum.healthyBackups,
+  };
+}
+
 function hbPayload(status) {
   const msg = (progress || stickyError).slice(0, 300);
   const next = nextScheduledAt();
@@ -110,7 +130,63 @@ function hbPayload(status) {
     pollSeconds: reportedPoll(),
     ...(msg ? { message: msg } : {}),
     ...(next ? { nextScheduledAt: next } : {}),
+    facebook: facebookReport(),
   };
+}
+
+/**
+ * Ghi kết quả kiểm tra phiên đang dùng. Trạng thái ĐỔI (vd ok -> bị bắt xác minh) -> báo web NGAY (không đợi chu kỳ liên lạc)
+ * để trang Báo cáo KPI Fanpage hiện cảnh báo + gửi thông báo cho người quản lý.
+ */
+function setFbCheck(chk) {
+  if (!chk?.status) return;
+  const prev = fbCheck?.status;
+  fbCheck = { status: chk.status, detail: chk.detail ?? '', at: chk.at ?? new Date().toISOString(), accountId: chk.accountId ?? null };
+  writeState({ fbCheck });
+  if (BAD_STATUSES.has(chk.status)) stickyError = `Tài khoản Facebook của bot ${sessionStatusText(chk.status)}: ${chk.detail}. Mở "Trình duyệt Facebook của bot" để đăng nhập / xác minh lại, hoặc đổi phiên dự phòng.`;
+  else if (chk.status === 'ok' && /^Tài khoản Facebook của bot|^Facebook đã đăng xuất|^Chưa đăng nhập Facebook/.test(stickyError)) stickyError = '';
+  if (prev !== chk.status) {
+    log(`Trạng thái tài khoản Facebook: ${sessionStatusText(prev ?? 'unknown')} -> ${sessionStatusText(chk.status)}${chk.detail ? ` (${chk.detail})` : ''}.`);
+    if (!missingConfig().length) void api.heartbeat({ ...hbPayload(busy ? 'running' : 'idle'), claim: false }).catch(() => {});
+  }
+}
+
+/** Kiểm tra thật 1 phiên (mở Facebook ẩn bằng phiên đó). id = 'active' cập nhật trạng thái báo web. */
+async function checkSessionNow(id = ACTIVE_ID) {
+  if (!readSessionState(id)) {
+    const chk = { status: 'missing', detail: 'Chưa có phiên đăng nhập', at: new Date().toISOString() };
+    if (id === ACTIVE_ID) setFbCheck(chk);
+    return chk;
+  }
+  const b = await openBrowser({ headless: true, sessionId: id });
+  let chk;
+  try {
+    chk = await checkFacebookSession(b.page);
+  } finally {
+    await b.close();
+  }
+  recordCheck(id, chk);
+  if (id === ACTIVE_ID) setFbCheck(chk);
+  return chk;
+}
+
+/** Tự kiểm tra định kỳ (khi rảnh, mỗi FB_CHECK_HOURS giờ). */
+const fbCheckDue = () =>
+  config.fbCheckHours > 0 && hasSession() && !busy && !viewerOpen() && !fbChecking && Date.now() - new Date(fbCheck?.at ?? 0).getTime() >= config.fbCheckHours * 3600_000;
+async function periodicFbCheck() {
+  if (!(holdingLock = acquireLock())) return; // đang có lượt quét khác (tiến trình khác) -> để lần sau
+  fbChecking = true;
+  try {
+    const chk = await checkSessionNow(ACTIVE_ID);
+    log(`Tự kiểm tra phiên Facebook: ${sessionStatusText(chk.status)}${chk.detail ? ` - ${chk.detail}` : ''}.`);
+  } catch (e) {
+    log(`  ! Tự kiểm tra phiên Facebook lỗi: ${e.message}`);
+    fbCheck = { ...(fbCheck ?? {}), at: new Date().toISOString() }; // không thử lại liên tục
+  } finally {
+    fbChecking = false;
+    releaseLock();
+    holdingLock = false;
+  }
 }
 
 async function beat(status) {
@@ -134,6 +210,7 @@ async function execute({ mode, date, source, runId }) {
     return { status: 'failed', message };
   }
   busy = true;
+  if (viewerOpen()) await stopViewer({ reason: 'bắt đầu lượt quét', log });
   const label =
     mode === 'date'
       ? `quét lại ngày ${date}`
@@ -159,13 +236,16 @@ async function execute({ mode, date, source, runId }) {
     if (!runId) runId = await api.startRun({ source: source === 'schedule' ? 'schedule' : 'manual', mode, ...(date ? { date } : {}) }).catch(() => null);
     currentRunId = runId;
     runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${HOST}, bot v${VERSION}`);
-    result = await runScan({ api, mode, date, runId, log: runLog, onProgress: (m) => (progress = m), report });
+    result = await runScan({ api, mode, date, runId, log: runLog, onProgress: (m) => (progress = m), report, onSession: setFbCheck });
     stickyError = '';
     if (runId) await api.finishRun(runId, { ...result, logs: runLogs }).catch((e) => log(`  ! Không báo được kết quả lên web: ${e.message}`));
   } catch (e) {
     const message = e instanceof NotLoggedInError ? e.message : String(e.message).slice(0, 900);
     runLog(`LỖI: ${message}`);
-    if (e instanceof NotLoggedInError) stickyError = `Facebook đã đăng xuất trên máy chạy bot. Đăng nhập lại: ${HOW_TO_LOGIN}.`;
+    if (e instanceof NotLoggedInError) {
+      if (fbCheck?.status === 'ok' || !fbCheck) setFbCheck({ status: e.kind ?? 'logged_out', detail: message, at: new Date().toISOString() });
+      stickyError = `Tài khoản Facebook của bot ${sessionStatusText(e.kind ?? 'logged_out')} - lượt quét DỪNG, không ghi số liệu. Mở "Trình duyệt Facebook của bot" để đăng nhập / xác minh lại, hoặc đổi phiên dự phòng.`;
+    }
     if (runId) await api.finishRun(runId, { status: 'failed', message, pages: report.pages, logs: runLogs }).catch(() => {});
     result = { status: 'failed', message };
   } finally {
@@ -299,7 +379,7 @@ async function loop() {
     }
     // Chưa đăng nhập Facebook -> báo lên web, không tự quét theo lịch cho tới khi đăng nhập.
     const loggedIn = hasSession();
-    if (!loggedIn) stickyError = `Chưa đăng nhập Facebook trên máy chạy bot. Làm: ${HOW_TO_LOGIN}.`;
+    if (!loggedIn) stickyError = `Chưa đăng nhập Facebook trên máy chạy bot. Mở "Trình duyệt Facebook của bot" trong giao diện bot để đăng nhập (hoặc ${HOW_TO_LOGIN}).`;
     else if (/^Chưa (đăng nhập Facebook|cấu hình)/.test(stickyError)) stickyError = '';
 
     if (pendingLocal) {
@@ -328,7 +408,13 @@ async function loop() {
     }
     if (stopping) return;
 
-    if (config.scheduleEnabled && loggedIn && Date.now() - lastScheduleFailAt > RETRY_AFTER_FAIL_MS && planDates({ mode: 'catchup' }).finals.length) {
+    if (fbCheckDue()) {
+      await periodicFbCheck();
+      continue;
+    }
+
+    // Đang mở "Trình duyệt Facebook của bot" (người dùng đang đăng nhập / xác minh) -> chưa tự quét theo lịch.
+    if (config.scheduleEnabled && loggedIn && !viewerOpen() && Date.now() - lastScheduleFailAt > RETRY_AFTER_FAIL_MS && planDates({ mode: 'catchup' }).finals.length) {
       const r = await execute({ mode: 'catchup', source: 'schedule' });
       // Còn ngày chưa gửi được (Page lỗi, backend chưa chốt...) -> chờ 60 phút, tránh quét Facebook liên tục.
       const done = r.status === 'success' && !planDates({ mode: 'catchup' }).finals.length;
@@ -477,6 +563,10 @@ const routes = {
       autoUpdate: config.autoUpdate,
       updateCheckHours: config.updateCheckHours,
       updateRepo: config.updateRepo,
+      pageDelaySeconds: config.pageDelaySeconds,
+      fbBackupMax: config.fbBackupMax,
+      autoSwitchSession: config.autoSwitchSession,
+      fbCheckHours: config.fbCheckHours,
     },
     limits: POLL_LIMITS,
     contact: {
@@ -505,7 +595,18 @@ const routes = {
     lastResult,
     lastSentFinal: readState().lastSentFinal ?? null,
     nextScheduledAt: nextScheduledAt() ?? null,
-    facebook: { loggedIn: hasSession(), savedAt: fileTime(SESSION_FILE), loginRunning: !!loginProc, canLoginHere: !IS_SERVICE, howTo: HOW_TO_LOGIN },
+    facebook: {
+      loggedIn: hasSession(),
+      savedAt: fileTime(SESSION_FILE),
+      loginRunning: !!loginProc,
+      canLoginHere: !IS_SERVICE,
+      howTo: HOW_TO_LOGIN,
+      check: fbCheck,
+      checking: fbChecking,
+      report: facebookReport(),
+      sessions: listSessions(),
+      viewer: viewerInfo(),
+    },
     autostart: { supported: autostartSupported() },
   }),
 
@@ -533,6 +634,18 @@ const routes = {
     if (b.scanMode === 'fast' || b.scanMode === 'full') patch.SCAN_MODE = b.scanMode;
     if (typeof b.scanOpenForEngagement === 'boolean') patch.SCAN_OPEN_FOR_ENGAGEMENT = String(b.scanOpenForEngagement);
     if (['', 'true', 'false'].includes(b.headless)) patch.HEADLESS = b.headless;
+    if (typeof b.autoSwitchSession === 'boolean') patch.FB_AUTO_SWITCH = String(b.autoSwitchSession);
+    for (const [key, envKey, label] of [
+      ['pageDelaySeconds', 'PAGE_DELAY_SECONDS', 'Nghỉ giữa 2 Page (giây)'],
+      ['fbBackupMax', 'FB_BACKUP_MAX', 'Số phiên dự phòng tối đa'],
+      ['fbCheckHours', 'FB_CHECK_HOURS', 'Tự kiểm tra phiên mỗi (giờ)'],
+    ]) {
+      if (b[key] === undefined || b[key] === null || b[key] === '') continue;
+      const v = Number(b[key]);
+      const [min, max] = POLL_LIMITS[key];
+      if (!Number.isInteger(v) || v < min || v > max) throw new UiError(400, `${label} phải là số nguyên từ ${min} đến ${max}`);
+      patch[envKey] = v;
+    }
     updateEnvFile(patch);
     api = makeApi();
     lastLoggedError = '';
@@ -627,6 +740,98 @@ const routes = {
   },
 
   'POST /api/check': async (b) => runCheck(!!b.facebook),
+
+  // ---- Phiên đăng nhập Facebook (đang dùng + dự phòng) ----
+  'GET /api/sessions': async () => ({ sessions: listSessions(), check: fbCheck, max: config.fbBackupMax, autoSwitch: config.autoSwitchSession }),
+  /** Kiểm tra thật 1 phiên (id) hoặc tất cả (all=true). */
+  'POST /api/sessions/check': async (b) => {
+    if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét, kiểm tra sau khi lượt này xong.');
+    if (viewerOpen()) throw new UiError(409, 'Đang mở Trình duyệt Facebook của bot - đóng lại rồi kiểm tra.');
+    if (fbChecking) throw new UiError(409, 'Đang kiểm tra');
+    if (!(holdingLock = acquireLock())) throw new UiError(409, 'Bot đang bận (có lượt quét khác trên máy này).');
+    fbChecking = true;
+    try {
+      const ids = b.all ? listSessions().filter((x) => x.exists).map((x) => x.id) : [b.id || ACTIVE_ID];
+      const results = [];
+      for (const id of ids) {
+        const chk = await checkSessionNow(id);
+        results.push({ id, ...chk });
+        log(`Kiểm tra phiên ${id === ACTIVE_ID ? 'đang dùng' : `dự phòng ${id}`}: ${sessionStatusText(chk.status)}${chk.detail ? ` - ${chk.detail}` : ''}.`);
+      }
+      return { results, sessions: listSessions() };
+    } finally {
+      fbChecking = false;
+      releaseLock();
+      holdingLock = false;
+    }
+  },
+  /** Dùng 1 phiên dự phòng làm phiên chính (phiên cũ chuyển xuống dự phòng). */
+  'POST /api/sessions/use': async (b) => {
+    if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét, đổi phiên sau khi lượt này xong.');
+    if (viewerOpen()) await stopViewer({ reason: 'đổi phiên', log });
+    try {
+      promoteBackup(String(b.id));
+    } catch (e) {
+      throw new UiError(400, e.message);
+    }
+    log(`Đổi phiên Facebook đang dùng sang phiên dự phòng ${b.id} (bấm ở giao diện).`);
+    const prev = listSessions()[0];
+    setFbCheck(prev.lastCheck ?? { status: 'unknown', detail: 'Chưa kiểm tra', at: new Date(0).toISOString() });
+    wake();
+    return { sessions: listSessions() };
+  },
+  'POST /api/sessions/remove': async (b) => {
+    try {
+      removeBackup(String(b.id));
+    } catch (e) {
+      throw new UiError(400, e.message);
+    }
+    log(`Đã xoá phiên dự phòng ${b.id}.`);
+    return { sessions: listSessions() };
+  },
+  'POST /api/sessions/label': async (b) => {
+    try {
+      setLabel(String(b.id), b.label);
+    } catch (e) {
+      throw new UiError(400, e.message);
+    }
+    return { sessions: listSessions() };
+  },
+
+  // ---- "Trình duyệt Facebook của bot" (xem + thao tác Facebook trong giao diện, chạy được cả bản Production) ----
+  'POST /api/viewer/start': async (b) => {
+    if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét. Chờ lượt này xong rồi mở trình duyệt.');
+    const sessionId = b.session === 'new' ? null : b.session && b.session !== ACTIVE_ID ? String(b.session) : ACTIVE_ID;
+    if (sessionId && !readSessionState(sessionId) && sessionId !== ACTIVE_ID) throw new UiError(400, 'Không tìm thấy phiên dự phòng');
+    try {
+      return await startViewer({ sessionId, url: b.url, log });
+    } catch (e) {
+      throw new UiError(400, String(e.message).split('\n')[0]);
+    }
+  },
+  'GET /api/viewer/frame': async () => {
+    if (!viewerOpen()) return { open: false };
+    return { open: true, ...(await viewerFrame()) };
+  },
+  'POST /api/viewer/input': async (b) => {
+    try {
+      return await viewerInput(b);
+    } catch (e) {
+      throw new UiError(400, String(e.message).split('\n')[0]);
+    }
+  },
+  'POST /api/viewer/save': async (b) => {
+    try {
+      const r = await viewerSave({ as: b.as === 'backup' ? 'backup' : 'active', label: String(b.label ?? '').slice(0, 60), max: config.fbBackupMax });
+      log(r.saved === 'backup' ? `Đã lưu phiên dự phòng (tài khoản …${String(r.accountId).slice(-4)}).` : `Đã lưu phiên đang dùng (tài khoản …${String(r.accountId).slice(-4)}) từ Trình duyệt Facebook của bot.`);
+      if (r.saved === 'active') setFbCheck({ status: 'ok', detail: '', at: new Date().toISOString(), accountId: r.accountId });
+      wake();
+      return { ...r, sessions: listSessions() };
+    } catch (e) {
+      throw new UiError(400, e.message);
+    }
+  },
+  'POST /api/viewer/stop': async () => stopViewer({ reason: 'bấm Đóng', log }),
 };
 
 const stop = () => {

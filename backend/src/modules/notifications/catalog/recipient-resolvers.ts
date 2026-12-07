@@ -32,6 +32,8 @@ export interface RecipientContext {
     /** TẤT CẢ người phụ trách Page (không chỉ người chính). */
     ownerIds?: number[];
   };
+  /** Người có quyền `fanpage_kpi.manage` (Bot KPI Fanpage). */
+  fanpageKpi?: { managerIds?: number[] };
   /** Người được gán / phụ trách MỚI (customer.* và task.*) */
   newUserIds?: number[];
   /** Người bị thay / bị gỡ / bị thu hồi */
@@ -68,6 +70,8 @@ function idsFor(relation: RecipientRelation, ctx: RecipientContext): number[] {
       return ctx.task?.feedbackParticipantIds ?? [];
     case RecipientRelation.FANPAGE_OWNER:
       return ctx.fanpage?.ownerIds ?? [];
+    case RecipientRelation.FANPAGE_KPI_MANAGER:
+      return ctx.fanpageKpi?.managerIds ?? [];
     case RecipientRelation.ASSIGNEE_NEW:
     case RecipientRelation.TASK_ASSIGNEE_NEW:
       return ctx.newUserIds ?? [];

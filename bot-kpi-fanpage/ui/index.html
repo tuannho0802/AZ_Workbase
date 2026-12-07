@@ -73,6 +73,18 @@
   .hide { display: none !important; }
   #off-screen { position: fixed; inset: 0; background: var(--bg); display: none; align-items: center; justify-content: center; z-index: 10; padding: 24px; }
   #off-screen .card { max-width: 520px; text-align: center; }
+  table.sess { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.sess th, table.sess td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  table.sess th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  table.sess td .actions { margin-top: 0; gap: 6px; }
+  table.sess button { padding: 3px 9px; font-size: 12px; }
+  .viewer { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .viewer-bar { display: flex; gap: 6px; padding: 8px; background: var(--bg); border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
+  .viewer-bar input[type=text] { flex: 1; min-width: 220px; width: auto; }
+  .viewer-screen { position: relative; background: #000; outline: none; cursor: pointer; }
+  .viewer-screen:focus { box-shadow: inset 0 0 0 3px var(--brand); }
+  .viewer-screen img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+  .viewer-screen .hint { position: absolute; left: 8px; top: 8px; background: #000a; color: #fff; padding: 2px 8px; border-radius: 5px; font-size: 12px; pointer-events: none; }
   code { font-family: var(--mono); font-size: 12px; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
 </style>
 </head>
@@ -107,11 +119,12 @@
         <label><input type="radio" name="sm" value="date"><span>1 ngày</span></label>
         <label><input type="radio" name="sm" value="backfill"><span>Bù số liệu reel 1 ngày</span></label>
       </div>
-      <input type="date" id="scan-date" style="width:auto;display:none">
+      <input type="date" id="scan-date" style="width:auto;display:none" title="Ngày KPI cần quét (khung 9:00 ngày đó -> 9:00 hôm sau)">
       <button class="primary" id="btn-scan">Quét ngay</button>
     </div>
     <div class="actions">
-      <button id="btn-login">Đăng nhập Facebook</button>
+      <button id="btn-fb-check">Kiểm tra phiên Facebook ngay</button>
+      <button id="btn-login">Đăng nhập Facebook (cửa sổ)</button>
       <button id="btn-check">Kiểm tra toàn bộ</button>
       <label class="small muted"><input type="checkbox" id="check-fb"> mở thử Facebook</label>
     </div>
@@ -159,6 +172,57 @@
     <div class="toggle">
       <label class="switch"><input type="checkbox" id="t-show"><span></span></label>
       <div><b>Hiện cửa sổ trình duyệt khi quét</b><div class="small muted" id="t-show-note">Để xem bot làm gì khi thử trên máy local.</div></div>
+    </div>
+  </section>
+
+  <section class="card full" id="fb-card">
+    <h2>Tài khoản Facebook của bot (phiên đang dùng + dự phòng)</h2>
+    <div class="small muted">Trạng thái lấy từ lần <b>kiểm tra thật</b> gần nhất (bot mở Facebook và xem Facebook hiện gì), không phải chỉ "có file phiên". Phiên đang dùng bị đăng xuất / bị bắt xác minh thì bot <b>không quét</b> (giữ nguyên số liệu cũ), tự đổi sang phiên dự phòng còn tốt (nếu bật) và báo ngay lên web.</div>
+    <table class="sess" style="margin-top:10px">
+      <thead><tr><th>Phiên</th><th>Tài khoản</th><th>Kiểm tra gần nhất</th><th>Lưu lúc</th><th></th></tr></thead>
+      <tbody id="sess-body"><tr><td colspan="5" class="muted">…</td></tr></tbody>
+    </table>
+    <div class="actions">
+      <button class="primary" id="btn-view-active">Mở Facebook bằng phiên đang dùng</button>
+      <button id="btn-view-new">Đăng nhập tài khoản mới (thêm dự phòng / thay phiên)</button>
+      <button id="btn-check-all">Kiểm tra tất cả phiên</button>
+    </div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label class="field" for="page-delay">Nghỉ giữa 2 Page khi quét (giây)</label><input type="number" id="page-delay" step="1"><div class="small muted" id="page-delay-hint"></div></div>
+      <div><label class="field" for="fb-check-hours">Tự kiểm tra phiên mỗi (giờ, 0 = tắt)</label><input type="number" id="fb-check-hours" step="1"><div class="small muted">Khi bot rảnh. Luôn kiểm tra trước mỗi lượt quét.</div></div>
+      <div><label class="field" for="fb-backup-max">Số phiên dự phòng tối đa</label><input type="number" id="fb-backup-max" step="1"></div>
+      <div style="align-self:end;padding-bottom:6px"><label class="small"><input type="checkbox" id="fb-auto-switch"> Phiên hỏng thì tự đổi sang phiên dự phòng còn tốt</label></div>
+    </div>
+    <div class="actions"><button id="btn-fb-save">Lưu cài đặt quét &amp; phiên</button></div>
+
+    <div class="viewer hide" id="viewer">
+      <div class="viewer-bar">
+        <b id="v-title">Trình duyệt Facebook của bot</b>
+        <span class="small muted" id="v-session"></span>
+        <span class="spacer" style="flex:1"></span>
+        <button id="v-close">Đóng</button>
+      </div>
+      <div class="viewer-bar">
+        <button id="v-back" title="Quay lại">←</button>
+        <button id="v-reload" title="Tải lại">⟳</button>
+        <input type="text" id="v-url" spellcheck="false" placeholder="https://www.facebook.com/...">
+        <button id="v-go">Mở</button>
+        <button id="v-reels" title="Mở tab Reels của Page đầu tiên trong danh sách">Thử tab Reels</button>
+      </div>
+      <div class="viewer-screen" id="v-screen" tabindex="0"><img id="v-img" alt="Màn hình trình duyệt của bot"><span class="hint" id="v-hint">Bấm vào ảnh để bấm trên trang · bấm vào khung rồi gõ phím để nhập</span></div>
+      <div class="viewer-bar">
+        <input type="text" id="v-text" placeholder="Gõ / dán chữ (email, mật khẩu, mã xác minh) rồi bấm Gửi chữ" autocomplete="off" spellcheck="false">
+        <button id="v-send">Gửi chữ</button>
+        <button data-key="Enter">Enter</button><button data-key="Tab">Tab</button><button data-key="Backspace">⌫</button><button data-key="Escape">Esc</button>
+      </div>
+      <div class="viewer-bar">
+        <span id="v-state" class="small"></span>
+        <span style="flex:1"></span>
+        <input type="text" id="v-label" placeholder="Nhãn (vd: Nick phụ 1)" style="max-width:200px;min-width:120px">
+        <button class="primary" id="v-save-active">Lưu làm phiên ĐANG DÙNG</button>
+        <button id="v-save-backup">Lưu làm phiên DỰ PHÒNG</button>
+      </div>
+      <div class="small muted" style="padding:6px 10px">Chữ / mật khẩu bạn gõ đi thẳng vào trang Facebook trong trình duyệt của bot (chỉ trên máy này), bot không lưu mật khẩu. Không thao tác 15 phút thì trình duyệt tự đóng. Đang mở trình duyệt thì bot tạm không tự quét theo lịch.</div>
     </div>
   </section>
 
@@ -230,6 +294,7 @@ const vn = (iso) => iso ? new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asi
 const ago = (iso) => { if (!iso) return ''; const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000)); return s < 60 ? `${s} giây trước` : s < 3600 ? `${Math.round(s / 60)} phút trước` : `${Math.round(s / 3600)} giờ trước`; };
 const MODE = { prod: ['Production · VPS', 'prod'], local: ['Local test', 'local'], dev: ['Chạy tay (dev)', ''] };
 const SRC = { web: 'bấm trên web', schedule: 'theo lịch', manual: 'bấm ở đây' };
+const FB_ST = { ok: 'Đăng nhập tốt', logged_out: 'Bị đăng xuất', checkpoint: 'Facebook bắt xác minh / captcha', error: 'Không kiểm tra được', missing: 'Chưa có phiên', unknown: 'Chưa kiểm tra' };
 const MODES = { catchup: 'ngày còn thiếu', today: 'tạm tính hôm nay', date: 'quét lại 1 ngày', backfill: 'quét bù số liệu reel' };
 
 async function call(path, body) {
@@ -259,9 +324,15 @@ function render(s) {
     : h.ok ? `<span class="dot ok"></span>Đã kết nối · ${esc(ago(h.at))}`
     : `<span class="dot err"></span>Lỗi · ${esc(ago(h.at))}<div class="small muted">${esc(h.error)}</div>`;
   const fb = s.facebook;
+  const ck = fb.check;
   $('s-fb').innerHTML = fb.loginRunning ? '<span class="dot run"></span>Cửa sổ đăng nhập đang mở…'
-    : fb.loggedIn ? `<span class="dot ok"></span>Đã đăng nhập <span class="small muted">(lưu ${esc(vn(fb.savedAt))})</span>`
-    : '<span class="dot err"></span>Chưa đăng nhập';
+    : fb.checking ? '<span class="dot run"></span>Đang kiểm tra phiên…'
+    : !fb.loggedIn ? '<span class="dot err"></span>Chưa đăng nhập'
+    : !ck || ck.status === 'unknown' ? `<span class="dot warn"></span>Có phiên nhưng CHƯA kiểm tra thật <span class="small muted">(lưu ${esc(vn(fb.savedAt))})</span>`
+    : ck.status === 'ok' ? `<span class="dot ok"></span>Đăng nhập tốt <span class="small muted">(kiểm tra ${esc(ago(ck.at))}${ck.accountId ? ` · tài khoản …${esc(String(ck.accountId).slice(-4))}` : ''})</span>`
+    : `<span class="dot err"></span>${esc(FB_ST[ck.status] || ck.status)} <span class="small muted">(kiểm tra ${esc(ago(ck.at))})</span><div class="small muted">${esc(ck.detail || '')}</div>`;
+  $('btn-fb-check').disabled = s.busy || fb.checking || !fb.loggedIn || !!fb.viewer?.open;
+  renderSessions(s);
   $('s-bot').innerHTML = s.busy ? `<span class="dot run"></span>${esc(s.progress || 'Đang quét')}` : s.pendingLocal ? '<span class="dot run"></span>Sắp quét…' : '<span class="dot ok"></span>Rảnh';
   $('s-next').textContent = s.config.scheduleEnabled ? (s.nextScheduledAt ? vn(s.nextScheduledAt) : (fb.loggedIn ? '—' : 'chờ đăng nhập Facebook')) : 'Tắt (chỉ quét khi bấm)';
   $('s-sent').textContent = s.lastSentFinal || '—';
@@ -423,6 +494,114 @@ $('btn-power').onclick = () => busy($('btn-power'), async () => {
   if (S?.mode === 'dev') $('off-how').innerHTML = 'Bật lại: chạy <b>chay-bot.cmd</b> hoặc <code>npm run agent</code>.';
   $('off-screen').style.display = 'flex';
 });
+
+// ===== Phiên Facebook + Trình duyệt Facebook của bot =====
+let fbFormLoaded = false;
+function renderSessions(s) {
+  const fb = s.facebook, c = s.config;
+  if (!fbFormLoaded) {
+    fbFormLoaded = true;
+    $('page-delay').value = c.pageDelaySeconds; $('fb-check-hours').value = c.fbCheckHours; $('fb-backup-max').value = c.fbBackupMax; $('fb-auto-switch').checked = c.autoSwitchSession;
+    for (const [id, k] of [['page-delay', 'pageDelaySeconds'], ['fb-check-hours', 'fbCheckHours'], ['fb-backup-max', 'fbBackupMax']]) { $(id).min = s.limits[k][0]; $(id).max = s.limits[k][1]; }
+    $('page-delay-hint').textContent = `Từ ${lim(s, 'pageDelaySeconds')} giây. Mặc định 30: quét dồn dập dễ bị Facebook nghi là bot.`;
+  }
+  const lock = s.busy || fb.checking;
+  const rows = fb.sessions.map((x) => {
+    const st = x.lastCheck?.status;
+    const dot = !x.exists ? 'err' : st === 'ok' ? 'ok' : !st || st === 'unknown' || st === 'error' ? 'warn' : 'err';
+    const name = (x.active ? '<b>Đang dùng</b>' : 'Dự phòng') + (x.label ? ` · ${esc(x.label)}` : '');
+    const btns = !x.exists ? '' : [
+      `<button data-act="view" data-id="${x.id}" ${lock ? 'disabled' : ''}>Mở trình duyệt</button>`,
+      `<button data-act="check" data-id="${x.id}" ${lock || fb.viewer?.open ? 'disabled' : ''}>Kiểm tra</button>`,
+      x.active ? '' : `<button data-act="use" data-id="${x.id}" ${lock ? 'disabled' : ''}>Dùng phiên này</button>`,
+      `<button data-act="label" data-id="${x.id}">Đổi nhãn</button>`,
+      x.active ? '' : `<button data-act="remove" data-id="${x.id}">Xoá</button>`,
+    ].join('');
+    return `<tr><td>${name}</td><td>${x.accountId ? '…' + esc(String(x.accountId).slice(-4)) : '—'}</td>` +
+      `<td><span class="dot ${dot}"></span>${x.exists ? esc(FB_ST[st || 'unknown'] || st) : 'Chưa có phiên'}${x.lastCheck?.at ? ` <span class="small muted">${esc(ago(x.lastCheck.at))}</span>` : ''}${x.lastCheck?.detail && st !== 'ok' ? `<div class="small muted">${esc(x.lastCheck.detail)}</div>` : ''}</td>` +
+      `<td class="small muted">${esc(vn(x.savedAt))}</td><td><div class="actions">${btns}</div></td></tr>`;
+  });
+  $('sess-body').innerHTML = rows.join('') || '<tr><td colspan="5" class="muted">Chưa có phiên nào</td></tr>';
+  $('btn-view-active').disabled = s.busy || !fb.loggedIn; $('btn-view-new').disabled = s.busy; $('btn-check-all').disabled = lock || !!fb.viewer?.open;
+  if (fb.viewer?.open && $('viewer').classList.contains('hide')) showViewer(fb.viewer.sessionId);
+  if (!fb.viewer?.open && !$('viewer').classList.contains('hide') && !viewerStarting) hideViewer();
+}
+$('sess-body').onclick = (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  if (act === 'view') return openViewer(id);
+  if (act === 'check') return busy(b, async () => { toast('Đang mở Facebook để kiểm tra (khoảng 10-20 giây)…'); const r = await call('/api/sessions/check', { id }); const x = r.results[0]; toast(`${FB_ST[x.status] || x.status}${x.detail ? ': ' + x.detail : ''}`, x.status !== 'ok'); refresh(); });
+  if (act === 'use') return busy(b, async () => { if (!confirm('Dùng phiên dự phòng này làm phiên chính? Phiên đang dùng hiện tại chuyển xuống dự phòng.')) return; await call('/api/sessions/use', { id }); toast('Đã đổi phiên. Bot sẽ kiểm tra lại phiên mới.'); refresh(); });
+  if (act === 'remove') return busy(b, async () => { if (!confirm('Xoá phiên dự phòng này? (chỉ xoá cookie đã lưu trên máy bot)')) return; await call('/api/sessions/remove', { id }); toast('Đã xoá'); refresh(); });
+  if (act === 'label') { const v = prompt('Nhãn cho phiên này (vd: Nick phụ 1):'); if (v === null) return; return busy(b, async () => { await call('/api/sessions/label', { id, label: v }); refresh(); }); }
+};
+$('btn-fb-check').onclick = () => busy($('btn-fb-check'), async () => { toast('Đang mở Facebook để kiểm tra (khoảng 10-20 giây)…'); const r = await call('/api/sessions/check', { id: 'active' }); const x = r.results[0]; toast(`${FB_ST[x.status] || x.status}${x.detail ? ': ' + x.detail : ''}`, x.status !== 'ok'); refresh(); });
+$('btn-check-all').onclick = () => busy($('btn-check-all'), async () => { toast('Đang kiểm tra lần lượt từng phiên…'); const r = await call('/api/sessions/check', { all: true }); toast(r.results.map((x) => `${x.id === 'active' ? 'Đang dùng' : 'Dự phòng'}: ${FB_ST[x.status] || x.status}`).join(' · '), r.results.some((x) => x.status !== 'ok')); refresh(); });
+$('btn-fb-save').onclick = () => busy($('btn-fb-save'), async () => {
+  const n = (id) => ($(id).value === '' ? undefined : Number($(id).value));
+  await call('/api/config', { pageDelaySeconds: n('page-delay'), fbCheckHours: n('fb-check-hours'), fbBackupMax: n('fb-backup-max'), autoSwitchSession: $('fb-auto-switch').checked });
+  toast('Đã lưu cài đặt quét & phiên'); refresh();
+});
+
+let viewerTimer = null, viewerStarting = false, frameBusy = false, lastFrame = null;
+const SESS_NAME = (id) => (id === null || id === undefined ? 'trình duyệt trống (đăng nhập tài khoản mới)' : id === 'active' ? 'phiên đang dùng' : `phiên dự phòng ${id}`);
+function showViewer(sessionId) {
+  $('viewer').classList.remove('hide');
+  $('v-session').textContent = '· ' + SESS_NAME(sessionId);
+  clearInterval(viewerTimer); viewerTimer = setInterval(pullFrame, 1200); pullFrame();
+}
+function hideViewer() { $('viewer').classList.add('hide'); clearInterval(viewerTimer); viewerTimer = null; $('v-img').removeAttribute('src'); }
+async function openViewer(session) {
+  viewerStarting = true;
+  try {
+    await busy($('btn-view-active'), async () => { toast('Đang mở trình duyệt của bot…'); await call('/api/viewer/start', { session }); showViewer(session === 'new' ? null : session); $('viewer').scrollIntoView({ behavior: 'smooth' }); });
+  } finally { viewerStarting = false; refresh(); }
+}
+async function pullFrame() {
+  if (frameBusy) return; frameBusy = true;
+  try {
+    const f = await call('/api/viewer/frame');
+    if (!f.open) { hideViewer(); return; }
+    lastFrame = f; $('v-img').src = f.image;
+    if (document.activeElement !== $('v-url')) $('v-url').value = f.url;
+    const st = f.session;
+    $('v-state').innerHTML = `<span class="dot ${st.status === 'ok' ? 'ok' : st.status === 'checkpoint' || st.status === 'logged_out' ? 'err' : 'warn'}"></span>${esc(FB_ST[st.status] || st.status)}${st.accountId ? ` · tài khoản …${esc(String(st.accountId).slice(-4))}` : ''}${st.detail ? ` <span class="muted">(${esc(st.detail)})</span>` : ''}`;
+  } catch (e) { $('v-state').textContent = e.message; } finally { frameBusy = false; }
+}
+const vInput = async (evt) => { try { await call('/api/viewer/input', evt); } catch (e) { toast(e.message, true); } pullFrame(); };
+$('btn-view-active').onclick = () => openViewer('active');
+$('btn-view-new').onclick = () => openViewer('new');
+$('v-close').onclick = () => busy($('v-close'), async () => { await call('/api/viewer/stop', {}); hideViewer(); refresh(); });
+$('v-back').onclick = () => vInput({ type: 'back' });
+$('v-reload').onclick = () => vInput({ type: 'reload' });
+$('v-go').onclick = () => vInput({ type: 'goto', url: $('v-url').value });
+$('v-url').onkeydown = (e) => { if (e.key === 'Enter') vInput({ type: 'goto', url: $('v-url').value }); };
+$('v-reels').onclick = async () => { const u = prompt('Link Page Facebook cần thử (bot sẽ mở tab Reels):', ''); if (!u) return; vInput({ type: 'goto', url: u.replace(/\/+$/, '') + '/reels/' }); };
+$('v-img').onclick = (e) => {
+  if (!lastFrame) return; const r = e.target.getBoundingClientRect();
+  vInput({ type: 'click', x: Math.round(((e.clientX - r.left) / r.width) * lastFrame.width), y: Math.round(((e.clientY - r.top) / r.height) * lastFrame.height) });
+  $('v-screen').focus();
+};
+$('v-screen').addEventListener('wheel', (e) => { e.preventDefault(); vInput({ type: 'scroll', dy: Math.round(e.deltaY) }); }, { passive: false });
+const SPECIAL = new Set(['Enter', 'Backspace', 'Tab', 'Escape', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+let typeBuf = '', typeTimer = null;
+$('v-screen').onkeydown = (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key.length === 1) { e.preventDefault(); typeBuf += e.key; clearTimeout(typeTimer); typeTimer = setTimeout(() => { const t = typeBuf; typeBuf = ''; vInput({ type: 'text', text: t }); }, 250); }
+  else if (SPECIAL.has(e.key)) { e.preventDefault(); const t = typeBuf; typeBuf = ''; clearTimeout(typeTimer); (t ? vInput({ type: 'text', text: t }) : Promise.resolve()).then(() => vInput({ type: 'key', key: e.key })); }
+};
+$('v-screen').onpaste = (e) => { const t = e.clipboardData?.getData('text'); if (t) { e.preventDefault(); vInput({ type: 'text', text: t }); } };
+$('v-send').onclick = () => { const t = $('v-text').value; if (!t) return; $('v-text').value = ''; vInput({ type: 'text', text: t }); };
+document.querySelectorAll('#viewer button[data-key]').forEach((b) => (b.onclick = () => vInput({ type: 'key', key: b.dataset.key })));
+const saveViewer = (as, btn) => busy(btn, async () => {
+  const r = await call('/api/viewer/save', { as, label: $('v-label').value.trim() });
+  toast(r.saved === 'backup' ? `Đã lưu phiên dự phòng (tài khoản …${String(r.accountId).slice(-4)})` : `Đã lưu làm phiên đang dùng (tài khoản …${String(r.accountId).slice(-4)})`); refresh();
+});
+$('v-save-active').onclick = () => { if (confirm('Dùng tài khoản đang đăng nhập trong trình duyệt này làm phiên ĐANG DÙNG của bot? (phiên đang dùng cũ sẽ bị thay)')) saveViewer('active', $('v-save-active')); };
+$('v-save-backup').onclick = () => saveViewer('backup', $('v-save-backup'));
+
+// Ngày cần quét: mặc định hôm qua, không chọn được ngày tương lai.
+(() => { const d = new Date(Date.now() + 7 * 3600_000); const today = d.toISOString().slice(0, 10); const y = new Date(d.getTime() - 86400_000).toISOString().slice(0, 10); $('scan-date').max = today; if (!$('scan-date').value) $('scan-date').value = y; })();
 
 refresh().then(refreshAutostart); refreshLog();
 setInterval(refresh, 3000); setInterval(refreshLog, 6000);

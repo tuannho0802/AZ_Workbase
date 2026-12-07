@@ -45,6 +45,8 @@ export enum RecipientRelation {
   TASK_FEEDBACK_PARTICIPANT = 'TASK_FEEDBACK_PARTICIPANT',
   // Fanpage (nhắc việc tự động - GĐ3): TẤT CẢ người phụ trách Page
   FANPAGE_OWNER = 'FANPAGE_OWNER',
+  /** Người có quyền quản lý Báo cáo KPI Fanpage (`fanpage_kpi.manage`) - nhận báo tình trạng tài khoản Facebook của bot. */
+  FANPAGE_KPI_MANAGER = 'FANPAGE_KPI_MANAGER',
   // Manual (Phase M1)
   MANUAL_RECIPIENT = 'MANUAL_RECIPIENT',
 }
@@ -88,6 +90,8 @@ export const NOTIFICATION_EVENT_TYPES = [
   // Fanpage (nhắc việc do cron Uptime gọi, actor = Hệ thống)
   'fanpage.silent',
   'fanpage.weekly_at_risk',
+  // Bot KPI Fanpage: tài khoản Facebook của bot bị đăng xuất / bắt xác minh (hoặc đã hoạt động lại)
+  'fanpage_kpi.bot_account',
   // Manual (không đi qua emit(); do notification-broadcasts ghi ở Phase M1)
   'manual.broadcast',
 ] as const;
@@ -754,6 +758,30 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
     },
   },
 
+  'fanpage_kpi.bot_account': {
+    type: 'fanpage_kpi.bot_account',
+    category: NotificationCategory.TASK,
+    entityType: 'fanpage',
+    mandatory: false,
+    coalesce: false,
+    defaultEnabled: true,
+    emittable: true,
+    relations: [R.FANPAGE_KPI_MANAGER],
+    templates: {
+      default: (i) => {
+        const st = strParam(i.params.fbStatus);
+        const host = strParam(i.params.host);
+        const where = host ? ` (máy ${host})` : '';
+        if (st === 'ok') return { title: `Bot KPI Fanpage${where}: tài khoản Facebook đã hoạt động lại, bot quét bình thường.` };
+        const what =
+          st === 'checkpoint' ? 'đang bị Facebook bắt xác minh' : st === 'missing' ? 'chưa có phiên đăng nhập' : 'đã bị đăng xuất';
+        return {
+          title: `Bot KPI Fanpage${where}: tài khoản Facebook ${what} - bot dừng quét để giữ số liệu. Mở giao diện bot để đăng nhập / xác minh lại.`,
+        };
+      },
+    },
+  },
+
   // ──────────────────────────── MANUAL ────────────────────────────
   // Không đi qua emit(): dòng được ghi trực tiếp bởi notification-broadcasts
   // (Phase M1, đồng bộ trong transaction). Khai ở đây để: (1) trang Tuỳ chọn
@@ -827,6 +855,9 @@ const PARAM_ALLOWLIST = new Set([
   'days',
   'weekCount',
   'target',
+  // Bot KPI Fanpage: trạng thái tài khoản Facebook + tên máy chạy bot
+  'fbStatus',
+  'host',
 ]);
 
 export function sanitizeParams(

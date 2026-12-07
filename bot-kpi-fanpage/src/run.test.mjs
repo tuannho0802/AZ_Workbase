@@ -13,7 +13,9 @@ const { readState } = await import('./common.mjs');
 const { describeDiag } = await import('./facebook.mjs');
 
 const diag = (over = {}) => ({ tabs: [{ tab: 'reels', listed: 4 }, { tab: 'videos', listed: 0 }], opened: 4, inWindow: 1, older: 3, newer: 0, noPublishTime: 0, readErrors: 0, ...over });
-const fakeBrowser = { openBrowser: async () => ({ page: {}, close: async () => {} }) };
+const okCheck = { status: 'ok', detail: '', accountId: '1000123', at: '2026-12-07T00:00:00Z' };
+const noSessions = { recordCheck: () => {}, backupCandidates: () => [], promoteBackup: () => {} };
+const fakeBrowser = { openBrowser: async () => ({ page: {}, close: async () => {} }), checkSession: async () => okCheck, sessions: noSessions, pageDelay: async () => {} };
 
 test('gửi số liệu NGAY sau từng Page (bài đăng hiện trong lúc quét), có chẩn đoán', async () => {
   const events = [];
@@ -56,7 +58,7 @@ test('Page quét được nhưng gửi lỗi -> Page đó lỗi, Page khác vẫ
       return { isFinal: true, pages: [{ fanpageId: 2, clips: 0 }] };
     },
   };
-  const scanPage = async () => ({ clips: [], followers: null, diag: diag({ tabs: [{ tab: 'reels', listed: 0 }, { tab: 'videos', listed: 0 }], opened: 0, inWindow: 0, older: 0 }) });
+  const scanPage = async () => ({ clips: [], followers: null, diag: diag({ inWindow: 0 }) });
   const before = readState().lastSentFinal;
   const r = await runScan({ api, mode: 'catchup', log: () => {}, deps: { ...fakeBrowser, scanPage } });
   assert.deepEqual(sentIds, [2]);
@@ -121,4 +123,80 @@ test('quét bù số liệu 1 ngày: mở thẳng từng reel, clip trong khung 
   ]);
   assert.equal(r.status, 'success');
   assert.match(r.message, /cập nhật 2\/3 reel, 1 reel không đọc được/);
+});
+
+const { NotLoggedInError } = await import('./facebook.mjs');
+const twoPages = [
+  { id: 1, name: 'A', url: 'https://www.facebook.com/a' },
+  { id: 2, name: 'B', url: 'https://www.facebook.com/b' },
+];
+const emptyDiag = () => ({ ...diag({ tabs: [{ tab: 'reels', listed: 0 }, { tab: 'videos', listed: 0 }], opened: 0, inWindow: 0, older: 0 }), emptyList: true });
+const okApi = (sent) => ({
+  listPages: async () => twoPages,
+  ingest: async (payload) => {
+    sent.push(payload.pages[0].fanpageId);
+    return { isFinal: true, pages: [{ fanpageId: payload.pages[0].fanpageId, clips: payload.pages[0].clips.length }] };
+  },
+});
+
+test('v1.0.3: phiên Facebook hỏng ngay từ đầu, không có dự phòng -> KHÔNG quét, KHÔNG gửi gì (không ghi 0 đè số cũ)', async () => {
+  const sent = [];
+  let scanned = 0;
+  const reported = [];
+  await assert.rejects(
+    runScan({
+      api: okApi(sent),
+      mode: 'date',
+      date: '2026-12-01',
+      log: () => {},
+      onSession: (c) => reported.push(c.status),
+      deps: { ...fakeBrowser, checkSession: async () => ({ status: 'checkpoint', detail: 'Facebook đang bắt xác minh' }), scanPage: async () => (scanned++, { clips: [], diag: emptyDiag() }) },
+    }),
+    (e) => e instanceof NotLoggedInError && e.kind === 'checkpoint' && /giữ nguyên số liệu cũ/.test(e.message),
+  );
+  assert.equal(scanned, 0);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(reported, ['checkpoint']);
+});
+
+test('v1.0.3: cả 2 tab trống + phiên bị đăng xuất giữa chừng -> đổi sang phiên dự phòng, quét lại Page đó rồi gửi', async () => {
+  const sent = [];
+  let current = 'main';
+  const checks = { main: ['ok', 'logged_out', 'logged_out'], backup: ['ok'] };
+  const promoted = [];
+  const sessions = {
+    recordCheck: () => {},
+    backupCandidates: () => (current === 'main' ? [{ id: 'bk01', accountId: '2000999', label: 'Dự phòng 1', lastCheck: { status: 'ok' } }] : []),
+    promoteBackup: (id) => {
+      promoted.push(id);
+      current = 'backup';
+    },
+  };
+  const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+  const scanPage = async () =>
+    current === 'main' ? { clips: [], followers: null, diag: emptyDiag() } : { clips: [{ externalId: '9', publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+  const r = await runScan({
+    api: okApi(sent),
+    mode: 'date',
+    date: '2026-12-01',
+    log: () => {},
+    deps: { ...fakeBrowser, sessions, checkSession: async () => ({ status: checks[current].shift() ?? 'ok', detail: 'x' }), scanPage },
+  });
+  assert.deepEqual(promoted, ['bk01']);
+  assert.deepEqual(sent, [1, 2]);
+  assert.equal(r.status, 'success');
+});
+
+test('v1.0.3: cả 2 tab trống nhưng phiên vẫn tốt -> bỏ qua Page (không gửi 0), không chặn mốc; nghỉ giữa các Page', async () => {
+  const sent = [];
+  const delays = [];
+  const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+  const scanPage = async (_p, url) =>
+    url.endsWith('a') ? { clips: [], followers: null, diag: emptyDiag() } : { clips: [{ externalId: '9', publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+  const r = await runScan({ api: okApi(sent), mode: 'date', date: '2026-12-01', log: () => {}, deps: { ...fakeBrowser, scanPage, pageDelay: async (ms) => delays.push(ms) } });
+  assert.deepEqual(sent, [2]);
+  assert.deepEqual(r.pagesFailed, []);
+  assert.equal(r.pages[0].skipped, true);
+  assert.match(r.message, /bỏ qua \(không thấy video, giữ số cũ\): A/);
+  assert.deepEqual(delays, [30_000]);
 });

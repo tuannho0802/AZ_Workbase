@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Badge, Button, Card, Popconfirm, Space, Tooltip, Typography } from 'antd';
-import { CloudSyncOutlined, HistoryOutlined, SyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { fanpageKpiApi, type BotRun, type BotScanMode } from '@/lib/api/fanpage-kpi.api';
+import { CloudSyncOutlined, FacebookOutlined, HistoryOutlined, SaveOutlined, SyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { fanpageKpiApi, type BotFacebookStatus, type BotRun, type BotScanMode } from '@/lib/api/fanpage-kpi.api';
 import { hasGlobalErrorToast, getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { botRunTypeLabel, dmy, vnClock } from './kpi-format';
 import BotRunHistory from './BotRunHistory';
 import RunDetailModal from './RunDetailModal';
+import KpiBackupsModal from './KpiBackupsModal';
 
 const { Text } = Typography;
 
@@ -27,6 +28,16 @@ const nextDay = (d: string) => {
 };
 /** "09:00 30/11 → 09:00 01/12" - khung giờ của 1 ngày KPI. */
 const windowText = (d: string) => `09:00 ${dmy(d)} → 09:00 ${dmy(nextDay(d))}`;
+
+const FB_TEXT: Record<BotFacebookStatus['status'], string> = {
+  ok: 'đăng nhập tốt',
+  logged_out: 'bị đăng xuất',
+  checkpoint: 'bị Facebook bắt xác minh',
+  error: 'không kiểm tra được',
+  missing: 'chưa đăng nhập',
+  unknown: 'chưa kiểm tra',
+};
+const FB_BAD = new Set(['logged_out', 'checkpoint', 'missing']);
 
 /**
  * Thẻ "Bot quét Facebook": bot chạy ở máy văn phòng/VPS (không chạy được trên Vercel) và gửi heartbeat lên backend.
@@ -56,6 +67,7 @@ export default function BotPanel({
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const [detailRun, setDetailRun] = useState<BotRun | null>(null);
+  const [backupsOpen, setBackupsOpen] = useState(false);
 
   const statusQuery = useQuery({
     queryKey: ['fanpage-kpi', 'bot'],
@@ -135,6 +147,8 @@ export default function BotPanel({
     <Badge status="success" text={<Text strong>Bot: Online</Text>} />
   );
   const neverConnected = bot && !hb;
+  const fb = hb?.facebook;
+  const fbBad = !!fb && FB_BAD.has(fb.status);
   const latestRun = bot?.runs[0];
   const busy = !!bot?.request;
 
@@ -151,6 +165,18 @@ export default function BotPanel({
             <Text type="secondary" style={{ fontSize: 12, fontWeight: 'normal' }}>
               {hb.host ? `máy ${hb.host}` : ''}{hb.version ? ` · v${hb.version}` : ''} · liên lạc {ago(hb.at, now)}
             </Text>
+          )}
+          {fb && (
+            <Tooltip title={`${fb.checkedAt ? `Kiểm tra thật lúc ${vn(fb.checkedAt)}` : 'Chưa kiểm tra'}${fb.account ? ` · tài khoản ${fb.account}` : ''} · ${fb.backups ?? 0} phiên dự phòng (${fb.healthyBackups ?? 0} còn tốt)`}>
+              <Badge
+                status={fb.status === 'ok' ? 'success' : fbBad ? 'error' : 'warning'}
+                text={
+                  <Text style={{ fontSize: 12, fontWeight: 'normal' }}>
+                    <FacebookOutlined /> Facebook: {FB_TEXT[fb.status] ?? fb.status}
+                  </Text>
+                }
+              />
+            </Tooltip>
           )}
         </Space>
       }
@@ -182,7 +208,25 @@ export default function BotPanel({
           description="VPS chạy bot đang tắt, mất mạng hoặc bot bị gỡ. Bot cài bằng bộ cài tự chạy lại khi VPS khởi động; kiểm tra trên VPS: Start Menu > AZ Bot KPI Fanpage > Kiem tra ket noi. Yêu cầu quét vẫn được giữ tối đa 24 giờ."
         />
       )}
-      {bot?.online && hb?.message && (
+      {fbBad && fb && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={`Tài khoản Facebook của bot ${FB_TEXT[fb.status]}${fb.checkedAt ? ` (kiểm tra lúc ${vn(fb.checkedAt)})` : ''} - bot DỪNG QUÉT để giữ nguyên số liệu`}
+          description={
+            <>
+              {fb.detail ? <div>{fb.detail}</div> : null}
+              <div>
+                Trên máy {hb?.host ?? 'chạy bot'}: mở giao diện bot &gt; <b>Mở Facebook bằng phiên đang dùng</b> để đăng nhập / xác minh lại ngay
+                trong giao diện (chạy được cả trên VPS), hoặc <b>Dùng phiên này</b> ở 1 phiên dự phòng.
+                {fb.backups ? ` Hiện có ${fb.backups} phiên dự phòng (${fb.healthyBackups ?? 0} còn tốt).` : ' Chưa có phiên dự phòng nào - nên thêm 1 tài khoản dự phòng.'}
+              </div>
+            </>
+          }
+        />
+      )}
+      {bot?.online && hb?.message && !fbBad && (
         <Alert type={bot.status === 'running' ? 'info' : 'warning'} showIcon style={{ marginBottom: 12 }} title={hb.message} />
       )}
       {bot?.request && (
@@ -267,6 +311,11 @@ export default function BotPanel({
               </Button>
             </Tooltip>
           </Popconfirm>
+          <Tooltip title="Số liệu ngày đang xem được sao lưu tự động trước mỗi lần bot ghi đè - khôi phục nếu lượt quét lại đọc sai.">
+            <Button size="small" icon={<SaveOutlined />} disabled={!selectedDate} onClick={() => setBackupsOpen(true)}>
+              Bản sao lưu
+            </Button>
+          </Tooltip>
           <Tooltip title="Giống lịch tự chạy lúc 09:00: bot tự tìm các ngày KPI ĐÃ CHỐT chưa gửi (tối đa 7 ngày gần nhất) và quét bù. Không quét ngày đang diễn ra.">
             <Button size="small" icon={<HistoryOutlined />} disabled={busy} loading={scan.isPending} onClick={() => scan.mutate({ mode: 'catchup' })}>
               Quét bù ngày còn thiếu
@@ -300,6 +349,7 @@ export default function BotPanel({
       )}
 
       <RunDetailModal run={detailRun} onClose={() => setDetailRun(null)} />
+      <KpiBackupsModal open={backupsOpen} date={selectedDate} canManage={canManage} onClose={() => setBackupsOpen(false)} />
     </Card>
   );
 }

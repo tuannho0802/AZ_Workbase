@@ -4,6 +4,7 @@ import { Fanpage } from '../../database/entities/fanpage.entity';
 import { FanpageKpiDaily } from '../../database/entities/fanpage-kpi-daily.entity';
 import { FanpageKpiClip } from '../../database/entities/fanpage-kpi-clip.entity';
 import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
+import { FanpageKpiBackup } from '../../database/entities/fanpage-kpi-backup.entity';
 import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
 import { Setting } from '../../database/entities/setting.entity';
 import { User } from '../../database/entities/user.entity';
@@ -21,6 +22,7 @@ import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
       FanpageKpiDaily,
       FanpageKpiClip,
       FanpageKpiRunDetail,
+      FanpageKpiBackup,
       FanpageKpiBotRun,
       Setting,
       User,

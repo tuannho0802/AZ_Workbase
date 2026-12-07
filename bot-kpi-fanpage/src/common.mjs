@@ -22,6 +22,12 @@ export const POLL_LIMITS = {
   pollSecondsOffHours: [60, 6 * 3600],
   signalWaitSeconds: [5, 55],
   updateCheckHours: [1, 168],
+  /** Nghỉ giữa 2 Page khi quét (giây). */
+  pageDelaySeconds: [0, 600],
+  /** Số phiên Facebook dự phòng tối đa. */
+  fbBackupMax: [0, 10],
+  /** Tự kiểm tra phiên Facebook mỗi N giờ khi rảnh (0 = tắt). */
+  fbCheckHours: [0, 24],
 };
 export const DEFAULT_UPDATE_REPO = 'tuannho0802/AZ_Workbase';
 
@@ -63,6 +69,14 @@ function buildConfig(env) {
     autoUpdate: env.AUTO_UPDATE !== 'false',
     updateCheckHours: clamp(num(env.UPDATE_CHECK_HOURS, 6), POLL_LIMITS.updateCheckHours),
     updateRepo: /^[\w.-]+\/[\w.-]+$/.test((env.UPDATE_REPO || '').trim()) ? env.UPDATE_REPO.trim() : DEFAULT_UPDATE_REPO,
+    /** Nghỉ giữa 2 Page (giây, mặc định 30) - quét dồn dập dễ bị Facebook nghi là bot và bắt xác minh. */
+    pageDelaySeconds: clamp(num(env.PAGE_DELAY_SECONDS, 30), POLL_LIMITS.pageDelaySeconds),
+    /** Số phiên đăng nhập Facebook DỰ PHÒNG tối đa (tài khoản khác, dùng khi phiên chính bị đăng xuất / bắt xác minh). */
+    fbBackupMax: clamp(num(env.FB_BACKUP_MAX, 3), POLL_LIMITS.fbBackupMax),
+    /** Phiên đang dùng hỏng -> tự đổi sang phiên dự phòng còn tốt (false = dừng quét, chờ người xử lý). */
+    autoSwitchSession: env.FB_AUTO_SWITCH !== 'false',
+    /** Tự kiểm tra thật phiên Facebook mỗi N giờ khi bot rảnh (0 = chỉ kiểm tra trước mỗi lượt quét) - báo kết quả lên web. */
+    fbCheckHours: clamp(num(env.FB_CHECK_HOURS, 3), POLL_LIMITS.fbCheckHours),
     /** false = agent KHÔNG tự quét theo lịch, chỉ chạy khi bấm "Quét ngay" (web hoặc giao diện). */
     scheduleEnabled: env.SCHEDULE_ENABLED !== 'false',
     /** Cổng giao diện quản lý cục bộ (127.0.0.1). Trùng cổng thì agent tự lấy cổng rảnh kế tiếp. */

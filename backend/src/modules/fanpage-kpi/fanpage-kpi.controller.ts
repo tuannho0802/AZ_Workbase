@@ -6,6 +6,7 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseIntPipe,
   Post,
   Put,
   Query,
@@ -86,6 +87,24 @@ export class FanpageKpiController {
   })
   updateSettings(@Body() dto: UpdateFanpageKpiSettingsDto) {
     return this.service.updateSettings(dto);
+  }
+
+  @RequirePermission('fanpage_kpi.view')
+  @Get('backups')
+  @ApiOperation({
+    summary: 'Bản sao lưu số liệu của 1 ngày KPI (chụp ngay trước mỗi lần bot ghi đè / khôi phục), giữ FANPAGE_KPI_BACKUP_DAYS ngày.',
+  })
+  backups(@Query() query: FanpageKpiReportQueryDto) {
+    if (!query.date) throw new BadRequestException('Thiếu ngày');
+    return this.service.listBackups(query.date);
+  }
+
+  @RequirePermission('fanpage_kpi.manage')
+  @Post('backups/:id/restore')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Khôi phục số liệu (Page, ngày) về bản sao lưu; số hiện tại được sao lưu trước.' })
+  restoreBackup(@Param('id', ParseIntPipe) id: number, @GetUser() user: { id: number } | undefined) {
+    return this.service.restoreBackup(id, user?.id);
   }
 
   @RequirePermission('fanpage_kpi.view')

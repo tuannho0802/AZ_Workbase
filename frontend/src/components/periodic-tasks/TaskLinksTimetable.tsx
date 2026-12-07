@@ -13,6 +13,9 @@ const { Text } = Typography;
 
 const DAY_LABELS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
 const HEADER_BG = '#fa8c16';
+/** Dải tuần nền vàng đặc ở cả 2 theme -> chữ luôn đen để đọc được (không đổi theo theme). */
+const WEEK_BAND_BG = '#fadb14';
+const WEEK_BAND_TEXT = '#000';
 const COL_MIN_WIDTH = 150;
 
 interface Props {
@@ -68,8 +71,8 @@ export function TaskLinksTimetable({ tasks, onOpenTask }: Props) {
                     <div style={{ minWidth: COL_MIN_WIDTH * 7, border, borderRadius: 6, overflow: 'hidden' }}>
                         <div
                             style={{
-                                background: '#fadb14',
-                                color: '#000',
+                                background: WEEK_BAND_BG,
+                                color: WEEK_BAND_TEXT,
                                 fontWeight: 700,
                                 textAlign: 'center',
                                 padding: '4px 8px',

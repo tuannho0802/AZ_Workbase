@@ -31,6 +31,8 @@ export interface RunIngestPage {
   /** Clip bot gửi nhưng nằm ngoài khung giờ của ngày KPI (bị bỏ). */
   skippedOutsideWindow: number;
   sync: KpiSyncResult;
+  /** true = bot gửi 0 clip đè lên ngày đang có clip -> server GIỮ NGUYÊN số liệu cũ (không ghi đè). */
+  keptExisting?: boolean;
 }
 
 export interface RunIngest {

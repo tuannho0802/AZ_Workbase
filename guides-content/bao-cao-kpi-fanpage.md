@@ -50,6 +50,20 @@ Nút quét luôn gắn với **ngày đang xem** ở ô chọn ngày phía trên
 
 Trước khi gửi, web hỏi lại ngày và khung giờ sẽ quét để tránh nhầm. Bot nhận yêu cầu trong khoảng 1 phút, xong thì bảng tự làm mới. Bot Offline thì yêu cầu vẫn được giữ tối đa 24 giờ. Có thể bấm **Huỷ** khi yêu cầu còn đang chờ.
 
+### Tài khoản Facebook của bot
+
+Cạnh trạng thái bot có dòng **Facebook: …**, lấy từ lần bot **mở Facebook kiểm tra thật** gần nhất. Bot kiểm tra trước mỗi lượt quét và tự kiểm tra định kỳ (mặc định 3 giờ một lần khi rảnh).
+
+- **Đăng nhập tốt**: bot quét bình thường.
+- **Bị đăng xuất** hoặc **bị Facebook bắt xác minh**: bot **dừng quét, không ghi gì** để giữ nguyên số liệu cũ. Trang hiện cảnh báo đỏ và người có quyền quản lý báo cáo nhận thông báo ngay. Khi tài khoản hoạt động lại cũng có thông báo.
+
+Cách xử lý: trên máy chạy bot, mở giao diện bot, bấm **Mở Facebook bằng phiên đang dùng** để xem Facebook đang hiện gì và đăng nhập / xác minh lại ngay trong giao diện (dùng được cả trên VPS). Có thể lưu thêm vài **phiên dự phòng** (tài khoản Facebook khác): phiên chính hỏng thì bot tự đổi sang phiên dự phòng còn tốt.
+
+### Chặn ghi 0 và Bản sao lưu
+
+- Nếu bot gửi **0 clip** cho một ngày đang có clip (thường do bot không đọc được Facebook), hệ thống **giữ nguyên số liệu cũ**. Trong **Chi tiết** lượt quét, Page đó có nhãn "Giữ nguyên".
+- Mỗi lần bot ghi đè số liệu một ngày (quét lại, quét bù), số liệu cũ của từng Page được **sao lưu tự động** và giữ 7 ngày. Bấm **Bản sao lưu** ở thanh nút quét để xem các bản của ngày đang xem và **Khôi phục** nếu lượt quét lại bị sai. Khôi phục cũng sao lưu số hiện tại trước, nên làm ngược lại được.
+
 ### Lịch sử chạy & Chi tiết từng lượt quét
 
 **Lịch sử chạy** liệt kê các lượt gần đây, cột **Loại / Ngày KPI** ghi rõ ngày thật đã quét. Bấm **Chi tiết** (hoặc bấm vào dòng) để xem:

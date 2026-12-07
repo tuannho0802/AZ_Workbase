@@ -17,12 +17,65 @@ import { HOW_TO_LOGIN } from './paths.mjs';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const humanPause = () => sleep(1500 + Math.random() * 2500);
 
-export class NotLoggedInError extends Error {}
+/** Phiên Facebook không dùng được: `kind` = 'logged_out' (bị đăng xuất) | 'checkpoint' (Facebook bắt xác minh / captcha / khoá). */
+export class NotLoggedInError extends Error {
+  constructor(message, kind = 'logged_out') {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+/** URL / chữ trên trang cho thấy Facebook đang bắt xác minh (checkpoint, captcha, 2 lớp, tài khoản bị khoá / hạn chế). */
+export const CHECKPOINT_URL_RE = /\/checkpoint\/|two_step_verification|\/two_factor|\/captcha|\/confirmemail|\/disabled\/|\/suspended/i;
+export const CHECKPOINT_TEXT_RE =
+  /xác (minh|nhận) (danh tính|đó là bạn|tài khoản)|confirm (your identity|it'?s you)|security check|kiểm tra bảo mật|tài khoản (của bạn )?(đã )?bị (khoá|khóa|tạm khoá|tạm khóa|vô hiệu hoá|vô hiệu hóa|hạn chế)|your account (has been )?(locked|suspended|disabled|restricted)|we suspended your account|enter the characters you see|nhập (các )?ký tự bạn thấy|chúng tôi cần xác minh/i;
+
+/** Đọc nhanh trạng thái phiên của trang đang mở (không điều hướng). */
+export async function sessionStateOf(page) {
+  const url = page.url();
+  if (CHECKPOINT_URL_RE.test(url)) return { status: 'checkpoint', detail: 'Facebook đang bắt xác minh tài khoản (checkpoint)', url };
+  const info = await page
+    .evaluate(() => ({
+      loginForm: !!document.querySelector('form[action*="login"] input[name="email"], input[name="pass"]'),
+      // Trang đang hiện video của Page -> chắc chắn không phải trang xác minh (tránh nhầm khi tiêu đề clip có chữ "bảo mật"...).
+      videoLinks: document.querySelectorAll('a[href*="/reel/"], a[href*="/videos/"]').length,
+      title: document.title || '',
+      text: (document.body?.innerText || '').slice(0, 4000),
+    }))
+    .catch(() => ({ loginForm: false, videoLinks: 0, title: '', text: '' }));
+  if (!info.videoLinks && CHECKPOINT_TEXT_RE.test(`${info.title}\n${info.text}`))
+    return { status: 'checkpoint', detail: `Facebook đang bắt xác minh / captcha / khoá tài khoản ("${info.title.slice(0, 80)}")`, url };
+  if (info.loginForm || /\/login/.test(url)) return { status: 'logged_out', detail: 'Facebook đã đăng xuất (trang hiện form đăng nhập)', url };
+  return { status: 'ok', detail: '', url, title: info.title };
+}
 
 async function assertLoggedIn(page) {
-  const loginForm = await page.$('form[action*="login"] input[name="email"], input[name="pass"]');
-  if (loginForm || page.url().includes('/login')) {
-    throw new NotLoggedInError(`Facebook chưa đăng nhập trong trình duyệt của bot. Đăng nhập: ${HOW_TO_LOGIN}.`);
+  const st = await sessionStateOf(page);
+  if (st.status === 'ok') return;
+  throw new NotLoggedInError(
+    st.status === 'checkpoint'
+      ? `${st.detail}. Mở "Trình duyệt Facebook của bot" trong giao diện bot để xác minh, hoặc đổi sang phiên dự phòng.`
+      : `Facebook chưa đăng nhập trong trình duyệt của bot. Đăng nhập: ${HOW_TO_LOGIN}.`,
+    st.status,
+  );
+}
+
+/**
+ * KIỂM TRA THẬT phiên đăng nhập: mở trang chủ Facebook bằng trình duyệt của bot và xem Facebook hiện gì.
+ * Trả { status: 'ok'|'logged_out'|'checkpoint'|'error', detail, accountId, at, url }.
+ */
+export async function checkFacebookSession(page) {
+  const at = new Date().toISOString();
+  try {
+    await page.goto('https://www.facebook.com/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await sleep(4000);
+    const st = await sessionStateOf(page);
+    const cookies = await page.context().cookies('https://www.facebook.com').catch(() => []);
+    const accountId = cookies.find((c) => c.name === 'c_user')?.value ?? null;
+    if (st.status === 'ok' && !accountId) return { status: 'logged_out', detail: 'Không có cookie đăng nhập Facebook (c_user)', accountId, at, url: st.url };
+    return { status: st.status, detail: st.detail, accountId, at, url: st.url };
+  } catch (e) {
+    return { status: 'error', detail: `Không mở được Facebook: ${String(e.message).split('\n')[0].slice(0, 200)}`, accountId: null, at };
   }
 }
 
@@ -384,6 +437,9 @@ export async function scanPage(
     if (unblock) await unblock();
   }
   if (!anyTabOk) throw new Error('Không mở được tab Reels lẫn tab Video của Page (link Page sai, Page bị ẩn hoặc Facebook chặn).');
+  // Cả 2 tab không liệt kê nổi 1 video: gần như luôn là Facebook không cho xem (phiên hỏng / bị chặn / đổi giao diện),
+  // KHÔNG phải "Page có 0 clip" -> người gọi phải kiểm tra phiên và KHÔNG gửi số 0 đè số liệu cũ.
+  diag.emptyList = diag.tabs.every((t) => !t.listed);
   return { clips, followers: parseCount(followersText), diag };
 }
 
