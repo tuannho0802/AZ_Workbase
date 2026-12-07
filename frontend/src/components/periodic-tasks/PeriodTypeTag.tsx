@@ -18,13 +18,16 @@ export const PERIOD_TYPE_COLORS: Record<PeriodType, string> = {
 interface Props {
     type: PeriodType;
     style?: React.CSSProperties;
+    /** Số Task (tuỳ chọn) - hiện "Tuần · 3". */
+    label?: number;
 }
 
 /** Tag Loại kỳ (Ngày/Tuần/Tháng/Năm) có màu - dùng CHUNG mọi nơi hiển thị Loại kỳ. */
-export function PeriodTypeTag({ type, style }: Props) {
+export function PeriodTypeTag({ type, style, label }: Props) {
     return (
         <Tag color={PERIOD_TYPE_COLORS[type]} style={style}>
             {PERIOD_TYPE_LABELS[type] ?? type}
+            {label !== undefined && ` · ${label}`}
         </Tag>
     );
 }

@@ -6,7 +6,7 @@ import { Tag } from '@/components/common/ThemedTag';
 import { LockOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
-import type { PeriodicTask, UpdatePeriodicTaskPayload } from '@/lib/api/periodic-tasks.api';
+import type { PeriodicTask, PeriodType, UpdatePeriodicTaskPayload } from '@/lib/api/periodic-tasks.api';
 import type { PeriodicTaskStatus } from '@/lib/api/periodic-task-statuses.api';
 import type { InlineTaskSave } from '@/lib/hooks/useInlineTaskSave';
 import { InlineDateCell, InlineStatusSelect, InlineTextCell, InlineTimeCell, validateProductLink } from './TaskInlineEdit';
@@ -14,6 +14,7 @@ import { TaskActionsBar, TaskActionsBarProps } from './TaskActionsBar';
 import { TaskChainBadge } from './TaskTitlePill';
 import { TaskTimeLog } from './TaskTimeLog';
 import { TaskFeedbackCell } from './TaskFeedbackCell';
+import { PeriodTypeTag } from './PeriodTypeTag';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { getTaskCardBackground, resolveEntityColor } from '@/lib/utils/entityColor';
 import { formatDoneAt, resolveTaskState } from '@/lib/utils/periodicTaskState';
@@ -44,6 +45,15 @@ export interface PeriodicTaskSheetTableProps extends ActionHandlers {
 }
 
 const DAY_HEADER = 'NGÀY';
+const PERIOD_ORDER: PeriodType[] = ['daily', 'weekly', 'monthly', 'yearly'];
+/** Tag Loại kỳ cỡ nhỏ đặt dưới ngày (cột NGÀY / NGÀY THỰC HIỆN). */
+const SMALL_TAG: React.CSSProperties = { marginInlineEnd: 0, fontSize: 11, lineHeight: '16px', paddingInline: 4 };
+/** Các Loại kỳ có trong danh sách (thứ tự Ngày -> Năm) kèm số Task mỗi loại. */
+export function periodTypeCounts(list: PeriodicTask[]): { type: PeriodType; count: number }[] {
+    const m = new Map<PeriodType, number>();
+    for (const t of list) if (t.periodType) m.set(t.periodType, (m.get(t.periodType) ?? 0) + 1);
+    return PERIOD_ORDER.filter((p) => m.has(p)).map((type) => ({ type, count: m.get(type)! }));
+}
 const HEADERS = ['TÊN', 'NỘI DUNG CÔNG VIỆC', 'TIẾN ĐỘ CÔNG VIỆC', 'LINK SẢN PHẨM', 'GHI CHÚ', 'FEEDBACK', 'NGÀY THỰC HIỆN', 'DEADLINE', 'TÌNH TRẠNG', 'THAO TÁC'] as const;
 
 /** Rút gọn nội dung dài còn N dòng (ô thấp hơn); rê chuột xem đủ. Bấm vẫn vào chế độ sửa như cũ (do ô cha xử lý). */
@@ -103,7 +113,7 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
     // chế độ Cột ngày: mỗi ngày 1 block (tăng dần), bên trong vẫn gom theo Người phụ trách chính như cũ.
     const blocks = useMemo(() => {
         const build = (list: PeriodicTask[]) => groupTasksByAssignee(chains ? sortTasksByPeriodHierarchy(list, chains) : list);
-        if (!dayColumn) return [{ dayKey: null as string | null, count: tasks.length, groups: build(tasks) }];
+        if (!dayColumn) return [{ dayKey: null as string | null, count: tasks.length, groups: build(tasks), periodTypes: [] as { type: PeriodType; count: number }[] }];
         const byDay = new Map<string, PeriodicTask[]>();
         for (const t of tasks) {
             const key = dayjs(t.periodStartDate).format('YYYY-MM-DD');
@@ -113,7 +123,7 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
         }
         return Array.from(byDay.entries())
             .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-            .map(([dayKey, list]) => ({ dayKey: dayKey as string | null, count: list.length, groups: build(list) }));
+            .map(([dayKey, list]) => ({ dayKey: dayKey as string | null, count: list.length, groups: build(list), periodTypes: periodTypeCounts(list) }));
     }, [tasks, chains, dayColumn]);
     const headers = dayColumn ? [DAY_HEADER, ...HEADERS.filter((h) => h !== 'NGÀY THỰC HIỆN')] : HEADERS;
     const todayKey = dayjs().format('YYYY-MM-DD');
@@ -159,6 +169,14 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                             <td rowSpan={block.count} style={{ ...td, textAlign: 'center', minWidth: 120, background: token.colorFillQuaternary }}>
                                                 <div style={{ fontWeight: 700 }}>{formatDayLabel(block.dayKey).weekday}</div>
                                                 <div style={{ whiteSpace: 'nowrap' }}>{formatDayLabel(block.dayKey).date}</div>
+                                                {block.periodTypes.length > 0 && (
+                                                    // Loại kỳ của các Task trong ngày (nhiều loại -> kèm số lượng; từng Task có Tag riêng ở cột Deadline)
+                                                    <div data-testid="day-period-types" style={{ display: 'flex', gap: 4, justifyContent: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+                                                        {block.periodTypes.map(({ type, count }) => (
+                                                            <PeriodTypeTag key={type} type={type} style={SMALL_TAG} label={block.periodTypes.length > 1 ? count : undefined} />
+                                                        ))}
+                                                    </div>
+                                                )}
                                                 {block.dayKey === todayKey && <Tag color="blue" style={{ margin: '4px 0 0' }}>Hôm nay</Tag>}
                                                 <div style={{ color: token.colorTextSecondary, fontSize: 12 }}>
                                                     {block.groups.reduce((n, grp) => n + grp.tasks.filter((t) => t.status?.isDoneState).length, 0)}/{block.count} đã xong
@@ -268,6 +286,11 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                                     onSave={(v) => saveStartDate(task, v)}
                                                 />
                                                 <TaskTimeLog task={task} />
+                                                {task.periodType && (
+                                                    <div style={{ marginTop: 4 }}>
+                                                        <PeriodTypeTag type={task.periodType} style={SMALL_TAG} />
+                                                    </div>
+                                                )}
                                             </td>
                                         )}
                                         <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}>
@@ -290,6 +313,8 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                                         </Tag>
                                                     )}
                                                 />
+                                                {/* Cột NGÀY gộp nhiều loại kỳ -> ghi rõ loại kỳ của từng Task */}
+                                                {block.periodTypes.length > 1 && task.periodType && <PeriodTypeTag type={task.periodType} style={SMALL_TAG} />}
                                             </div>
                                         </td>
                                         <td style={{ ...td, textAlign: 'center', whiteSpace: 'nowrap' }}><TaskState task={task} /></td>

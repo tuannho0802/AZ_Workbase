@@ -210,4 +210,28 @@ describe('PeriodicTaskSheetTable', () => {
             expect(screen.getByDisplayValue('23:59')).toBeInTheDocument();
         });
     });
+
+    it('Loại kỳ: Tag nhỏ dưới ngày (cột NGÀY khi Hiện dạng cột Ngày, cột NGÀY THỰC HIỆN khi tắt); ngày có nhiều loại kỳ -> kèm số + Tag từng Task', () => {
+        const { unmount } = render(<PeriodicTaskSheetTable {...props} dayColumn tasks={[mk(1, 1, 'A', { periodType: 'weekly' })]} />);
+        const day = screen.getByTestId('day-period-types');
+        expect(day.textContent).toBe('Tuần');
+        expect(screen.getAllByText('Tuần')).toHaveLength(1);
+        unmount();
+
+        const { unmount: u2 } = render(
+            <PeriodicTaskSheetTable
+                {...props}
+                dayColumn
+                tasks={[mk(1, 1, 'A', { periodType: 'weekly' }), mk(2, 1, 'A', { periodType: 'weekly' }), mk(3, 2, 'B', { periodType: 'daily' })]}
+            />,
+        );
+        expect(screen.getByTestId('day-period-types').textContent).toBe('Ngày · 1Tuần · 2');
+        expect(screen.getAllByText('Tuần')).toHaveLength(2);
+        expect(screen.getAllByText('Ngày')).toHaveLength(1);
+        u2();
+
+        render(<PeriodicTaskSheetTable {...props} tasks={[mk(1, 1, 'A', { periodType: 'monthly' })]} />);
+        expect(screen.queryByTestId('day-period-types')).toBeNull();
+        expect(screen.getByText('Tháng')).toBeTruthy();
+    });
 });
