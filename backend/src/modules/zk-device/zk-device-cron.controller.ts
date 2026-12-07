@@ -76,10 +76,16 @@ export class ZkDeviceCronController {
     }
 
     const todayIso = getVnTodayIsoDate();
+    // [AGENT] OLD CODE (giữ lại để rollback): from: parseLocalDateStart(todayIso)
+    // Lùi thêm 1 ngày để BÙ lượt quẹt ra của hôm trước nếu lần chạy trước bị lỡ/chạy sớm hơn giờ ra
+    // (INSERT IGNORE nên chạy lặp không nhân đôi; máy luôn trả toàn bộ log nên không tốn thêm chi phí tải).
+    const yesterdayIso = new Date(Date.parse(`${todayIso}T00:00:00Z`) - 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
 
     try {
       const result = await this.zkDeviceService.syncNow({
-        from: parseLocalDateStart(todayIso),
+        from: parseLocalDateStart(yesterdayIso),
         to: parseLocalDateEnd(todayIso),
       });
       this.logger.log(

@@ -27,7 +27,7 @@
   "crons": [
     {
       "path": "/api/zk-device-cron/sync-today",
-      "schedule": "0 10 * * 1-5"
+      "schedule": "0 13 * * 1-5"
     },
     {
       "path": "/api/periodic-tasks-cron/auto-overdue",
