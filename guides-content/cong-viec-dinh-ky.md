@@ -152,6 +152,19 @@ Việc **đã qua hạn kỳ mà chưa xong** được tính là quá hạn. Ng�
 
 Khi việc bị đánh dấu quá hạn (bằng tay hoặc tự động) hay bị tự khoá, **người phụ trách chính, phụ và người giám sát** nhận thông báo. Đợt tự động gộp thành 1 thông báo cho mỗi người, ví dụ "Hệ thống đánh dấu 3 công việc của bạn là quá hạn". Bấm vào sẽ mở danh sách Công việc đã bật sẵn lọc **Quá hạn**.
 
+**Nhắc sắp đến hạn.** Việc chưa xong được nhắc **1 lần** trước hạn (người phụ trách chính, phụ và người giám sát):
+
+| Loại kỳ | Ngày nhắc |
+|---|---|
+| Ngày | Đúng ngày đó (việc kéo dài nhiều ngày: ngày giữa kỳ) |
+| Tuần | Trước hạn 1 ngày |
+| Tháng | Trước hạn 3 ngày |
+| Năm | Trước hạn 7 ngày |
+
+Nếu ngày nhắc rơi vào **Thứ 7 hoặc Chủ nhật** thì nhắc sớm vào **Thứ 6** trước đó (ví dụ việc Tuần từ Thứ 2 đến Chủ nhật được nhắc vào Thứ 6). Nhắc gửi vào buổi chiều ngày làm việc; nếu hôm đó hệ thống lỡ chưa chạy thì lần chạy sau vẫn nhắc bù, miễn việc chưa hết hạn.
+
+**Vừa hết hạn mà chưa xong.** Sáng ngày làm việc kế tiếp sau hạn chót (khoảng 9 giờ), người phụ trách và **người giám sát** nhận thông báo "công việc X đã hết hạn (hạn dd/mm/yyyy) mà chưa hoàn thành", không phải đợi tới lúc việc bị đánh dấu quá hạn. Mỗi kỳ hạn chỉ báo 1 lần; nếu việc được kéo dài kỳ rồi lại trễ thì báo lại.
+
 ### 8. Xem Lịch sử của một việc
 
 Bấm **Lịch sử** trên dòng việc để xem ai đã làm gì, lúc nào; mở từng dòng để xem giá trị **trước và sau** khi thay đổi. Chỉ xem, không sửa được.

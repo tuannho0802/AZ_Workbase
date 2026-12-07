@@ -273,4 +273,17 @@ describe('event-catalog - Fanpage (GĐ3)', () => {
       'Lan đổi trạng thái khách hàng Anh B.',
     );
   });
+
+  it('task.deadline_passed: kèm ngày hạn; thiếu ngày vẫn hợp lệ; người giám sát không bị xưng "bạn"', () => {
+    const def = EVENT_CATALOG['task.deadline_passed'];
+    const i = { actorName: 'Hệ thống', entityName: 'TASK A', count: 1, params: { deadline: '04/12/2026' } };
+    expect(renderNotification(def, RecipientRelation.TASK_PRIMARY_ASSIGNEE, i).title).toBe(
+      'Hệ thống báo: công việc TASK A đã hết hạn (hạn 04/12/2026) mà chưa hoàn thành - hãy hoàn thành sớm nhé.',
+    );
+    expect(renderNotification(def, RecipientRelation.TASK_SUPERVISOR, i).title).toBe(
+      '[Giám sát] Hệ thống báo: công việc TASK A đã hết hạn (hạn 04/12/2026) mà chưa hoàn thành.',
+    );
+    expect(renderNotification(def, RecipientRelation.TASK_PRIMARY_ASSIGNEE, { ...i, params: {} }).title).not.toContain('(hạn');
+    expect(sanitizeParams({ deadline: '04/12/2026' })).toEqual({ deadline: '04/12/2026' });
+  });
 });

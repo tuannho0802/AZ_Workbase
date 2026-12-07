@@ -99,7 +99,7 @@ describe('PeriodicTaskAutoOverdueService', () => {
       { id: 4, periodEndDate: '2026-09-25', overdueMarkedAt: null, isLocked: false }, // chỉ đánh dấu
     ];
     const { service: base } = setup(rows);
-    const bulkNotify = { notifyGrouped: jest.fn().mockResolvedValue({ recipients: 1 }) };
+    const bulkNotify = { notifyGrouped: jest.fn().mockResolvedValue({ recipients: 1 }), notifyDeadlinePassed: jest.fn().mockResolvedValue(0) };
     const service = new PeriodicTaskAutoOverdueService((base as any).taskRepo, bulkNotify as any);
     await service.runSweep();
     expect(bulkNotify.notifyGrouped).toHaveBeenCalledWith('task.overdue', [4], '2026-09-28');
@@ -107,5 +107,28 @@ describe('PeriodicTaskAutoOverdueService', () => {
     bulkNotify.notifyGrouped.mockClear();
     await service.runSweep({ dryRun: true });
     expect(bulkNotify.notifyGrouped).not.toHaveBeenCalled();
+  });
+
+  it('Task VỪA HẾT HẠN (chưa tới mốc Quá hạn 3 ngày) -> báo vượt deadline; Task đang được đánh dấu quá hạn thì không', async () => {
+    // hôm nay 2026-09-28: mốc quá hạn = 25/09 -> Task hết hạn 26-27/09 là "vừa hết hạn"
+    const rows = [
+      { id: 7, periodEndDate: '2026-09-27', overdueMarkedAt: null, isLocked: false },
+      { id: 8, periodEndDate: '2026-09-26', overdueMarkedAt: null, isLocked: false },
+    ];
+    const { service: base, selectQb } = setup([]);
+    // truy vấn 1 (ứng viên quá hạn) rỗng; truy vấn 2 (vừa hết hạn) trả 2 Task
+    selectQb.getMany.mockReset().mockResolvedValueOnce([]).mockResolvedValueOnce(rows);
+    const bulkNotify = { notifyGrouped: jest.fn().mockResolvedValue({ recipients: 0 }), notifyDeadlinePassed: jest.fn().mockResolvedValue(2) };
+    const service = new PeriodicTaskAutoOverdueService((base as any).taskRepo, bulkNotify as any);
+    const res = await service.runSweep();
+    const andWhere = (selectQb.andWhere.mock.calls as any[][]).map((c) => String(c[0]));
+    expect(andWhere).toContain('task.periodEndDate < :today');
+    expect(andWhere).toContain('task.periodEndDate > :overdueCutoff');
+    expect(andWhere).toContain('task.overdueMarkedAt IS NULL');
+    expect(bulkNotify.notifyDeadlinePassed).toHaveBeenCalledWith([
+      { id: 7, periodEnd: '2026-09-27' },
+      { id: 8, periodEnd: '2026-09-26' },
+    ]);
+    expect(res.deadlinePassedNotified).toBe(2);
   });
 });

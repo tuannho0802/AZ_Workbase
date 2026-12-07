@@ -8,7 +8,7 @@ describe('PeriodicTaskBulkNotifyService (đợt quá hạn / tự khoá gộp th
   ];
   let taskRepo: { find: jest.Mock };
   let secRepo: { find: jest.Mock };
-  let notifications: { isEnabled: jest.Mock; enrichRecipients: jest.Mock; emitNow: jest.Mock };
+  let notifications: { isEnabled: jest.Mock; enrichRecipients: jest.Mock; emitNow: jest.Mock; findEmittedEntityIds: jest.Mock };
   let svc: PeriodicTaskBulkNotifyService;
 
   beforeEach(() => {
@@ -22,6 +22,7 @@ describe('PeriodicTaskBulkNotifyService (đợt quá hạn / tự khoá gộp th
         task: { ...(i.recipients as { task: object }).task, supervisorIds: i.entity.id === 1 ? [99, 20] : [99] },
       })),
       emitNow: jest.fn().mockResolvedValue(undefined),
+      findEmittedEntityIds: jest.fn().mockResolvedValue(new Set<number>()),
     };
     svc = new PeriodicTaskBulkNotifyService(taskRepo as never, secRepo as never, notifications as never);
   });
@@ -75,5 +76,24 @@ describe('PeriodicTaskBulkNotifyService (đợt quá hạn / tự khoá gộp th
       }),
     ]);
     expect(calls()[0].skipEnrichment).toBeUndefined();
+  });
+
+  it('notifyDeadlinePassed: mỗi Task 1 thông báo kèm ngày hạn; đã báo kỳ hạn này rồi thì bỏ qua', async () => {
+    notifications.findEmittedEntityIds.mockImplementation(async (_t: string, _e: string, ids: number[], suffix: string) =>
+      suffix === 'passed:2026-12-04' ? new Set([1]) : new Set(),
+    );
+    taskRepo.find.mockResolvedValueOnce([tasks[1], tasks[2]]);
+    const sent = await svc.notifyDeadlinePassed([
+      { id: 1, periodEnd: '2026-12-04' },
+      { id: 2, periodEnd: '2026-12-04' },
+      { id: 3, periodEnd: '2026-12-05' },
+    ]);
+    expect(sent).toBe(2);
+    expect(calls()).toEqual([
+      expect.objectContaining({ type: 'task.deadline_passed', actorId: null, entity: { type: 'periodic_task', id: 2 }, params: { deadline: '04/12/2026' }, dedupeSuffix: 'passed:2026-12-04' }),
+      expect.objectContaining({ entity: { type: 'periodic_task', id: 3 }, params: { deadline: '05/12/2026' }, recipients: { task: { primaryAssigneeId: 20, secondaryAssigneeIds: [10] } } }),
+    ]);
+    // người giám sát được bổ sung bình thường (không skipEnrichment)
+    expect(calls().every((c) => c.skipEnrichment === undefined)).toBe(true);
   });
 });

@@ -364,7 +364,11 @@ export class NotificationsService {
           entityId: input.entity.id,
           title: text.title,
           body: text.body ?? null,
-          important: def.mandatory || input.type === 'task.deadline_reminder' || input.type === 'task.overdue',
+          important:
+            def.mandatory ||
+            input.type === 'task.deadline_reminder' ||
+            input.type === 'task.deadline_passed' ||
+            input.type === 'task.overdue',
           pushKey: pushKeyFor(input.type, params),
           relation: r.relation,
         });

@@ -156,6 +156,48 @@ export class PeriodicTaskBulkNotifyService {
     }
   }
 
+  /**
+   * Task VỪA HẾT HẠN mà chưa xong (`task.deadline_passed`): mỗi Task 1 thông báo tới người phụ trách chính + phụ (+ người
+   * giám sát qua bộ bổ sung). Khoá chống trùng `passed:<ngày hết hạn>` -> mỗi kỳ hạn chỉ báo 1 lần dù cron chạy lại /
+   * nhiều ngày liên tiếp; Task được gia hạn rồi lại trễ thì báo lần nữa. Trả số Task đã báo.
+   */
+  async notifyDeadlinePassed(items: { id: number; periodEnd: string }[]): Promise<number> {
+    try {
+      if (!this.notifications.isEnabled() || !items.length) return 0;
+      const byEnd = new Map<string, number[]>();
+      for (const it of items) byEnd.set(it.periodEnd, [...(byEnd.get(it.periodEnd) ?? []), it.id]);
+      const pending: { id: number; periodEnd: string }[] = [];
+      for (const [periodEnd, ids] of byEnd) {
+        const done = await this.notifications.findEmittedEntityIds('task.deadline_passed', 'periodic_task', ids, `passed:${periodEnd}`);
+        for (const id of ids) if (!done.has(id)) pending.push({ id, periodEnd });
+      }
+      if (!pending.length) return 0;
+      const { tasks, secondariesOf } = await this.load(pending.map((p) => p.id));
+      const titleOf = new Map(tasks.map((t) => [t.id, t]));
+      let sent = 0;
+      for (const p of pending) {
+        const t = titleOf.get(p.id);
+        if (!t) continue;
+        const [y, m, d] = p.periodEnd.split('-');
+        await this.notifications.emitNow({
+          type: 'task.deadline_passed',
+          actorId: null,
+          entity: { type: 'periodic_task', id: t.id },
+          entityName: t.title,
+          recipients: { task: { primaryAssigneeId: t.primaryAssigneeId, secondaryAssigneeIds: secondariesOf.get(t.id) ?? [] } },
+          params: { deadline: `${d}/${m}/${y}` },
+          dedupeSuffix: `passed:${p.periodEnd}`,
+        });
+        sent++;
+      }
+      return sent;
+    } catch (error) {
+      const err = error as Error;
+      this.logger.error(`Gửi thông báo vượt deadline thất bại: ${err?.message}`, err?.stack);
+      return 0;
+    }
+  }
+
   /** Mỗi Task 1 thông báo (vd `task.restored`) tới người phụ trách chính + phụ (+ người giám sát qua bộ bổ sung). */
   async notifyEach(
     type: 'task.restored',

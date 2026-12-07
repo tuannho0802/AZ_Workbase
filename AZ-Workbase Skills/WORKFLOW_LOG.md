@@ -8746,3 +8746,25 @@ Test done for Push now Deploy [deploy]
 - **Mục thấp**: `task.restored` (khôi phục thùng rác), `task.feedback_updated` (gộp) / `task.feedback_deleted`,
   `task.parent_linked/unlinked` (báo Task con, kèm tên Task cha).
 - Không đổi DB / không migration (sự kiện mới chỉ là chuỗi `event_type`).
+
+## [2026-12-07 15:30] | Nhắc hạn đúng ngày cho từng Task + báo "vừa hết hạn" cho người giám sát + feedback 2 chiều | [Status: Success (BE jest 3346 pass, tsc sạch; chưa chạy trên DB thật)]
+
+**Lỗi cron nhắc hạn (đã sửa)** - `deadline-reminders` chỉ chạy Thứ 2-6 (`WEEKEND_SKIP_PATHS`) nhưng so KHỚP ĐÚNG `reminderDate === hôm nay`:
+- Task Tuần (Thứ 2 -> Chủ nhật) có ngày nhắc = Thứ 7 -> **không bao giờ được nhắc**; ngày cron lỡ không chạy cũng không nhắc bù.
+- Task Tháng / Năm không có ngày nhắc -> không bao giờ được nhắc.
+
+**Quy tắc mới** (`helpers/deadline-reminder.helper.ts`): Ngày = chính ngày đó / ngày giữa kỳ; Tuần = hạn - 1; Tháng = hạn - 3
+(`MONTHLY_REMIND_DAYS_BEFORE`); Năm = hạn - 7 (`YEARLY_REMIND_DAYS_BEFORE`); kẹp >= ngày đầu kỳ; rơi Thứ 7/CN -> lùi về Thứ 6
+(`shiftOffWeekend`). `runDueReminders` lấy đủ 4 loại kỳ, nhắc khi `reminderDate <= hôm nay` và hạn >= hôm nay (nhắc bù), chống trùng
+theo `dedupeSuffix = reminderDate` (tương thích khoá cũ).
+
+**Vừa hết hạn** - mới `task.deadline_passed`: trước đây người giám sát chỉ biết khi Task bị đánh dấu quá hạn (hạn + 3 ngày).
+Đợt `auto-overdue` (09:00 Thứ 2-6) báo mọi Task chưa xong có `overdueCutoff < hạn < hôm nay`, chưa đánh dấu quá hạn, trừ Task đang
+bị đánh dấu trong cùng đợt. `PeriodicTaskBulkNotifyService.notifyDeadlinePassed`: mỗi Task 1 thông báo (`params.deadline`
+dd/mm/yyyy), khoá `passed:<hạn>`. Khoá đẩy `task.deadline_passed` (nhóm "Hạn & quá hạn") / `supervisor.deadline`; `important`.
+
+**Feedback**: không có tính năng trả lời; `task.feedback_added` đã tới người giám sát (không sót). Chỗ hổng: người phụ trách phản
+hồi feedback của quản lý thì quản lý không được báo. Mới relation `TASK_FEEDBACK_PARTICIPANT` (`recipients.task.feedbackParticipantIds`
+= người từng gửi feedback) + `TASK_CREATOR` cho `task.feedback_added`; người giám sát vẫn đứng cuối.
+
+Không đổi DB / không migration.

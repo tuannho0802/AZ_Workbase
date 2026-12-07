@@ -180,4 +180,22 @@ describe('resolveRecipients - Fanpage (GĐ3)', () => {
     expect(resolveRecipients('fanpage.silent', { fanpage: { ownerIds: [] } })).toEqual([]);
     expect(resolveRecipients('fanpage.silent', {})).toEqual([]);
   });
+
+  it('task.feedback_added: người phụ trách + người tạo + người từng feedback + người giám sát (đứng cuối); trùng người chỉ 1 lần', () => {
+    const out = resolveRecipients('task.feedback_added', {
+      task: { primaryAssigneeId: 2, secondaryAssigneeIds: [5], createdById: 9, feedbackParticipantIds: [7, 2], supervisorIds: [7, 12] },
+    });
+    expect(out.map((r) => [r.userId, r.relation])).toEqual([
+      [2, R.TASK_PRIMARY_ASSIGNEE],
+      [5, R.TASK_SECONDARY_ASSIGNEE],
+      [9, R.TASK_CREATOR],
+      [7, R.TASK_FEEDBACK_PARTICIPANT],
+      [12, R.TASK_SUPERVISOR],
+    ]);
+  });
+
+  it('task.deadline_passed: người phụ trách + người giám sát', () => {
+    const out = resolveRecipients('task.deadline_passed', { task: { primaryAssigneeId: 2, secondaryAssigneeIds: [5], supervisorIds: [12] } });
+    expect(out.map((r) => r.userId)).toEqual([2, 5, 12]);
+  });
 });

@@ -23,8 +23,9 @@ import { addDaysToDateString } from './list-window.helper';
  * cùng" cho case >3 ngày, cần xác nhận lại và sửa hàm `computeReminderDate()`
  * bên dưới (chỉ 1 chỗ, không ảnh hưởng lịch nhắc Weekly/Daily 1-ngày).
  *
- * Monthly/Yearly: CHƯA có yêu cầu rõ ràng về mốc nhắc -> trả về `null` (cố
- * tình CHƯA nhắc, không tự bịa quy tắc).
+ * Monthly / Yearly (chốt 2026-12-07): nhắc trước hạn 3 / 7 ngày. Ngày giữa cho
+ * Daily nhiều ngày: GIỮ NGUYÊN (chủ dự án xác nhận 2026-12-07). Ngày nhắc rơi vào
+ * T7/CN -> dời về T6 (cron không chạy cuối tuần) - xem `shiftOffWeekend`.
  */
 export interface ReminderableTask {
   periodType: PeriodType;
@@ -43,21 +44,51 @@ export function diffDaysInclusive(fromDateStr: string, toDateStr: string): numbe
   return Math.max(days, 1);
 }
 
+/** Nhắc Task Tháng / Năm trước hạn bao nhiêu ngày (chốt 2026-12-07). */
+export const MONTHLY_REMIND_DAYS_BEFORE = 3;
+export const YEARLY_REMIND_DAYS_BEFORE = 7;
+
+/** Thứ trong tuần (0 = CN … 6 = T7) của 1 ngày YYYY-MM-DD (lịch, không phụ thuộc múi giờ máy chủ). */
+export function weekdayOf(dateStr: string): number {
+  return new Date(toUtcMs(dateStr)).getUTCDay();
+}
+
 /**
- * Trả về ngày (YYYY-MM-DD, giờ VN) cần nhắc lúc 18:00 cho Task này, hoặc
- * `null` nếu `periodType` chưa có quy tắc nhắc (Monthly/Yearly).
+ * Cron nhắc hạn KHÔNG chạy cuối tuần (`WEEKEND_SKIP_PATHS` - công ty nghỉ T7/CN) -> ngày nhắc rơi vào T7/CN được
+ * dời về THỨ 6 liền trước (chốt 2026-12-07). Trước đây Task Tuần (T2-CN, nhắc T7) gần như không bao giờ được nhắc.
  */
-export function computeReminderDate(task: ReminderableTask): string | null {
+export function shiftOffWeekend(dateStr: string): string {
+  const d = weekdayOf(dateStr);
+  if (d === 6) return addDaysToDateString(dateStr, -1);
+  if (d === 0) return addDaysToDateString(dateStr, -2);
+  return dateStr;
+}
+
+/** Ngày nhắc THEO QUY TẮC (chưa dời cuối tuần), hoặc null nếu kỳ chưa có quy tắc. */
+export function rawReminderDate(task: ReminderableTask): string | null {
   if (task.periodType === PeriodType.WEEKLY) {
     return addDaysToDateString(task.periodEndDate, -1);
   }
-
   if (task.periodType === PeriodType.DAILY) {
     const totalDays = diffDaysInclusive(task.periodStartDate, task.periodEndDate);
     if (totalDays <= 1) return task.periodEndDate;
     const middleIndex = Math.ceil(totalDays / 2); // 1-based, tính từ periodStartDate
     return addDaysToDateString(task.periodStartDate, middleIndex - 1);
   }
+  const before =
+    task.periodType === PeriodType.MONTHLY ? MONTHLY_REMIND_DAYS_BEFORE : task.periodType === PeriodType.YEARLY ? YEARLY_REMIND_DAYS_BEFORE : null;
+  if (before === null) return null;
+  // Kỳ ngắn hơn số ngày nhắc trước (vd Task Tháng tạo giữa tháng) -> nhắc ngay ngày bắt đầu kỳ.
+  const date = addDaysToDateString(task.periodEndDate, -before);
+  return date < task.periodStartDate ? task.periodStartDate : date;
+}
 
-  return null;
+/**
+ * Trả về ngày (YYYY-MM-DD, giờ VN) cần nhắc lúc 18:00 cho Task này (đã dời T7/CN về T6), hoặc `null` nếu kỳ chưa có
+ * quy tắc. Ngày: Weekly = trước hạn 1 ngày; Daily = chính ngày đó / ngày giữa khoảng; Monthly = trước hạn 3 ngày;
+ * Yearly = trước hạn 7 ngày.
+ */
+export function computeReminderDate(task: ReminderableTask): string | null {
+  const raw = rawReminderDate(task);
+  return raw === null ? null : shiftOffWeekend(raw);
 }

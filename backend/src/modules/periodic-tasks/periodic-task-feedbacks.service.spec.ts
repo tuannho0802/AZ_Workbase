@@ -20,7 +20,13 @@ describe('PeriodicTaskFeedbacksService', () => {
       save: jest.fn(async (x) => ({ id: 11, createdAt: new Date('2026-12-01T09:00:00Z'), updatedAt: new Date('2026-12-01T09:00:00Z'), ...x })),
       findOne: jest.fn(),
       delete: jest.fn(),
-      createQueryBuilder: jest.fn(),
+      createQueryBuilder: jest.fn(() => {
+        const qb: any = {};
+        for (const k of ['select', 'where', 'andWhere']) qb[k] = jest.fn(() => qb);
+        // người từng feedback: 5 (chính người đang gửi - emit tự loại) và 9 (quản lý đã feedback trước)
+        qb.getRawMany = jest.fn().mockResolvedValue([{ userId: '5' }, { userId: 9 }]);
+        return qb;
+      }),
     };
     userRepo = { findOne: jest.fn().mockResolvedValue({ id: 5, name: 'Mentor A' }) };
     tasksService = {
@@ -35,6 +41,7 @@ describe('PeriodicTaskFeedbacksService', () => {
     txEditInsert = jest.fn();
     txFeedbackUpdate = jest.fn();
     feedbackRepo.manager = {
+      findOne: jest.fn().mockResolvedValue({ id: 7, createdById: 4 }),
       transaction: jest.fn(async (cb: (m: any) => Promise<void>) =>
         cb({ getRepository: (e: { name: string }) => (e.name === 'PeriodicTaskFeedbackEdit' ? { insert: txEditInsert } : { update: txFeedbackUpdate }) }),
       ),
@@ -48,8 +55,13 @@ describe('PeriodicTaskFeedbacksService', () => {
     expect(feedbackRepo.create).toHaveBeenCalledWith({ taskId: 7, userId: 5, userName: 'Mentor A', content: 'Cắt bớt intro' });
     expect(r).toMatchObject({ id: 11, taskId: 7, content: 'Cắt bớt intro', user: { id: 5, name: 'Mentor A', deleted: false } });
     expect(auditService.logActionAsync).toHaveBeenCalledWith(7, 5, 'feedback_added', null, { feedbackId: 11, content: 'Cắt bớt intro' });
+    await new Promise((r) => setImmediate(r));
     expect(tasksService.emitTaskNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'task.feedback_added', recipients: { task: { primaryAssigneeId: 2, secondaryAssigneeIds: [3] } } }),
+      expect.objectContaining({
+        type: 'task.feedback_added',
+        // + người tạo Task và người từng feedback -> phản hồi 2 chiều không bị sót
+        recipients: { task: { primaryAssigneeId: 2, secondaryAssigneeIds: [3], createdById: 4, feedbackParticipantIds: [5, 9] } },
+      }),
     );
   });
 

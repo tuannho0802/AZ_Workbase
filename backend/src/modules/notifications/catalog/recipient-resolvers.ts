@@ -23,6 +23,8 @@ export interface RecipientContext {
     createdById?: number | null;
     /** Người giám sát khớp phạm vi (do `PeriodicTaskSupervisorsService` bổ sung - call site không cần truyền). */
     supervisorIds?: number[];
+    /** Người từng gửi feedback trên Task (`task.feedback_added`). */
+    feedbackParticipantIds?: number[];
     /** Phòng ban CŨ khi Task vừa chuyển phòng - để người giám sát phòng cũ cũng được báo (`task.department_changed`). */
     previousDepartmentId?: number | null;
   };
@@ -62,6 +64,8 @@ function idsFor(relation: RecipientRelation, ctx: RecipientContext): number[] {
       return single(ctx.task?.createdById);
     case RecipientRelation.TASK_SUPERVISOR:
       return ctx.task?.supervisorIds ?? [];
+    case RecipientRelation.TASK_FEEDBACK_PARTICIPANT:
+      return ctx.task?.feedbackParticipantIds ?? [];
     case RecipientRelation.FANPAGE_OWNER:
       return ctx.fanpage?.ownerIds ?? [];
     case RecipientRelation.ASSIGNEE_NEW:

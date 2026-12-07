@@ -38,6 +38,11 @@ export enum RecipientRelation {
    * người giám sát chỉ nhận 1 thông báo, theo câu chữ của người phụ trách.
    */
   TASK_SUPERVISOR = 'TASK_SUPERVISOR',
+  /**
+   * Người TỪNG gửi feedback trên Task (trừ người đang gửi) - để trao đổi feedback 2 chiều không bị sót: người phụ trách
+   * phản hồi lại feedback của quản lý thì quản lý được báo dù không phụ trách / không giám sát Task.
+   */
+  TASK_FEEDBACK_PARTICIPANT = 'TASK_FEEDBACK_PARTICIPANT',
   // Fanpage (nhắc việc tự động - GĐ3): TẤT CẢ người phụ trách Page
   FANPAGE_OWNER = 'FANPAGE_OWNER',
   // Manual (Phase M1)
@@ -78,6 +83,7 @@ export const NOTIFICATION_EVENT_TYPES = [
   'task.deleted',
   'task.restored',
   'task.deadline_reminder',
+  'task.deadline_passed',
   'task.overdue',
   // Fanpage (nhắc việc do cron Uptime gọi, actor = Hệ thống)
   'fanpage.silent',
@@ -147,6 +153,12 @@ const numParam = (v: unknown): number | null =>
 /** Chuỗi không rỗng từ `params` (đã qua sanitizeParams: cắt 100 ký tự) - thiếu/kiểu lạ -> null. */
 const strParam = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() ? v.trim() : null;
+
+/** " (hạn 25/09)" - thiếu ngày thì bỏ trống. */
+const deadlineText = (i: TemplateInput) => {
+  const d = strParam(i.params.deadline);
+  return d ? ` (hạn ${d})` : '';
+};
 
 /** "từ phòng "A" sang phòng "B"" - thiếu tên thì nói gọn, không in "undefined"/"null". */
 function departmentMove(i: TemplateInput): string {
@@ -501,7 +513,8 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
     coalesce: false,
     defaultEnabled: true,
     emittable: true,
-    relations: TASK_STAKEHOLDERS,
+    // Người tạo Task + người từng gửi feedback cũng nhận (trao đổi 2 chiều). Người giám sát được gắn cuối ở khối bên dưới.
+    relations: [...TASK_STAKEHOLDERS, R.TASK_CREATOR, R.TASK_FEEDBACK_PARTICIPANT],
     templates: {
       default: t(
         (i) =>
@@ -658,6 +671,21 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
       default: t((i) => `${i.actorName} nhắc bạn: công việc ${i.entityName} sắp đến hạn, kiểm tra và hoàn thành trước khi hết hạn nhé.`),
     },
   },
+  // Vượt deadline: sáng hôm sau ngày hết hạn (đợt tự động 09:00 T2-T6), Task chưa xong và CHƯA tới mốc "Quá hạn"
+  // (hết hạn + 3 ngày -> `task.overdue`). Mỗi Task 1 lần / kỳ hạn (khoá chống trùng theo ngày hết hạn).
+  'task.deadline_passed': {
+    type: 'task.deadline_passed',
+    category: NotificationCategory.TASK,
+    entityType: 'periodic_task',
+    mandatory: false,
+    coalesce: false,
+    defaultEnabled: true,
+    emittable: true,
+    relations: TASK_STAKEHOLDERS,
+    templates: {
+      default: t((i) => `${i.actorName} báo: công việc ${i.entityName} đã hết hạn${deadlineText(i)} mà chưa hoàn thành - hãy hoàn thành sớm nhé.`),
+    },
+  },
   // Quá hạn: đánh dấu THỦ CÔNG (actor = người bấm, 1 Task) hoặc đợt TỰ ĐỘNG hằng ngày (actor = Hệ thống, gộp theo
   // người nhận: count > 1 -> "N công việc", không có entityId -> mở trang Công việc định kỳ).
   'task.overdue': {
@@ -792,6 +820,7 @@ const PARAM_ALLOWLIST = new Set([
   'fromDepartment',
   'toDepartment',
   'auto',
+  'deadline',
   // Thông báo đẩy: khoá con của sự kiện gộp (vd checklist tick / bỏ tick / thêm / sửa / xoá) - PLAN_PUSH mục 5
   'pushKey',
   // Fanpage nhắc việc: số ngày im lặng / tiến độ tuần (chỉ số, không PII)
@@ -875,6 +904,7 @@ export const SUPERVISOR_TASK_TITLES: Partial<Record<NotificationEventType, (i: T
   'task.restored': (i) => `${i.actorName} đã khôi phục công việc ${i.entityName} từ thùng rác.`,
   // Người giám sát cần theo dõi việc TRỄ: nhắc hạn 18:00 + quá hạn (thủ công / đợt tự động gộp "N công việc").
   'task.deadline_reminder': (i) => `${i.actorName} nhắc: công việc ${i.entityName} sắp đến hạn mà chưa hoàn thành.`,
+  'task.deadline_passed': (i) => `${i.actorName} báo: công việc ${i.entityName} đã hết hạn${deadlineText(i)} mà chưa hoàn thành.`,
   'task.overdue': (i) =>
     i.count > 1
       ? `${i.actorName} đánh dấu ${i.count} công việc là quá hạn.`

@@ -70,7 +70,10 @@ export class PeriodicTaskRemindersService {
       .createQueryBuilder('task')
       .innerJoin('task.status', 'status')
       .where('task.deletedAt IS NULL')
-      .andWhere('task.periodType IN (:...types)', { types: [PeriodType.DAILY, PeriodType.WEEKLY] })
+      // Mọi kỳ: Ngày / Tuần / Tháng / Năm (Tháng & Năm có quy tắc từ 2026-12-07).
+      .andWhere('task.periodType IN (:...types)', {
+        types: [PeriodType.DAILY, PeriodType.WEEKLY, PeriodType.MONTHLY, PeriodType.YEARLY],
+      })
       .andWhere('status.isDoneState = FALSE')
       .andWhere('task.periodEndDate >= :todayVn', { todayVn })
       .select([
@@ -90,14 +93,19 @@ export class PeriodicTaskRemindersService {
         primary_assignee_id: number;
       }>();
 
-    const dueTasks = candidates.filter((c) => {
-      const reminderDate = computeReminderDate({
-        periodType: c.period_type,
-        periodStartDate: rawDateToYmd(c.period_start_date),
-        periodEndDate: rawDateToYmd(c.period_end_date),
-      });
-      return reminderDate === todayVn;
-    });
+    // Đến hạn nhắc khi NGÀY NHẮC <= hôm nay (không chỉ "= hôm nay"): lần chạy nào bị lỡ (cron lỗi / pinger dừng / ngày
+    // nhắc rơi vào ngày cron nghỉ) thì lần chạy kế tiếp NHẮC BÙ - miễn Task chưa hết hạn (period_end_date >= hôm nay).
+    // Mỗi kỳ hạn chỉ nhắc 1 lần: khoá chống trùng theo NGÀY NHẮC (không phải ngày gửi).
+    const dueTasks = candidates
+      .map((c) => ({
+        ...c,
+        reminderDate: computeReminderDate({
+          periodType: c.period_type,
+          periodStartDate: rawDateToYmd(c.period_start_date),
+          periodEndDate: rawDateToYmd(c.period_end_date),
+        }),
+      }))
+      .filter((c): c is typeof c & { reminderDate: string } => c.reminderDate !== null && c.reminderDate <= todayVn);
 
     if (dueTasks.length === 0) {
       return { nowVnHour, todayVn, pastCutoff: true, candidatesChecked: candidates.length, remindersSent: 0, remindedTaskIds: [] };
@@ -106,12 +114,15 @@ export class PeriodicTaskRemindersService {
     // Bỏ Task ĐÃ nhắc hôm nay (Uptime gọi lặp sau 18:00): 1 query thay vì ~3 query/Task trong emitNow.
     // Chỉ là tối ưu - emitNow vẫn dedupe bằng uk_recipient_dedupe nên lỡ sót cũng không gửi trùng.
     // Đánh đổi: Task đã nhắc mà SAU ĐÓ mới thêm người phụ trách phụ sẽ không nhận nhắc trong ngày đó.
-    const alreadyReminded = await this.notificationsService.findEmittedEntityIds(
-      'task.deadline_reminder',
-      'periodic_task',
-      dueTasks.map((t) => t.id),
-      todayVn,
-    );
+    // Khoá chống trùng = `task.deadline_reminder:<taskId>:<ngày nhắc>` - trùng định dạng cũ (trước đây = ngày gửi, mà
+    // ngày gửi luôn = ngày nhắc) nên Task đã nhắc trước bản này không bị nhắc lại.
+    const byReminderDate = new Map<string, number[]>();
+    for (const t of dueTasks) byReminderDate.set(t.reminderDate, [...(byReminderDate.get(t.reminderDate) ?? []), t.id]);
+    const alreadyReminded = new Set<number>();
+    for (const [reminderDate, ids] of byReminderDate) {
+      const found = await this.notificationsService.findEmittedEntityIds('task.deadline_reminder', 'periodic_task', ids, reminderDate);
+      found.forEach((id) => alreadyReminded.add(id));
+    }
     const pendingTasks = dueTasks.filter((t) => !alreadyReminded.has(t.id));
     if (pendingTasks.length === 0) {
       return { nowVnHour, todayVn, pastCutoff: true, candidatesChecked: candidates.length, remindersSent: 0, remindedTaskIds: [] };
@@ -142,7 +153,7 @@ export class PeriodicTaskRemindersService {
               secondaryAssigneeIds: secondaryByTask.get(t.id) ?? [],
             },
           },
-          dedupeSuffix: todayVn,
+          dedupeSuffix: t.reminderDate,
         });
       } catch (error) {
         const err = error as Error;

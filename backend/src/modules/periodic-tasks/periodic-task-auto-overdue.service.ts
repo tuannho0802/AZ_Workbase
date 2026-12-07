@@ -7,6 +7,7 @@ import { addDaysToDateString } from './helpers/list-window.helper';
 import { AUTO_LOCK_NOTE, COMPLETED_STATUS_CODES, OVERDUE_AFTER_DAYS } from './helpers/overdue.helper';
 import { LATE_GRACE_DAYS } from './periodic-task-performance.service';
 import { PeriodicTaskBulkNotifyService } from './periodic-task-bulk-notify.service';
+import { rawDateToYmd } from './helpers/raw-date.helper';
 
 export interface AutoOverdueSweepResult {
   todayVn: string;
@@ -20,6 +21,8 @@ export interface AutoOverdueSweepResult {
   locked: number;
   markedTaskIds: number[];
   lockedTaskIds: number[];
+  /** Số Task vừa hết hạn (chưa tới mốc Quá hạn) được báo `task.deadline_passed` trong đợt này. */
+  deadlinePassedNotified: number;
 }
 
 const CHUNK = 500;
@@ -80,6 +83,7 @@ export class PeriodicTaskAutoOverdueService {
       .filter((t) => !t.isLocked && String(t.periodEndDate).slice(0, 10) < cutoffPeriodEnd)
       .map((t) => t.id);
 
+    let deadlinePassedNotified = 0;
     if (!dryRun) {
       const now = new Date();
       for (let i = 0; i < toMark.length; i += CHUNK) {
@@ -105,6 +109,25 @@ export class PeriodicTaskAutoOverdueService {
         await this.bulkNotify.notifyGrouped('task.overdue', toMark.filter((id) => !locking.has(id)), todayVn);
         await this.bulkNotify.notifyGrouped('task.locked', toLock, todayVn);
       }
+      // Task VỪA HẾT HẠN (trước mốc "Quá hạn" = hết hạn + OVERDUE_AFTER_DAYS ngày) mà chưa xong -> báo người phụ trách +
+      // người giám sát ngay sáng hôm sau, không đợi 3 ngày. Mỗi Task 1 lần / kỳ hạn.
+      if (this.bulkNotify) {
+        const passed = await this.taskRepo
+          .createQueryBuilder('task')
+          .leftJoin('task.status', 'status')
+          .select(['task.id', 'task.periodEndDate'])
+          .where('task.deletedAt IS NULL')
+          .andWhere('task.periodEndDate < :today', { today: todayVn })
+          .andWhere('task.periodEndDate > :overdueCutoff', { overdueCutoff: overdueCutoffPeriodEnd })
+          .andWhere('task.overdueMarkedAt IS NULL')
+          .andWhere('(status.code IS NULL OR status.code NOT IN (:...doneCodes))', { doneCodes: [...COMPLETED_STATUS_CODES] })
+          .andWhere('(status.isDoneState IS NULL OR status.isDoneState = :notDone)', { notDone: 0 })
+          .getMany();
+        const marking = new Set(toMark);
+        deadlinePassedNotified = await this.bulkNotify.notifyDeadlinePassed(
+          passed.filter((t) => !marking.has(t.id)).map((t) => ({ id: t.id, periodEnd: rawDateToYmd(t.periodEndDate as unknown as string | Date) })),
+        );
+      }
       if (toMark.length || toLock.length) {
         this.logger.log(`[AutoOverdue] ${todayVn}: đánh dấu quá hạn ${toMark.length}, khoá ${toLock.length} Task (quá ân hạn ${LATE_GRACE_DAYS} ngày).`);
       }
@@ -119,6 +142,7 @@ export class PeriodicTaskAutoOverdueService {
       markedOverdue: toMark.length,
       locked: toLock.length,
       markedTaskIds: toMark,
+      deadlinePassedNotified,
       lockedTaskIds: toLock,
     };
   }

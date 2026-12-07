@@ -1,3 +1,4 @@
+import { PeriodicTask } from '../../database/entities/periodic-task.entity';
 import {
   ForbiddenException,
   Injectable,
@@ -110,8 +111,17 @@ export class PeriodicTaskFeedbacksService {
       },
     );
     void this.tasksService.notifyTaskSafely('feedback_added', async () => {
-      const secondaryAssigneeIds =
-        await this.tasksService.getSecondaryAssigneeIds(taskId);
+      const [secondaryAssigneeIds, participants, taskRow] = await Promise.all([
+        this.tasksService.getSecondaryAssigneeIds(taskId),
+        // Người từng gửi feedback trên Task này (để phản hồi 2 chiều không bị sót). Người gửi hiện tại tự bị loại ở emit.
+        this.feedbackRepo
+          .createQueryBuilder('fb')
+          .select('DISTINCT fb.user_id', 'userId')
+          .where('fb.task_id = :taskId', { taskId })
+          .andWhere('fb.user_id IS NOT NULL')
+          .getRawMany<{ userId: number | string }>(),
+        this.feedbackRepo.manager.findOne(PeriodicTask, { where: { id: taskId }, withDeleted: true, select: ['id', 'createdById'] }),
+      ]);
       this.tasksService.emitTaskNotification({
         type: 'task.feedback_added',
         actorId: user.id,
@@ -121,6 +131,8 @@ export class PeriodicTaskFeedbacksService {
           task: {
             primaryAssigneeId: task.primaryAssigneeId,
             secondaryAssigneeIds,
+            createdById: taskRow?.createdById ?? null,
+            feedbackParticipantIds: participants.map((p) => Number(p.userId)).filter((id) => Number.isInteger(id)),
           },
         },
       });

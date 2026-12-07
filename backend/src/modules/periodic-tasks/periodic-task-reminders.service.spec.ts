@@ -179,4 +179,52 @@ describe('PeriodicTaskRemindersService', () => {
     expect(mockSecondaryAssigneeRepo.find).not.toHaveBeenCalled();
     expect(mockNotificationsService.emitNow).not.toHaveBeenCalled();
   });
+
+  describe('nhắc đúng ngày cho từng Task (2026-12-07)', () => {
+    const row = (id: number, period_type: PeriodType, period_start_date: string, period_end_date: string) => ({
+      id,
+      title: `Task ${id}`,
+      period_type,
+      period_start_date,
+      period_end_date,
+      primary_assignee_id: 9,
+    });
+    const run = async (today: string, rows: ReturnType<typeof row>[]) => {
+      jest.spyOn(dateVnUtil, 'getNowVn').mockReturnValue(new Date(`${today}T18:30:00`));
+      jest.spyOn(dateVnUtil, 'todayVnStr').mockReturnValue(today);
+      mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder(rows));
+      return service.runDueReminders();
+    };
+    const suffixOf = (id: number) => mockNotificationsService.emitNow.mock.calls.find((c) => c[0].entity.id === id)?.[0].dedupeSuffix;
+
+    it('Task Tuần T2-CN: nhắc vào THỨ 6 (trước đây rơi vào T7 - ngày cron nghỉ - nên không bao giờ được nhắc)', async () => {
+      const r = await run('2026-09-25', [row(1, PeriodType.WEEKLY, '2026-09-21', '2026-09-27')]);
+      expect(r.remindedTaskIds).toEqual([1]);
+      expect(suffixOf(1)).toBe('2026-09-25');
+    });
+
+    it('lỡ ngày nhắc (cron lỗi hôm qua) -> hôm nay NHẮC BÙ, khoá chống trùng vẫn theo ngày nhắc gốc', async () => {
+      // Task Ngày 21-23/09 -> nhắc ngày giữa 22/09; hôm nay 23/09 mới chạy được
+      const r = await run('2026-09-23', [row(2, PeriodType.DAILY, '2026-09-21', '2026-09-23')]);
+      expect(r.remindedTaskIds).toEqual([2]);
+      expect(suffixOf(2)).toBe('2026-09-22');
+      expect(mockNotificationsService.findEmittedEntityIds).toHaveBeenCalledWith('task.deadline_reminder', 'periodic_task', [2], '2026-09-22');
+    });
+
+    it('Task Tháng / Năm: nhắc trước 3 / 7 ngày; chưa tới ngày thì chưa nhắc', async () => {
+      const r = await run('2026-10-27', [
+        row(3, PeriodType.MONTHLY, '2026-10-01', '2026-10-30'),
+        row(4, PeriodType.YEARLY, '2026-01-01', '2026-12-31'),
+      ]);
+      expect(r.remindedTaskIds).toEqual([3]);
+      expect(suffixOf(3)).toBe('2026-10-27');
+    });
+
+    it('đã nhắc kỳ này rồi -> không nhắc lại dù chạy lại ngày sau', async () => {
+      mockNotificationsService.findEmittedEntityIds.mockResolvedValue(new Set([2]));
+      const r = await run('2026-09-23', [row(2, PeriodType.DAILY, '2026-09-21', '2026-09-23')]);
+      expect(r.remindersSent).toBe(0);
+      expect(mockNotificationsService.emitNow).not.toHaveBeenCalled();
+    });
+  });
 });
