@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import dayjs from 'dayjs';
 import { clampRange, getThisWeekRange, formatPeriodRange, DateRangeTuple } from '@/lib/utils/periodicTaskRange';
-import { Modal, Typography, Divider, Progress, Select, Button, App, Popconfirm, Space } from 'antd';
+import { Modal, Typography, Divider, Progress, Select, Button, App, Popconfirm, Space, Segmented } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
@@ -34,6 +34,7 @@ import { PeriodTypeTag } from './PeriodTypeTag';
 import { TaskAssignees } from './TaskAssignees';
 import { TaskTitlePill } from './TaskTitlePill';
 import { TaskPeriodFilterButton } from './TaskPeriodFilterButton';
+import { TaskLinksTimetable } from './TaskLinksTimetable';
 
 const { Text } = Typography;
 
@@ -119,6 +120,8 @@ interface Props {
 export function TaskLinksModal({ open, onClose, task }: Props) {
     const { message } = App.useApp();
     const router = useRouter();
+    // Cách xem danh sách Công việc con: 'list' (mặc định) | 'timetable' (lưới Thứ 2..CN theo ngày bắt đầu).
+    const [childView, setChildView] = useState<'list' | 'timetable'>('list');
     const { can } = useMyPermissions();
     const hasEditPermission = can('periodic_tasks.edit');
     // Không có `customers.view` -> ẩn hẳn phần Khách hàng liên quan + không fetch GET /customers.
@@ -470,7 +473,7 @@ export function TaskLinksModal({ open, onClose, task }: Props) {
             open={open}
             onCancel={resetAndClose}
             footer={<Button onClick={resetAndClose}>Đóng</Button>}
-            width={640}
+            width={childView === 'timetable' ? 'min(1200px, 95vw)' : 640}
             destroyOnHidden
         >
             {task && (
@@ -578,56 +581,69 @@ export function TaskLinksModal({ open, onClose, task }: Props) {
 
                     <Divider style={{ margin: '20px 0 12px' }} />
 
-                    <div style={{ marginBottom: 8 }}>
+                    <div style={{ marginBottom: 8, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <Segmented
+                            size="small"
+                            value={childView}
+                            onChange={(v) => setChildView(v as 'list' | 'timetable')}
+                            options={[
+                                { label: 'Danh sách', value: 'list' },
+                                { label: 'Thời khoá biểu', value: 'timetable' },
+                            ]}
+                        />
                         <Text strong>Công việc con ({children.length}):</Text>
                         <Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
                             Kỳ hạn NHỎ hơn &quot;{PERIOD_TYPE_LABELS[task.periodType]}&quot;, tính vào % hoàn thành ở
                             trên.
                         </Text>
                     </div>
-                    <SimpleList
-                        loading={childrenLoading}
-                        size="small"
-                        dataSource={children}
-                        rowKey={(c) => c.id}
-                        onItemClick={(c) => handleOpenTask(c.id)}
-                        emptyText="Chưa có Công việc con nào"
-                        renderMeta={(c) => ({
-                            title: c.title,
-                            description: (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                    <Space size={4}>
-                                        <PeriodTypeTag type={c.periodType} />
-                                        {c.status && <Tag color={c.status.color}>{c.status.name}</Tag>}
-                                    </Space>
-                                    {/* Phụ trách chính + phụ của Task cha/con (BE đính `secondaryAssignees` ở /children, /parents). */}
-                                    <TaskAssignees task={c} />
-                                </div>
-                            ),
-                        })}
-                        renderActions={(c) =>
-                            canEditLinks
-                                ? [
-                                    <span key="remove-child" onClick={(e) => e.stopPropagation()}>
-                                    <Popconfirm
-                                        title={`Gỡ liên kết con "${c.title}"?`}
-                                        onConfirm={() => handleRemoveChild(c.id, c.title)}
-                                        okText="Gỡ"
-                                        cancelText="Huỷ"
-                                    >
-                                        <Button
-                                            size="small"
-                                            danger
-                                            type="text"
-                                            icon={<DeleteOutlined />}
-                                            loading={removeMutation.isPending && removeMutation.variables?.childId === c.id}
-                                        />
-                                    </Popconfirm>
-                                    </span>,
-                                ]
-                                : []
-                        }
-                    />
+                    {childView === 'timetable' ? (
+                        <TaskLinksTimetable tasks={children} onOpenTask={(c) => handleOpenTask(c.id)} />
+                    ) : (
+                        <SimpleList
+                            loading={childrenLoading}
+                            size="small"
+                            dataSource={children}
+                            rowKey={(c) => c.id}
+                            onItemClick={(c) => handleOpenTask(c.id)}
+                            emptyText="Chưa có Công việc con nào"
+                            renderMeta={(c) => ({
+                                title: c.title,
+                                description: (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                        <Space size={4}>
+                                            <PeriodTypeTag type={c.periodType} />
+                                            {c.status && <Tag color={c.status.color}>{c.status.name}</Tag>}
+                                        </Space>
+                                        {/* Phụ trách chính + phụ của Task cha/con (BE đính `secondaryAssignees` ở /children, /parents). */}
+                                        <TaskAssignees task={c} />
+                                    </div>
+                                ),
+                            })}
+                            renderActions={(c) =>
+                                canEditLinks
+                                    ? [
+                                        <span key="remove-child" onClick={(e) => e.stopPropagation()}>
+                                        <Popconfirm
+                                            title={`Gỡ liên kết con "${c.title}"?`}
+                                            onConfirm={() => handleRemoveChild(c.id, c.title)}
+                                            okText="Gỡ"
+                                            cancelText="Huỷ"
+                                        >
+                                            <Button
+                                                size="small"
+                                                danger
+                                                type="text"
+                                                icon={<DeleteOutlined />}
+                                                loading={removeMutation.isPending && removeMutation.variables?.childId === c.id}
+                                            />
+                                        </Popconfirm>
+                                        </span>,
+                                    ]
+                                    : []
+                            }
+                        />
+                    )}
                     {canEditLinks && (
                         <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
                             <Select
