@@ -144,9 +144,16 @@ export interface KpiBackupList {
 
 // ===== Bot quét Facebook (agent chạy trên máy văn phòng, gọi ra backend bằng heartbeat) =====
 /** backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI. */
-export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill';
-/** Lượt chạy: thêm `range` (quét lại khoảng ngày bấm ở giao diện bot) + `newpages` (bot tự kéo số liệu Page mới) - bot v1.0.5+. */
-export type BotRunMode = BotScanMode | 'range' | 'newpages';
+/** newpages = kéo số liệu các ngày gần nhất cho Page mới thêm / còn thiếu ngày (bot v1.0.5+). */
+export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill' | 'newpages';
+/** Lượt chạy: thêm `range` (quét lại khoảng ngày bấm ở giao diện bot) - bot v1.0.5+. */
+export type BotRunMode = BotScanMode | 'range';
+/** Page còn thiếu số liệu so với các Page khác (mốc = ngày đã chốt mới nhất có số liệu). */
+export interface KpiPagesMissing {
+  reference: string | null;
+  total: number;
+  missing: { id: number; name: string; lastDate: string | null }[];
+}
 export interface BotUserRef { id: number; name: string }
 export interface BotScanRequest {
   id: string;
@@ -334,6 +341,10 @@ export const fanpageKpiApi = {
   },
   updateSettings: async (payload: UpdateFanpageKpiSettingsPayload): Promise<FanpageKpiSettings> => {
     const response = await axiosInstance.put<FanpageKpiSettings>('/fanpage-kpi/settings', payload);
+    return response.data;
+  },
+  getPagesMissing: async (): Promise<KpiPagesMissing> => {
+    const response = await axiosInstance.get<KpiPagesMissing>('/fanpage-kpi/pages/missing-data');
     return response.data;
   },
   getBackups: async (date: string): Promise<KpiBackupList> => {

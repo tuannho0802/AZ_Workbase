@@ -76,6 +76,13 @@ export default function BotPanel({
     refetchInterval: (q) => (q.state.data?.request || q.state.data?.status === 'running' ? 10_000 : 60_000),
   });
   const bot = statusQuery.data;
+  // Page mới thêm / còn thiếu ngày so với các Page khác -> nhắc + nút kéo số liệu (bot v1.0.5+ xử lý `newpages`).
+  const missingPagesQuery = useQuery({
+    queryKey: ['fanpage-kpi', 'pages-missing'],
+    queryFn: fanpageKpiApi.getPagesMissing,
+    refetchInterval: 5 * 60_000,
+  });
+  const missingPages = missingPagesQuery.data;
   const now = bot ? new Date(bot.serverTime).getTime() : 0; // chỉ dùng khi đã có heartbeat (tức đã có `bot`)
 
   // Lượt chạy vừa xong -> làm mới bảng báo cáo + thống kê.
@@ -87,6 +94,7 @@ export default function BotPanel({
       void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'report'] });
       void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'dates'] });
       void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'trend'] });
+      void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'pages-missing'] });
     }
     seenFinished.current = lastFinished;
   }, [lastFinished, queryClient]);
@@ -254,6 +262,45 @@ export default function BotPanel({
         />
       )}
 
+      {!!missingPages?.missing.length && missingPages.reference && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={`${missingPages.missing.length}/${missingPages.total} Page chưa có số liệu tới ngày ${dmy(missingPages.reference)} như các Page khác`}
+          description={
+            <>
+              <div>
+                {missingPages.missing
+                  .slice(0, 8)
+                  .map((p) => `${p.name} (${p.lastDate ? `tới ${dmy(p.lastDate)}` : 'chưa có ngày nào'})`)
+                  .join(', ')}
+                {missingPages.missing.length > 8 ? `, … +${missingPages.missing.length - 8} Page` : ''}
+              </div>
+              <div>
+                Bot v1.0.5 trở lên tự kéo số liệu các ngày gần nhất cho Page mới thêm khi rảnh. Bấm nút để kéo ngay (bot đồng bộ lại danh sách Page rồi
+                quét riêng các Page này).
+              </div>
+            </>
+          }
+          action={
+            canManage ? (
+              <Popconfirm
+                title="Kéo số liệu Page mới / còn thiếu?"
+                description={<div style={{ maxWidth: 320 }}>Bot quét riêng các Page này cho các ngày gần nhất (mặc định 7 ngày, tới mốc đã gửi) để có số liệu chung với các Page cũ.</div>}
+                okText="Kéo số liệu"
+                cancelText="Không"
+                disabled={busy}
+                onConfirm={() => scan.mutate({ mode: 'newpages' })}
+              >
+                <Button size="small" type="primary" icon={<SyncOutlined />} loading={scan.isPending} disabled={busy}>
+                  Kéo số liệu Page mới
+                </Button>
+              </Popconfirm>
+            ) : undefined
+          }
+        />
+      )}
       {missingCount > 0 && selectedDate && (
         <Alert
           type="warning"

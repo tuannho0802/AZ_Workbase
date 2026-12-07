@@ -189,18 +189,44 @@ export class FanpageKpiService {
    */
   async botPagesSync(): Promise<{ count: number; ids: number[]; lastDates: Record<string, string | null> }> {
     const ids = await this.botPageIds();
-    const lastDates: Record<string, string | null> = Object.fromEntries(ids.map((id) => [String(id), null]));
-    if (ids.length) {
-      const rows = await this.dailyRepo
-        .createQueryBuilder('d')
-        .select('d.fanpage_id', 'fanpageId')
-        .addSelect('MAX(d.report_date)', 'lastDate')
-        .where('d.fanpage_id IN (:...ids)', { ids })
-        .groupBy('d.fanpage_id')
-        .getRawMany<{ fanpageId: number | string; lastDate: string | Date | null }>();
-      for (const r of rows) lastDates[String(r.fanpageId)] = toYmd(r.lastDate);
-    }
+    const lastDates = await this.lastDatesOf(ids);
     return { count: ids.length, ids, lastDates };
+  }
+
+  /** Ngày KPI gần nhất có số liệu của từng Page (null = chưa có ngày nào). */
+  async lastDatesOf(ids: number[]): Promise<Record<string, string | null>> {
+    const lastDates: Record<string, string | null> = Object.fromEntries(ids.map((id) => [String(id), null]));
+    if (!ids.length) return lastDates;
+    const rows = await this.dailyRepo
+      .createQueryBuilder('d')
+      .select('d.fanpage_id', 'fanpageId')
+      .addSelect('MAX(d.report_date)', 'lastDate')
+      .where('d.fanpage_id IN (:...ids)', { ids })
+      .groupBy('d.fanpage_id')
+      .getRawMany<{ fanpageId: number | string; lastDate: string | Date | null }>();
+    for (const r of rows) lastDates[String(r.fanpageId)] = toYmd(r.lastDate);
+    return lastDates;
+  }
+
+  /**
+   * Page chưa có số liệu khớp với các Page khác (Workbase phát hiện, hiện ở thẻ bot): mốc chung = ngày KPI ĐÃ CHỐT mới nhất
+   * mà có Page đã có số liệu; Page chưa có ngày nào hoặc có ngày gần nhất < mốc = còn thiếu.
+   */
+  async pagesMissingData() {
+    const pages = await this.facebookPagesQuery().select(['f.id', 'f.name']).orderBy('f.id', 'ASC').getMany();
+    const lastDates = await this.lastDatesOf(pages.map((p) => p.id));
+    const ref = await this.dailyRepo
+      .createQueryBuilder('d')
+      .select('MAX(d.report_date)', 'd')
+      .where('d.is_final = 1')
+      .getRawOne<{ d: string | Date | null }>();
+    const reference = toYmd(ref?.d ?? null);
+    const missing = reference
+      ? pages
+          .map((p) => ({ id: p.id, name: p.name, lastDate: lastDates[String(p.id)] ?? null }))
+          .filter((p) => !p.lastDate || p.lastDate < reference)
+      : [];
+    return { reference, total: pages.length, missing };
   }
 
   async listPagesForBot() {
@@ -208,8 +234,11 @@ export class FanpageKpiService {
       .select(['f.id', 'f.name', 'f.url'])
       .orderBy('f.id', 'ASC')
       .getMany();
+    // Kèm ngày gần nhất có số liệu từng Page: bot dùng để nhận ra Page mới / còn thiếu ngày cả khi không có danh sách
+    // kèm heartbeat (bot liên lạc kiểu tắt / backend vừa deploy). Lỗi đọc ngày không làm hỏng danh sách Page.
+    const lastDates = await this.lastDatesOf(pages.map((p) => p.id)).catch(() => null);
     return {
-      pages: pages.map((p) => ({ id: p.id, name: p.name, url: p.url })),
+      pages: pages.map((p) => ({ id: p.id, name: p.name, url: p.url, ...(lastDates ? { lastDate: lastDates[String(p.id)] ?? null } : {}) })),
     };
   }
 

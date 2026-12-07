@@ -47,6 +47,7 @@ vi.mock('@/lib/api/fanpage-kpi.api', () => ({
                 },
             ],
         })),
+        getPagesMissing: vi.fn(async () => ({ reference: '2026-12-06', total: 27, missing: [] })),
         restoreBackup: vi.fn(async () => ({ restored: true, fanpageId: 7, date: '2026-12-01', clipCount: 4, totalViews: 76900 })),
     },
 }));
@@ -150,5 +151,26 @@ describe('BotPanel', () => {
         vi.mocked(fanpageKpiApi.getBotStatus).mockResolvedValueOnce({ ...status, pagesTotal: 27, heartbeat: { ...status.heartbeat, pageCount: 26 } } as never);
         renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
         expect(await screen.findByText('Page: bot 26/27')).toBeInTheDocument();
+    });
+
+    it('Workbase phát hiện Page chưa có số liệu như các Page khác -> cảnh báo + nút "Kéo số liệu Page mới" (yêu cầu newpages)', async () => {
+        const { fireEvent } = await import('@testing-library/react');
+        const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
+        vi.mocked(fanpageKpiApi.getPagesMissing).mockResolvedValueOnce({
+            reference: '2026-12-06',
+            total: 27,
+            missing: [
+                { id: 30, name: 'Tiệm Vàng Thanh Mai', lastDate: null },
+                { id: 31, name: 'Royal Luxury', lastDate: '2026-12-04' },
+            ],
+        });
+        vi.mocked(fanpageKpiApi.requestBotScan).mockResolvedValue({ request: { id: 'x', mode: 'newpages', requestedAt: '', requestedBy: null } } as never);
+        renderPanel({ canManage: true, selectedDate: '2026-12-06', currentKpiDate: '2026-12-07' });
+        expect(await screen.findByText('2/27 Page chưa có số liệu tới ngày 06/12 như các Page khác')).toBeInTheDocument();
+        expect(screen.getByText(/Tiệm Vàng Thanh Mai \(chưa có ngày nào\), Royal Luxury \(tới 04\/12\)/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Kéo số liệu Page mới/ }));
+        const ok = await screen.findAllByRole('button', { name: 'Kéo số liệu' });
+        fireEvent.click(ok[ok.length - 1]);
+        await vi.waitFor(() => expect(fanpageKpiApi.requestBotScan).toHaveBeenCalledWith({ mode: 'newpages' }));
     });
 });

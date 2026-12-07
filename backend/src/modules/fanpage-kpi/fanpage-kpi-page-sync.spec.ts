@@ -30,4 +30,35 @@ describe('Đồng bộ Page với bot qua heartbeat (bot v1.0.5)', () => {
     jest.spyOn(svc, 'botPageIds').mockResolvedValue([1, 2, 9]);
     await expect(svc.botPagesSync()).resolves.toEqual({ count: 3, ids: [1, 2, 9], lastDates: { 1: '2026-12-06', 2: '2026-12-05', 9: null } });
   });
+
+  it('Workbase phát hiện Page thiếu số liệu: mốc = ngày đã chốt mới nhất; Page chưa có ngày nào / ngày gần nhất < mốc', async () => {
+    const pageQb: any = {};
+    for (const k of ['select', 'orderBy']) pageQb[k] = jest.fn(() => pageQb);
+    pageQb.getMany = jest.fn().mockResolvedValue([
+      { id: 1, name: 'A' },
+      { id: 2, name: 'B' },
+      { id: 9, name: 'Page mới' },
+    ]);
+    const dQb: any = {};
+    for (const k of ['select', 'addSelect', 'where', 'groupBy']) dQb[k] = jest.fn(() => dQb);
+    dQb.getRawMany = jest.fn().mockResolvedValue([
+      { fanpageId: 1, lastDate: '2026-12-06' },
+      { fanpageId: 2, lastDate: '2026-12-04' },
+    ]);
+    dQb.getRawOne = jest.fn().mockResolvedValue({ d: '2026-12-06' });
+    const svc = new FanpageKpiService({} as never, { createQueryBuilder: jest.fn(() => dQb) } as never, {} as never, {} as never, {} as never);
+    jest.spyOn(svc as any, 'facebookPagesQuery').mockReturnValue(pageQb);
+    await expect(svc.pagesMissingData()).resolves.toEqual({
+      reference: '2026-12-06',
+      total: 3,
+      missing: [
+        { id: 2, name: 'B', lastDate: '2026-12-04' },
+        { id: 9, name: 'Page mới', lastDate: null },
+      ],
+    });
+    // /pages cho bot cũng kèm ngày gần nhất từng Page (dùng khi heartbeat không kèm danh sách)
+    pageQb.getMany.mockResolvedValueOnce([{ id: 9, name: 'Page mới', url: 'https://fb.com/x' }]);
+    dQb.getRawMany.mockResolvedValueOnce([]);
+    await expect(svc.listPagesForBot()).resolves.toEqual({ pages: [{ id: 9, name: 'Page mới', url: 'https://fb.com/x', lastDate: null }] });
+  });
 });

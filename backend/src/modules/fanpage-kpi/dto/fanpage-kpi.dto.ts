@@ -246,18 +246,18 @@ export class IngestFanpageKpiDto {
 
 // ===== Cầu nối web <-> bot (heartbeat, Quét ngay, lịch sử chạy) =====
 
-const SCAN_MODES = ['catchup', 'today', 'date', 'backfill'] as const;
-/** Lượt chạy bot tự tạo có thêm `range` (quét lại khoảng ngày, bấm ở giao diện bot) và `newpages` (kéo số liệu Page mới). */
-const RUN_MODES = [...SCAN_MODES, 'range', 'newpages'] as const;
+const SCAN_MODES = ['catchup', 'today', 'date', 'backfill', 'newpages'] as const;
+/** Lượt chạy bot tự tạo có thêm `range` (quét lại khoảng ngày, bấm ở giao diện bot). */
+const RUN_MODES = [...SCAN_MODES, 'range'] as const;
 
 export class RequestBotScanDto {
   @ApiProperty({
     enum: [...SCAN_MODES],
     description:
-      'catchup = quét các ngày đã chốt còn thiếu (như lịch 9:00); today = số tạm tính từ 9:00 hôm nay tới giờ; date = quét lại đúng 1 ngày KPI; backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI',
+      'catchup = quét các ngày đã chốt còn thiếu (như lịch 9:00); today = số tạm tính từ 9:00 hôm nay tới giờ; date = quét lại đúng 1 ngày KPI; backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI; newpages = kéo số liệu các ngày gần nhất cho Page mới thêm / còn thiếu ngày (bot v1.0.5+)',
   })
   @IsIn([...SCAN_MODES])
-  mode: 'catchup' | 'today' | 'date' | 'backfill';
+  mode: 'catchup' | 'today' | 'date' | 'backfill' | 'newpages';
 
   @ApiPropertyOptional({
     example: '2026-11-29',

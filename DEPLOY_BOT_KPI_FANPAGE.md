@@ -141,3 +141,4 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 - Heartbeat / wait trả thêm `pages: { count, ids, lastDates }` (ngày KPI gần nhất có số liệu từng Page); bot gửi `pageCount`. `GET /fanpage-kpi/bot` có `pagesTotal`.
 - Lượt chạy có thêm chế độ `range` (quét lại khoảng ngày bấm ở giao diện bot) và `newpages` (bot tự kéo số liệu Page mới). Không cần migration.
 - Bot v1.0.5 chạy được với backend cũ (bỏ `pageCount`, tự hỏi `/pages` mỗi 30 phút).
+- `GET /fanpage-kpi-bot/pages` kèm `lastDate` từng Page (bot dùng khi heartbeat không kèm danh sách). Web: `GET /fanpage-kpi/pages/missing-data` (view) liệt kê Page thiếu số liệu so với ngày đã chốt mới nhất; "Quét ngay" nhận chế độ `newpages` (bot v1.0.5+).

@@ -8818,3 +8818,11 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
   quét riêng các Page đó (mode `newpages`), sau lượt theo lịch; Page đã thử tới mốc (vd không có video) ghi `pageBackfillAttempted`, không thử lại tới mốc mới.
   Backend cũ: hỏi `/pages` mỗi 30 phút, chỉ nhận Page id mới. Bot gửi `pageCount`; web hiện "Page: bot X/Y" (`pagesTotal`).
 - Backend: `BotRunMode` = BotScanMode + `range` | `newpages` (BotStartRunDto), FE nhãn lượt chạy tương ứng.
+
+## [2026-12-07 16:45] | Bot KPI Fanpage v1.0.5 (bổ sung): web + tool cùng phát hiện Page mới / thiếu ngày | [Status: Success (BE jest fanpage-kpi 74, FE vitest 16, bot 42; agent chạy thử với backend giả, liên lạc tắt)]
+
+- Backend: `lastDatesOf()` dùng chung; `/fanpage-kpi-bot/pages` kèm `lastDate` từng Page; `pagesMissingData()` (mốc = MAX(report_date) đã chốt)
+  + `GET /fanpage-kpi/pages/missing-data`; chế độ `newpages` thành chế độ quét web gửi được (SCAN_MODES), `range` chỉ bot tạo.
+- Bot: `/pages` fallback đọc `lastDate` -> nhận ra cả Page thiếu ngày khi heartbeat không kèm danh sách / liên lạc tắt; lệnh `newpages` từ web
+  hoặc nút ở giao diện -> đồng bộ lại danh sách rồi kéo (bỏ qua dấu "đã thử"); không có Page thiếu -> báo xong ngay.
+- FE BotPanel: cảnh báo "X/Y Page chưa có số liệu tới ngày …" + nút "Kéo số liệu Page mới".

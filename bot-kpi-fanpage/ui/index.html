@@ -367,7 +367,7 @@ function render(s) {
   $('s-pages').innerHTML = pg.count == null ? '<span class="muted">chưa đồng bộ</span>'
     : `${pg.count} Page <span class="small muted">(đồng bộ ${esc(ago(pg.syncedAt))})</span>` +
       (pg.plan ? `<div class="small" style="color:var(--warn)">Cần kéo số liệu ${pg.plan.pageIds.length} Page mới / còn thiếu: ngày ${esc(pg.plan.dates[0])} -> ${esc(pg.plan.dates[pg.plan.dates.length - 1])} ${s.config.newPageBackfill ? '(bot tự kéo khi rảnh)' : ''}</div>` : '');
-  $('btn-newpages').disabled = !pg.plan || s.busy || s.pendingLocal || !fb.loggedIn;
+  $('btn-newpages').disabled = s.busy || s.pendingLocal || !fb.loggedIn || !!s.missing.length;
   if (s.currentKpiDate) { $('range-from').max = s.currentKpiDate; $('range-to').max = s.currentKpiDate; }
   $('btn-range').disabled = $('btn-range-backfill').disabled = s.busy || s.pendingLocal || !!s.missing.length || !fb.loggedIn;
   const r = s.lastResult;

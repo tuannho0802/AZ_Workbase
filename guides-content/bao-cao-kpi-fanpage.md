@@ -63,6 +63,8 @@ Cách xử lý: trên máy chạy bot, mở giao diện bot, bấm **Mở Chromi
 
 Bot đồng bộ danh sách Page với web mỗi lần liên lạc (thẻ bot hiện **Page: bot X/Y**: số Page bot đang biết / số Page cần quét trên web). Khi bạn thêm Page Facebook mới ở trang Fanpage, hoặc một Page còn thiếu ngày, bot tự kéo số liệu **7 ngày gần nhất** (chỉnh được trên máy bot) cho riêng Page đó, nên Page mới có số liệu cùng khung ngày với các Page cũ mà không cần bấm gì.
 
+Trang này cũng tự kiểm tra: Page nào chưa có số liệu tới ngày đã chốt mới nhất như các Page khác sẽ hiện trong khung cảnh báo vàng ở thẻ bot. Người có quyền quản lý bấm **Kéo số liệu Page mới** để bot kéo ngay (cần bot v1.0.5 trở lên).
+
 ### Chặn ghi 0 và Bản sao lưu
 
 - Nếu bot gửi **0 clip** cho một ngày đang có clip (thường do bot không đọc được Facebook), hệ thống **giữ nguyên số liệu cũ**. Trong **Chi tiết** lượt quét, Page đó có nhãn "Giữ nguyên".

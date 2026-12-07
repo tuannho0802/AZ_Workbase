@@ -152,11 +152,12 @@ function pageBackfillEnd() {
  * Nhận danh sách Page từ web (kèm heartbeat, hoặc gọi /pages khi backend cũ). Ghi nhận Page mới / bị bỏ, lên kế hoạch kéo
  * số liệu những ngày gần nhất cho Page mới thêm / còn thiếu số liệu.
  */
-function syncPages(info, source = 'heartbeat') {
+function syncPages(info, source = 'heartbeat', { force = false } = {}) {
   if (!info || !Array.isArray(info.ids)) return;
   const st = readState();
   const known = pageSync?.ids;
-  const plan = planPageBackfill(info, { known, end: pageBackfillEnd(), days: config.newPageDays, attempted: st.pageBackfillAttempted ?? {} });
+  // force (người bấm "Kéo số liệu Page mới" ở web / giao diện bot): thử lại cả Page đã thử tới mốc này.
+  const plan = planPageBackfill(info, { known, end: pageBackfillEnd(), days: config.newPageDays, attempted: force ? {} : (st.pageBackfillAttempted ?? {}) });
   if (plan.newIds.length) log(`Web có thêm ${plan.newIds.length} Page mới (id ${plan.newIds.join(', ')}).`);
   if (plan.removedIds.length) log(`Web bỏ ${plan.removedIds.length} Page (id ${plan.removedIds.join(', ')}) - không quét nữa.`);
   const prevPlan = pagePlan?.pageIds?.join(',') ?? '';
@@ -167,11 +168,15 @@ function syncPages(info, source = 'heartbeat') {
   writeState({ pageSync: { ids: pageSync.ids, count: pageSync.count, at: pageSync.at, source } });
 }
 
-/** Backend cũ không gửi danh sách Page kèm heartbeat -> tự hỏi /pages mỗi 30 phút. */
-async function syncPagesFallback() {
+/**
+ * Hỏi thẳng danh sách Page (/pages, kèm ngày gần nhất có số liệu từng Page nếu backend mới): khi heartbeat không kèm danh
+ * sách (liên lạc đang tắt, backend cũ) - mỗi 30 phút - và trước khi kéo số liệu Page mới theo yêu cầu.
+ */
+async function syncPagesFallback({ force = false } = {}) {
   try {
     const pages = await api.listPages();
-    syncPages({ ids: pages.map((p) => p.id) }, 'pages');
+    const withDates = pages.some((p) => Object.prototype.hasOwnProperty.call(p, 'lastDate'));
+    syncPages({ ids: pages.map((p) => p.id), ...(withDates ? { lastDates: Object.fromEntries(pages.map((p) => [String(p.id), p.lastDate ?? null])) } : {}) }, 'pages', { force });
   } catch (e) {
     log(`  ! Không lấy được danh sách Page từ web: ${e.message}`);
     if (pageSync) pageSync.at = new Date().toISOString();
@@ -179,12 +184,21 @@ async function syncPagesFallback() {
 }
 const pageSyncDue = () => !missingConfig().length && Date.now() - new Date(pageSync?.at ?? 0).getTime() > PAGE_LIST_FALLBACK_MS;
 
-/** Kéo số liệu cho Page mới / còn thiếu (theo kế hoạch đồng bộ). Trả kết quả lượt chạy. */
-async function runPageBackfill(source = 'schedule') {
+/**
+ * Kéo số liệu cho Page mới / còn thiếu (theo kế hoạch đồng bộ). Trả kết quả lượt chạy.
+ * Người bấm (web / giao diện bot): đồng bộ lại danh sách Page ngay trước khi kéo và thử lại cả Page đã thử.
+ */
+async function runPageBackfill(source = 'schedule', runId) {
+  if (source !== 'schedule') await syncPagesFallback({ force: true });
   const plan = pagePlan;
-  if (!plan?.pageIds.length) return null;
+  if (!plan?.pageIds.length) {
+    const message = 'Mọi Page đã có số liệu tới mốc chung - không có Page mới / còn thiếu ngày cần kéo.';
+    log(message);
+    if (runId) await api.finishRun(runId, { status: 'success', message, dates: [], pagesOk: 0, pagesFailed: [] }).catch(() => {});
+    return { status: 'success', message };
+  }
   const end = pageBackfillEnd();
-  const r = await execute({ mode: 'newpages', dates: plan.dates, pageIds: plan.pageIds, source });
+  const r = await execute({ mode: 'newpages', dates: plan.dates, pageIds: plan.pageIds, source, runId });
   // Page đã quét xong (kể cả không thấy video) -> ghi "đã thử tới mốc" để không quét lại; Page lỗi -> thử lại sau 60 phút.
   const done = new Set((r.pages ?? []).filter((p) => p.ok || p.skipped).map((p) => Number(p.fanpageId)));
   const attempted = { ...(readState().pageBackfillAttempted ?? {}) };
@@ -479,7 +493,8 @@ async function loop() {
         if (lastLoggedError) log('Đã kết nối lại được web.');
         lastLoggedError = '';
         if (job) {
-          await execute({ mode: job.mode, date: job.date, source: 'web', runId: job.id });
+          if (job.mode === 'newpages') await runPageBackfill('web', job.id);
+          else await execute({ mode: job.mode, date: job.date, source: 'web', runId: job.id });
           continue;
         }
       } catch (e) {
@@ -765,8 +780,7 @@ const routes = {
     if (mode === 'newpages') {
       if (missingConfig().length) throw new UiError(400, 'Chưa cấu hình địa chỉ API + mã bí mật');
       if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét, chờ lượt này xong');
-      if (!pagePlan?.pageIds.length) throw new UiError(400, 'Không có Page mới / còn thiếu số liệu cần kéo.');
-      pendingLocal = { mode, dates: pagePlan.dates, pageIds: pagePlan.pageIds };
+      pendingLocal = { mode };
       wake();
       return { queued: true };
     }

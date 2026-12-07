@@ -90,6 +90,15 @@ export class FanpageKpiController {
   }
 
   @RequirePermission('fanpage_kpi.view')
+  @Get('pages/missing-data')
+  @ApiOperation({
+    summary: 'Page Facebook còn thiếu số liệu so với các Page khác (Page mới thêm / lỡ quét) - để bấm "Kéo số liệu Page mới".',
+  })
+  missingData() {
+    return this.service.pagesMissingData();
+  }
+
+  @RequirePermission('fanpage_kpi.view')
   @Get('backups')
   @ApiOperation({
     summary: 'Bản sao lưu số liệu của 1 ngày KPI (chụp ngay trước mỗi lần bot ghi đè / khôi phục), giữ FANPAGE_KPI_BACKUP_DAYS ngày.',

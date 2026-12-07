@@ -19,12 +19,13 @@ export const BOT_RUN_STALE_MS = 3 * 60 * 60 * 1000;
 export const BOT_REQUEST_EXPIRE_MS = 24 * 60 * 60 * 1000;
 const MIN_ONLINE_MS = 3 * 60 * 1000;
 
-export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill';
+/** newpages = kéo số liệu các ngày gần nhất cho Page mới thêm / còn thiếu ngày (web bấm được, bot v1.0.5+). */
+export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill' | 'newpages';
 /**
  * Chế độ của 1 lượt chạy: như BotScanMode + `range` (quét lại khoảng ngày - bấm ở giao diện bot, `date` = ngày đầu, `dates` =
  * các ngày) + `newpages` (bot tự kéo số liệu những ngày gần nhất cho Page mới thêm). Hai chế độ sau chỉ bot tạo.
  */
-export type BotRunMode = BotScanMode | 'range' | 'newpages';
+export type BotRunMode = BotScanMode | 'range';
 export type BotRunSource = 'web' | 'schedule' | 'manual';
 export type BotRunStatus = 'running' | 'success' | 'failed';
 
