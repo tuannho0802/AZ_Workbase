@@ -6,7 +6,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const list = vi.fn();
 const upsert = vi.fn(async (_id: number, p: Record<string, unknown>) => ({ userId: _id, isActive: true, ...p }));
 const remove = vi.fn(async () => ({ success: true }));
-const checkAccess = vi.fn(async (_id: number, _p: Record<string, unknown>) => ({ ok: true, message: null, reason: null, missingDepartments: [] }));
+type AccessResult = { ok: boolean; message: string | null; reason: string | null; missingDepartments: { id: number; name: string }[] };
+const checkAccess = vi.fn(
+  async (_id: number, _p: Record<string, unknown>): Promise<AccessResult> => ({ ok: true, message: null, reason: null, missingDepartments: [] }),
+);
 vi.mock('@/lib/api/periodic-task-supervisors.api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api/periodic-task-supervisors.api')>()),
   taskSupervisorsApi: {

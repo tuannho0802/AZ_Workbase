@@ -1,3 +1,5 @@
+import { highlightEntityName } from '@/lib/notifications/highlight-entity-name';
+import type React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { NotificationRow } from './NotificationRow';
@@ -258,5 +260,16 @@ describe('NotificationDetailModal', () => {
     render(<NotificationDetailModal />);
     useNotificationUiStore.getState().openDetail(item);
     expect(await screen.findByText('Hệ thống')).toBeInTheDocument();
+  });
+});
+
+describe('highlightEntityName - chế độ Tối', () => {
+  it('nền <mark> đi qua themeBg (pha vào nền theo theme), không ghi cứng vàng nhạt', () => {
+    const out = highlightEntityName('An gửi feedback cho công việc Test.', { entityName: 'Test' }) as React.ReactElement<{
+      children: React.ReactElement<{ style: React.CSSProperties }>[];
+    }>;
+    const mark = out.props.children.find((c) => typeof c === 'object' && c?.type === 'mark');
+    expect(String(mark?.props.style.background)).toContain('var(--az-tint-mix');
+    expect(String(mark?.props.style.background)).toContain('var(--az-c-bg-container');
   });
 });

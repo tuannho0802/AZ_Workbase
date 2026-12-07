@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { NotificationItem } from '../types/notification.types';
 import { UserMiniCard } from '@/app/(dashboard)/attendance-device/UserMiniCard';
 import { resolveEntityColor } from '../utils/entityColor';
+import { themeBg } from '../user-settings/themed-colors';
 
 /** `UserMiniCard` đòi `getRoleColor`/`getRoleName` - ở đây CỐ TÌNH không có
  * Vai trò (yêu cầu chủ dự án: "bỏ role" trong text thông báo), luôn trả màu
@@ -12,7 +13,7 @@ const getRoleNameNoop = () => '';
 
 /**
  * Tô sáng tên khách hàng/tiêu đề task (`params.entityName`, giữ nguyên
- * `<mark>` vàng như cũ) VÀ tên người thực hiện (`params.actorName`, MỚI -
+ * `<mark>` vàng, đổi theo theme Sáng/Tối) VÀ tên người thực hiện (`params.actorName`, MỚI -
  * 2026-09-23, yêu cầu chủ dự án) trong `title` thông báo, dùng ĐÚNG
  * `UserMiniCard` dùng chung đang có sẵn ở `/chia-data` (Avatar + tên, bỏ Tag
  * Vai trò qua `hideRoleTag`) thay vì tô chữ trơn cho tên người. Cả 2 giá trị
@@ -65,7 +66,9 @@ export function highlightEntityName(
         <mark
           key={`entity-${i}`}
           style={{
-            background: '#fff1b8',
+            // Theo theme: Sáng giữ đúng vàng nhạt cũ; Tối = vàng pha vào nền tối (chữ sáng vẫn đọc được) - trước đây
+            // vàng nhạt cố định + chữ trắng kế thừa -> gần như không đọc được ở chế độ Tối.
+            background: themeBg('#fff1b8'),
             color: 'inherit',
             fontWeight: 600,
             padding: '0 2px',
