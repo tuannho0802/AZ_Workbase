@@ -31,6 +31,7 @@ const STATUS_LABEL: Record<string, string> = {
   early_leave: 'Về sớm',
   late_and_early: 'Đi muộn & về sớm',
   missing_checkout: 'Thiếu chấm ra',
+  in_progress: 'Đang làm việc',
 };
 
 const HEADER_FILL: ExcelJS.Fill = {

@@ -175,6 +175,25 @@ describe('ZkDeviceService.getAttendanceSummary (13A-1)', () => {
     expect(alice6.status).toBe('early_leave');
   });
 
+  describe('hôm nay chưa chấm ra = "đang làm việc", ngày đã qua = "thiếu chấm ra"', () => {
+    afterEach(() => jest.useRealTimers());
+
+    it('chỉ 1 lượt quẹt: hôm nay -> in_progress, hôm qua -> missing_checkout', async () => {
+      // 10:00 giờ VN ngày 07/12/2026 (= 03:00 UTC)
+      jest.useFakeTimers({ now: new Date('2026-12-07T03:00:00Z') });
+      const mk = (id: number, time: string) => ({
+        id, deviceSerialNumber: 'SN', deviceUserId: '1', recordTime: t(time),
+        matchedUserId: 1, matchedUser: userAlice, statusCode: '0', verifyMode: '1', source: 'device_push',
+      });
+      const qb = buildQb('selected', [mk(1, '2026-12-06T08:30:00'), mk(2, '2026-12-07T08:40:00')]);
+      mockAttendanceLogRepo.createQueryBuilder.mockReturnValue(qb);
+      const res = await service.getAttendanceSummary({ page: 1, limit: 100 } as any, 1, Role.ADMIN, PermissionScope.ALL);
+      expect(res.data.find((r: any) => r.date === '2026-12-07')!.status).toBe('in_progress');
+      expect(res.data.find((r: any) => r.date === '2026-12-06')!.status).toBe('missing_checkout');
+      expect(res.data.find((r: any) => r.date === '2026-12-07')!.checkOut).toBeNull();
+    });
+  });
+
   it('phân trang page/limit đúng', async () => {
     const all = (await run('selected', { page: 1, limit: 100 })).res;
     const p2 = (await run('selected', { page: 2, limit: 2 })).res;

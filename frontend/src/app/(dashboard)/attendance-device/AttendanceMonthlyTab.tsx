@@ -266,7 +266,11 @@ export default function AttendanceMonthlyTab() {
         const checkInStr = r.checkIn ? dayjs(r.checkIn).format('HH:mm') : '?';
         const checkOutStr = r.checkOut ? dayjs(r.checkOut).format('HH:mm') : null;
 
-        if (r.status === 'missing_checkout') {
+        if (r.status === 'in_progress') {
+          // Hôm nay, mới quẹt vào - chưa tới giờ ra => tạm tính đi làm, KHÔNG báo thiếu chấm công.
+          row.days[day] = 'X';
+          row.dayReasons[day] = `Vào: ${checkInStr} - đang làm việc, chưa tới giờ chấm ra.`;
+        } else if (r.status === 'missing_checkout') {
           // [AGENT] OLD CODE: row.days[day] = '1/2K';
           // Chỉ có 1 lần quẹt trong ngày (thiếu vào hoặc ra) -> ký hiệu '-'
           row.days[day] = '-';

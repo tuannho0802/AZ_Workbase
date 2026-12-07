@@ -28,6 +28,7 @@ const STATUS_CONFIG: Record<AttendanceStatus, { text: string; color: string }> =
   early_leave: { text: 'Về sớm', color: 'gold' },
   late_and_early: { text: 'Đi muộn & về sớm', color: 'red' },
   missing_checkout: { text: 'Thiếu chấm ra', color: 'default' },
+  in_progress: { text: 'Đang làm việc', color: 'blue' },
 };
 
 export default function AttendanceSummaryTab() {

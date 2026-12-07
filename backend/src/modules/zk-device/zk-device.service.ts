@@ -18,6 +18,7 @@ import {
   toNaiveApiString,
   parseLocalDateStart,
   parseLocalDateEnd,
+  getVnTodayIsoDate,
 } from '../../integrations/zk-device/decode-device-time.util';
 import { readAttendanceLogsSequential } from '../../integrations/zk-device/sequential-attendance-reader.util';
 import { AuditService } from '../audit/audit.service';
@@ -682,6 +683,9 @@ export class ZkDeviceService {
     const { page = 1, limit = 31, userId, from, to, weeksPerPage } = query;
     const { WORK_START_MINUTES, WORK_END_MINUTES, DUPLICATE_TAP_GAP_MS } =
       ZkDeviceService;
+    // Ngày hôm nay theo giờ VN ('YYYY-MM-DD') - để phân biệt "chưa chấm ra VÌ CHƯA TỚI GIỜ RA"
+    // (đang làm việc) với "quên chấm ra" của các ngày đã qua.
+    const todayVn = getVnTodayIsoDate();
 
     // [AGENT] OLD CODE (giữ lại để rollback) - hydrate TOÀN BỘ cột log + TOÀN BỘ cột User cho mỗi dòng:
     // const qb = this.attendanceLogRepo
@@ -831,8 +835,17 @@ export class ZkDeviceService {
         const isLate = minutesOfDayVN(g.checkIn) > WORK_START_MINUTES;
         const isEarlyLeave = hasCheckout && minutesOfDayVN(g.checkOut) < WORK_END_MINUTES;
 
-        let status: 'on_time' | 'late' | 'early_leave' | 'late_and_early' | 'missing_checkout';
-        if (!hasCheckout) status = 'missing_checkout';
+        let status:
+          | 'on_time'
+          | 'late'
+          | 'early_leave'
+          | 'late_and_early'
+          | 'missing_checkout'
+          | 'in_progress';
+        // [AGENT] OLD CODE (giữ lại để rollback):
+        // if (!hasCheckout) status = 'missing_checkout';
+        // [AGENT] NEW CODE: hôm nay mới có 1 lượt quẹt = đang làm việc, CHƯA phải thiếu chấm ra.
+        if (!hasCheckout) status = g.date === todayVn ? 'in_progress' : 'missing_checkout';
         else if (isLate && isEarlyLeave) status = 'late_and_early';
         else if (isLate) status = 'late';
         else if (isEarlyLeave) status = 'early_leave';

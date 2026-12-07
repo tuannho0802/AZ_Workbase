@@ -99,7 +99,8 @@ export type AttendanceStatus =
   | 'late'
   | 'early_leave'
   | 'late_and_early'
-  | 'missing_checkout';
+  | 'missing_checkout'
+  | 'in_progress';
 
 export interface AttendanceSummaryRow {
   userId: number | null; // null nếu là user CHƯA map với nhân viên hệ thống
