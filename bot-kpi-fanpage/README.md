@@ -62,7 +62,7 @@ Desktop / Start Menu > **AZ Bot KPI Fanpage** mở `http://127.0.0.1:<cổng>` (
   - Cài đặt: **nghỉ giữa 2 Page** khi quét (mặc định 30 giây, tránh bị Facebook nghi ngờ), tự kiểm tra phiên mỗi N giờ, số phiên dự phòng tối đa, tự đổi phiên.
 - **Quét 1 ngày bất kỳ**: tab **1 ngày** + ô chọn ngày (mặc định hôm qua). Ngày càng cũ bot càng cuộn sâu trong tab Reels.
 
-Cửa sổ đăng nhập riêng (Start Menu > *Dang nhap Facebook*, qua RDP) vẫn dùng được, nhưng với bản Production nên dùng **Trình duyệt Facebook của bot** ở trên.
+- **Mở Chromium thật (cửa sổ)** (v1.0.4): nút **Mở Chromium - phiên đang dùng**, **Đăng nhập lại từ đầu** (trình duyệt trống, bỏ cookie cũ - dùng khi Facebook báo *Invalid request* hoặc phiên kẹt ở bước xác minh), **Thêm tài khoản dự phòng**, và **Mở Chromium** ở từng phiên dự phòng. Bản Production (chạy bằng SYSTEM) mở cửa sổ trên **màn hình của người đang đăng nhập VPS** qua Task Scheduler (tác vụ `AZBotKpiFanpage-FacebookLogin`, kiểu Interactive, quyền cao nhất) -> phải đang đăng nhập VPS qua RDP. Facebook vào được thì bot tự lưu phiên, cửa sổ vẫn mở để xem tiếp; đóng cửa sổ khi xong, bot tự kiểm tra lại phiên. Start Menu > *Dang nhap Facebook* làm việc tương tự.
 
 ### Ghi chú
 - Dữ liệu ở `C:\ProgramData\AZBotKpiFanpage`: `bot.env` (cấu hình), `fb-session.json` (phiên đăng nhập Facebook đang dùng), `fb-sessions\` (phiên dự phòng + kết quả kiểm tra, chỉ chứa cookie, không có mật khẩu), `logs\`. Thư mục này chỉ SYSTEM + Administrators đọc được; chế độ Local thêm quyền cho người dùng đang cài. Nâng cấp hay gỡ cài đặt **không** xóa thư mục này.

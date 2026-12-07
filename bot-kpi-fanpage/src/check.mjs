@@ -88,8 +88,8 @@ else {
     try {
       const chk = await checkFacebookSession(page);
       if (chk.status === 'ok') ok(`Facebook vẫn đăng nhập${chk.accountId ? ` (tài khoản …${String(chk.accountId).slice(-4)})` : ''}`);
-      else if (chk.status === 'checkpoint') bad(`Facebook đang BẮT XÁC MINH tài khoản (${chk.detail}). Mở "Trình duyệt Facebook của bot" trong giao diện bot để xác minh, hoặc đổi phiên dự phòng.`);
-      else if (chk.status === 'logged_out') bad(`Facebook đã ĐĂNG XUẤT. Đăng nhập lại: mở "Trình duyệt Facebook của bot" trong giao diện bot (hoặc ${HOW_TO_LOGIN}).`);
+      else if (chk.status === 'checkpoint') bad(`Facebook đang BẮT XÁC MINH tài khoản (${chk.detail}). Mở Chromium (nút "Mở Chromium" / "Đăng nhập lại từ đầu" trong giao diện bot) để xác minh, hoặc đổi phiên dự phòng.`);
+      else if (chk.status === 'logged_out') bad(`Facebook đã ĐĂNG XUẤT. Đăng nhập lại: ${HOW_TO_LOGIN}.`);
       else bad(chk.detail);
     } finally {
       await close();

@@ -28,7 +28,7 @@ export class NotLoggedInError extends Error {
 /** URL / chữ trên trang cho thấy Facebook đang bắt xác minh (checkpoint, captcha, 2 lớp, tài khoản bị khoá / hạn chế). */
 export const CHECKPOINT_URL_RE = /\/checkpoint\/|two_step_verification|\/two_factor|\/captcha|\/confirmemail|\/disabled\/|\/suspended/i;
 export const CHECKPOINT_TEXT_RE =
-  /xác (minh|nhận) (danh tính|đó là bạn|tài khoản)|confirm (your identity|it'?s you)|security check|kiểm tra bảo mật|tài khoản (của bạn )?(đã )?bị (khoá|khóa|tạm khoá|tạm khóa|vô hiệu hoá|vô hiệu hóa|hạn chế)|your account (has been )?(locked|suspended|disabled|restricted)|we suspended your account|enter the characters you see|nhập (các )?ký tự bạn thấy|chúng tôi cần xác minh/i;
+  /xác (minh|nhận) (danh tính|đó là bạn|tài khoản)|confirm (your identity|it'?s you)|security check|kiểm tra bảo mật|tài khoản (của bạn )?(đã )?bị (khoá|khóa|tạm khoá|tạm khóa|vô hiệu hoá|vô hiệu hóa|hạn chế)|your account (has been )?(locked|suspended|disabled|restricted)|we suspended your account|enter the characters you see|nhập (các )?ký tự bạn thấy|chúng tôi cần xác minh|could not validate your request|starting the flow from (the )?beginning|không thể xác thực yêu cầu/i;
 
 /** Đọc nhanh trạng thái phiên của trang đang mở (không điều hướng). */
 export async function sessionStateOf(page) {
@@ -54,7 +54,7 @@ async function assertLoggedIn(page) {
   if (st.status === 'ok') return;
   throw new NotLoggedInError(
     st.status === 'checkpoint'
-      ? `${st.detail}. Mở "Trình duyệt Facebook của bot" trong giao diện bot để xác minh, hoặc đổi sang phiên dự phòng.`
+      ? `${st.detail}. Mở Chromium (nút "Mở Chromium" / "Đăng nhập lại từ đầu" trong giao diện bot) để xác minh, hoặc đổi sang phiên dự phòng.`
       : `Facebook chưa đăng nhập trong trình duyệt của bot. Đăng nhập: ${HOW_TO_LOGIN}.`,
     st.status,
   );

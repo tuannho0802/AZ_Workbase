@@ -124,7 +124,7 @@
     </div>
     <div class="actions">
       <button id="btn-fb-check">Kiểm tra phiên Facebook ngay</button>
-      <button id="btn-login">Đăng nhập Facebook (cửa sổ)</button>
+      <button id="btn-login">Mở Chromium (cửa sổ)</button>
       <button id="btn-check">Kiểm tra toàn bộ</button>
       <label class="small muted"><input type="checkbox" id="check-fb"> mở thử Facebook</label>
     </div>
@@ -182,9 +182,16 @@
       <thead><tr><th>Phiên</th><th>Tài khoản</th><th>Kiểm tra gần nhất</th><th>Lưu lúc</th><th></th></tr></thead>
       <tbody id="sess-body"><tr><td colspan="5" class="muted">…</td></tr></tbody>
     </table>
+    <div class="small" style="margin-top:10px"><b>Mở Chromium thật (cửa sổ)</b> - bản VPS: cửa sổ hiện trên màn hình RDP của bạn (cần đang đăng nhập VPS qua RDP).</div>
     <div class="actions">
-      <button class="primary" id="btn-view-active">Mở Facebook bằng phiên đang dùng</button>
-      <button id="btn-view-new">Đăng nhập tài khoản mới (thêm dự phòng / thay phiên)</button>
+      <button class="primary" id="btn-win-active">Mở Chromium - phiên đang dùng</button>
+      <button id="btn-win-fresh" title="Bỏ cookie cũ, đăng nhập lại từ đầu (dùng khi Facebook báo Invalid request / phiên kẹt ở bước xác minh)">Đăng nhập lại từ đầu</button>
+      <button id="btn-win-backup">Thêm tài khoản dự phòng</button>
+    </div>
+    <div class="small" style="margin-top:6px"><b>Hoặc xem ngay trong giao diện</b> (ảnh màn hình, không cần RDP):</div>
+    <div class="actions">
+      <button id="btn-view-active">Xem Facebook bằng phiên đang dùng</button>
+      <button id="btn-view-new">Đăng nhập tài khoản mới (trong giao diện)</button>
       <button id="btn-check-all">Kiểm tra tất cả phiên</button>
     </div>
     <div class="grid2" style="margin-top:8px">
@@ -339,7 +346,7 @@ function render(s) {
   const r = s.lastResult;
   $('s-last').innerHTML = r ? `<span class="dot ${r.status === 'success' ? 'ok' : 'err'}"></span>${esc(vn(r.startedAt))} · ${esc(MODES[r.mode] || r.mode)} · ${esc(SRC[r.source] || r.source)}<div class="small muted">${esc(r.message || '')}</div>` : '—';
   $('btn-scan').disabled = s.busy || s.pendingLocal || !!s.missing.length || !fb.loggedIn;
-  $('btn-login').disabled = fb.loginRunning;
+  $('btn-login').disabled = fb.loginRunning || s.busy;
   $('login-hint').textContent = fb.canLoginHere ? '' : `Bot chạy nền bằng tài khoản hệ thống nên đăng nhập Facebook qua: ${fb.howTo}.`;
 
   if (!formLoaded) {
@@ -457,7 +464,13 @@ $('btn-scan').onclick = () => busy($('btn-scan'), async () => {
   const mode = document.querySelector('input[name=sm]:checked').value;
   await call('/api/scan', { mode, date: $('scan-date').value }); toast('Đã bắt đầu quét'); refresh();
 });
-$('btn-login').onclick = () => busy($('btn-login'), async () => { await call('/api/login', {}); toast('Đã mở cửa sổ đăng nhập Facebook'); refresh(); });
+// Mở CHROMIUM THẬT (cửa sổ). Bản Production: cửa sổ hiện trên màn hình RDP của người đang đăng nhập VPS.
+const openChromium = (btn, body) => busy(btn, async () => {
+  const r = await call('/api/login', body);
+  toast(r.user ? `Đã mở Chromium trên màn hình của ${r.user} (cửa sổ RDP). Làm xong thì đóng cửa sổ, bot tự lưu phiên và kiểm tra lại.` : 'Đã mở cửa sổ Chromium');
+  refresh();
+});
+$('btn-login').onclick = () => openChromium($('btn-login'), { mode: 'active' });
 $('btn-check').onclick = () => busy($('btn-check'), async () => {
   $('check-card').style.display = ''; $('check-out').textContent = 'Đang kiểm tra (tối đa 1-2 phút)…';
   const r = await call('/api/check', { facebook: $('check-fb').checked }); $('check-out').textContent = r.output;
@@ -511,7 +524,8 @@ function renderSessions(s) {
     const dot = !x.exists ? 'err' : st === 'ok' ? 'ok' : !st || st === 'unknown' || st === 'error' ? 'warn' : 'err';
     const name = (x.active ? '<b>Đang dùng</b>' : 'Dự phòng') + (x.label ? ` · ${esc(x.label)}` : '');
     const btns = !x.exists ? '' : [
-      `<button data-act="view" data-id="${x.id}" ${lock ? 'disabled' : ''}>Mở trình duyệt</button>`,
+      `<button data-act="win" data-id="${x.id}" ${lock ? 'disabled' : ''}>Mở Chromium</button>`,
+      `<button data-act="view" data-id="${x.id}" ${lock ? 'disabled' : ''}>Xem trong giao diện</button>`,
       `<button data-act="check" data-id="${x.id}" ${lock || fb.viewer?.open ? 'disabled' : ''}>Kiểm tra</button>`,
       x.active ? '' : `<button data-act="use" data-id="${x.id}" ${lock ? 'disabled' : ''}>Dùng phiên này</button>`,
       `<button data-act="label" data-id="${x.id}">Đổi nhãn</button>`,
@@ -522,7 +536,8 @@ function renderSessions(s) {
       `<td class="small muted">${esc(vn(x.savedAt))}</td><td><div class="actions">${btns}</div></td></tr>`;
   });
   $('sess-body').innerHTML = rows.join('') || '<tr><td colspan="5" class="muted">Chưa có phiên nào</td></tr>';
-  $('btn-view-active').disabled = s.busy || !fb.loggedIn; $('btn-view-new').disabled = s.busy; $('btn-check-all').disabled = lock || !!fb.viewer?.open;
+  $('btn-view-active').disabled = s.busy || !fb.loggedIn;
+  $('btn-win-active').disabled = s.busy || !fb.loggedIn; $('btn-win-fresh').disabled = s.busy; $('btn-win-backup').disabled = s.busy; $('btn-view-new').disabled = s.busy; $('btn-check-all').disabled = lock || !!fb.viewer?.open;
   if (fb.viewer?.open && $('viewer').classList.contains('hide')) showViewer(fb.viewer.sessionId);
   if (!fb.viewer?.open && !$('viewer').classList.contains('hide') && !viewerStarting) hideViewer();
 }
@@ -530,6 +545,7 @@ $('sess-body').onclick = (e) => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
   if (act === 'view') return openViewer(id);
+  if (act === 'win') return openChromium(b, id === 'active' ? { mode: 'active' } : { mode: 'session', sessionId: id });
   if (act === 'check') return busy(b, async () => { toast('Đang mở Facebook để kiểm tra (khoảng 10-20 giây)…'); const r = await call('/api/sessions/check', { id }); const x = r.results[0]; toast(`${FB_ST[x.status] || x.status}${x.detail ? ': ' + x.detail : ''}`, x.status !== 'ok'); refresh(); });
   if (act === 'use') return busy(b, async () => { if (!confirm('Dùng phiên dự phòng này làm phiên chính? Phiên đang dùng hiện tại chuyển xuống dự phòng.')) return; await call('/api/sessions/use', { id }); toast('Đã đổi phiên. Bot sẽ kiểm tra lại phiên mới.'); refresh(); });
   if (act === 'remove') return busy(b, async () => { if (!confirm('Xoá phiên dự phòng này? (chỉ xoá cookie đã lưu trên máy bot)')) return; await call('/api/sessions/remove', { id }); toast('Đã xoá'); refresh(); });
@@ -570,6 +586,9 @@ async function pullFrame() {
 }
 const vInput = async (evt) => { try { await call('/api/viewer/input', evt); } catch (e) { toast(e.message, true); } pullFrame(); };
 $('btn-view-active').onclick = () => openViewer('active');
+$('btn-win-active').onclick = () => openChromium($('btn-win-active'), { mode: 'active' });
+$('btn-win-fresh').onclick = () => { if (confirm('Mở Chromium TRỐNG (không dùng cookie cũ) để đăng nhập lại từ đầu? Đăng nhập xong sẽ thay phiên đang dùng.')) openChromium($('btn-win-fresh'), { mode: 'fresh' }); };
+$('btn-win-backup').onclick = () => { const l = prompt('Nhãn cho tài khoản dự phòng (vd: Nick phụ 1):', ''); if (l === null) return; openChromium($('btn-win-backup'), { mode: 'backup', label: l }); };
 $('btn-view-new').onclick = () => openViewer('new');
 $('v-close').onclick = () => busy($('v-close'), async () => { await call('/api/viewer/stop', {}); hideViewer(); refresh(); });
 $('v-back').onclick = () => vInput({ type: 'back' });

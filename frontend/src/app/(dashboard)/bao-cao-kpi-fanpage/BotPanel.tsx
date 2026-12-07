@@ -218,8 +218,8 @@ export default function BotPanel({
             <>
               {fb.detail ? <div>{fb.detail}</div> : null}
               <div>
-                Trên máy {hb?.host ?? 'chạy bot'}: mở giao diện bot &gt; <b>Mở Facebook bằng phiên đang dùng</b> để đăng nhập / xác minh lại ngay
-                trong giao diện (chạy được cả trên VPS), hoặc <b>Dùng phiên này</b> ở 1 phiên dự phòng.
+                Đăng nhập VPS {hb?.host ?? ''} qua RDP, mở giao diện bot &gt; <b>Mở Chromium - phiên đang dùng</b> (cửa sổ Chromium hiện trên màn hình RDP).
+                Facebook báo &quot;Invalid request&quot; hoặc kẹt ở bước xác minh thì bấm <b>Đăng nhập lại từ đầu</b>. Hoặc <b>Dùng phiên này</b> ở 1 phiên dự phòng.
                 {fb.backups ? ` Hiện có ${fb.backups} phiên dự phòng (${fb.healthyBackups ?? 0} còn tốt).` : ' Chưa có phiên dự phòng nào - nên thêm 1 tài khoản dự phòng.'}
               </div>
             </>

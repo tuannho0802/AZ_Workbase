@@ -8796,3 +8796,15 @@ trang checkpoint -> mọi Page "0 video" -> ingest replace ghi 0 đè ngày 01/1
 thông báo `fanpage_kpi.*` mở `/bao-cao-kpi-fanpage`.
 
 Số liệu ngày 01/12 đã mất TRƯỚC bản vá này: chỉ khôi phục được bằng quét lại (Facebook còn liệt kê) hoặc backup DB.
+
+## [2026-12-07 15:40] | Bot KPI Fanpage v1.0.4: mở Chromium THẬT (cửa sổ) từ giao diện bot, kể cả bản Production; "Đăng nhập lại từ đầu" | [Status: Success (node --test, xvfb chạy login.mjs; chưa chạy Task Scheduler trên Windows thật)]
+
+VPS báo Facebook "Invalid request - please try starting the flow from beginning": phiên đang dùng kẹt ở bước xác minh đã hết hạn.
+- `user-session-launch.mjs` (mới): bản Production (SYSTEM) đăng ký tác vụ `AZBotKpiFanpage-FacebookLogin` (Interactive, RunLevel Highest) cho người
+  đang đăng nhập máy (chủ explorer.exe, phiên RDP mới nhất) chạy `node.exe src\login.mjs <tham số>` -> cửa sổ Chromium hiện trên màn hình RDP.
+  Không có ai đăng nhập -> báo "đăng nhập VPS qua RDP rồi bấm lại".
+- `login.mjs`: `--fresh` (trình duyệt trống), `--backup` (lưu làm phiên dự phòng), `--session <id>`, `--label`; chỉ lưu khi Facebook vào được
+  (sessionStateOf ok + c_user), KHÔNG tự đóng cửa sổ (xem tiếp tab Reels), lưu lại mỗi 30s, ghi `fb-sessions/manual-login.json` -> agent kiểm tra lại ngay.
+- `POST /api/login` nhận `mode` (active | fresh | backup | session); UI: "Mở Chromium - phiên đang dùng", "Đăng nhập lại từ đầu", "Thêm tài khoản
+  dự phòng", "Mở Chromium" từng phiên; trình duyệt xem trong giao diện giữ làm cách phụ. Tác vụ gọi thẳng `node.exe src\login.mjs` kèm biến môi trường dữ liệu bot (không sửa file .cmd).
+- Nhận diện trang "Invalid request / could not validate your request" là checkpoint.

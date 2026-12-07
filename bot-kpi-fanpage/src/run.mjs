@@ -44,7 +44,7 @@ export async function openVerifiedBrowser({ deps = DEFAULT_DEPS, log = console.l
     if (!cand)
       throw new NotLoggedInError(
         `Phiên Facebook ${sessionStatusText(chk.status)} (${chk.detail})${autoSwitch ? ' và không còn phiên dự phòng dùng được' : ''}. ` +
-          'Không quét để giữ nguyên số liệu cũ. Mở "Trình duyệt Facebook của bot" trong giao diện bot để đăng nhập / xác minh lại, hoặc thêm phiên dự phòng.',
+          'Không quét để giữ nguyên số liệu cũ. Mở Chromium (nút "Mở Chromium" / "Đăng nhập lại từ đầu" trong giao diện bot) để đăng nhập / xác minh lại, hoặc thêm phiên dự phòng.',
         chk.status,
       );
     sessions.promoteBackup(cand.id);

@@ -15,7 +15,8 @@ import path from 'node:path';
 import { ApiError, createApi, normalizeApiUrl } from './api.mjs';
 import { autostartSupported, getAutostart, setAutostart } from './autostart.mjs';
 import { hasSession, openBrowser, SESSION_FILE } from './browser.mjs';
-import { ACTIVE_ID, BAD_STATUSES, listSessions, promoteBackup, readSessionState, recordCheck, removeBackup, sessionSummary, setLabel } from './fb-sessions.mjs';
+import { ACTIVE_ID, BAD_STATUSES, MANUAL_LOGIN_MARK, listSessions, promoteBackup, readSessionState, recordCheck, removeBackup, sessionSummary, setLabel } from './fb-sessions.mjs';
+import { launchLoginInUserSession, loginArgs } from './user-session-launch.mjs';
 import { startViewer, stopViewer, viewerFrame, viewerInfo, viewerInput, viewerOpen, viewerSave } from './fb-viewer.mjs';
 import {
   acquireLock,
@@ -143,7 +144,7 @@ function setFbCheck(chk) {
   const prev = fbCheck?.status;
   fbCheck = { status: chk.status, detail: chk.detail ?? '', at: chk.at ?? new Date().toISOString(), accountId: chk.accountId ?? null };
   writeState({ fbCheck });
-  if (BAD_STATUSES.has(chk.status)) stickyError = `Tài khoản Facebook của bot ${sessionStatusText(chk.status)}: ${chk.detail}. Mở "Trình duyệt Facebook của bot" để đăng nhập / xác minh lại, hoặc đổi phiên dự phòng.`;
+  if (BAD_STATUSES.has(chk.status)) stickyError = `Tài khoản Facebook của bot ${sessionStatusText(chk.status)}: ${chk.detail}. Mở Chromium trong giao diện bot ("Mở Chromium" / "Đăng nhập lại từ đầu") để đăng nhập / xác minh lại, hoặc đổi phiên dự phòng.`;
   else if (chk.status === 'ok' && /^Tài khoản Facebook của bot|^Facebook đã đăng xuất|^Chưa đăng nhập Facebook/.test(stickyError)) stickyError = '';
   if (prev !== chk.status) {
     log(`Trạng thái tài khoản Facebook: ${sessionStatusText(prev ?? 'unknown')} -> ${sessionStatusText(chk.status)}${chk.detail ? ` (${chk.detail})` : ''}.`);
@@ -171,8 +172,17 @@ async function checkSessionNow(id = ACTIVE_ID) {
 }
 
 /** Tự kiểm tra định kỳ (khi rảnh, mỗi FB_CHECK_HOURS giờ). */
+/** Phiên vừa được lưu lại (cửa sổ đăng nhập / trình duyệt xem) sau lần kiểm tra gần nhất -> kiểm tra lại ngay. */
+const sessionChangedSinceCheck = () => {
+  const t = fileTime(MANUAL_LOGIN_MARK);
+  return !!t && (!fbCheck?.at || new Date(t).getTime() > new Date(fbCheck.at).getTime());
+};
 const fbCheckDue = () =>
-  config.fbCheckHours > 0 && hasSession() && !busy && !viewerOpen() && !fbChecking && Date.now() - new Date(fbCheck?.at ?? 0).getTime() >= config.fbCheckHours * 3600_000;
+  hasSession() &&
+  !busy &&
+  !viewerOpen() &&
+  !fbChecking &&
+  (sessionChangedSinceCheck() || (config.fbCheckHours > 0 && Date.now() - new Date(fbCheck?.at ?? 0).getTime() >= config.fbCheckHours * 3600_000));
 async function periodicFbCheck() {
   if (!(holdingLock = acquireLock())) return; // đang có lượt quét khác (tiến trình khác) -> để lần sau
   fbChecking = true;
@@ -244,7 +254,7 @@ async function execute({ mode, date, source, runId }) {
     runLog(`LỖI: ${message}`);
     if (e instanceof NotLoggedInError) {
       if (fbCheck?.status === 'ok' || !fbCheck) setFbCheck({ status: e.kind ?? 'logged_out', detail: message, at: new Date().toISOString() });
-      stickyError = `Tài khoản Facebook của bot ${sessionStatusText(e.kind ?? 'logged_out')} - lượt quét DỪNG, không ghi số liệu. Mở "Trình duyệt Facebook của bot" để đăng nhập / xác minh lại, hoặc đổi phiên dự phòng.`;
+      stickyError = `Tài khoản Facebook của bot ${sessionStatusText(e.kind ?? 'logged_out')} - lượt quét DỪNG, không ghi số liệu. Mở Chromium trong giao diện bot ("Mở Chromium" / "Đăng nhập lại từ đầu") để đăng nhập / xác minh lại, hoặc đổi phiên dự phòng.`;
     }
     if (runId) await api.finishRun(runId, { status: 'failed', message, pages: report.pages, logs: runLogs }).catch(() => {});
     result = { status: 'failed', message };
@@ -379,7 +389,7 @@ async function loop() {
     }
     // Chưa đăng nhập Facebook -> báo lên web, không tự quét theo lịch cho tới khi đăng nhập.
     const loggedIn = hasSession();
-    if (!loggedIn) stickyError = `Chưa đăng nhập Facebook trên máy chạy bot. Mở "Trình duyệt Facebook của bot" trong giao diện bot để đăng nhập (hoặc ${HOW_TO_LOGIN}).`;
+    if (!loggedIn) stickyError = `Chưa đăng nhập Facebook trên máy chạy bot. Mở Chromium (nút "Mở Chromium" / "Đăng nhập lại từ đầu" trong giao diện bot) để đăng nhập (hoặc ${HOW_TO_LOGIN}).`;
     else if (/^Chưa (đăng nhập Facebook|cấu hình)/.test(stickyError)) stickyError = '';
 
     if (pendingLocal) {
@@ -600,6 +610,8 @@ const routes = {
       savedAt: fileTime(SESSION_FILE),
       loginRunning: !!loginProc,
       canLoginHere: !IS_SERVICE,
+      // Bản Production: mở được Chromium (cửa sổ) trên màn hình RDP qua Task Scheduler.
+      canOpenWindow: !IS_SERVICE || process.platform === 'win32',
       howTo: HOW_TO_LOGIN,
       check: fbCheck,
       checking: fbChecking,
@@ -726,11 +738,28 @@ const routes = {
     return { ok: true, message: 'Bot đang tắt. Bật lại: Start Menu > AZ Bot KPI Fanpage > Bat bot.' };
   },
 
-  'POST /api/login': async () => {
-    if (IS_SERVICE)
-      throw new UiError(400, `Bot đang chạy nền bằng tài khoản hệ thống nên không mở được cửa sổ đăng nhập từ đây. Làm: ${HOW_TO_LOGIN}.`);
+  /**
+   * Mở CHROMIUM THẬT (cửa sổ) để đăng nhập / xác minh Facebook. body.mode: 'active' (phiên đang dùng) | 'fresh' (trình duyệt
+   * trống, đăng nhập lại từ đầu -> phiên đang dùng) | 'backup' (trống -> lưu phiên dự phòng) | 'session' (+ sessionId).
+   * Bản Production: mở trong phiên Windows của người đang đăng nhập (RDP) qua Task Scheduler.
+   */
+  'POST /api/login': async (b = {}) => {
+    if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét. Chờ lượt này xong rồi mở Chromium.');
+    if (viewerOpen()) await stopViewer({ reason: 'mở Chromium (cửa sổ)', log });
+    const opts = { mode: ['fresh', 'backup', 'session'].includes(b.mode) ? b.mode : 'active', sessionId: b.sessionId, label: b.label };
+    if (IS_SERVICE) {
+      if (process.platform !== 'win32') throw new UiError(400, `Chỉ hỗ trợ trên Windows. Làm: ${HOW_TO_LOGIN}.`);
+      try {
+        const r = await launchLoginInUserSession(opts);
+        log(`Mở Chromium (cửa sổ) đăng nhập Facebook trên màn hình của ${r.user} (${opts.mode}).`);
+        fbCheck = fbCheck ? { ...fbCheck, at: new Date(0).toISOString() } : fbCheck; // lưu xong bot tự kiểm tra lại
+        return { started: true, user: r.user };
+      } catch (e) {
+        throw new UiError(400, e.message);
+      }
+    }
     if (loginProc) throw new UiError(409, 'Cửa sổ đăng nhập đang mở');
-    loginProc = spawn(process.execPath, [path.join(ROOT, 'src', 'login.mjs')], { env: process.env, windowsHide: false });
+    loginProc = spawn(process.execPath, [path.join(ROOT, 'src', 'login.mjs'), ...loginArgs(opts).map((a) => a.replace(/^"|"$/g, ''))], { env: process.env, windowsHide: false });
     loginProc.stdout.on('data', (d) => log(`[đăng nhập] ${String(d).trim()}`));
     loginProc.on('close', () => {
       loginProc = null;

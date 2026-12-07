@@ -13,6 +13,9 @@ import { DATA_DIR, SESSION_FILE } from './paths.mjs';
 
 export const SESSIONS_DIR = path.join(DATA_DIR, 'fb-sessions');
 const INDEX_FILE = path.join(SESSIONS_DIR, 'index.json');
+/** Cửa sổ đăng nhập (login.mjs, tiến trình riêng) vừa lưu phiên -> agent thấy file này mới hơn lần kiểm tra thì kiểm tra lại ngay. */
+export const MANUAL_LOGIN_MARK = path.join(SESSIONS_DIR, 'manual-login.json');
+export const markManualLogin = () => writeJsonAtomic(MANUAL_LOGIN_MARK, { at: new Date().toISOString() });
 export const ACTIVE_ID = 'active';
 /** Trạng thái kiểm tra: ok = vào được Facebook; logged_out = bị đăng xuất; checkpoint = Facebook bắt xác minh / captcha / khoá. */
 export const BAD_STATUSES = new Set(['logged_out', 'checkpoint', 'missing']);

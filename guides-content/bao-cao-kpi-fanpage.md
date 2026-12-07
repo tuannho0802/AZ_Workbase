@@ -57,7 +57,7 @@ Cạnh trạng thái bot có dòng **Facebook: …**, lấy từ lần bot **m�
 - **Đăng nhập tốt**: bot quét bình thường.
 - **Bị đăng xuất** hoặc **bị Facebook bắt xác minh**: bot **dừng quét, không ghi gì** để giữ nguyên số liệu cũ. Trang hiện cảnh báo đỏ và người có quyền quản lý báo cáo nhận thông báo ngay. Khi tài khoản hoạt động lại cũng có thông báo.
 
-Cách xử lý: trên máy chạy bot, mở giao diện bot, bấm **Mở Facebook bằng phiên đang dùng** để xem Facebook đang hiện gì và đăng nhập / xác minh lại ngay trong giao diện (dùng được cả trên VPS). Có thể lưu thêm vài **phiên dự phòng** (tài khoản Facebook khác): phiên chính hỏng thì bot tự đổi sang phiên dự phòng còn tốt.
+Cách xử lý: trên máy chạy bot, mở giao diện bot, bấm **Mở Chromium - phiên đang dùng**: cửa sổ Chromium của bot hiện trên màn hình (với VPS là màn hình RDP), xem Facebook đang hiện gì và đăng nhập / xác minh lại. Facebook báo "Invalid request" hoặc kẹt ở bước xác minh thì dùng **Đăng nhập lại từ đầu** (bỏ cookie cũ). Có thể lưu thêm vài **phiên dự phòng** (tài khoản Facebook khác): phiên chính hỏng thì bot tự đổi sang phiên dự phòng còn tốt.
 
 ### Chặn ghi 0 và Bản sao lưu
 

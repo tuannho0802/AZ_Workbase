@@ -46,7 +46,7 @@ export const IS_LEGACY_WINDOWS =
 /** Cài bằng bộ cài (có file cấu hình riêng ở ProgramData) -> hướng dẫn trỏ tới shortcut Start Menu thay vì lệnh npm. */
 export const IS_INSTALLED = !!process.env.AZ_BOT_ENV_FILE;
 export const HOW_TO_LOGIN = IS_SERVICE
-  ? 'mở giao diện bot > "Mở Facebook bằng phiên đang dùng" / "Đăng nhập tài khoản mới" (chạy được cả bản VPS), hoặc Start Menu > AZ Bot KPI Fanpage > "Dang nhap Facebook" qua RDP'
+  ? 'đăng nhập VPS qua RDP, mở giao diện bot > "Mở Chromium - phiên đang dùng" (hoặc "Đăng nhập lại từ đầu"), cửa sổ Chromium hiện trên màn hình RDP; hoặc Start Menu > AZ Bot KPI Fanpage > "Dang nhap Facebook"'
   : IS_INSTALLED
     ? 'bấm "Đăng nhập Facebook" trong giao diện bot (hoặc Start Menu > AZ Bot KPI Fanpage > Dang nhap Facebook)'
     : 'bấm "Đăng nhập Facebook" trong giao diện bot, hoặc chạy npm run login';

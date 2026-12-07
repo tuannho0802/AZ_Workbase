@@ -124,7 +124,8 @@ describe('BotPanel', () => {
         renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
         expect(await screen.findByText(/Facebook: bị Facebook bắt xác minh/)).toBeInTheDocument();
         expect(screen.getByText(/Tài khoản Facebook của bot bị Facebook bắt xác minh .* bot DỪNG QUÉT/)).toBeInTheDocument();
-        expect(screen.getByText('Mở Facebook bằng phiên đang dùng')).toBeInTheDocument();
+        expect(screen.getByText('Mở Chromium - phiên đang dùng')).toBeInTheDocument();
+        expect(screen.getByText('Đăng nhập lại từ đầu')).toBeInTheDocument();
         expect(screen.getByText(/1 phiên dự phòng \(0 còn tốt\)/)).toBeInTheDocument();
     });
 
