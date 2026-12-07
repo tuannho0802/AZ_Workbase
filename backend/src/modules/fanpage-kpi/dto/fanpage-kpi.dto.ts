@@ -247,6 +247,8 @@ export class IngestFanpageKpiDto {
 // ===== Cầu nối web <-> bot (heartbeat, Quét ngay, lịch sử chạy) =====
 
 const SCAN_MODES = ['catchup', 'today', 'date', 'backfill'] as const;
+/** Lượt chạy bot tự tạo có thêm `range` (quét lại khoảng ngày, bấm ở giao diện bot) và `newpages` (kéo số liệu Page mới). */
+const RUN_MODES = [...SCAN_MODES, 'range', 'newpages'] as const;
 
 export class RequestBotScanDto {
   @ApiProperty({
@@ -354,6 +356,13 @@ export class BotHeartbeatDto {
   @IsOptional()
   @IsBoolean()
   claim?: boolean;
+  @ApiPropertyOptional({ example: 27, description: 'Số Page bot đang biết (bot v1.0.5+)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  pageCount?: number;
+
   @ApiPropertyOptional({ type: BotFacebookStatusDto, description: 'Trạng thái tài khoản Facebook của bot (v1.0.3+)' })
   @IsOptional()
   @ValidateNested()
@@ -366,9 +375,9 @@ export class BotStartRunDto {
   @IsIn(['schedule', 'manual'])
   source: 'schedule' | 'manual';
 
-  @ApiProperty({ enum: [...SCAN_MODES] })
-  @IsIn([...SCAN_MODES])
-  mode: 'catchup' | 'today' | 'date' | 'backfill';
+  @ApiProperty({ enum: [...RUN_MODES] })
+  @IsIn([...RUN_MODES])
+  mode: 'catchup' | 'today' | 'date' | 'backfill' | 'range' | 'newpages';
 
   @ApiPropertyOptional({ example: '2026-11-29' })
   @IsOptional()

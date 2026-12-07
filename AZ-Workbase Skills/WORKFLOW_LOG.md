@@ -8808,3 +8808,13 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 - `POST /api/login` nhận `mode` (active | fresh | backup | session); UI: "Mở Chromium - phiên đang dùng", "Đăng nhập lại từ đầu", "Thêm tài khoản
   dự phòng", "Mở Chromium" từng phiên; trình duyệt xem trong giao diện giữ làm cách phụ. Tác vụ gọi thẳng `node.exe src\login.mjs` kèm biến môi trường dữ liệu bot (không sửa file .cmd).
 - Nhận diện trang "Invalid request / could not validate your request" là checkpoint.
+
+## [2026-12-07 16:40] | Bot KPI Fanpage v1.0.5: quét theo ngày chọn ngay trên máy bot + đồng bộ Page với web, tự kéo số liệu Page mới | [Status: Success (bot node --test 42, BE jest fanpage-kpi, FE vitest; agent chạy thử với backend giả)]
+
+- Giao diện bot: khối "Quét theo ngày chọn" luôn hiện (Từ ngày / đến ngày, tối đa 31 ngày) -> `POST /api/scan` mode `date` hoặc `range`;
+  "Bù số liệu reel" ngày bắt đầu. `run.mjs`: `planDates` nhận `dates` (range / newpages), `runScan({ dates, pageIds })`, `dateRange`.
+- Đồng bộ Page: backend `botPagesSync()` (id Page + MAX(report_date) từng Page) gửi kèm kết quả heartbeat / wait (`withPages`, lỗi không làm hỏng
+  heartbeat); bot `page-sync.mjs` `planPageBackfill` -> Page chưa có số liệu / thiếu tới mốc `lastSentFinal` được kéo `NEW_PAGE_DAYS` (7) ngày gần nhất,
+  quét riêng các Page đó (mode `newpages`), sau lượt theo lịch; Page đã thử tới mốc (vd không có video) ghi `pageBackfillAttempted`, không thử lại tới mốc mới.
+  Backend cũ: hỏi `/pages` mỗi 30 phút, chỉ nhận Page id mới. Bot gửi `pageCount`; web hiện "Page: bot X/Y" (`pagesTotal`).
+- Backend: `BotRunMode` = BotScanMode + `range` | `newpages` (BotStartRunDto), FE nhãn lượt chạy tương ứng.

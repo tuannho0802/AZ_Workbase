@@ -60,7 +60,7 @@ export async function openVerifiedBrowser({ deps = DEFAULT_DEPS, log = console.l
  *  - date:    đúng 1 ngày KPI (chưa hết khung thì tính tới bây giờ, tạm tính)
  * Trả về { finals: [...], provisional: 'YYYY-MM-DD' | null }.
  */
-export function planDates({ mode = 'catchup', date } = {}, now = new Date(), state = readState()) {
+export function planDates({ mode = 'catchup', date, dates } = {}, now = new Date(), state = readState()) {
   const h = config.startHour;
   const current = kpiDateOf(now, h);
   if (mode === 'today') return { finals: [], provisional: current };
@@ -69,8 +69,23 @@ export function planDates({ mode = 'catchup', date } = {}, now = new Date(), sta
     if (date > current) throw new Error(`Ngày KPI ${date} chưa bắt đầu (khung bắt đầu ${h}:00 ngày đó).`);
     return date === current ? { finals: [], provisional: date } : { finals: [date], provisional: null };
   }
+  if (mode === 'range' || mode === 'newpages') {
+    // Danh sách ngày cụ thể (khoảng ngày chọn ở giao diện bot / các ngày kéo cho Page mới). Ngày đang diễn ra = tạm tính.
+    const list = [...new Set(dates ?? [])].sort();
+    if (!list.length) throw new Error('Chưa chọn ngày cần quét');
+    const bad = list.find((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d) || d > current);
+    if (bad) throw new Error(`Ngày KPI không hợp lệ hoặc chưa bắt đầu: ${bad}`);
+    return { finals: list.filter((d) => d < current), provisional: list.includes(current) ? current : null };
+  }
   const finals = finalDatesToSend(now, state.lastSentFinal, config.maxCatchup, h);
   return { finals, provisional: config.sendProvisional ? current : null };
+}
+
+/** Các ngày từ `from` tới `to` (gồm 2 đầu), tối đa `max` ngày (giữ các ngày GẦN `to` nhất). */
+export function dateRange(from, to, max = 31) {
+  const out = [];
+  for (let d = from; d <= to && out.length < 400; d = addDays(d, 1)) out.push(d);
+  return out.slice(-max);
 }
 
 /** Gợi ý lý do khi 1 Page ra 0 clip (dựa trên chẩn đoán của scanPage). */
@@ -95,6 +110,10 @@ export async function runScan({
   api,
   mode = 'catchup',
   date,
+  /** mode range / newpages: các ngày KPI cần quét. */
+  dates,
+  /** Chỉ quét các Page này (mode newpages: Page mới thêm / còn thiếu số liệu). */
+  pageIds,
   runId,
   dryRun = false,
   log = console.log,
@@ -108,7 +127,7 @@ export async function runScan({
   const deps = { ...DEFAULT_DEPS, ...depsIn };
   if (mode === 'backfill') return runBackfill({ api, date, runId, dryRun, log, onProgress, report, deps, onSession });
   const now = new Date();
-  const { finals, provisional } = planDates({ mode, date }, now);
+  const { finals, provisional } = planDates({ mode, date, dates }, now);
   const allDates = [...finals, ...(provisional ? [provisional] : [])];
   if (!allDates.length) {
     const msg = `Đã gửi đủ tới ngày ${readState().lastSentFinal}. Không có gì để quét.`;
@@ -117,10 +136,12 @@ export async function runScan({
   }
   log(`Ngày cần quét: ${[...finals, ...(provisional ? [provisional + ' (tạm tính)'] : [])].join(', ')}`);
 
-  const pages = await api.listPages();
-  log(`Lấy được ${pages.length} Page Facebook từ web.`);
+  const allPages = await api.listPages();
+  const only = Array.isArray(pageIds) && pageIds.length ? new Set(pageIds.map(Number)) : null;
+  const pages = only ? allPages.filter((p) => only.has(Number(p.id))) : allPages;
+  log(only ? `Lấy được ${allPages.length} Page Facebook từ web, quét ${pages.length} Page: ${pages.map((p) => p.name).join(', ')}.` : `Lấy được ${pages.length} Page Facebook từ web.`);
   if (!pages.length) {
-    const msg = 'Module Fanpage chưa có Page Facebook nào (chưa lưu trữ) để quét.';
+    const msg = only ? 'Các Page cần quét không còn trong danh sách Page trên web (đã lưu trữ / xoá).' : 'Module Fanpage chưa có Page Facebook nào (chưa lưu trữ) để quét.';
     log(msg);
     return { status: 'success', message: msg, dates: allDates, pagesOk: 0, pagesFailed: [] };
   }

@@ -28,6 +28,18 @@ import { applyKpiSync, KpiSyncResult, planPostMetrics, videoIdOf } from './fanpa
 import { clipTotals, isClipMissingEngagement, KpiClipRow, mergeKpiClips } from './fanpage-kpi-clips';
 import { backupRetentionDays, dailyToBackup, kpiDataChanged, parseBackupClips } from './fanpage-kpi-backups';
 
+/** Ngày MySQL (chuỗi 'YYYY-MM-DD' hoặc Date theo cấu hình driver) -> 'YYYY-MM-DD'. */
+function toYmd(v: string | Date | null | undefined): string | null {
+  if (!v) return null;
+  if (v instanceof Date) {
+    const y = v.getFullYear();
+    const m = String(v.getMonth() + 1).padStart(2, '0');
+    const d = String(v.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return String(v).slice(0, 10);
+}
+
 const EMPTY_SYNC: KpiSyncResult = { postsCreated: 0, postsUpdated: 0, postsSkipped: 0, followers: 'none' };
 import {
   addIngest,
@@ -163,6 +175,32 @@ export class FanpageKpiService {
         ),
       );
     return onlyActiveHealth(qb);
+  }
+
+  /** Id các Page bot cần quét (gửi kèm heartbeat để bot phát hiện Page mới). */
+  async botPageIds(): Promise<number[]> {
+    const rows = await this.facebookPagesQuery().select(['f.id']).orderBy('f.id', 'ASC').getMany();
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Đồng bộ Page với bot (kèm heartbeat): id các Page cần quét + NGÀY KPI GẦN NHẤT đã có số liệu của từng Page (null = chưa
+   * có ngày nào). Bot dùng để kéo số liệu những ngày gần nhất cho Page mới thêm / Page còn thiếu, cho đủ như các Page cũ.
+   */
+  async botPagesSync(): Promise<{ count: number; ids: number[]; lastDates: Record<string, string | null> }> {
+    const ids = await this.botPageIds();
+    const lastDates: Record<string, string | null> = Object.fromEntries(ids.map((id) => [String(id), null]));
+    if (ids.length) {
+      const rows = await this.dailyRepo
+        .createQueryBuilder('d')
+        .select('d.fanpage_id', 'fanpageId')
+        .addSelect('MAX(d.report_date)', 'lastDate')
+        .where('d.fanpage_id IN (:...ids)', { ids })
+        .groupBy('d.fanpage_id')
+        .getRawMany<{ fanpageId: number | string; lastDate: string | Date | null }>();
+      for (const r of rows) lastDates[String(r.fanpageId)] = toYmd(r.lastDate);
+    }
+    return { count: ids.length, ids, lastDates };
   }
 
   async listPagesForBot() {

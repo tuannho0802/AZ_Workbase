@@ -20,6 +20,11 @@ export const BOT_REQUEST_EXPIRE_MS = 24 * 60 * 60 * 1000;
 const MIN_ONLINE_MS = 3 * 60 * 1000;
 
 export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill';
+/**
+ * Chế độ của 1 lượt chạy: như BotScanMode + `range` (quét lại khoảng ngày - bấm ở giao diện bot, `date` = ngày đầu, `dates` =
+ * các ngày) + `newpages` (bot tự kéo số liệu những ngày gần nhất cho Page mới thêm). Hai chế độ sau chỉ bot tạo.
+ */
+export type BotRunMode = BotScanMode | 'range' | 'newpages';
 export type BotRunSource = 'web' | 'schedule' | 'manual';
 export type BotRunStatus = 'running' | 'success' | 'failed';
 
@@ -39,7 +44,7 @@ export interface BotScanRequest {
 export interface BotRun {
   id: string;
   source: BotRunSource;
-  mode: BotScanMode;
+  mode: BotRunMode;
   date?: string;
   requestedBy?: BotUserRef | null;
   startedAt: string;
@@ -88,6 +93,8 @@ export interface BotHeartbeat {
   pollSeconds?: number;
   nextScheduledAt?: string;
   facebook?: BotFacebookStatus;
+  /** Số Page bot đang biết (đồng bộ từ web qua heartbeat) - so với số Page trên web. */
+  pageCount?: number;
 }
 
 export interface BotState {
@@ -168,7 +175,7 @@ export function applyHeartbeat(
 /** Bot tự chạy (lịch 9:00 / chạy tay trên máy) -> ghi 1 lượt "running" để web thấy. */
 export function startRun(
   state: BotState,
-  input: { source: BotRunSource; mode: BotScanMode; date?: string },
+  input: { source: BotRunSource; mode: BotRunMode; date?: string },
   now: Date,
 ): string {
   const id = newId();

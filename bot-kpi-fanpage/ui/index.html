@@ -110,6 +110,7 @@
       <div>Bot</div><div id="s-bot">…</div>
       <div>Tự quét kế tiếp</div><div id="s-next">…</div>
       <div>Đã gửi đủ tới ngày</div><div id="s-sent">…</div>
+      <div>Page (đồng bộ web)</div><div id="s-pages">…</div>
       <div>Lần quét gần nhất</div><div id="s-last">…</div>
     </div>
     <div class="actions">
@@ -121,6 +122,16 @@
       </div>
       <input type="date" id="scan-date" style="width:auto;display:none" title="Ngày KPI cần quét (khung 9:00 ngày đó -> 9:00 hôm sau)">
       <button class="primary" id="btn-scan">Quét ngay</button>
+    </div>
+    <div style="margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px">
+      <b>Quét theo ngày chọn</b> <span class="small muted">- bot quét NGAY trên máy này, không cần đợi web. Mỗi ngày KPI = 9:00 ngày đó -> 9:00 hôm sau.</span>
+      <div class="actions" style="align-items:center">
+        <label class="small">Từ ngày <input type="date" id="range-from" style="width:auto"></label>
+        <label class="small">đến ngày <input type="date" id="range-to" style="width:auto"></label>
+        <button class="primary" id="btn-range">Quét ngày đã chọn</button>
+        <button id="btn-range-backfill" title="Mở lại từng reel của NGÀY BẮT ĐẦU để lấy đủ lượt xem / cảm xúc / bình luận / chia sẻ">Bù số liệu reel (ngày bắt đầu)</button>
+      </div>
+      <div class="small muted" id="range-hint">Chọn 1 ngày: để 2 ô giống nhau. Tối đa 31 ngày / lượt. Số liệu cũ được web sao lưu trước khi ghi đè.</div>
     </div>
     <div class="actions">
       <button id="btn-fb-check">Kiểm tra phiên Facebook ngay</button>
@@ -201,6 +212,15 @@
       <div style="align-self:end;padding-bottom:6px"><label class="small"><input type="checkbox" id="fb-auto-switch"> Phiên hỏng thì tự đổi sang phiên dự phòng còn tốt</label></div>
     </div>
     <div class="actions"><button id="btn-fb-save">Lưu cài đặt quét &amp; phiên</button></div>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+      <b>Page mới thêm trên web</b>
+      <div class="small muted">Mỗi lần liên lạc, web gửi danh sách Page + ngày gần nhất đã có số liệu của từng Page. Page mới thêm (hoặc còn thiếu ngày) được bot kéo số liệu các ngày gần nhất tới mốc "Đã gửi đủ tới ngày", để có số liệu chung khung ngày với các Page cũ.</div>
+      <div class="grid2" style="margin-top:6px">
+        <div style="align-self:end;padding-bottom:6px"><label class="small"><input type="checkbox" id="t-newpages"> Tự kéo số liệu cho Page mới khi bot rảnh</label></div>
+        <div><label class="field" for="newpage-days">Kéo tối đa bao nhiêu ngày gần nhất</label><input type="number" id="newpage-days" step="1" min="1" max="31"></div>
+      </div>
+      <div class="actions"><button id="btn-pages-save">Lưu</button><button id="btn-newpages">Kéo số liệu Page mới ngay</button></div>
+    </div>
 
     <div class="viewer hide" id="viewer">
       <div class="viewer-bar">
@@ -343,6 +363,13 @@ function render(s) {
   $('s-bot').innerHTML = s.busy ? `<span class="dot run"></span>${esc(s.progress || 'Đang quét')}` : s.pendingLocal ? '<span class="dot run"></span>Sắp quét…' : '<span class="dot ok"></span>Rảnh';
   $('s-next').textContent = s.config.scheduleEnabled ? (s.nextScheduledAt ? vn(s.nextScheduledAt) : (fb.loggedIn ? '—' : 'chờ đăng nhập Facebook')) : 'Tắt (chỉ quét khi bấm)';
   $('s-sent').textContent = s.lastSentFinal || '—';
+  const pg = s.pages || {};
+  $('s-pages').innerHTML = pg.count == null ? '<span class="muted">chưa đồng bộ</span>'
+    : `${pg.count} Page <span class="small muted">(đồng bộ ${esc(ago(pg.syncedAt))})</span>` +
+      (pg.plan ? `<div class="small" style="color:var(--warn)">Cần kéo số liệu ${pg.plan.pageIds.length} Page mới / còn thiếu: ngày ${esc(pg.plan.dates[0])} -> ${esc(pg.plan.dates[pg.plan.dates.length - 1])} ${s.config.newPageBackfill ? '(bot tự kéo khi rảnh)' : ''}</div>` : '');
+  $('btn-newpages').disabled = !pg.plan || s.busy || s.pendingLocal || !fb.loggedIn;
+  if (s.currentKpiDate) { $('range-from').max = s.currentKpiDate; $('range-to').max = s.currentKpiDate; }
+  $('btn-range').disabled = $('btn-range-backfill').disabled = s.busy || s.pendingLocal || !!s.missing.length || !fb.loggedIn;
   const r = s.lastResult;
   $('s-last').innerHTML = r ? `<span class="dot ${r.status === 'success' ? 'ok' : 'err'}"></span>${esc(vn(r.startedAt))} · ${esc(MODES[r.mode] || r.mode)} · ${esc(SRC[r.source] || r.source)}<div class="small muted">${esc(r.message || '')}</div>` : '—';
   $('btn-scan').disabled = s.busy || s.pendingLocal || !!s.missing.length || !fb.loggedIn;
@@ -460,6 +487,22 @@ $('t-autostart').onchange = (e) => busy(e.target, async () => {
   finally { refreshAutostart(); }
 });
 document.querySelectorAll('input[name=sm]').forEach((r) => (r.onchange = () => ($('scan-date').style.display = (r.value === 'date' || r.value === 'backfill') && r.checked ? '' : 'none')));
+$('btn-range').onclick = () => busy($('btn-range'), async () => {
+  const from = $('range-from').value, to = $('range-to').value || from;
+  if (!from) throw new Error('Chọn ngày');
+  const body = from === to ? { mode: 'date', date: from } : { mode: 'range', from, to };
+  await call('/api/scan', body); toast(from === to ? `Đã bắt đầu quét ngày ${from}` : `Đã bắt đầu quét ${from} -> ${to}`); refresh();
+});
+$('btn-range-backfill').onclick = () => busy($('btn-range-backfill'), async () => {
+  const d = $('range-from').value; if (!d) throw new Error('Chọn ngày');
+  await call('/api/scan', { mode: 'backfill', date: d }); toast(`Đã bắt đầu bù số liệu reel ngày ${d}`); refresh();
+});
+$('range-from').onchange = () => { if (!$('range-to').value || $('range-to').value < $('range-from').value) $('range-to').value = $('range-from').value; };
+$('btn-newpages').onclick = () => busy($('btn-newpages'), async () => { await call('/api/scan', { mode: 'newpages' }); toast('Đã bắt đầu kéo số liệu Page mới'); refresh(); });
+$('btn-pages-save').onclick = () => busy($('btn-pages-save'), async () => {
+  await call('/api/config', { newPageBackfill: $('t-newpages').checked, newPageDays: $('newpage-days').value === '' ? undefined : Number($('newpage-days').value) });
+  toast('Đã lưu cài đặt Page mới'); refresh();
+});
 $('btn-scan').onclick = () => busy($('btn-scan'), async () => {
   const mode = document.querySelector('input[name=sm]:checked').value;
   await call('/api/scan', { mode, date: $('scan-date').value }); toast('Đã bắt đầu quét'); refresh();
@@ -514,6 +557,7 @@ function renderSessions(s) {
   const fb = s.facebook, c = s.config;
   if (!fbFormLoaded) {
     fbFormLoaded = true;
+    $('t-newpages').checked = c.newPageBackfill !== false; $('newpage-days').value = c.newPageDays ?? 7;
     $('page-delay').value = c.pageDelaySeconds; $('fb-check-hours').value = c.fbCheckHours; $('fb-backup-max').value = c.fbBackupMax; $('fb-auto-switch').checked = c.autoSwitchSession;
     for (const [id, k] of [['page-delay', 'pageDelaySeconds'], ['fb-check-hours', 'fbCheckHours'], ['fb-backup-max', 'fbBackupMax']]) { $(id).min = s.limits[k][0]; $(id).max = s.limits[k][1]; }
     $('page-delay-hint').textContent = `Từ ${lim(s, 'pageDelaySeconds')} giây. Mặc định 30: quét dồn dập dễ bị Facebook nghi là bot.`;
@@ -620,7 +664,7 @@ $('v-save-active').onclick = () => { if (confirm('Dùng tài khoản đang đăn
 $('v-save-backup').onclick = () => saveViewer('backup', $('v-save-backup'));
 
 // Ngày cần quét: mặc định hôm qua, không chọn được ngày tương lai.
-(() => { const d = new Date(Date.now() + 7 * 3600_000); const today = d.toISOString().slice(0, 10); const y = new Date(d.getTime() - 86400_000).toISOString().slice(0, 10); $('scan-date').max = today; if (!$('scan-date').value) $('scan-date').value = y; })();
+(() => { const d = new Date(Date.now() + 7 * 3600_000); const today = d.toISOString().slice(0, 10); const y = new Date(d.getTime() - 86400_000).toISOString().slice(0, 10); $('scan-date').max = today; if (!$('scan-date').value) $('scan-date').value = y; if (!$('range-from').value) { $('range-from').value = y; $('range-to').value = y; } })();
 
 refresh().then(refreshAutostart); refreshLog();
 setInterval(refresh, 3000); setInterval(refreshLog, 6000);

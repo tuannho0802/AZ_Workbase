@@ -145,6 +145,8 @@ export interface KpiBackupList {
 // ===== Bot quét Facebook (agent chạy trên máy văn phòng, gọi ra backend bằng heartbeat) =====
 /** backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI. */
 export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill';
+/** Lượt chạy: thêm `range` (quét lại khoảng ngày bấm ở giao diện bot) + `newpages` (bot tự kéo số liệu Page mới) - bot v1.0.5+. */
+export type BotRunMode = BotScanMode | 'range' | 'newpages';
 export interface BotUserRef { id: number; name: string }
 export interface BotScanRequest {
   id: string;
@@ -156,7 +158,7 @@ export interface BotScanRequest {
 export interface BotRun {
   id: string;
   source: 'web' | 'schedule' | 'manual';
-  mode: BotScanMode;
+  mode: BotRunMode;
   date?: string;
   requestedBy?: BotUserRef | null;
   startedAt: string;
@@ -181,10 +183,14 @@ export interface FanpageKpiBotStatus {
     nextScheduledAt?: string;
     /** Trạng thái tài khoản Facebook của bot (bot v1.0.3+), từ lần kiểm tra thật gần nhất. */
     facebook?: BotFacebookStatus;
+    /** Số Page bot đang biết (đồng bộ từ web qua heartbeat, bot v1.0.5+). */
+    pageCount?: number;
   } | null;
   request: BotScanRequest | null;
   runs: BotRun[];
   serverTime: string;
+  /** Số Page Facebook bot cần quét trên web. */
+  pagesTotal?: number;
 }
 
 /** Lần bot quét gần nhất của 1 Page (trang Fanpage, chỉ người có fanpage_kpi.view). */

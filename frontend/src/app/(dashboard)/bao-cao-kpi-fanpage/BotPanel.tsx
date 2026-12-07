@@ -166,6 +166,14 @@ export default function BotPanel({
               {hb.host ? `máy ${hb.host}` : ''}{hb.version ? ` · v${hb.version}` : ''} · liên lạc {ago(hb.at, now)}
             </Text>
           )}
+          {hb?.pageCount != null && bot?.pagesTotal != null && (
+            <Tooltip title="Số Page bot đang biết / số Page Facebook cần quét trên web. Bot đồng bộ mỗi lần liên lạc; Page mới thêm được bot tự kéo số liệu các ngày gần nhất.">
+              <Badge
+                status={hb.pageCount === bot.pagesTotal ? 'success' : 'warning'}
+                text={<Text style={{ fontSize: 12, fontWeight: 'normal' }}>Page: bot {hb.pageCount}/{bot.pagesTotal}</Text>}
+              />
+            </Tooltip>
+          )}
           {fb && (
             <Tooltip title={`${fb.checkedAt ? `Kiểm tra thật lúc ${vn(fb.checkedAt)}` : 'Chưa kiểm tra'}${fb.account ? ` · tài khoản ${fb.account}` : ''} · ${fb.backups ?? 0} phiên dự phòng (${fb.healthyBackups ?? 0} còn tốt)`}>
               <Badge

@@ -135,3 +135,9 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 - Sao lưu trước mỗi lần ghi đè, giữ `FANPAGE_KPI_BACKUP_DAYS` ngày (mặc định 7). API: `GET /fanpage-kpi/backups?date=` (view), `POST /fanpage-kpi/backups/:id/restore` (manage). Cron `cleanup-runs` dọn bản quá hạn.
 - Heartbeat có thêm `facebook` (trạng thái tài khoản Facebook từ lần kiểm tra thật). Trạng thái chuyển sang hỏng / tốt lại -> thông báo `fanpage_kpi.bot_account` cho người có quyền `fanpage_kpi.manage`. Bot v1.0.3 vẫn chạy được với backend cũ (tự bỏ field này).
 - Trên VPS sau khi cập nhật bot: đăng nhập VPS qua RDP, mở giao diện bot > **Mở Chromium - phiên đang dùng** (hoặc **Đăng nhập lại từ đầu**), đăng nhập / xác minh lại nếu cần, rồi thêm 1-2 **phiên dự phòng**.
+
+## 8. Bot v1.0.5: quét theo ngày chọn trên máy bot, đồng bộ Page
+
+- Heartbeat / wait trả thêm `pages: { count, ids, lastDates }` (ngày KPI gần nhất có số liệu từng Page); bot gửi `pageCount`. `GET /fanpage-kpi/bot` có `pagesTotal`.
+- Lượt chạy có thêm chế độ `range` (quét lại khoảng ngày bấm ở giao diện bot) và `newpages` (bot tự kéo số liệu Page mới). Không cần migration.
+- Bot v1.0.5 chạy được với backend cũ (bỏ `pageCount`, tự hỏi `/pages` mỗi 30 phút).

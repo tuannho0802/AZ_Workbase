@@ -128,7 +128,18 @@ export class FanpageKpiBotController {
     @Body() dto: BotHeartbeatDto,
   ) {
     this.assertSecret(secret);
-    return this.control.heartbeat(dto);
+    return this.withPages(this.control.heartbeat(dto));
+  }
+
+  /**
+   * Kèm danh sách id Page cần quét vào kết quả heartbeat / wait -> bot đồng bộ số Page với web mỗi lần liên lạc, thấy Page
+   * MỚI thì tự kéo số liệu những ngày gần nhất cho Page đó. Lỗi đọc danh sách KHÔNG làm hỏng heartbeat.
+   */
+  private async withPages<T extends object>(
+    p: Promise<T>,
+  ): Promise<T & { pages?: { count: number; ids: number[]; lastDates: Record<string, string | null> } }> {
+    const [r, pages] = await Promise.all([p, this.service.botPagesSync().catch(() => null)]);
+    return pages ? { ...r, pages } : r;
   }
 
   @Post('wait')
@@ -143,7 +154,7 @@ export class FanpageKpiBotController {
   ) {
     this.assertSecret(secret);
     const { waitSeconds, ...hb } = dto;
-    return this.control.waitForJob(hb, waitSeconds);
+    return this.withPages(this.control.waitForJob(hb, waitSeconds));
   }
 
   @Post('runs')

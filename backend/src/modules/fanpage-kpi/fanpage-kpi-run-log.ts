@@ -9,7 +9,7 @@
 import type {
   BotRun,
   BotRunSource,
-  BotScanMode,
+  BotRunMode,
 } from './fanpage-kpi-bot-state';
 import { BOT_RUN_STALE_MS } from './fanpage-kpi-bot-state';
 import type { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
@@ -104,7 +104,7 @@ export function rowToRun(row: FanpageKpiBotRun, now = new Date()): BotRun {
   const run: BotRun = {
     id: row.id,
     source: row.source as BotRunSource,
-    mode: row.mode as BotScanMode,
+    mode: row.mode as BotRunMode,
     ...(row.reportDate ? { date: row.reportDate } : {}),
     requestedBy:
       row.requestedById != null

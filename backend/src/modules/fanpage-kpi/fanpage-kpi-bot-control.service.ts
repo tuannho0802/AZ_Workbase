@@ -37,6 +37,7 @@ import {
   BotRequestConflictError,
   BotRun,
   BotRunSource,
+  BotRunMode,
   BotScanMode,
   BotState,
   BotUserRef,
@@ -228,7 +229,7 @@ export class FanpageKpiBotControlService {
 
   async startRun(input: {
     source: BotRunSource;
-    mode: BotScanMode;
+    mode: BotRunMode;
     date?: string;
   }) {
     const { id, run } = await this.mutate((s, now) => {

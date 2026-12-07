@@ -1,4 +1,4 @@
-import type { BotRun, BotScanMode } from '@/lib/api/fanpage-kpi.api';
+import type { BotRun, BotRunMode } from '@/lib/api/fanpage-kpi.api';
 
 /** Định dạng dùng chung cho trang Báo cáo KPI Fanpage (giờ VN = UTC+7, không có giờ mùa hè). */
 export const fmtNum = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('vi-VN'));
@@ -27,7 +27,7 @@ export const sourceLabel: Record<BotRun['source'], string> = {
  * Nhãn LOẠI lượt quét kèm NGÀY THẬT đã quét (không chỉ tên chế độ) - tránh nhầm như
  * "Ngày đã chốt còn thiếu" mà không biết là ngày nào.
  */
-export function botRunTypeLabel(r: { mode: BotScanMode; date?: string; dates?: string[] }): string {
+export function botRunTypeLabel(r: { mode: BotRunMode; date?: string; dates?: string[] }): string {
   const days = r.dates?.length ? r.dates.map((d) => dmy(d)).join(', ') : '';
   if (r.mode === 'today') {
     const d = r.date ?? r.dates?.[0];
@@ -35,6 +35,8 @@ export function botRunTypeLabel(r: { mode: BotScanMode; date?: string; dates?: s
   }
   if (r.mode === 'date') return `Quét lại ngày ${r.date ? dmy(r.date) : days}`;
   if (r.mode === 'backfill') return `Quét bù số liệu reel ngày ${r.date ? dmy(r.date) : days}`;
+  if (r.mode === 'range') return `Quét lại ${r.dates?.length ?? ''} ngày: ${days || (r.date ? dmy(r.date) : '')}`.replace('  ', ' ');
+  if (r.mode === 'newpages') return `Kéo số liệu Page mới${days ? `: ${days}` : ''}`;
   return days ? `Quét bù ngày đã chốt: ${days}` : 'Quét bù ngày đã chốt (không còn ngày thiếu)';
 }
 

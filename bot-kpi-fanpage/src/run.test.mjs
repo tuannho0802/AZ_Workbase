@@ -7,7 +7,7 @@ import { test } from 'node:test';
 // Dữ liệu (state.json) ra thư mục tạm - phải đặt TRƯỚC khi nạp module bot.
 process.env.AZ_BOT_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-run-'));
 process.env.AZ_BOT_ENV_FILE = path.join(process.env.AZ_BOT_DATA, 'bot.env');
-const { runScan, zeroClipHint } = await import('./run.mjs');
+const { planDates, runScan, zeroClipHint } = await import('./run.mjs');
 const { kpiWindow } = await import('./kpi-time.mjs');
 const { readState } = await import('./common.mjs');
 const { describeDiag } = await import('./facebook.mjs');
@@ -199,4 +199,30 @@ test('v1.0.3: cả 2 tab trống nhưng phiên vẫn tốt -> bỏ qua Page (kh�
   assert.equal(r.pages[0].skipped, true);
   assert.match(r.message, /bỏ qua \(không thấy video, giữ số cũ\): A/);
   assert.deepEqual(delays, [30_000]);
+});
+
+test('v1.0.5: quét khoảng ngày chọn ở giao diện bot; chỉ quét các Page được chọn (Page mới)', async () => {
+  const sent = [];
+  const scannedUrls = [];
+  const at = (d) => new Date(kpiWindow(d).start.getTime() + 3600_000).toISOString();
+  const scanPage = async (_p, url) => {
+    scannedUrls.push(url);
+    return { clips: [{ externalId: '1', publishedAt: at('2026-12-02'), views: 1, likes: 0, comments: 0 }, { externalId: '2', publishedAt: at('2026-12-03'), views: 2, likes: 0, comments: 0 }], followers: 3, diag: diag() };
+  };
+  const api = {
+    listPages: async () => twoPages,
+    ingest: async (payload) => {
+      sent.push(`${payload.pages[0].fanpageId}:${payload.date}:${payload.pages[0].clips.length}`);
+      return { isFinal: true, pages: [{ fanpageId: payload.pages[0].fanpageId, clips: payload.pages[0].clips.length }] };
+    },
+  };
+  const r = await runScan({ api, mode: 'newpages', dates: ['2026-12-03', '2026-12-02'], pageIds: [2], log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(scannedUrls, ['https://www.facebook.com/b']);
+  assert.deepEqual(sent, ['2:2026-12-02:1', '2:2026-12-03:1']);
+  assert.deepEqual(r.dates, ['2026-12-02', '2026-12-03']);
+  const before = readState().lastSentFinal;
+  await runScan({ api, mode: 'range', dates: ['2026-12-02', '2026-12-03'], log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.equal(readState().lastSentFinal, before); // khoảng ngày lẻ không dời mốc catchup
+  assert.throws(() => planDates({ mode: 'range', dates: ['2099-01-01'] }), /chưa bắt đầu/);
+  assert.throws(() => planDates({ mode: 'range', dates: [] }), /Chưa chọn ngày/);
 });

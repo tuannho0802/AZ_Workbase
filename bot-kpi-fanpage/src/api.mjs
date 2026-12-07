@@ -152,20 +152,22 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
     }
   };
 
-  // Backend bản cũ chưa nhận trạng thái tài khoản Facebook (`facebook`) trong heartbeat -> nhớ lại, gửi bản không có field đó.
-  let noFacebookField = false;
+  // Backend bản cũ chưa nhận các field mới trong heartbeat (`facebook` v1.0.3, `pageCount` v1.0.5) -> nhớ lại, bỏ field đó.
+  const HB_OPTIONAL = ['facebook', 'pageCount'];
+  const unsupported = new Set();
   const hbBody = (hb) => {
-    if (!noFacebookField || !hb?.facebook) return hb;
-    const { facebook, ...rest } = hb;
-    return rest;
+    if (!hb || !unsupported.size) return hb;
+    return Object.fromEntries(Object.entries(hb).filter(([k]) => !unsupported.has(k)));
   };
   const withFbCompat = async (fn, hb) => {
-    try {
-      return await fn(hbBody(hb));
-    } catch (e) {
-      if (noFacebookField || !hb?.facebook || !isUnknownField(e, ['facebook'])) throw e;
-      noFacebookField = true;
-      return fn(hbBody(hb));
+    for (let i = 0; ; i++) {
+      try {
+        return await fn(hbBody(hb));
+      } catch (e) {
+        const bad = HB_OPTIONAL.filter((k) => hb?.[k] !== undefined && !unsupported.has(k) && isUnknownField(e, [k]));
+        if (!bad.length || i > HB_OPTIONAL.length) throw e;
+        bad.forEach((k) => unsupported.add(k));
+      }
     }
   };
 

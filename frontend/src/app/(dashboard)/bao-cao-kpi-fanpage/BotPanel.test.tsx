@@ -67,6 +67,8 @@ describe('kpi-format', () => {
         expect(botRunTypeLabel({ mode: 'date', date: '2026-11-30' })).toBe('Quét lại ngày 30/11');
         expect(botRunTypeLabel({ mode: 'today', dates: ['2026-12-01'] })).toBe('Tạm tính ngày 01/12 (tới lúc quét)');
         expect(botRunTypeLabel({ mode: 'backfill', date: '2026-12-01' })).toBe('Quét bù số liệu reel ngày 01/12');
+        expect(botRunTypeLabel({ mode: 'range', date: '2026-12-01', dates: ['2026-12-01', '2026-12-02'] })).toBe('Quét lại 2 ngày: 01/12, 02/12');
+        expect(botRunTypeLabel({ mode: 'newpages', dates: ['2026-12-05', '2026-12-06'] })).toBe('Kéo số liệu Page mới: 05/12, 06/12');
         expect(dmy('2026-12-01', true)).toBe('01/12/2026');
         expect(vnClock('2026-12-01T02:32:05.000Z', true)).toBe('09:32 01/12');
     });
@@ -141,5 +143,12 @@ describe('BotPanel', () => {
         const ok = await screen.findAllByRole('button', { name: 'Khôi phục' });
         fireEvent.click(ok[ok.length - 1]);
         await vi.waitFor(() => expect(fanpageKpiApi.restoreBackup).toHaveBeenCalledWith(5));
+    });
+
+    it('đồng bộ Page: hiện "Page: bot X/Y" (bot v1.0.5 gửi số Page đang biết)', async () => {
+        const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
+        vi.mocked(fanpageKpiApi.getBotStatus).mockResolvedValueOnce({ ...status, pagesTotal: 27, heartbeat: { ...status.heartbeat, pageCount: 26 } } as never);
+        renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
+        expect(await screen.findByText('Page: bot 26/27')).toBeInTheDocument();
     });
 });

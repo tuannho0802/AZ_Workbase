@@ -59,6 +59,10 @@ Cạnh trạng thái bot có dòng **Facebook: …**, lấy từ lần bot **m�
 
 Cách xử lý: trên máy chạy bot, mở giao diện bot, bấm **Mở Chromium - phiên đang dùng**: cửa sổ Chromium của bot hiện trên màn hình (với VPS là màn hình RDP), xem Facebook đang hiện gì và đăng nhập / xác minh lại. Facebook báo "Invalid request" hoặc kẹt ở bước xác minh thì dùng **Đăng nhập lại từ đầu** (bỏ cookie cũ). Có thể lưu thêm vài **phiên dự phòng** (tài khoản Facebook khác): phiên chính hỏng thì bot tự đổi sang phiên dự phòng còn tốt.
 
+### Page mới thêm
+
+Bot đồng bộ danh sách Page với web mỗi lần liên lạc (thẻ bot hiện **Page: bot X/Y**: số Page bot đang biết / số Page cần quét trên web). Khi bạn thêm Page Facebook mới ở trang Fanpage, hoặc một Page còn thiếu ngày, bot tự kéo số liệu **7 ngày gần nhất** (chỉnh được trên máy bot) cho riêng Page đó, nên Page mới có số liệu cùng khung ngày với các Page cũ mà không cần bấm gì.
+
 ### Chặn ghi 0 và Bản sao lưu
 
 - Nếu bot gửi **0 clip** cho một ngày đang có clip (thường do bot không đọc được Facebook), hệ thống **giữ nguyên số liệu cũ**. Trong **Chi tiết** lượt quét, Page đó có nhãn "Giữ nguyên".

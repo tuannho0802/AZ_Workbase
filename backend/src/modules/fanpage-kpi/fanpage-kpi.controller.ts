@@ -120,8 +120,10 @@ export class FanpageKpiController {
     summary:
       'Trạng thái bot quét Facebook: Online/Offline, đang quét hay rảnh, yêu cầu đang chờ, lịch sử chạy gần nhất.',
   })
-  botStatus() {
-    return this.botControl.getStatus();
+  async botStatus() {
+    // Kèm số Page trên web -> so với số Page bot đang biết (`heartbeat.pageCount`) để thấy bot đã đồng bộ chưa.
+    const [st, ids] = await Promise.all([this.botControl.getStatus(), this.service.botPageIds().catch(() => null)]);
+    return ids ? { ...st, pagesTotal: ids.length } : st;
   }
 
   @RequirePermission('fanpage_kpi.view')
