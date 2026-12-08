@@ -354,7 +354,7 @@ export class FanpagesService {
     // ───────────── Người phụ trách ─────────────
 
     /** Danh sách nhân viên có thể GIAO Page (theo scope fanpages.edit); scope hẹp -> chỉ chính mình. */
-    async ownerOptions(user: FanpageCaller): Promise<OwnerOption[]> {
+    async ownerOptions(user: FanpageCaller, onlyWithPages = false): Promise<OwnerOption[]> {
         const editScope = await this.access.scopeOf(user, 'fanpages.edit');
         const select = ['id', 'name', 'employeeCode', 'departmentId'] as Array<keyof User>;
         let users: User[];
@@ -369,6 +369,17 @@ export class FanpagesService {
             });
         } else {
             users = await this.userRepo.find({ where: { id: user.id }, select });
+        }
+        if (onlyWithPages && users.length) {
+            // Bộ lọc: bỏ người chưa phụ trách Page nào (bảng nối fanpage_owners + cột ownerId chính để tương thích ngược).
+            const ids = users.map((u) => u.id);
+            const rows: Array<{ id: number }> = await this.repo.query(
+                `SELECT user_id AS id FROM fanpage_owners WHERE user_id IN (?)
+                 UNION SELECT owner_id AS id FROM fanpages WHERE owner_id IN (?)`,
+                [ids, ids],
+            );
+            const has = new Set(rows.map((r) => Number(r.id)));
+            users = users.filter((u) => has.has(u.id));
         }
         return users.map((u) => ({
             id: u.id,

@@ -167,7 +167,7 @@ function FanpagePageContent() {
     const { teams } = useFanpageTeams(canView);
     // Bộ lọc "Người phụ trách" chỉ có ý nghĩa khi xem được Page của người khác (scope view rộng).
     const showOwnerFilter = viewScope === 'all' || viewScope === 'department';
-    const { owners } = useFanpageOwnerOptions(canView && showOwnerFilter);
+    const { owners } = useFanpageOwnerOptions(canView && showOwnerFilter, true);
     const deleteMut = useDeleteFanpage();
     const archiveMut = useArchiveFanpage();
     const queryClient = useQueryClient();

@@ -44,7 +44,7 @@ export const fanpageKeys = {
     customers: (id: number | null, params?: unknown) => [...KEY, 'customers', id, params ?? null] as const,
     history: (id: number | null) => [...KEY, 'history', id] as const,
     activity: (id: number | null, source: string) => [...KEY, 'activity', id, source] as const,
-    ownerOptions: () => [...KEY, 'owner-options'] as const,
+    ownerOptions: (onlyWithPages = false) => [...KEY, 'owner-options', onlyWithPages] as const,
     snapshots: (id: number | null) => [...KEY, 'snapshots', id] as const,
     targets: (id: number | null) => [...KEY, 'targets', id] as const,
     heatmap: (id: number | null, weeks: number) => [...KEY, 'heatmap', id, weeks] as const,
@@ -188,10 +188,11 @@ export const useFanpageHealthStatuses = (activeOnly = false, enabled = true) => 
     return { statuses: data ?? EMPTY_HEALTH, isLoading };
 };
 
-export const useFanpageOwnerOptions = (enabled = true) => {
+/** `onlyWithPages`: dùng cho bộ lọc - chỉ người đang phụ trách ≥1 Page. Form giao Page để mặc định (đủ danh sách). */
+export const useFanpageOwnerOptions = (enabled = true, onlyWithPages = false) => {
     const { data } = useQuery({
-        queryKey: fanpageKeys.ownerOptions(),
-        queryFn: fanpagesApi.ownerOptions,
+        queryKey: fanpageKeys.ownerOptions(onlyWithPages),
+        queryFn: () => fanpagesApi.ownerOptions(onlyWithPages),
         enabled,
         staleTime: 5 * 60 * 1000,
     });

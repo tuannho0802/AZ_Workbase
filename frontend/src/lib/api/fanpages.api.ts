@@ -694,8 +694,8 @@ export const fanpagesApi = {
 
     unarchive: async (id: number): Promise<Fanpage> => (await axiosInstance.patch<Fanpage>(`/fanpages/${id}/unarchive`)).data,
 
-    ownerOptions: async (): Promise<FanpageUserBrief[]> =>
-        (await axiosInstance.get<FanpageUserBrief[]>('/fanpages/owner-options')).data,
+    ownerOptions: async (onlyWithPages = false): Promise<FanpageUserBrief[]> =>
+        (await axiosInstance.get<FanpageUserBrief[]>('/fanpages/owner-options', { params: onlyWithPages ? { onlyWithPages: true } : undefined })).data,
 
     create: async (data: CreateFanpagePayload): Promise<Fanpage> => (await axiosInstance.post<Fanpage>('/fanpages', data)).data,
 

@@ -70,8 +70,9 @@ export class FanpagesController {
   @Get('owner-options')
   @RequirePermission('fanpages.view')
   @ApiOperation({ summary: 'Nhân viên có thể được giao Page (theo scope fanpages.edit)' })
-  ownerOptions(@GetUser() user: FanpageCaller) {
-    return this.service.ownerOptions(user);
+  ownerOptions(@GetUser() user: FanpageCaller, @Query('onlyWithPages') onlyWithPages?: string) {
+    // `onlyWithPages=true` (bộ lọc Người phụ trách): chỉ trả người đang phụ trách ít nhất 1 Page; form giao Page vẫn lấy đủ danh sách.
+    return this.service.ownerOptions(user, onlyWithPages === 'true');
   }
 
   @Get('export')
