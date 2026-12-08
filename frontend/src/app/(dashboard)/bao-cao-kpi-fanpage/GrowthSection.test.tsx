@@ -27,7 +27,7 @@ const detail = {
         logs: [{ at: '2026-12-01T02:32:05.000Z', msg: 'Lấy được 1 Page Facebook từ web.' }],
     },
 };
-vi.mock('@/lib/api/fanpage-kpi.api', () => ({ fanpageKpiApi: { getTrend: vi.fn(async () => trend), getBotRunDetail: vi.fn(async () => detail) } }));
+vi.mock('@/lib/api/fanpage-kpi.api', () => ({ fanpageKpiApi: { getTrend: vi.fn(async () => trend), getBotRunDetail: vi.fn(async () => detail), getPageLinks: vi.fn(async () => ({ pages: [] })) } }));
 
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 

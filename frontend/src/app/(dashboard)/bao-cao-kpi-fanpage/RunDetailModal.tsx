@@ -6,6 +6,7 @@ import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { fanpageKpiApi, type BotRun, type RunBotPage, type RunIngestPage, type RunPageSnapshot } from '@/lib/api/fanpage-kpi.api';
 import { botRunTypeLabel, dmy, fmtNum, sourceLabel, vnClock } from './kpi-format';
+import { KpiPageLink } from './KpiPageLink';
 
 const { Text } = Typography;
 
@@ -32,7 +33,7 @@ function Change({ before, after, field }: { before: RunPageSnapshot | null; afte
 }
 
 const botPageColumns: ColumnsType<RunBotPage> = [
-  { title: 'Page', dataIndex: 'name', width: 180 },
+  { title: 'Page', dataIndex: 'name', width: 180, render: (name: string, p) => <KpiPageLink id={Number(p.fanpageId)} name={name} /> },
   {
     title: 'Kết quả',
     width: 220,
@@ -82,7 +83,7 @@ const botPageColumns: ColumnsType<RunBotPage> = [
 ];
 
 const ingestColumns: ColumnsType<RunIngestPage> = [
-  { title: 'Page', dataIndex: 'pageName', width: 170 },
+  { title: 'Page', dataIndex: 'pageName', width: 170, render: (name: string, p) => <KpiPageLink id={Number(p.fanpageId)} name={name} /> },
   {
     title: 'Số clip',
     width: 170,

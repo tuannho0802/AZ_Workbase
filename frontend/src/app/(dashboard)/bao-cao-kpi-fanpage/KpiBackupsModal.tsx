@@ -7,6 +7,7 @@ import { Tag } from '@/components/common/ThemedTag';
 import { fanpageKpiApi, type KpiBackup, type KpiBackupTotals } from '@/lib/api/fanpage-kpi.api';
 import { getApiErrorMessage, hasGlobalErrorToast } from '@/lib/utils/error-message.util';
 import { dmy, fmtNum, vnClock } from './kpi-format';
+import { KpiPageLink } from './KpiPageLink';
 
 const { Text } = Typography;
 
@@ -50,7 +51,7 @@ export default function KpiBackupsModal({ open, date, canManage, onClose }: { op
   });
 
   const columns: ColumnsType<KpiBackup> = [
-    { title: 'Page', dataIndex: 'pageName', width: 170 },
+    { title: 'Page', dataIndex: 'pageName', width: 170, render: (name: string, b) => <KpiPageLink id={b.fanpageId} name={name} /> },
     {
       title: 'Sao lưu lúc',
       width: 170,

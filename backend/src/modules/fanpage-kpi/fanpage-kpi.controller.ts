@@ -149,6 +149,13 @@ export class FanpageKpiController {
   }
 
   @RequirePermission('fanpage_kpi.view')
+  @Get('pages/links')
+  @ApiOperation({ summary: 'Tên + link Facebook của mọi Page (kể cả đã lưu trữ) - để tên Page ở Báo cáo KPI bấm mở đúng Page.' })
+  pageLinks() {
+    return this.service.pageLinks();
+  }
+
+  @RequirePermission('fanpage_kpi.view')
   @Get('pages/last-scans')
   @ApiOperation({ summary: 'Lần bot quét gần nhất của từng Page (trang Fanpage hiện cột "Bot quét").' })
   lastScans() {

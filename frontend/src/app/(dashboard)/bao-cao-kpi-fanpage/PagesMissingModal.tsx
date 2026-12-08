@@ -6,6 +6,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { Tag } from '@/components/common/ThemedTag';
 import type { KpiPagesMissing } from '@/lib/api/fanpage-kpi.api';
 import { dmy, vnClock } from './kpi-format';
+import { KpiPageLink } from './KpiPageLink';
 
 const { Text } = Typography;
 
@@ -89,7 +90,7 @@ export default function PagesMissingModal({ open, onClose, data }: { open: boole
   const count = (f: Filter) => rows.filter((r) => match(r, f)).length;
   const shown = rows.filter((r) => match(r, filter));
   const columns: ColumnsType<Row> = [
-    { title: 'Page', dataIndex: 'name', width: 200 },
+    { title: 'Page', dataIndex: 'name', width: 200, render: (name: string, r) => <KpiPageLink id={r.id} name={name} /> },
     {
       title: 'Loại',
       width: 150,

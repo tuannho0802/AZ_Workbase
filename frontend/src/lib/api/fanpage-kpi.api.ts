@@ -394,6 +394,11 @@ export const fanpageKpiApi = {
       return rethrowWithParsedBlobError(error);
     }
   },
+  /** Tên + link Facebook của mọi Page (để tên Page bấm mở đúng Page). */
+  getPageLinks: async (): Promise<{ pages: { id: number; name: string; url: string }[] }> => {
+    const response = await axiosInstance.get<{ pages: { id: number; name: string; url: string }[] }>('/fanpage-kpi/pages/links');
+    return response.data;
+  },
   getPagesMissing: async (): Promise<KpiPagesMissing> => {
     const response = await axiosInstance.get<KpiPagesMissing>('/fanpage-kpi/pages/missing-data');
     return response.data;

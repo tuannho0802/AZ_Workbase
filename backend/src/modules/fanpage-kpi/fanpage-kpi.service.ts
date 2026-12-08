@@ -999,6 +999,12 @@ export class FanpageKpiService {
    * Lần bot quét gần nhất của từng Page (cho trang Fanpage: cột "Bot quét", chi tiết Page). Chỉ người có `fanpage_kpi.view`.
    * Lấy dòng `fanpage_kpi_daily` có `scanned_at` mới nhất mỗi Page.
    */
+  /** Tên + link Facebook của mọi Page (kể cả đã lưu trữ - lịch sử quét / sao lưu cũ vẫn mở được). */
+  async pageLinks() {
+    const pages = await this.fanpageRepo.find({ select: ['id', 'name', 'url'], order: { id: 'ASC' } });
+    return { pages: pages.map((p) => ({ id: p.id, name: p.name, url: p.url })) };
+  }
+
   async lastScans() {
     const rows = await this.dailyRepo
       .createQueryBuilder('d')

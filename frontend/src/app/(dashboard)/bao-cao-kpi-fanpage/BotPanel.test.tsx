@@ -48,6 +48,7 @@ vi.mock('@/lib/api/fanpage-kpi.api', () => ({
             ],
         })),
         getPagesMissing: vi.fn(async () => ({ reference: '2026-12-06', total: 27, missing: [] })),
+        getPageLinks: vi.fn(async () => ({ pages: [{ id: 1, name: 'A', url: 'https://www.facebook.com/a-page' }] })),
         restoreBackup: vi.fn(async () => ({ restored: true, fanpageId: 7, date: '2026-12-01', clipCount: 4, totalViews: 76900 })),
     },
 }));
@@ -212,7 +213,8 @@ describe('BotPanel', () => {
         } as never);
         renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
         expect(await screen.findByText(/1 Page thiếu ngày đã chốt, 1 Page kẹt/)).toBeInTheDocument();
-        expect(screen.getByText('Kẹt: A (thiếu 2 ngày)')).toBeInTheDocument();
+        // Tên Page bấm mở đúng Page trên Facebook (tab mới).
+        expect(await screen.findByRole('link', { name: 'A' })).toHaveAttribute('href', 'https://www.facebook.com/a-page');
         expect(screen.getByText('B (thiếu 1 ngày)')).toBeInTheDocument();
         expect(screen.queryByText(/Mới 3 ngày/)).toBeNull();
         expect(screen.queryByText(/Bảng Tin/)).toBeNull();
@@ -235,7 +237,7 @@ describe('BotPanel', () => {
         } as never);
         renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
         expect(await screen.findByText(/ẩn cảnh báo trong lúc bot đang quét/)).toBeInTheDocument();
-        expect(screen.queryByText('B (thiếu 1 ngày)')).toBeNull();
+        expect(screen.queryByText(/thiếu 1 ngày/)).toBeNull();
     });
 
     it('backend cũ (chưa phân loại) -> coi như thiếu thật + nút "Kéo số liệu Page mới" (yêu cầu newpages)', async () => {
@@ -250,7 +252,7 @@ describe('BotPanel', () => {
         });
         vi.mocked(fanpageKpiApi.requestBotScan).mockResolvedValue({ request: { id: 'x', mode: 'newpages', requestedAt: '', requestedBy: null } } as never);
         renderPanel({ canManage: true, selectedDate: '2026-12-06', currentKpiDate: '2026-12-07' });
-        expect(await screen.findByText('Royal Luxury (thiếu 2 ngày)')).toBeInTheDocument();
+        expect(await screen.findByText(/thiếu 2 ngày/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /Kéo số liệu Page mới/ }));
         const ok = await screen.findAllByRole('button', { name: 'Kéo số liệu' });
         fireEvent.click(ok[ok.length - 1]);

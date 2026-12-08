@@ -13,6 +13,7 @@ import RunDetailModal from './RunDetailModal';
 import KpiBackupsModal from './KpiBackupsModal';
 import AlertRecipientsModal from './AlertRecipientsModal';
 import PagesMissingModal from './PagesMissingModal';
+import { KpiPageLink } from './KpiPageLink';
 
 const { Text } = Typography;
 
@@ -354,7 +355,7 @@ export default function BotPanel({
                 <Tooltip key={p.id} title={p.status === 'stuck' ? `Bot báo lỗi: ${p.reason ?? ''}` : 'Bot tự bù khi rảnh, lần lượt từng Page.'}>
                   <Tag color={p.status === 'stuck' ? 'error' : 'warning'} style={{ marginInlineEnd: 0 }}>
                     {p.status === 'stuck' ? 'Kẹt: ' : ''}
-                    {p.name} (thiếu {p.missingDays} ngày)
+                    <KpiPageLink id={p.id} name={p.name} /> (thiếu {p.missingDays} ngày)
                   </Tag>
                 </Tooltip>
               ))}
