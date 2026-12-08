@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from 'antd';
 import BotPanel from './BotPanel';
-import { botRunTypeLabel, dmy, vnClock } from './kpi-format';
+import { botRunTypeLabel, dmy, reportStatusText, vnClock } from './kpi-format';
 
 const status = {
     online: true,
@@ -70,6 +70,10 @@ describe('kpi-format', () => {
         expect(botRunTypeLabel({ mode: 'backfill', date: '2026-12-01' })).toBe('Quét bù số liệu reel ngày 01/12');
         expect(botRunTypeLabel({ mode: 'range', date: '2026-12-01', dates: ['2026-12-01', '2026-12-02'] })).toBe('Quét lại 2 ngày: 01/12, 02/12');
         expect(botRunTypeLabel({ mode: 'newpages', dates: ['2026-12-05', '2026-12-06'] })).toBe('Kéo số liệu Page mới: 05/12, 06/12');
+        expect(reportStatusText(null)).toBe('—');
+        expect(reportStatusText({ isFinal: false, summary: { pages: 10, scannedPages: 0 } })).toBe('Chưa tính');
+        expect(reportStatusText({ isFinal: false, summary: { pages: 10, scannedPages: 10 } })).toBe('Tạm tính');
+        expect(reportStatusText({ isFinal: true, summary: { pages: 11, scannedPages: 10 } })).toBe('Đã chốt (10/11 Page)');
         expect(dmy('2026-12-01', true)).toBe('01/12/2026');
         expect(vnClock('2026-12-01T02:32:05.000Z', true)).toBe('09:32 01/12');
     });
@@ -148,9 +152,14 @@ describe('BotPanel', () => {
 
     it('đồng bộ Page: hiện "Page: bot X/Y" (bot v1.0.5 gửi số Page đang biết)', async () => {
         const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
-        vi.mocked(fanpageKpiApi.getBotStatus).mockResolvedValueOnce({ ...status, pagesTotal: 27, heartbeat: { ...status.heartbeat, pageCount: 26 } } as never);
+        vi.mocked(fanpageKpiApi.getBotStatus).mockResolvedValueOnce({
+            ...status,
+            pagesTotal: 27,
+            heartbeat: { ...status.heartbeat, pageCount: 26, schedule: { enabled: true, morning: '09:00', evening: '18:00' } },
+        } as never);
         renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
         expect(await screen.findByText('Page: bot 26/27')).toBeInTheDocument();
+        expect(screen.getByText('Lịch: sáng 09:00 · tối 18:00')).toBeInTheDocument();
     });
 
     it('Workbase phát hiện Page chưa có số liệu như các Page khác -> cảnh báo + nút "Kéo số liệu Page mới" (yêu cầu newpages)', async () => {
@@ -158,16 +167,18 @@ describe('BotPanel', () => {
         const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
         vi.mocked(fanpageKpiApi.getPagesMissing).mockResolvedValueOnce({
             reference: '2026-12-06',
+            anchor: '2026-11-20',
+            days: 17,
             total: 27,
             missing: [
-                { id: 30, name: 'Tiệm Vàng Thanh Mai', lastDate: null },
-                { id: 31, name: 'Royal Luxury', lastDate: '2026-12-04' },
+                { id: 30, name: 'Tiệm Vàng Thanh Mai', lastDate: null, haveDays: 0, missingDays: 17, firstMissing: '2026-11-20' },
+                { id: 31, name: 'Royal Luxury', lastDate: null, haveDays: 15, missingDays: 2, firstMissing: '2026-12-05' },
             ],
         });
         vi.mocked(fanpageKpiApi.requestBotScan).mockResolvedValue({ request: { id: 'x', mode: 'newpages', requestedAt: '', requestedBy: null } } as never);
         renderPanel({ canManage: true, selectedDate: '2026-12-06', currentKpiDate: '2026-12-07' });
-        expect(await screen.findByText('2/27 Page chưa có số liệu tới ngày 06/12 như các Page khác')).toBeInTheDocument();
-        expect(screen.getByText(/Tiệm Vàng Thanh Mai \(chưa có ngày nào\), Royal Luxury \(tới 04\/12\)/)).toBeInTheDocument();
+        expect(await screen.findByText('2/27 Page còn thiếu ngày đã chốt (khung 20/11 → 06/12)')).toBeInTheDocument();
+        expect(screen.getByText(/Tiệm Vàng Thanh Mai \(Page mới - chưa có ngày nào\), Royal Luxury \(thiếu 2 ngày\)/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /Kéo số liệu Page mới/ }));
         const ok = await screen.findAllByRole('button', { name: 'Kéo số liệu' });
         fireEvent.click(ok[ok.length - 1]);

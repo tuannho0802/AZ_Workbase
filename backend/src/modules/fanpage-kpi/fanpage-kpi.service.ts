@@ -40,6 +40,15 @@ function toYmd(v: string | Date | null | undefined): string | null {
   return String(v).slice(0, 10);
 }
 
+export interface CoveragePage {
+  id: number;
+  name: string;
+  /** Số ngày đã chốt có số liệu trong khung. */
+  haveDays: number;
+  /** Ngày đã chốt còn THIẾU số liệu (cũ -> mới). */
+  missingDates: string[];
+}
+
 const EMPTY_SYNC: KpiSyncResult = { postsCreated: 0, postsUpdated: 0, postsSkipped: 0, followers: 'none' };
 import {
   addIngest,
@@ -209,24 +218,75 @@ export class FanpageKpiService {
   }
 
   /**
-   * Page chưa có số liệu khớp với các Page khác (Workbase phát hiện, hiện ở thẻ bot): mốc chung = ngày KPI ĐÃ CHỐT mới nhất
-   * mà có Page đã có số liệu; Page chưa có ngày nào hoặc có ngày gần nhất < mốc = còn thiếu.
+   * ĐỘ PHỦ số liệu ĐÃ CHỐT của từng Page trong khung [anchor, end] (bot v1.0.6 + cảnh báo trên web):
+   *  - anchor = `from` hoặc ngày đã chốt CŨ NHẤT trong Workbase (mọi Page đang quét) - mốc để Page mới / Page lỡ quét được kéo
+   *    bù cho khớp với các Page cũ; end = `to` hoặc ngày đã chốt MỚI NHẤT. Khung dài quá `maxDays` -> giữ `maxDays` ngày gần `end`.
+   *  - Trả các Page còn THIẾU ngày (không có số liệu đã chốt) + danh sách ngày thiếu (cũ -> mới).
    */
-  async pagesMissingData() {
+  async coverage(opts: { from?: string; to?: string; maxDays?: number } = {}) {
+    const maxDays = Math.min(Math.max(Math.floor(opts.maxDays ?? 60), 1), 366);
     const pages = await this.facebookPagesQuery().select(['f.id', 'f.name']).orderBy('f.id', 'ASC').getMany();
-    const lastDates = await this.lastDatesOf(pages.map((p) => p.id));
-    const ref = await this.dailyRepo
+    const ids = pages.map((p) => p.id);
+    const empty = { anchor: null as string | null, end: null as string | null, days: 0, total: pages.length, pages: [] as CoveragePage[] };
+    if (!ids.length) return empty;
+    let anchor = opts.from ?? null;
+    let end = opts.to ?? null;
+    if (!anchor || !end) {
+      const agg = await this.dailyRepo
+        .createQueryBuilder('d')
+        .select('MIN(d.report_date)', 'first')
+        .addSelect('MAX(d.report_date)', 'last')
+        .where('d.is_final = 1')
+        .andWhere('d.fanpage_id IN (:...ids)', { ids })
+        .getRawOne<{ first: string | Date | null; last: string | Date | null }>();
+      anchor = anchor ?? toYmd(agg?.first ?? null);
+      end = end ?? toYmd(agg?.last ?? null);
+    }
+    if (!anchor || !end || anchor > end) return { ...empty, anchor, end };
+    const all: string[] = [];
+    for (let d = anchor; d <= end && all.length < 1000; d = addDaysStr(d, 1)) all.push(d);
+    const window = all.slice(-maxDays);
+    const [from, to] = [window[0], window[window.length - 1]];
+    const rows = await this.dailyRepo
       .createQueryBuilder('d')
-      .select('MAX(d.report_date)', 'd')
+      .select('d.fanpage_id', 'fanpageId')
+      .addSelect('d.report_date', 'date')
       .where('d.is_final = 1')
-      .getRawOne<{ d: string | Date | null }>();
-    const reference = toYmd(ref?.d ?? null);
-    const missing = reference
-      ? pages
-          .map((p) => ({ id: p.id, name: p.name, lastDate: lastDates[String(p.id)] ?? null }))
-          .filter((p) => !p.lastDate || p.lastDate < reference)
-      : [];
-    return { reference, total: pages.length, missing };
+      .andWhere('d.fanpage_id IN (:...ids)', { ids })
+      .andWhere('d.report_date BETWEEN :from AND :to', { from, to })
+      .getRawMany<{ fanpageId: number | string; date: string | Date }>();
+    const have = new Map<number, Set<string>>();
+    for (const r of rows) {
+      const id = Number(r.fanpageId);
+      if (!have.has(id)) have.set(id, new Set());
+      have.get(id)!.add(toYmd(r.date)!);
+    }
+    const out: CoveragePage[] = [];
+    for (const p of pages) {
+      const got = have.get(p.id) ?? new Set<string>();
+      const missingDates = window.filter((d) => !got.has(d));
+      if (missingDates.length) out.push({ id: p.id, name: p.name, haveDays: got.size, missingDates });
+    }
+    return { anchor: from, end: to, days: window.length, total: pages.length, pages: out };
+  }
+
+  /** Page còn thiếu ngày đã chốt so với khung chung (mốc = ngày cũ nhất trong Workbase, tối đa 60 ngày) - cảnh báo trên web. */
+  async pagesMissingData() {
+    const cov = await this.coverage({ maxDays: 60 });
+    return {
+      reference: cov.end,
+      anchor: cov.anchor,
+      days: cov.days,
+      total: cov.total,
+      missing: cov.pages.map((p) => ({
+        id: p.id,
+        name: p.name,
+        lastDate: null as string | null,
+        haveDays: p.haveDays,
+        missingDays: p.missingDates.length,
+        firstMissing: p.missingDates[0] ?? null,
+      })),
+    };
   }
 
   async listPagesForBot() {

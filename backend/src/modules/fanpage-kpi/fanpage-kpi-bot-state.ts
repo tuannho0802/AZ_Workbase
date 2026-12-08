@@ -96,6 +96,8 @@ export interface BotHeartbeat {
   facebook?: BotFacebookStatus;
   /** Số Page bot đang biết (đồng bộ từ web qua heartbeat) - so với số Page trên web. */
   pageCount?: number;
+  /** Lịch quét chính của bot (v1.0.6): sáng = chốt ngày hôm qua, tối = tạm tính hôm nay ('HH:MM', thiếu = tắt). */
+  schedule?: { enabled: boolean; morning?: string; evening?: string };
 }
 
 export interface BotState {

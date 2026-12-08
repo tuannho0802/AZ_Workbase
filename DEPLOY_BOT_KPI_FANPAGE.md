@@ -142,3 +142,9 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 - Lượt chạy có thêm chế độ `range` (quét lại khoảng ngày bấm ở giao diện bot) và `newpages` (bot tự kéo số liệu Page mới). Không cần migration.
 - Bot v1.0.5 chạy được với backend cũ (bỏ `pageCount`, tự hỏi `/pages` mỗi 30 phút).
 - `GET /fanpage-kpi-bot/pages` kèm `lastDate` từng Page (bot dùng khi heartbeat không kèm danh sách). Web: `GET /fanpage-kpi/pages/missing-data` (view) liệt kê Page thiếu số liệu so với ngày đã chốt mới nhất; "Quét ngay" nhận chế độ `newpages` (bot v1.0.5+).
+
+## 9. Bot v1.0.6: lịch sáng / tối, bù từng Page theo độ phủ
+
+- Backend: `GET /fanpage-kpi-bot/coverage?from&to&days` (Page còn thiếu ngày đã chốt trong khung [ngày chốt cũ nhất | from, ngày chốt mới nhất | to], tối đa `days`); `GET /fanpage-kpi/pages/missing-data` dùng cùng khung (60 ngày); heartbeat nhận `schedule`. Không cần migration.
+- Bot: `SCHEDULE_MORNING` (09:00) / `SCHEDULE_EVENING` (18:00), `BACKFILL_MAX_DAYS` (60). Bot v1.0.6 chạy được với backend cũ (bỏ `schedule`, không có /coverage thì dùng ngày gần nhất từng Page).
+- Web: ngày chưa có lượt quét nào hiện "Chưa tính".

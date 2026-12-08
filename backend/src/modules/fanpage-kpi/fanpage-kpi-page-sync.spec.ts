@@ -31,7 +31,7 @@ describe('Đồng bộ Page với bot qua heartbeat (bot v1.0.5)', () => {
     await expect(svc.botPagesSync()).resolves.toEqual({ count: 3, ids: [1, 2, 9], lastDates: { 1: '2026-12-06', 2: '2026-12-05', 9: null } });
   });
 
-  it('Workbase phát hiện Page thiếu số liệu: mốc = ngày đã chốt mới nhất; Page chưa có ngày nào / ngày gần nhất < mốc', async () => {
+  it('độ phủ: mốc = ngày đã chốt cũ nhất trong Workbase -> ngày mới nhất; Page mới / Page lỡ quét được liệt kê ngày thiếu', async () => {
     const pageQb: any = {};
     for (const k of ['select', 'orderBy']) pageQb[k] = jest.fn(() => pageQb);
     pageQb.getMany = jest.fn().mockResolvedValue([
@@ -40,25 +40,31 @@ describe('Đồng bộ Page với bot qua heartbeat (bot v1.0.5)', () => {
       { id: 9, name: 'Page mới' },
     ]);
     const dQb: any = {};
-    for (const k of ['select', 'addSelect', 'where', 'groupBy']) dQb[k] = jest.fn(() => dQb);
+    for (const k of ['select', 'addSelect', 'where', 'andWhere', 'groupBy']) dQb[k] = jest.fn(() => dQb);
+    dQb.getRawOne = jest.fn().mockResolvedValue({ first: '2026-12-01', last: '2026-12-04' });
+    const full = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
     dQb.getRawMany = jest.fn().mockResolvedValue([
-      { fanpageId: 1, lastDate: '2026-12-06' },
-      { fanpageId: 2, lastDate: '2026-12-04' },
+      ...full.map((date) => ({ fanpageId: 1, date })),
+      ...['2026-12-01', '2026-12-04'].map((date) => ({ fanpageId: '2', date: new Date(`${date}T00:00:00`) })),
     ]);
-    dQb.getRawOne = jest.fn().mockResolvedValue({ d: '2026-12-06' });
     const svc = new FanpageKpiService({} as never, { createQueryBuilder: jest.fn(() => dQb) } as never, {} as never, {} as never, {} as never);
     jest.spyOn(svc as any, 'facebookPagesQuery').mockReturnValue(pageQb);
-    await expect(svc.pagesMissingData()).resolves.toEqual({
-      reference: '2026-12-06',
+    await expect(svc.coverage()).resolves.toEqual({
+      anchor: '2026-12-01',
+      end: '2026-12-04',
+      days: 4,
       total: 3,
-      missing: [
-        { id: 2, name: 'B', lastDate: '2026-12-04' },
-        { id: 9, name: 'Page mới', lastDate: null },
+      pages: [
+        { id: 2, name: 'B', haveDays: 2, missingDates: ['2026-12-02', '2026-12-03'] },
+        { id: 9, name: 'Page mới', haveDays: 0, missingDates: full },
       ],
     });
-    // /pages cho bot cũng kèm ngày gần nhất từng Page (dùng khi heartbeat không kèm danh sách)
-    pageQb.getMany.mockResolvedValueOnce([{ id: 9, name: 'Page mới', url: 'https://fb.com/x' }]);
-    dQb.getRawMany.mockResolvedValueOnce([]);
-    await expect(svc.listPagesForBot()).resolves.toEqual({ pages: [{ id: 9, name: 'Page mới', url: 'https://fb.com/x', lastDate: null }] });
+    // khung dài quá maxDays -> giữ các ngày gần mốc cuối
+    expect((await svc.coverage({ maxDays: 2 })).anchor).toBe('2026-12-03');
+    // khoảng ngày người dùng chọn
+    expect((await svc.coverage({ from: '2026-12-02', to: '2026-12-02' })).pages.map((p) => p.id)).toEqual([2, 9]);
+    const web = await svc.pagesMissingData();
+    expect(web).toMatchObject({ reference: '2026-12-04', anchor: '2026-12-01', total: 3 });
+    expect(web.missing[1]).toMatchObject({ name: 'Page mới', missingDays: 4, firstMissing: '2026-12-01' });
   });
 });

@@ -78,6 +78,11 @@ export function planDates({ mode = 'catchup', date, dates } = {}, now = new Date
     return { finals: list.filter((d) => d < current), provisional: list.includes(current) ? current : null };
   }
   const finals = finalDatesToSend(now, state.lastSentFinal, config.maxCatchup, h);
+  if (mode === 'morning') {
+    // Lượt SÁNG (v1.0.6): luôn chốt lại ngày KPI hôm qua (kể cả đã gửi) + các ngày đã chốt còn thiếu; không gửi tạm tính.
+    const yesterday = addDays(current, -1);
+    return { finals: [...new Set([...finals, yesterday])].sort(), provisional: null };
+  }
   return { finals, provisional: config.sendProvisional ? current : null };
 }
 
@@ -156,7 +161,8 @@ export async function runScan({
   const sent = new Set();
   const delayMs = Math.max(0, config.pageDelaySeconds) * 1000;
   // Quét lại ngày cũ: danh sách Reels mới nhất ở đầu -> cuộn sâu hơn theo số ngày lùi lại (tối đa ~40 lượt).
-  const scrollRounds = 3 + Math.min(Math.max(allDates.length, daysBack(allDates[0], now, h) + 1), 17);
+  // Bù Page mới (newpages) có thể lùi tới vài chục ngày -> cho cuộn sâu hơn (tối đa ~80 lượt cuộn ở chế độ nhanh).
+  const scrollRounds = 3 + Math.min(Math.max(allDates.length, daysBack(allDates[0], now, h) + 1), mode === 'newpages' ? 37 : 17);
   /** Ngày nào server xác nhận "đã chốt" ở MỌI lần gửi (để dời mốc lastSentFinal của chế độ catchup). */
   const finalByDate = Object.fromEntries(allDates.map((d) => [d, true]));
   let postsCreated = 0;
@@ -284,8 +290,8 @@ export async function runScan({
     if (browser) await browser.close();
   }
 
-  // Chỉ chế độ catchup mới dời mốc "đã gửi tới ngày" (quét lại 1 ngày lẻ không làm mất ngày ở giữa); Page lỗi -> chưa dời.
-  if (mode === 'catchup' && !dryRun && !failed.length) {
+  // Chỉ chế độ catchup / lượt sáng mới dời mốc "đã gửi tới ngày" (quét lại 1 ngày lẻ không làm mất ngày ở giữa); Page lỗi -> chưa dời.
+  if ((mode === 'catchup' || mode === 'morning') && !dryRun && !failed.length) {
     const lastFinal = [...allDates].reverse().find((d) => sent.has(d) && finalByDate[d]);
     if (lastFinal) writeState({ lastSentFinal: lastFinal, lastRunAt: new Date().toISOString() });
   }

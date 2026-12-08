@@ -153,7 +153,7 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
   };
 
   // Backend bản cũ chưa nhận các field mới trong heartbeat (`facebook` v1.0.3, `pageCount` v1.0.5) -> nhớ lại, bỏ field đó.
-  const HB_OPTIONAL = ['facebook', 'pageCount'];
+  const HB_OPTIONAL = ['facebook', 'pageCount', 'schedule'];
   const unsupported = new Set();
   const hbBody = (hb) => {
     if (!hb || !unsupported.size) return hb;
@@ -175,6 +175,11 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
     base,
     ping: () => call('/fanpage-kpi-bot/ping'),
     listPages: () => call('/fanpage-kpi-bot/pages').then((b) => b.pages),
+    /** Độ phủ số liệu đã chốt (v1.0.6): Page còn thiếu ngày trong [from | mốc cũ nhất, to | ngày chốt mới nhất]. 404 = backend cũ. */
+    coverage: ({ from, to, days } = {}) => {
+      const q = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}), ...(days ? { days: String(days) } : {}) });
+      return call(`/fanpage-kpi-bot/coverage${q.toString() ? `?${q}` : ''}`);
+    },
     ingest: async (payload) => {
       try {
         return await postCompat('/fanpage-kpi-bot/ingest', payload, ['runId']);

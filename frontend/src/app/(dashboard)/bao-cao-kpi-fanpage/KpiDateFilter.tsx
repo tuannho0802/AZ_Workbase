@@ -34,7 +34,8 @@ export default function KpiDateFilter({
   const prev = stepKpiDate(current, -1, bounds);
   const next = stepKpiDate(current, 1, bounds);
   const yesterday = addDaysKpi(bounds.max, -1);
-  const status = current === info.currentKpiDate ? 'current' : byDate.has(current) ? (byDate.get(current) ? 'final' : 'provisional') : 'none';
+  // Ngày chưa có lượt quét nào (kể cả ngày đang diễn ra trước lượt tối) -> "Chưa tính", không gọi là "Tạm tính".
+  const status = byDate.has(current) ? (byDate.get(current) ? 'final' : 'provisional') : current === info.currentKpiDate ? 'current' : 'none';
 
   return (
     <Space wrap size={8}>
@@ -97,8 +98,8 @@ export default function KpiDateFilter({
       </Button>
       {status === 'final' && <Tag color="success">Đã chốt</Tag>}
       {status === 'provisional' && <Tag color="warning">Tạm tính</Tag>}
-      {status === 'current' && <Tag color="processing">Đang diễn ra</Tag>}
-      {status === 'none' && <Tag>Chưa có dữ liệu</Tag>}
+      {status === 'current' && <Tag color="processing">Đang diễn ra · chưa tính</Tag>}
+      {status === 'none' && <Tag>Chưa tính</Tag>}
     </Space>
   );
 }

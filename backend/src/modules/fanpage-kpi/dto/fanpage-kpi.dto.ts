@@ -311,6 +311,22 @@ export class BotFacebookStatusDto {
   healthyBackups?: number;
 }
 
+export class BotScheduleDto {
+  @ApiProperty()
+  @IsBoolean()
+  enabled: boolean;
+
+  @ApiPropertyOptional({ example: '09:00', description: 'Quét sáng: chốt ngày KPI hôm qua' })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Giờ HH:MM' })
+  morning?: string;
+
+  @ApiPropertyOptional({ example: '18:00', description: 'Quét tối: tạm tính ngày KPI hiện tại' })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Giờ HH:MM' })
+  evening?: string;
+}
+
 export class BotHeartbeatDto {
   @ApiProperty({
     enum: ['idle', 'running', 'stopped'],
@@ -356,6 +372,12 @@ export class BotHeartbeatDto {
   @IsOptional()
   @IsBoolean()
   claim?: boolean;
+  @ApiPropertyOptional({ type: BotScheduleDto, description: 'Lịch quét sáng / tối của bot (v1.0.6+)' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BotScheduleDto)
+  schedule?: BotScheduleDto;
+
   @ApiPropertyOptional({ example: 27, description: 'Số Page bot đang biết (bot v1.0.5+)' })
   @IsOptional()
   @IsInt()

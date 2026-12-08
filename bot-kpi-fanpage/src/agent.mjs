@@ -42,6 +42,8 @@ import { HOW_TO_LOGIN, IS_INSTALLED, IS_LEGACY_WINDOWS, IS_SERVICE, MODE, ROOT, 
 import { checkForUpdate, cleanupUpdateTask, compareVersions, downloadUpdate, launchInstaller } from './updater.mjs';
 import { dateRange, planDates, runScan, sessionStatusText } from './run.mjs';
 import { planPageBackfill } from './page-sync.mjs';
+import { buildQueue, describeDates, mergeQueue, nextItem } from './coverage-queue.mjs';
+import { dueSlot, fmtHHMM, nextSlotAt, parseHHMM, vnClock } from './schedule.mjs';
 import { startUiServer, UiError } from './ui-server.mjs';
 
 const RETRY_AFTER_FAIL_MS = 60 * 60 * 1000;
@@ -50,7 +52,6 @@ let api = makeApi();
 
 let progress = '';
 let stickyError = '';
-let lastScheduleFailAt = 0;
 let lastLoggedError = '';
 let holdingLock = false;
 let busy = false;
@@ -74,8 +75,15 @@ let fbCheck = readState().fbCheck ?? null;
 // ĐỒNG BỘ PAGE với web (v1.0.5): danh sách Page + ngày gần nhất có số liệu (từ heartbeat), kế hoạch kéo số liệu Page mới.
 let pageSync = readState().pageSync ?? null; // { ids, count, at, source }
 let pagePlan = null; // kết quả planPageBackfill gần nhất
-let lastPageBackfillFailAt = 0;
 const PAGE_LIST_FALLBACK_MS = 30 * 60 * 1000;
+// HÀNG ĐỢI BÙ TỪNG PAGE (v1.0.6): Page mới thêm / còn thiếu ngày đã chốt -> quét lần lượt từng Page đúng các ngày nó thiếu.
+let fillQueue = readState().fillQueue ?? [];
+let coverageAt = 0;
+let pagesChanged = true; // vừa chạy / danh sách Page đổi -> hỏi độ phủ ngay
+const COVERAGE_REFRESH_MS = 30 * 60 * 1000;
+// LỊCH 2 LƯỢT (v1.0.6): ngày lịch VN đã chạy xong từng lượt + lúc lỗi gần nhất (thử lại sau 60 phút).
+const slotFailAt = {};
+const schedCfg = () => ({ enabled: config.scheduleEnabled, morning: config.scheduleMorning, evening: config.scheduleEvening });
 let fbChecking = false;
 
 // Ngủ có thể bị đánh thức (lưu cấu hình / bấm Quét ngay ở giao diện thì chạy ngay, không chờ hết chu kỳ).
@@ -102,15 +110,16 @@ const signalWait = () => Math.min(config.signalWaitSeconds, signalCap ?? Infinit
 const reportedPoll = () => (useSignal() ? signalWait() + 10 : pollSeconds());
 const updateDue = () => config.autoUpdate && Date.now() - lastUpdateCheckMs >= config.updateCheckHours * 3600_000;
 const msUntilUpdateCheck = () => (config.autoUpdate ? Math.max(0, lastUpdateCheckMs + config.updateCheckHours * 3600_000 - Date.now()) : Infinity);
-const nextStart = (now = new Date()) => kpiWindow(addDays(kpiDateOf(now, config.startHour), 1), config.startHour).start;
-const msUntilNextStart = (now = new Date()) => nextStart(now).getTime() - now.getTime();
 
-/** Mốc lịch kế tiếp: còn ngày chưa gửi -> ngay bây giờ, ngược lại 9:00 sắp tới. */
+/** Mốc lịch kế tiếp: lượt sáng / tối gần nhất chưa chạy (đã qua giờ mà chưa chạy -> ngay bây giờ). */
 function nextScheduledAt(now = new Date()) {
   if (!config.scheduleEnabled || !hasSession()) return undefined;
-  if (planDates({ mode: 'catchup' }, now).finals.length) return now.toISOString();
-  return nextStart(now).toISOString();
+  return nextSlotAt(now, schedCfg(), readState().slotDone ?? {})?.toISOString();
 }
+const msUntilNextSlot = (now = new Date()) => {
+  const t = nextSlotAt(now, schedCfg(), readState().slotDone ?? {});
+  return t ? Math.max(0, t.getTime() - now.getTime()) : Infinity;
+};
 
 /** Trạng thái tài khoản Facebook gửi web (không có cookie; id tài khoản chỉ 4 số cuối). */
 function facebookReport() {
@@ -139,6 +148,11 @@ function hbPayload(status) {
     ...(next ? { nextScheduledAt: next } : {}),
     facebook: facebookReport(),
     ...(pageSync?.ids ? { pageCount: pageSync.ids.length } : {}),
+    schedule: {
+      enabled: config.scheduleEnabled,
+      ...(config.scheduleMorning ? { morning: config.scheduleMorning } : {}),
+      ...(config.scheduleEvening ? { evening: config.scheduleEvening } : {}),
+    },
   };
 }
 
@@ -157,13 +171,11 @@ function syncPages(info, source = 'heartbeat', { force = false } = {}) {
   const st = readState();
   const known = pageSync?.ids;
   // force (người bấm "Kéo số liệu Page mới" ở web / giao diện bot): thử lại cả Page đã thử tới mốc này.
-  const plan = planPageBackfill(info, { known, end: pageBackfillEnd(), days: config.newPageDays, attempted: force ? {} : (st.pageBackfillAttempted ?? {}) });
+  const plan = planPageBackfill(info, { known, end: pageBackfillEnd(), days: config.backfillMaxDays, attempted: force ? {} : (st.pageBackfillAttempted ?? {}) });
+  if (plan.newIds.length || plan.removedIds.length) pagesChanged = true;
   if (plan.newIds.length) log(`Web có thêm ${plan.newIds.length} Page mới (id ${plan.newIds.join(', ')}).`);
   if (plan.removedIds.length) log(`Web bỏ ${plan.removedIds.length} Page (id ${plan.removedIds.join(', ')}) - không quét nữa.`);
-  const prevPlan = pagePlan?.pageIds?.join(',') ?? '';
-  pagePlan = plan;
-  if (plan.pageIds.length && plan.pageIds.join(',') !== prevPlan)
-    log(`Cần kéo số liệu cho ${plan.pageIds.length} Page mới / còn thiếu (ngày ${plan.dates[0]} -> ${plan.dates[plan.dates.length - 1]})${config.newPageBackfill ? ', bot sẽ tự kéo khi rảnh' : ' - đang TẮT tự kéo, bấm nút ở giao diện'}.`);
+  pagePlan = plan; // chỉ dùng khi backend chưa có /coverage (bản cũ)
   pageSync = { ids: info.ids.map(Number), count: info.ids.length, at: new Date().toISOString(), source, lastDates: info.lastDates ?? null };
   writeState({ pageSync: { ids: pageSync.ids, count: pageSync.count, at: pageSync.at, source } });
 }
@@ -184,30 +196,100 @@ async function syncPagesFallback({ force = false } = {}) {
 }
 const pageSyncDue = () => !missingConfig().length && Date.now() - new Date(pageSync?.at ?? 0).getTime() > PAGE_LIST_FALLBACK_MS;
 
+const saveQueue = () => writeState({ fillQueue: fillQueue.map(({ id, name, dates, end, source, failAt }) => ({ id, name, dates, end, source, failAt: failAt ?? 0 })) });
+
 /**
- * Kéo số liệu cho Page mới / còn thiếu (theo kế hoạch đồng bộ). Trả kết quả lượt chạy.
- * Người bấm (web / giao diện bot): đồng bộ lại danh sách Page ngay trước khi kéo và thử lại cả Page đã thử.
+ * Hỏi web ĐỘ PHỦ (Page nào thiếu ngày đã chốt nào, tính từ ngày cũ nhất trong Workbase) rồi xếp hàng đợi bù từng Page.
+ *  - auto (mỗi 30 phút / khi danh sách Page đổi): thay các mục tự động cũ; Page đã thử tới mốc này thì bỏ qua.
+ *  - manual / web (bấm nút): thử lại cả Page đã thử; from/to = khoảng ngày người dùng chọn ("Bù Page chưa chốt").
+ * Backend cũ chưa có /coverage -> dùng kế hoạch theo ngày gần nhất từng Page (planPageBackfill).
  */
-async function runPageBackfill(source = 'schedule', runId) {
-  if (source !== 'schedule') await syncPagesFallback({ force: true });
-  const plan = pagePlan;
-  if (!plan?.pageIds.length) {
-    const message = 'Mọi Page đã có số liệu tới mốc chung - không có Page mới / còn thiếu ngày cần kéo.';
-    log(message);
-    if (runId) await api.finishRun(runId, { status: 'success', message, dates: [], pagesOk: 0, pagesFailed: [] }).catch(() => {});
-    return { status: 'success', message };
+async function refreshCoverage({ from, to, force = false, source = 'auto' } = {}) {
+  if (missingConfig().length) return [];
+  coverageAt = Date.now();
+  pagesChanged = false;
+  let items;
+  try {
+    const cov = await api.coverage({ from, to, days: config.backfillMaxDays });
+    items = buildQueue(cov, { attempted: force ? {} : (readState().fillAttempted ?? {}), force, source });
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 404)) {
+      log(`  ! Không lấy được độ phủ số liệu từ web: ${e.message}`);
+      return [];
+    }
+    // Backend cũ: dựa vào ngày gần nhất có số liệu từng Page.
+    await syncPagesFallback({ force });
+    const plan = pagePlan;
+    const end = pageBackfillEnd();
+    items = (plan?.pageIds ?? []).map((id) => {
+      const dates = [];
+      for (let d = plan.perPage[id]; d <= end; d = addDays(d, 1)) dates.push(d);
+      return { id, name: `Page ${id}`, dates, end, source };
+    });
   }
-  const end = pageBackfillEnd();
-  const r = await execute({ mode: 'newpages', dates: plan.dates, pageIds: plan.pageIds, source, runId });
-  // Page đã quét xong (kể cả không thấy video) -> ghi "đã thử tới mốc" để không quét lại; Page lỗi -> thử lại sau 60 phút.
-  const done = new Set((r.pages ?? []).filter((p) => p.ok || p.skipped).map((p) => Number(p.fanpageId)));
-  const attempted = { ...(readState().pageBackfillAttempted ?? {}) };
-  for (const id of plan.pageIds) if (done.has(id)) attempted[id] = end;
-  writeState({ pageBackfillAttempted: attempted });
-  const left = plan.pageIds.filter((id) => !done.has(id));
-  pagePlan = left.length ? { ...plan, pageIds: left } : null;
-  lastPageBackfillFailAt = left.length ? Date.now() : 0;
-  if (left.length) log(`Còn ${left.length} Page chưa kéo được số liệu, 60 phút nữa thử lại.`);
+  const before = fillQueue.map((q) => `${q.id}:${q.dates.length}`).join(',');
+  if (source === 'auto') fillQueue = fillQueue.filter((q) => q.source !== 'auto');
+  fillQueue = mergeQueue(fillQueue, items);
+  saveQueue();
+  if (fillQueue.map((q) => `${q.id}:${q.dates.length}`).join(',') !== before && items.length)
+    log(
+      `Hàng đợi bù số liệu: ${items.length} Page ${source === 'auto' ? '' : '(theo yêu cầu) '}còn thiếu ngày đã chốt - ` +
+        items
+          .slice(0, 5)
+          .map((q) => `${q.name} (${describeDates(q.dates)})`)
+          .join('; ') +
+        (items.length > 5 ? `; … +${items.length - 5}` : '') +
+        (source === 'auto' && !config.newPageBackfill ? '. Đang TẮT tự bù - bấm "Kéo số liệu Page mới ngay".' : '. Bot bù lần lượt từng Page khi rảnh.'),
+    );
+  return items;
+}
+const coverageDue = () => config.newPageBackfill && !missingConfig().length && (pagesChanged || Date.now() - coverageAt > COVERAGE_REFRESH_MS);
+
+/** Bù 1 Page trong hàng đợi: quét riêng Page đó cho đúng các ngày nó thiếu. */
+async function runFillItem(item, runId) {
+  const r = await execute({ mode: 'newpages', dates: item.dates, pageIds: [item.id], pageName: item.name, source: item.source === 'auto' ? 'schedule' : 'manual', runId });
+  const pr = (r.pages ?? []).find((p) => Number(p.fanpageId) === Number(item.id));
+  if (pr && (pr.ok || pr.skipped)) {
+    fillQueue = fillQueue.filter((q) => q.id !== item.id);
+    if (item.source === 'auto') writeState({ fillAttempted: { ...(readState().fillAttempted ?? {}), [item.id]: item.end } });
+  } else if (!pr && r.status === 'success') {
+    // Page không còn trên web (đã lưu trữ) -> bỏ khỏi hàng đợi.
+    fillQueue = fillQueue.filter((q) => q.id !== item.id);
+  } else {
+    const q = fillQueue.find((x) => x.id === item.id);
+    if (q) q.failAt = Date.now();
+    log(`  "${item.name}" chưa bù được, 60 phút nữa thử lại.`);
+  }
+  saveQueue();
+  return r;
+}
+
+/** Yêu cầu "Kéo số liệu Page mới" từ web: xếp hàng đợi rồi báo lượt web xong ngay (từng Page chạy lượt riêng). */
+async function queueFromWeb(runId) {
+  const items = await refreshCoverage({ force: true, source: 'web' });
+  const message = items.length
+    ? `Đã xếp ${items.length} Page còn thiếu ngày vào hàng đợi bù (bot quét lần lượt từng Page): ${items
+        .slice(0, 8)
+        .map((q) => q.name)
+        .join(', ')}${items.length > 8 ? ', …' : ''}.`
+    : 'Mọi Page đã có đủ số liệu đã chốt từ mốc cũ nhất trong Workbase - không có Page cần bù.';
+  log(message);
+  if (runId) await api.finishRun(runId, { status: 'success', message, dates: [], pagesOk: 0, pagesFailed: [] }).catch(() => {});
+}
+
+/** Lượt chính theo lịch: sáng = chốt ngày hôm qua (+ ngày còn thiếu), tối = tạm tính hôm nay. */
+async function runSlot(slot) {
+  const day = vnClock().date;
+  const r = await execute({ mode: slot === 'morning' ? 'morning' : 'today', source: 'schedule' });
+  const ok = slot === 'morning' ? r.status === 'success' && !planDates({ mode: 'catchup' }).finals.length : r.status === 'success';
+  if (ok) {
+    writeState({ slotDone: { ...(readState().slotDone ?? {}), [slot]: day } });
+    delete slotFailAt[slot];
+  } else {
+    slotFailAt[slot] = Date.now();
+    log(`Lượt ${slot === 'morning' ? 'sáng' : 'tối'} chưa xong (xem lỗi ở trên), 60 phút nữa thử lại.`);
+  }
+  pagesChanged = true; // sau lượt chính, xem lại Page nào còn thiếu
   return r;
 }
 
@@ -289,7 +371,7 @@ async function beat(status) {
 
 const SOURCE_LABEL = { web: 'Admin bấm "Quét ngay" trên web', schedule: 'theo lịch', manual: 'bấm "Quét ngay" ở giao diện trên máy bot' };
 
-async function execute({ mode, date, dates, pageIds, source, runId }) {
+async function execute({ mode, date, dates, pageIds, pageName, source, runId }) {
   if (!(holdingLock = acquireLock())) {
     const message = 'Bot đang bận (đang có 1 lượt quét khác chạy trên máy này).';
     log(message);
@@ -298,10 +380,12 @@ async function execute({ mode, date, dates, pageIds, source, runId }) {
   }
   busy = true;
   if (viewerOpen()) await stopViewer({ reason: 'bắt đầu lượt quét', log });
-  const pageNames = pageIds?.length ? ` cho ${pageIds.length} Page` : '';
+  const pageNames = pageName ? ` "${pageName}"` : pageIds?.length ? ` cho ${pageIds.length} Page` : '';
   const label =
-    mode === 'newpages'
-      ? `kéo số liệu Page mới / còn thiếu${pageNames} (ngày ${dates?.[0]} -> ${dates?.[dates.length - 1]})`
+    mode === 'morning'
+      ? `quét sáng: chốt ngày ${addDays(kpiDateOf(new Date(), config.startHour), -1)} (+ ngày đã chốt còn thiếu)`
+      : mode === 'newpages'
+      ? `bù số liệu Page${pageNames} (${describeDates(dates)})`
       : mode === 'range'
         ? `quét lại ${dates?.length} ngày ${dates?.[0]} -> ${dates?.[dates.length - 1]}`
         : mode === 'date'
@@ -326,7 +410,7 @@ async function execute({ mode, date, dates, pageIds, source, runId }) {
   let result;
   try {
     const runDate = date ?? dates?.[0];
-    if (!runId) runId = await api.startRun({ source: source === 'schedule' ? 'schedule' : 'manual', mode, ...(runDate ? { date: runDate } : {}) }).catch(() => null);
+    if (!runId) runId = await api.startRun({ source: source === 'schedule' ? 'schedule' : 'manual', mode: mode === 'morning' ? 'catchup' : mode, ...(runDate ? { date: runDate } : {}) }).catch(() => null);
     currentRunId = runId;
     runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${HOST}, bot v${VERSION}`);
     result = await runScan({ api, mode, date, dates, pageIds, runId, log: runLog, onProgress: (m) => (progress = m), report, onSession: setFbCheck });
@@ -479,8 +563,7 @@ async function loop() {
     if (pendingLocal) {
       const job = pendingLocal;
       pendingLocal = null;
-      if (job.mode === 'newpages') await runPageBackfill('manual');
-      else await execute({ ...job, source: 'manual' });
+      await execute({ ...job, source: 'manual' });
       continue;
     }
 
@@ -493,7 +576,7 @@ async function loop() {
         if (lastLoggedError) log('Đã kết nối lại được web.');
         lastLoggedError = '';
         if (job) {
-          if (job.mode === 'newpages') await runPageBackfill('web', job.id);
+          if (job.mode === 'newpages') await queueFromWeb(job.id);
           else await execute({ mode: job.mode, date: job.date, source: 'web', runId: job.id });
           continue;
         }
@@ -511,19 +594,18 @@ async function loop() {
 
     if (pageSyncDue()) await syncPagesFallback();
 
-    // Đang mở "Trình duyệt Facebook của bot" (người dùng đang đăng nhập / xác minh) -> chưa tự quét theo lịch.
-    if (config.scheduleEnabled && loggedIn && !viewerOpen() && Date.now() - lastScheduleFailAt > RETRY_AFTER_FAIL_MS && planDates({ mode: 'catchup' }).finals.length) {
-      const r = await execute({ mode: 'catchup', source: 'schedule' });
-      // Còn ngày chưa gửi được (Page lỗi, backend chưa chốt...) -> chờ 60 phút, tránh quét Facebook liên tục.
-      const done = r.status === 'success' && !planDates({ mode: 'catchup' }).finals.length;
-      lastScheduleFailAt = done ? 0 : Date.now();
-      if (!done) log('Lượt quét theo lịch chưa gửi đủ (xem lỗi ở trên), 60 phút nữa sẽ thử lại.');
+    // 2 LƯỢT CHÍNH theo lịch (sáng: chốt hôm qua, tối: tạm tính hôm nay). Đang mở trình duyệt xem -> chưa tự quét.
+    const slot = loggedIn && !viewerOpen() ? dueSlot(new Date(), schedCfg(), readState().slotDone ?? {}, slotFailAt, RETRY_AFTER_FAIL_MS) : null;
+    if (slot) {
+      await runSlot(slot);
       continue;
     }
 
-    // Page mới thêm / còn thiếu số liệu -> tự kéo những ngày gần nhất (sau lượt theo lịch, để mốc chung đã mới nhất).
-    if (config.newPageBackfill && loggedIn && !viewerOpen() && pagePlan?.pageIds.length && Date.now() - lastPageBackfillFailAt > RETRY_AFTER_FAIL_MS) {
-      await runPageBackfill('schedule');
+    // POLL BỔ SUNG: Page mới thêm / còn thiếu ngày đã chốt -> bù LẦN LƯỢT TỪNG PAGE (mỗi vòng 1 Page).
+    if (coverageDue()) await refreshCoverage();
+    const item = loggedIn && !viewerOpen() ? nextItem(fillQueue, { autoEnabled: config.newPageBackfill, retryMs: RETRY_AFTER_FAIL_MS }) : null;
+    if (item) {
+      await runFillItem(item);
       continue;
     }
 
@@ -539,7 +621,7 @@ async function loop() {
     if (useSignal() && !lastContactError && Date.now() - contactStarted >= 3000) continue;
     const base = config.pollMode === 'off' ? 15 * 60 : useSignal() ? (lastContactError ? 30 : 5) : pollSeconds();
     // Ngủ tới lần liên lạc kế tiếp, nhưng thức đúng lúc 9:00 / tới hạn kiểm tra bản mới nếu sớm hơn.
-    await sleep(Math.min(base * 1000, msUntilNextStart() + 30_000, msUntilUpdateCheck() + 1000));
+    await sleep(Math.min(base * 1000, msUntilNextSlot() + 5_000, msUntilUpdateCheck() + 1000));
   }
 }
 
@@ -672,7 +754,9 @@ const routes = {
       autoSwitchSession: config.autoSwitchSession,
       fbCheckHours: config.fbCheckHours,
       newPageBackfill: config.newPageBackfill,
-      newPageDays: config.newPageDays,
+      backfillMaxDays: config.backfillMaxDays,
+      scheduleMorning: config.scheduleMorning,
+      scheduleEvening: config.scheduleEvening,
     },
     limits: POLL_LIMITS,
     contact: {
@@ -719,9 +803,10 @@ const routes = {
       count: pageSync?.count ?? null,
       syncedAt: pageSync?.at ?? null,
       source: pageSync?.source ?? null,
-      plan: pagePlan?.pageIds.length ? { pageIds: pagePlan.pageIds, dates: pagePlan.dates, newIds: pagePlan.newIds } : null,
-      backfillEnd: pageBackfillEnd(),
+      queue: fillQueue.map((q) => ({ id: q.id, name: q.name, days: q.dates.length, dates: describeDates(q.dates), source: q.source, failAt: q.failAt || null })),
+      coverageAt: coverageAt ? new Date(coverageAt).toISOString() : null,
     },
+    schedule: { ...schedCfg(), done: readState().slotDone ?? {} },
     currentKpiDate: kpiDateOf(new Date(), config.startHour),
     autostart: { supported: autostartSupported() },
   }),
@@ -753,10 +838,19 @@ const routes = {
     if (typeof b.autoSwitchSession === 'boolean') patch.FB_AUTO_SWITCH = String(b.autoSwitchSession);
     if (typeof b.newPageBackfill === 'boolean') patch.NEW_PAGE_BACKFILL = String(b.newPageBackfill);
     for (const [key, envKey, label] of [
+      ['scheduleMorning', 'SCHEDULE_MORNING', 'Giờ quét sáng'],
+      ['scheduleEvening', 'SCHEDULE_EVENING', 'Giờ quét tối'],
+    ]) {
+      if (b[key] === undefined || b[key] === null) continue;
+      const v = String(b[key]).trim();
+      if (v && parseHHMM(v) === null) throw new UiError(400, `${label} phải dạng HH:MM (vd 09:00), bỏ trống = tắt lượt này`);
+      patch[envKey] = v ? fmtHHMM(parseHHMM(v)) : 'off';
+    }
+    for (const [key, envKey, label] of [
       ['pageDelaySeconds', 'PAGE_DELAY_SECONDS', 'Nghỉ giữa 2 Page (giây)'],
       ['fbBackupMax', 'FB_BACKUP_MAX', 'Số phiên dự phòng tối đa'],
       ['fbCheckHours', 'FB_CHECK_HOURS', 'Tự kiểm tra phiên mỗi (giờ)'],
-      ['newPageDays', 'NEW_PAGE_DAYS', 'Số ngày kéo cho Page mới'],
+      ['backfillMaxDays', 'BACKFILL_MAX_DAYS', 'Số ngày bù tối đa'],
     ]) {
       if (b[key] === undefined || b[key] === null || b[key] === '') continue;
       const v = Number(b[key]);
@@ -774,15 +868,22 @@ const routes = {
   },
 
   'POST /api/scan': async (b) => {
-    const mode = ['catchup', 'today', 'date', 'backfill', 'range', 'newpages'].includes(b.mode) ? b.mode : 'catchup';
+    const mode = ['catchup', 'today', 'date', 'backfill', 'range', 'newpages', 'fill'].includes(b.mode) ? b.mode : 'catchup';
     const needsDate = mode === 'date' || mode === 'backfill';
     if (needsDate && !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '')) throw new UiError(400, 'Chọn ngày KPI');
-    if (mode === 'newpages') {
+    if (mode === 'newpages' || mode === 'fill') {
+      // newpages: Page còn thiếu ngày từ mốc cũ nhất trong Workbase; fill: Page chưa chốt trong khoảng ngày đã chọn.
+      // Xếp hàng đợi (mỗi Page 1 lượt, quét lần lượt), không đợi lượt đang chạy.
       if (missingConfig().length) throw new UiError(400, 'Chưa cấu hình địa chỉ API + mã bí mật');
-      if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét, chờ lượt này xong');
-      pendingLocal = { mode };
+      const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+      if (mode === 'fill') {
+        if (!ok(b.from) || !ok(b.to || b.from)) throw new UiError(400, 'Chọn khoảng ngày');
+        const current = kpiDateOf(new Date(), config.startHour);
+        if ((b.to || b.from) >= current) throw new UiError(400, `Chỉ bù được ngày ĐÃ CHỐT (trước ngày KPI hiện tại ${current}). Ngày đang diễn ra dùng "Quét ngày đã chọn".`);
+      }
+      const items = await refreshCoverage({ force: true, source: 'manual', ...(mode === 'fill' ? { from: b.from, to: b.to || b.from } : {}) });
       wake();
-      return { queued: true };
+      return { queued: items.length, pages: items.map((q) => ({ name: q.name, dates: describeDates(q.dates) })) };
     }
     let dates;
     if (mode === 'range') {

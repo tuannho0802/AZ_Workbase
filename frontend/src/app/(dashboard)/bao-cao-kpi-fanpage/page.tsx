@@ -13,6 +13,7 @@ import { fanpageKpiApi, type FanpageKpiClip, type FanpageKpiRow } from '@/lib/ap
 import { PostTitle } from '@/components/fanpage/PostTitle';
 import KpiSettingsModal from './KpiSettingsModal';
 import BotPanel from './BotPanel';
+import { reportStatusText } from './kpi-format';
 import GrowthSection from './GrowthSection';
 import KpiDateFilter from './KpiDateFilter';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
@@ -136,7 +137,7 @@ function FanpageKpiReportPageContent() {
       width: 210,
       render: (_, r) =>
         !r.scanned ? (
-          <Tag>Chưa quét</Tag>
+          <Tag>Chưa tính</Tag>
         ) : (
           <Space orientation="vertical" size={2}>
             <Space size={4} wrap>
@@ -216,7 +217,7 @@ function FanpageKpiReportPageContent() {
         <Col xs={12} md={6}><Card size="small"><Statistic title="Page đạt KPI" value={report ? `${report.summary.passedPages}/${report.summary.pages}` : '—'} /></Card></Col>
         <Col xs={12} md={6}><Card size="small"><Statistic title="Tổng số clip" value={report?.summary.totalClips ?? '—'} /></Card></Col>
         <Col xs={12} md={6}><Card size="small"><Statistic title="Tổng lượt xem (≈)" value={report ? fmt(report.summary.totalViews) : '—'} /></Card></Col>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Trạng thái" value={!report ? '—' : report.isFinal ? 'Đã chốt' : 'Tạm tính'} /></Card></Col>
+        <Col xs={12} md={6}><Card size="small"><Statistic title="Trạng thái" value={reportStatusText(report)} /></Card></Col>
       </Row>
 
       <Card title="Bảng thống kê theo Page" styles={{ body: { padding: 0 } }}>

@@ -8826,3 +8826,16 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 - Bot: `/pages` fallback đọc `lastDate` -> nhận ra cả Page thiếu ngày khi heartbeat không kèm danh sách / liên lạc tắt; lệnh `newpages` từ web
   hoặc nút ở giao diện -> đồng bộ lại danh sách rồi kéo (bỏ qua dấu "đã thử"); không có Page thiếu -> báo xong ngay.
 - FE BotPanel: cảnh báo "X/Y Page chưa có số liệu tới ngày …" + nút "Kéo số liệu Page mới".
+
+## [2026-12-08 10:30] | Bot KPI Fanpage v1.0.6: lịch 2 lượt sáng / tối, bù TỪNG Page theo độ phủ từ mốc cũ nhất, "Bù Page chưa chốt" theo khoảng ngày, web "Chưa tính" | [Status: Success (bot node --test, BE jest, FE vitest; agent chạy thử với backend giả)]
+
+- Bot `schedule.mjs`: `dueSlot` / `nextSlotAt` theo giờ VN; lượt sáng = `planDates({ mode: 'morning' })` (ngày hôm qua luôn có + ngày còn thiếu, dời mốc lastSentFinal,
+  báo web chế độ `catchup`), lượt tối = `today`; `state.slotDone`, lỗi thử lại 60'. Bỏ lịch cũ "còn ngày thiếu là quét" + ẩn "Gửi thêm số tạm tính".
+- Bot `coverage-queue.mjs`: `buildQueue` (Page mới trước, rồi thiếu nhiều ngày; `fillAttempted[id] = end`), `mergeQueue` (manual / web trước), `nextItem`
+  (mục lỗi chờ 60', tắt tự bù chỉ chạy mục người bấm); agent `refreshCoverage` (30' / khi danh sách Page đổi / bấm nút), `runFillItem` 1 Page / vòng
+  (mode newpages, pageIds [id]); `/api/scan` mode `fill` (khoảng ngày, chỉ ngày đã chốt) + `newpages`; lệnh web `newpages` -> xếp hàng rồi báo xong lượt web.
+  `BACKFILL_MAX_DAYS` (60, 1-120), cuộn sâu tới 37+3 vòng cho newpages.
+- Backend: `coverage()` (anchor = MIN(report_date) đã chốt, end = MAX, cắt maxDays), `GET /fanpage-kpi-bot/coverage`, `pagesMissingData` dùng coverage
+  (60 ngày, `missingDays` / `haveDays`); heartbeat `schedule` (BotScheduleDto).
+- FE: `reportStatusText` (Chưa tính / Tạm tính / Đã chốt (x/y Page)), KpiDateFilter "Chưa tính", hàng "Chưa tính" thay "Chưa quét"; BotPanel "Lịch: sáng · tối",
+  cảnh báo Page thiếu ngày theo khung.

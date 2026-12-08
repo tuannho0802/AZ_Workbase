@@ -1,6 +1,6 @@
 {
   "name": "bot-kpi-fanpage",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": true,
   "description": "Bot quét Page Facebook (số clip, view, like, bình luận, follower) theo khung 9:00 -> 9:00 và gửi lên trang Báo cáo KPI Fanpage của AZWorkbase.",
   "type": "module",
@@ -18,7 +18,7 @@
     "scan-page": "node src/scan-page.mjs",
     "inspect-page": "node src/inspect-page.mjs",
     "test:fast-scan": "node scripts/test-fast-scan.mjs",
-    "test": "node --test src/kpi-time.test.mjs src/api.test.mjs src/updater.test.mjs src/run.test.mjs src/fb-data.test.mjs src/fb-sessions.test.mjs src/user-session-launch.test.mjs src/page-sync.test.mjs",
+    "test": "node --test src/kpi-time.test.mjs src/api.test.mjs src/updater.test.mjs src/run.test.mjs src/fb-data.test.mjs src/fb-sessions.test.mjs src/user-session-launch.test.mjs src/page-sync.test.mjs src/coverage-queue.test.mjs",
     "pack": "node scripts/pack.mjs",
     "smoke": "node scripts/smoke-browser.mjs"
   },

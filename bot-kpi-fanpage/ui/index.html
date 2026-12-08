@@ -129,9 +129,9 @@
         <label class="small">Từ ngày <input type="date" id="range-from" style="width:auto"></label>
         <label class="small">đến ngày <input type="date" id="range-to" style="width:auto"></label>
         <button class="primary" id="btn-range">Quét ngày đã chọn</button>
-        <button id="btn-range-backfill" title="Mở lại từng reel của NGÀY BẮT ĐẦU để lấy đủ lượt xem / cảm xúc / bình luận / chia sẻ">Bù số liệu reel (ngày bắt đầu)</button>
+        <button id="btn-range-backfill" title="Chỉ quét các Page CHƯA CHỐT ngày nào trong khoảng đã chọn (Page mới thêm, Page lỡ quét) - lần lượt từng Page, đúng các ngày nó thiếu - để khớp với các Page đã chốt">Bù Page chưa chốt (khoảng đã chọn)</button>
       </div>
-      <div class="small muted" id="range-hint">Chọn 1 ngày: để 2 ô giống nhau. Tối đa 31 ngày / lượt. Số liệu cũ được web sao lưu trước khi ghi đè.</div>
+      <div class="small muted" id="range-hint"><b>Quét ngày đã chọn</b>: quét lại MỌI Page (tối đa 31 ngày / lượt). <b>Bù Page chưa chốt</b>: chỉ các Page còn thiếu ngày đã chốt trong khoảng, quét lần lượt từng Page. Chọn 1 ngày: để 2 ô giống nhau. Số liệu cũ được web sao lưu trước khi ghi đè. Bù số liệu reel (lượt xem / cảm xúc của từng reel) ở tab "Bù số liệu reel 1 ngày".</div>
     </div>
     <div class="actions">
       <button id="btn-fb-check">Kiểm tra phiên Facebook ngay</button>
@@ -166,7 +166,14 @@
     </div>
     <div class="toggle">
       <label class="switch"><input type="checkbox" id="t-schedule"><span></span></label>
-      <div><b>Tự quét theo lịch</b><div class="small muted" id="t-schedule-note">Sau 9:00 mỗi ngày tự quét các ngày KPI đã chốt còn thiếu.</div></div>
+      <div><b>Tự quét theo lịch</b><div class="small muted" id="t-schedule-note">Mỗi ngày 2 lượt chính (giờ Việt Nam): <b>sáng</b> chốt ngày KPI hôm qua (+ ngày đã chốt còn thiếu), <b>tối</b> tạm tính ngày hôm nay. Lỡ giờ thì chạy bù trong ngày khi bot rảnh.</div>
+        <div class="actions" style="align-items:center;margin-top:6px">
+          <label class="small">Sáng <input type="time" id="sched-morning" style="width:auto"></label>
+          <label class="small">Tối <input type="time" id="sched-evening" style="width:auto"></label>
+          <button id="btn-sched-save">Lưu giờ</button>
+        </div>
+        <div class="small muted">Mặc định 09:00 và 18:00. Bỏ trống 1 ô = tắt lượt đó. Ngày KPI tính từ 9:00 -> 9:00 hôm sau, nên giờ sáng nên từ 09:00 trở đi.</div>
+      </div>
     </div>
     <div class="toggle">
       <label class="switch"><input type="checkbox" id="t-fastscan"><span></span></label>
@@ -176,7 +183,7 @@
       <label class="switch"><input type="checkbox" id="t-engagement"><span></span></label>
       <div><b>Mở reel để lấy like / bình luận khi thiếu</b><div class="small muted">Chỉ với clip trong khung giờ cần quét mà dữ liệu trang không có like / bình luận. Tắt = nhanh hơn, ghi 0.</div></div>
     </div>
-    <div class="toggle">
+    <div class="toggle hide">
       <label class="switch"><input type="checkbox" id="t-provisional"><span></span></label>
       <div><b>Gửi thêm số tạm tính hôm nay</b><div class="small muted">Mỗi lượt quét theo lịch gửi cả số liệu từ 9:00 hôm nay tới lúc quét.</div></div>
     </div>
@@ -214,10 +221,10 @@
     <div class="actions"><button id="btn-fb-save">Lưu cài đặt quét &amp; phiên</button></div>
     <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
       <b>Page mới thêm trên web</b>
-      <div class="small muted">Mỗi lần liên lạc, web gửi danh sách Page + ngày gần nhất đã có số liệu của từng Page. Page mới thêm (hoặc còn thiếu ngày) được bot kéo số liệu các ngày gần nhất tới mốc "Đã gửi đủ tới ngày", để có số liệu chung khung ngày với các Page cũ.</div>
+      <div class="small muted">Poll bổ sung, tách khỏi 2 lượt chính sáng / tối. Bot hỏi web 30 phút / lần (và ngay khi danh sách Page đổi) xem Page nào còn THIẾU ngày đã chốt, tính từ <b>ngày cũ nhất trong Workbase</b> tới ngày đã chốt mới nhất. Page mới thêm / Page lỡ quét được bù <b>lần lượt từng Page</b>, đúng các ngày nó thiếu; ngày không có reel được ghi 0 clip (đã chốt) để khớp khung ngày với các Page cũ.</div>
       <div class="grid2" style="margin-top:6px">
-        <div style="align-self:end;padding-bottom:6px"><label class="small"><input type="checkbox" id="t-newpages"> Tự kéo số liệu cho Page mới khi bot rảnh</label></div>
-        <div><label class="field" for="newpage-days">Kéo tối đa bao nhiêu ngày gần nhất</label><input type="number" id="newpage-days" step="1" min="1" max="31"></div>
+        <div style="align-self:end;padding-bottom:6px"><label class="small"><input type="checkbox" id="t-newpages"> Tự bù Page mới / thiếu ngày khi bot rảnh</label></div>
+        <div><label class="field" for="newpage-days">Bù tối đa bao nhiêu ngày (tính lùi từ ngày đã chốt mới nhất)</label><input type="number" id="newpage-days" step="1" min="1" max="120"></div>
       </div>
       <div class="actions"><button id="btn-pages-save">Lưu</button><button id="btn-newpages">Kéo số liệu Page mới ngay</button></div>
     </div>
@@ -366,10 +373,18 @@ function render(s) {
   const pg = s.pages || {};
   $('s-pages').innerHTML = pg.count == null ? '<span class="muted">chưa đồng bộ</span>'
     : `${pg.count} Page <span class="small muted">(đồng bộ ${esc(ago(pg.syncedAt))})</span>` +
-      (pg.plan ? `<div class="small" style="color:var(--warn)">Cần kéo số liệu ${pg.plan.pageIds.length} Page mới / còn thiếu: ngày ${esc(pg.plan.dates[0])} -> ${esc(pg.plan.dates[pg.plan.dates.length - 1])} ${s.config.newPageBackfill ? '(bot tự kéo khi rảnh)' : ''}</div>` : '');
-  $('btn-newpages').disabled = s.busy || s.pendingLocal || !fb.loggedIn || !!s.missing.length;
+      (pg.queue?.length
+        ? `<div class="small" style="color:var(--warn)">Hàng đợi bù (${pg.queue.length} Page, lần lượt từng Page${s.config.newPageBackfill ? '' : ' - đang TẮT tự bù'}):</div>` +
+          pg.queue.slice(0, 6).map((q) => `<div class="small">• ${esc(q.name)}: ${q.days} ngày (${esc(q.dates)})${q.source !== 'auto' ? ' <span class="muted">- theo yêu cầu</span>' : ''}${q.failAt ? ' <span class="muted">- lỗi, thử lại sau</span>' : ''}</div>`).join('') +
+          (pg.queue.length > 6 ? `<div class="small muted">… +${pg.queue.length - 6} Page</div>` : '')
+        : `<div class="small muted">Mọi Page đủ ngày đã chốt${pg.coverageAt ? ` (kiểm tra ${esc(ago(pg.coverageAt))})` : ''}</div>`);
+  const sc = s.schedule || {};
+  if (document.activeElement !== $('sched-morning') && document.activeElement !== $('sched-evening') && !schedDirty) { $('sched-morning').value = s.config.scheduleMorning || ''; $('sched-evening').value = s.config.scheduleEvening || ''; }
+  $('t-schedule-note').dataset.done = JSON.stringify(sc.done || {});
+  $('btn-newpages').disabled = !fb.loggedIn || !!s.missing.length;
   if (s.currentKpiDate) { $('range-from').max = s.currentKpiDate; $('range-to').max = s.currentKpiDate; }
-  $('btn-range').disabled = $('btn-range-backfill').disabled = s.busy || s.pendingLocal || !!s.missing.length || !fb.loggedIn;
+  $('btn-range').disabled = s.busy || s.pendingLocal || !!s.missing.length || !fb.loggedIn;
+  $('btn-range-backfill').disabled = !!s.missing.length || !fb.loggedIn;
   const r = s.lastResult;
   $('s-last').innerHTML = r ? `<span class="dot ${r.status === 'success' ? 'ok' : 'err'}"></span>${esc(vn(r.startedAt))} · ${esc(MODES[r.mode] || r.mode)} · ${esc(SRC[r.source] || r.source)}<div class="small muted">${esc(r.message || '')}</div>` : '—';
   $('btn-scan').disabled = s.busy || s.pendingLocal || !!s.missing.length || !fb.loggedIn;
@@ -494,13 +509,24 @@ $('btn-range').onclick = () => busy($('btn-range'), async () => {
   await call('/api/scan', body); toast(from === to ? `Đã bắt đầu quét ngày ${from}` : `Đã bắt đầu quét ${from} -> ${to}`); refresh();
 });
 $('btn-range-backfill').onclick = () => busy($('btn-range-backfill'), async () => {
-  const d = $('range-from').value; if (!d) throw new Error('Chọn ngày');
-  await call('/api/scan', { mode: 'backfill', date: d }); toast(`Đã bắt đầu bù số liệu reel ngày ${d}`); refresh();
+  const from = $('range-from').value, to = $('range-to').value || from; if (!from) throw new Error('Chọn ngày');
+  const r = await call('/api/scan', { mode: 'fill', from, to });
+  toast(r.queued ? `Đã xếp ${r.queued} Page chưa chốt vào hàng đợi bù: ${r.pages.slice(0, 4).map((p) => `${p.name} (${p.dates})`).join('; ')}${r.queued > 4 ? '…' : ''}` : 'Mọi Page đã chốt đủ các ngày trong khoảng này.');
+  refresh();
+});
+let schedDirty = false;
+$('sched-morning').oninput = $('sched-evening').oninput = () => (schedDirty = true);
+$('btn-sched-save').onclick = () => busy($('btn-sched-save'), async () => {
+  await call('/api/config', { scheduleMorning: $('sched-morning').value, scheduleEvening: $('sched-evening').value });
+  schedDirty = false; toast('Đã lưu giờ quét sáng / tối'); refresh();
 });
 $('range-from').onchange = () => { if (!$('range-to').value || $('range-to').value < $('range-from').value) $('range-to').value = $('range-from').value; };
-$('btn-newpages').onclick = () => busy($('btn-newpages'), async () => { await call('/api/scan', { mode: 'newpages' }); toast('Đã bắt đầu kéo số liệu Page mới'); refresh(); });
+$('btn-newpages').onclick = () => busy($('btn-newpages'), async () => {
+  const r = await call('/api/scan', { mode: 'newpages' });
+  toast(r.queued ? `Đã xếp ${r.queued} Page còn thiếu ngày vào hàng đợi bù (lần lượt từng Page)` : 'Mọi Page đã đủ số liệu đã chốt từ mốc cũ nhất trong Workbase.'); refresh();
+});
 $('btn-pages-save').onclick = () => busy($('btn-pages-save'), async () => {
-  await call('/api/config', { newPageBackfill: $('t-newpages').checked, newPageDays: $('newpage-days').value === '' ? undefined : Number($('newpage-days').value) });
+  await call('/api/config', { newPageBackfill: $('t-newpages').checked, backfillMaxDays: $('newpage-days').value === '' ? undefined : Number($('newpage-days').value) });
   toast('Đã lưu cài đặt Page mới'); refresh();
 });
 $('btn-scan').onclick = () => busy($('btn-scan'), async () => {
@@ -557,7 +583,7 @@ function renderSessions(s) {
   const fb = s.facebook, c = s.config;
   if (!fbFormLoaded) {
     fbFormLoaded = true;
-    $('t-newpages').checked = c.newPageBackfill !== false; $('newpage-days').value = c.newPageDays ?? 7;
+    $('t-newpages').checked = c.newPageBackfill !== false; $('newpage-days').value = c.backfillMaxDays ?? 60;
     $('page-delay').value = c.pageDelaySeconds; $('fb-check-hours').value = c.fbCheckHours; $('fb-backup-max').value = c.fbBackupMax; $('fb-auto-switch').checked = c.autoSwitchSession;
     for (const [id, k] of [['page-delay', 'pageDelaySeconds'], ['fb-check-hours', 'fbCheckHours'], ['fb-backup-max', 'fbBackupMax']]) { $(id).min = s.limits[k][0]; $(id).max = s.limits[k][1]; }
     $('page-delay-hint').textContent = `Từ ${lim(s, 'pageDelaySeconds')} giây. Mặc định 30: quét dồn dập dễ bị Facebook nghi là bot.`;

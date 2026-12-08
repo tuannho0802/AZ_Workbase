@@ -38,13 +38,13 @@ describe('KpiDateFilter', () => {
         expect(onChange).toHaveBeenLastCalledWith('2026-12-02');
 
         rerender(<KpiDateFilter info={info} value="2026-11-30" onChange={onChange} />);
-        expect(screen.getByText('Chưa có dữ liệu')).toBeInTheDocument();
+        expect(screen.getByText('Chưa tính')).toBeInTheDocument();
 
         rerender(<KpiDateFilter info={info} value="2026-11-29" onChange={onChange} />);
         expect(screen.getByRole('button', { name: 'Ngày trước' })).toBeDisabled();
 
         rerender(<KpiDateFilter info={info} value="2026-12-02" onChange={onChange} />);
-        expect(screen.getByText('Đang diễn ra')).toBeInTheDocument();
+        expect(screen.getByText('Đang diễn ra · chưa tính')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Ngày sau' })).toBeDisabled();
         fireEvent.click(screen.getByRole('button', { name: 'Hôm qua' }));
         expect(onChange).toHaveBeenLastCalledWith('2026-12-01');

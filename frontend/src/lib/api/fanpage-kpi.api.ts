@@ -150,9 +150,13 @@ export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill' | 'newpages'
 export type BotRunMode = BotScanMode | 'range';
 /** Page còn thiếu số liệu so với các Page khác (mốc = ngày đã chốt mới nhất có số liệu). */
 export interface KpiPagesMissing {
+  /** Ngày đã chốt mới nhất (cuối khung). */
   reference: string | null;
+  /** Mốc = ngày đã chốt cũ nhất trong Workbase (đầu khung, tối đa 60 ngày). Backend cũ không có. */
+  anchor?: string | null;
+  days?: number;
   total: number;
-  missing: { id: number; name: string; lastDate: string | null }[];
+  missing: { id: number; name: string; lastDate: string | null; haveDays?: number; missingDays?: number; firstMissing?: string | null }[];
 }
 export interface BotUserRef { id: number; name: string }
 export interface BotScanRequest {
@@ -192,6 +196,8 @@ export interface FanpageKpiBotStatus {
     facebook?: BotFacebookStatus;
     /** Số Page bot đang biết (đồng bộ từ web qua heartbeat, bot v1.0.5+). */
     pageCount?: number;
+    /** Lịch 2 lượt chính của bot (v1.0.6): sáng chốt hôm qua, tối tạm tính hôm nay. */
+    schedule?: { enabled: boolean; morning?: string; evening?: string };
   } | null;
   request: BotScanRequest | null;
   runs: BotRun[];

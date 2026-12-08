@@ -59,11 +59,20 @@ Cạnh trạng thái bot có dòng **Facebook: …**, lấy từ lần bot **m�
 
 Cách xử lý: trên máy chạy bot, mở giao diện bot, bấm **Mở Chromium - phiên đang dùng**: cửa sổ Chromium của bot hiện trên màn hình (với VPS là màn hình RDP), xem Facebook đang hiện gì và đăng nhập / xác minh lại. Facebook báo "Invalid request" hoặc kẹt ở bước xác minh thì dùng **Đăng nhập lại từ đầu** (bỏ cookie cũ). Có thể lưu thêm vài **phiên dự phòng** (tài khoản Facebook khác): phiên chính hỏng thì bot tự đổi sang phiên dự phòng còn tốt.
 
+### Lịch quét của bot
+
+Mỗi ngày bot quét 2 lượt chính (giờ đổi được trên máy bot, thẻ bot hiện **Lịch: sáng … · tối …**):
+
+- **Sáng** (mặc định 09:00): **chốt** ngày hôm qua.
+- **Tối** (mặc định 18:00): **tạm tính** ngày hôm nay.
+
+Ngày chưa có lượt quét nào hiện **Chưa tính**, không phải "Tạm tính".
+
 ### Page mới thêm
 
-Bot đồng bộ danh sách Page với web mỗi lần liên lạc (thẻ bot hiện **Page: bot X/Y**: số Page bot đang biết / số Page cần quét trên web). Khi bạn thêm Page Facebook mới ở trang Fanpage, hoặc một Page còn thiếu ngày, bot tự kéo số liệu **7 ngày gần nhất** (chỉnh được trên máy bot) cho riêng Page đó, nên Page mới có số liệu cùng khung ngày với các Page cũ mà không cần bấm gì.
+Bot đồng bộ danh sách Page với web mỗi lần liên lạc (thẻ bot hiện **Page: bot X/Y**). Ngoài 2 lượt chính, bot còn tự kiểm tra Page nào **còn thiếu ngày đã chốt**, tính từ ngày cũ nhất có số liệu trong Workbase. Page mới thêm (hoặc Page lỡ quét) được bot bù **lần lượt từng Page**, đúng các ngày còn thiếu, để có số liệu cùng khung ngày với các Page cũ.
 
-Trang này cũng tự kiểm tra: Page nào chưa có số liệu tới ngày đã chốt mới nhất như các Page khác sẽ hiện trong khung cảnh báo vàng ở thẻ bot. Người có quyền quản lý bấm **Kéo số liệu Page mới** để bot kéo ngay (cần bot v1.0.5 trở lên).
+Thẻ bot cũng hiện cảnh báo vàng liệt kê các Page còn thiếu ngày. Người có quyền quản lý bấm **Kéo số liệu Page mới** để bot bù ngay.
 
 ### Chặn ghi 0 và Bản sao lưu
 

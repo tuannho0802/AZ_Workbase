@@ -174,6 +174,15 @@ export default function BotPanel({
               {hb.host ? `máy ${hb.host}` : ''}{hb.version ? ` · v${hb.version}` : ''} · liên lạc {ago(hb.at, now)}
             </Text>
           )}
+          {hb?.schedule && (
+            <Tooltip title="Lịch 2 lượt chính của bot: sáng chốt ngày KPI hôm qua, tối tạm tính hôm nay (đổi giờ trong giao diện bot).">
+              <Text type="secondary" style={{ fontSize: 12, fontWeight: 'normal' }}>
+                {hb.schedule.enabled && (hb.schedule.morning || hb.schedule.evening)
+                  ? `Lịch: ${[hb.schedule.morning && `sáng ${hb.schedule.morning}`, hb.schedule.evening && `tối ${hb.schedule.evening}`].filter(Boolean).join(' · ')}`
+                  : 'Lịch: tắt'}
+              </Text>
+            </Tooltip>
+          )}
           {hb?.pageCount != null && bot?.pagesTotal != null && (
             <Tooltip title="Số Page bot đang biết / số Page Facebook cần quét trên web. Bot đồng bộ mỗi lần liên lạc; Page mới thêm được bot tự kéo số liệu các ngày gần nhất.">
               <Badge
@@ -267,19 +276,26 @@ export default function BotPanel({
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          title={`${missingPages.missing.length}/${missingPages.total} Page chưa có số liệu tới ngày ${dmy(missingPages.reference)} như các Page khác`}
+          title={
+            missingPages.anchor
+              ? `${missingPages.missing.length}/${missingPages.total} Page còn thiếu ngày đã chốt (khung ${dmy(missingPages.anchor)} → ${dmy(missingPages.reference)})`
+              : `${missingPages.missing.length}/${missingPages.total} Page chưa có số liệu tới ngày ${dmy(missingPages.reference)} như các Page khác`
+          }
           description={
             <>
               <div>
                 {missingPages.missing
                   .slice(0, 8)
-                  .map((p) => `${p.name} (${p.lastDate ? `tới ${dmy(p.lastDate)}` : 'chưa có ngày nào'})`)
+                  .map((p) =>
+                    p.missingDays != null
+                      ? `${p.name} (${p.haveDays ? `thiếu ${p.missingDays} ngày` : `Page mới - chưa có ngày nào`})`
+                      : `${p.name} (${p.lastDate ? `tới ${dmy(p.lastDate)}` : 'chưa có ngày nào'})`,
+                  )
                   .join(', ')}
                 {missingPages.missing.length > 8 ? `, … +${missingPages.missing.length - 8} Page` : ''}
               </div>
               <div>
-                Bot v1.0.5 trở lên tự kéo số liệu các ngày gần nhất cho Page mới thêm khi rảnh. Bấm nút để kéo ngay (bot đồng bộ lại danh sách Page rồi
-                quét riêng các Page này).
+                Bot tự bù khi rảnh (poll bổ sung, lần lượt từng Page, từ ngày cũ nhất trong Workbase tới ngày đã chốt mới nhất). Bấm nút để xếp hàng bù ngay.
               </div>
             </>
           }
@@ -287,7 +303,7 @@ export default function BotPanel({
             canManage ? (
               <Popconfirm
                 title="Kéo số liệu Page mới / còn thiếu?"
-                description={<div style={{ maxWidth: 320 }}>Bot quét riêng các Page này cho các ngày gần nhất (mặc định 7 ngày, tới mốc đã gửi) để có số liệu chung với các Page cũ.</div>}
+                description={<div style={{ maxWidth: 320 }}>Bot quét lần lượt TỪNG Page này, đúng các ngày đã chốt nó còn thiếu (ngày không có reel ghi 0 clip), để khớp khung ngày với các Page cũ.</div>}
                 okText="Kéo số liệu"
                 cancelText="Không"
                 disabled={busy}

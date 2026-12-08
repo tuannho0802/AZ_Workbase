@@ -28,8 +28,8 @@ export const POLL_LIMITS = {
   fbBackupMax: [0, 10],
   /** Tự kiểm tra phiên Facebook mỗi N giờ khi rảnh (0 = tắt). */
   fbCheckHours: [0, 24],
-  /** Page mới thêm: kéo số liệu bao nhiêu ngày gần nhất. */
-  newPageDays: [1, 31],
+  /** Bù Page thiếu ngày: tối đa bao nhiêu ngày (tính lùi từ ngày đã chốt mới nhất, mốc = ngày cũ nhất trong Workbase). */
+  backfillMaxDays: [1, 120],
 };
 export const DEFAULT_UPDATE_REPO = 'tuannho0802/AZ_Workbase';
 
@@ -81,7 +81,11 @@ function buildConfig(env) {
     fbCheckHours: clamp(num(env.FB_CHECK_HOURS, 3), POLL_LIMITS.fbCheckHours),
     /** Đồng bộ Page với web: Page mới thêm / còn thiếu số liệu -> tự kéo số liệu NEW_PAGE_DAYS ngày gần nhất (tới mốc đã gửi). */
     newPageBackfill: env.NEW_PAGE_BACKFILL !== 'false',
-    newPageDays: clamp(num(env.NEW_PAGE_DAYS, 7), POLL_LIMITS.newPageDays),
+    /** Bù Page mới / thiếu ngày: tối đa N ngày gần nhất (mốc = ngày đã chốt cũ nhất trong Workbase). */
+    backfillMaxDays: clamp(num(env.BACKFILL_MAX_DAYS, 60), POLL_LIMITS.backfillMaxDays),
+    /** Lịch 2 lượt chính (giờ VN, 'off' = tắt lượt đó): sáng chốt ngày hôm qua, tối tạm tính hôm nay. */
+    scheduleMorning: hhmm(env.SCHEDULE_MORNING, '09:00'),
+    scheduleEvening: hhmm(env.SCHEDULE_EVENING, '18:00'),
     /** false = agent KHÔNG tự quét theo lịch, chỉ chạy khi bấm "Quét ngay" (web hoặc giao diện). */
     scheduleEnabled: env.SCHEDULE_ENABLED !== 'false',
     /** Cổng giao diện quản lý cục bộ (127.0.0.1). Trùng cổng thì agent tự lấy cổng rảnh kế tiếp. */
@@ -93,6 +97,13 @@ function buildConfig(env) {
 
 /** Cấu hình hiện tại. Là 1 object dùng chung: reloadConfig() sửa tại chỗ nên mọi nơi thấy giá trị mới ngay. */
 export const config = buildConfig(process.env);
+
+/** Giờ 'HH:MM' từ bot.env: trống -> mặc định; 'off' / sai -> tắt (''). */
+function hhmm(v, def) {
+  if (v === undefined || v === '') return def;
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(v).trim());
+  return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
+}
 
 /** Đọc lại file cấu hình (sau khi sửa ở giao diện) - ghi đè biến môi trường cũ. */
 export function reloadConfig() {

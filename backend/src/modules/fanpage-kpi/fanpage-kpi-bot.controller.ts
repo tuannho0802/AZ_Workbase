@@ -57,6 +57,23 @@ export class FanpageKpiBotController {
     }
   }
 
+  @Get('coverage')
+  @ApiOperation({
+    summary:
+      'Bot v1.0.6: Page còn THIẾU ngày đã chốt trong khung [from|ngày cũ nhất trong Workbase, to|ngày đã chốt mới nhất] (tối đa days ngày) - để bot kéo bù từng Page.',
+  })
+  coverage(
+    @Headers('x-bot-secret') secret?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('days') days?: string,
+  ) {
+    this.assertSecret(secret);
+    const ok = (d?: string) => !d || /^\d{4}-\d{2}-\d{2}$/.test(d);
+    if (!ok(from) || !ok(to)) throw new HttpException('Ngày không hợp lệ (YYYY-MM-DD)', HttpStatus.BAD_REQUEST);
+    return this.service.coverage({ from: from || undefined, to: to || undefined, maxDays: days ? Number(days) || 60 : 60 });
+  }
+
   @Get('pages')
   @ApiOperation({
     summary:

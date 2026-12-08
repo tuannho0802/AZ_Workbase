@@ -226,3 +226,10 @@ test('v1.0.5: quét khoảng ngày chọn ở giao diện bot; chỉ quét các 
   assert.throws(() => planDates({ mode: 'range', dates: ['2099-01-01'] }), /chưa bắt đầu/);
   assert.throws(() => planDates({ mode: 'range', dates: [] }), /Chưa chọn ngày/);
 });
+
+test('v1.0.6: lượt SÁNG luôn chốt lại ngày KPI hôm qua (kể cả đã gửi) + ngày còn thiếu, không gửi tạm tính', () => {
+  const now = new Date(Date.UTC(2026, 11, 8, 3)); // 10:00 VN 08/12 -> ngày KPI hiện tại 08/12
+  assert.deepEqual(planDates({ mode: 'morning' }, now, { lastSentFinal: '2026-12-07' }), { finals: ['2026-12-07'], provisional: null });
+  assert.deepEqual(planDates({ mode: 'morning' }, now, { lastSentFinal: '2026-12-05' }), { finals: ['2026-12-06', '2026-12-07'], provisional: null });
+  assert.deepEqual(planDates({ mode: 'today' }, now, {}), { finals: [], provisional: '2026-12-08' });
+});

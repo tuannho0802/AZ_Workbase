@@ -61,3 +61,14 @@ export function stepKpiDate(date: string, dir: -1 | 1, bounds: { min: string; ma
   const next = addDaysKpi(date, dir);
   return next < bounds.min || next > bounds.max ? null : next;
 }
+
+/**
+ * Trạng thái số liệu của ngày đang xem: chưa Page nào được quét (chưa chạy lượt sáng / tối nào) -> "Chưa tính" thay vì
+ * "Tạm tính" (chưa có số liệu gì để tạm tính). Có Page đã quét: đã chốt / tạm tính (+ số Page đã quét nếu chưa đủ).
+ */
+export function reportStatusText(report?: { isFinal: boolean; summary: { pages: number; scannedPages: number } } | null): string {
+  if (!report) return '—';
+  if (!report.summary.scannedPages) return 'Chưa tính';
+  const base = report.isFinal ? 'Đã chốt' : 'Tạm tính';
+  return report.summary.scannedPages < report.summary.pages ? `${base} (${report.summary.scannedPages}/${report.summary.pages} Page)` : base;
+}
