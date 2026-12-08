@@ -215,6 +215,17 @@ export async function runScan({
     }
   }
 
+  /** Chỉ gửi follower (Page không có reel). Lỗi / backend bản cũ chưa có API -> ghi nhật ký, không làm hỏng lượt quét. */
+  async function sendFollowers(p, followers) {
+    if (dryRun) return log(`  [dry-run] "${p.name}": follower ${followers}`);
+    try {
+      const r = await api.sendFollowers({ fanpageId: p.id, followers });
+      log(`  => Follower ${followers}: ${r?.followers === 'held' ? 'thay đổi bất thường, web chờ lần quét sau xác nhận' : 'đã gửi'}`);
+    } catch (e) {
+      log(`  ! Không gửi được follower của "${p.name}": ${String(e.message).split('\n')[0]}`);
+    }
+  }
+
   let browser = await openVerifiedBrowser({ deps, log, onSession });
   /** Phiên hỏng giữa lượt -> đóng trình duyệt, đổi phiên dự phòng (nếu có) rồi mở lại. Không còn phiên -> ném lỗi. */
   const reopen = async () => {
@@ -242,6 +253,8 @@ export async function runScan({
       onProgress(`Đang quét "${p.name}" (${i + 1}/${pages.length})`);
       const t0 = Date.now();
       let scanned;
+      /** Danh sách trống nhưng phiên Facebook đã kiểm tra là TỐT -> follower đọc được là thật. */
+      let sessionOk = false;
       for (let attempt = 0; ; attempt++) {
         try {
           scanned = await deps.scanPage(browser.page, p.url, from, to, { scrollRounds, log });
@@ -252,6 +265,7 @@ export async function runScan({
             onSession(chk);
             if (chk.status === 'logged_out' || chk.status === 'checkpoint')
               throw new NotLoggedInError(`Phiên Facebook ${sessionStatusText(chk.status)}: ${chk.detail}`, chk.status);
+            sessionOk = chk.status === 'ok';
           }
           break;
         } catch (e) {
@@ -275,6 +289,8 @@ export async function runScan({
       }
       if (!scanned) continue;
       const { clips, followers, diag } = scanned;
+      // Page không có reel: không gửi clip (tránh ghi 0), nhưng follower vẫn phải cập nhật - nếu không số cũ / sai bị giữ mãi.
+      if (diag?.emptyList && sessionOk && followers != null) await sendFollowers(p, followers);
       if (diag?.emptyList && (p.noReels || p.lastDate === null)) {
         const error = 'Page mới - chưa có reel / video nào. Đánh dấu "chưa có reel": bỏ qua kéo bù, lượt quét tối kiểm tra lại.';
         report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, noReels: true, error, durationMs: Date.now() - t0, diag: describeDiag(diag).slice(0, 500) });

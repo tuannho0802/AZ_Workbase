@@ -12,6 +12,7 @@
 import { config } from './common.mjs';
 import { FIELD_KEYS, harvestTexts, mayHaveVideoData, nearestEngagement } from './fb-data.mjs';
 import { BARE_COUNT_RE, parseCount, reelsTabUrl, videoIdFromUrl, videosTabUrl } from './kpi-time.mjs';
+import { pickFollowers } from './followers.mjs';
 import { HOW_TO_LOGIN } from './paths.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -209,10 +210,20 @@ export async function readVideosTab(page, tabUrl, scrollRounds = 4, { collector 
       const prev = byId.get(id);
       byId.set(id, { id, url: `https://www.facebook.com/reel/${id}/`, title: viewsText ? title : (prev?.title ?? title), viewsText });
     }
-    const folText = [...document.querySelectorAll('a, span')].map((e) => e.innerText || '').find((t) => /người theo dõi|followers/i.test(t) && t.length < 60) || null;
-    return { videos: [...byId.values()], followersText: folText };
+    // Follower: chỉ GOM ứng viên, chọn số đúng Page ở followers.mjs (không lấy dòng đầu tiên trên trang như trước).
+    const folRe = /người theo dõi|followers?/i;
+    const textOf = (e) => (e.innerText || '').trim();
+    const links = [...document.querySelectorAll('a[href*="followers"]')].map((a) => ({ href: a.href, text: textOf(a) })).filter((l) => folRe.test(l.text) && l.text.length < 80);
+    // Phần đầu Page: khối cha GẦN NHẤT của tên Page (h1 trong vùng nội dung chính) có chữ follower.
+    const outside = '[role="dialog"], [role="navigation"], [role="banner"], [role="complementary"]';
+    const h1 = [...document.querySelectorAll('[role="main"] h1')].find((e) => !e.closest(outside) && textOf(e));
+    let header = [];
+    for (let el = h1?.parentElement, i = 0; el && i < 8 && el.getAttribute('role') !== 'main' && !header.length; el = el.parentElement, i++)
+      header = [...el.querySelectorAll('a, span')].filter((e) => !e.closest(outside)).map(textOf).filter((t) => /\d/.test(t) && folRe.test(t) && t.length < 80);
+    return { videos: [...byId.values()], followerCandidates: { links, header } };
   }, BARE_COUNT_RE.source);
-  return { ...result, scrollRounds: rounds, ended };
+  const { followerCandidates, ...rest } = result;
+  return { ...rest, followers: pickFollowers(followerCandidates, [tabUrl, page.url()]), scrollRounds: rounds, ended };
 }
 
 /** Chặn tải ảnh / video / font (không cần cho số liệu). Trả hàm gỡ. */
@@ -338,7 +349,7 @@ export async function scanPage(
   const diag = { mode: fast ? 'fast' : 'full', tabs: [], opened: 0, fromData: 0, inWindow: 0, older: 0, newer: 0, noPublishTime: 0, readErrors: 0, scrollRounds: 0, dataResponses: 0 };
   const clips = [];
   const done = new Set();
-  let followersText = null;
+  let followers = null;
   let anyTabOk = false;
   const collector = fast ? attachDataCollector(page) : null;
   const unblock = blockMedia ? await blockHeavyResources(page).catch(() => null) : null;
@@ -359,7 +370,7 @@ export async function scanPage(
       }
       diag.scrollRounds += list.scrollRounds ?? 0;
       if (list.videos.length && !list.ended) diag.notEnded = true;
-      followersText ??= list.followersText;
+      followers ??= list.followers;
       const fresh = list.videos.filter((v) => !done.has(v.id));
       const known = collector ? fresh.filter((v) => collector.map.get(v.id)?.publishTime).length : 0;
       diag.tabs.push({ tab: tab.key, listed: list.videos.length, ...(collector ? { withData: known } : {}) });
@@ -453,7 +464,7 @@ export async function scanPage(
     !diag.emptyList && !diag.notEnded && !diag.older && !diag.noPublishTime && !diag.readErrors && diag.tabs.every((t) => !t.error) && diag.oldestAt
       ? diag.oldestAt
       : null;
-  return { clips, followers: parseCount(followersText), diag, firstReelAt };
+  return { clips, followers, diag, firstReelAt };
 }
 
 /** Câu giải thích ngắn cho nhật ký / "Chi tiết" lượt quét. */

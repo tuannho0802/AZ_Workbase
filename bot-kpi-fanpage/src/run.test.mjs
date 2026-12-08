@@ -299,3 +299,28 @@ test('v1.0.8: bấm "Dừng quét" -> dừng trước Page kế tiếp, giữ Pa
   assert.equal(r.status, 'failed');
   assert.match(r.message, /Đã dừng bằng tay.*sau 1\/3 Page/);
 });
+
+test('v1.0.9: Page không có reel -> vẫn gửi follower (không gửi clip); gửi follower lỗi không làm hỏng lượt', async () => {
+  const got = [];
+  let checks = 0;
+  const api = {
+    listPages: async () => [
+      { id: 1, name: 'A', url: 'https://www.facebook.com/a', noReels: true },
+      { id: 2, name: 'B', url: 'https://www.facebook.com/b', lastDate: '2026-11-20' },
+    ],
+    ingest: async () => assert.fail('không được gửi clip'),
+    sendFollowers: async (b) => {
+      got.push(b);
+      if (b.fanpageId === 1) throw new Error('404');
+      return { followers: 'saved' };
+    },
+  };
+  const scanPage = async () => ({ clips: [], followers: 0, diag: diag({ tabs: [{ tab: 'reels', listed: 0 }, { tab: 'videos', listed: 0 }], emptyList: true, inWindow: 0 }) });
+  const run = (status) => runScan({ api, mode: 'date', date: '2026-11-29', log: () => {}, deps: { ...fakeBrowser, scanPage, checkSession: async () => ({ status: checks++ === 0 ? 'ok' : status, detail: '' }) } });
+  await run('ok');
+  assert.deepEqual(got, [{ fanpageId: 1, followers: 0 }, { fanpageId: 2, followers: 0 }]);
+  got.length = 0;
+  checks = 0;
+  await run('error'); // không chắc phiên tốt -> không gửi
+  assert.deepEqual(got, []);
+});

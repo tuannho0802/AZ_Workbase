@@ -288,7 +288,7 @@ export interface RunIngestPage {
   clipsAdded: number;
   clipsRemoved: number;
   skippedOutsideWindow: number;
-  sync: { postsCreated: number; postsUpdated: number; postsSkipped: number; postsFilled?: number; followers: 'saved' | 'skipped_manual' | 'none' };
+  sync: { postsCreated: number; postsUpdated: number; postsSkipped: number; postsFilled?: number; followers: 'saved' | 'skipped_manual' | 'held' | 'none' };
   /** true = bot gửi 0 clip đè lên ngày đang có clip -> server GIỮ NGUYÊN số liệu cũ. */
   keptExisting?: boolean;
 }

@@ -704,6 +704,18 @@ export class BotPostMetricItemDto {
   shares?: number;
 }
 
+export class BotFollowersDto {
+  @ApiProperty({ example: 12 })
+  @IsInt()
+  @Min(1)
+  fanpageId: number;
+
+  @ApiProperty({ example: 847, description: 'Tổng follower lúc quét' })
+  @IsInt()
+  @Min(0)
+  followers: number;
+}
+
 export class BotPostMetricsDto {
   @ApiProperty({ example: 12 })
   @IsInt()

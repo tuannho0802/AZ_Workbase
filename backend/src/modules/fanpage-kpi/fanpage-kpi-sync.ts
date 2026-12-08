@@ -10,9 +10,9 @@
  */
 import { EntityManager } from 'typeorm';
 import { FanpagePost } from '../../database/entities/fanpage-post.entity';
-import { FanpageMetricSnapshot } from '../../database/entities/fanpage-metric-snapshot.entity';
 import { FanpageActivityLog } from '../../database/entities/fanpage-activity-log.entity';
 import { normalizeFanpageUrl } from '../fanpages/fanpages.service';
+import { saveFollowers } from './fanpage-kpi-followers';
 import { planPostSync, SyncClip, ExistingPost, vnDateOf } from './fanpage-kpi-sync.plan';
 
 export { planPostSync, planPostMetrics, videoIdOf, vnDateOf } from './fanpage-kpi-sync.plan';
@@ -24,7 +24,7 @@ export interface KpiSyncResult {
   postsSkipped: number;
   /** Bài nhập tay được bot bổ sung cảm xúc / bình luận / chia sẻ (lượt quét cũ không có). */
   postsFilled?: number;
-  followers: 'saved' | 'skipped_manual' | 'none';
+  followers: 'saved' | 'skipped_manual' | 'held' | 'none';
 }
 
 const n = (v: number) => v.toLocaleString('vi-VN');
@@ -33,7 +33,7 @@ const dmy = (d: string) => d.split('-').reverse().join('/');
 /** Ghi đồng bộ cho 1 Page trong 1 lần bot gửi (dùng `em` của transaction ingest). */
 export async function applyKpiSync(
   em: EntityManager,
-  args: { fanpageId: number; reportDate: string; isFinal: boolean; clips: SyncClip[]; followers: number | null; scannedAt: Date },
+  args: { fanpageId: number; reportDate: string; isFinal: boolean; clips: SyncClip[]; followers: number | null; followersHeld?: boolean; scannedAt: Date },
 ): Promise<KpiSyncResult> {
   const postRepo = em.getRepository(FanpagePost);
   const existing = (await postRepo.find({
@@ -72,22 +72,10 @@ export async function applyKpiSync(
   for (const f of plan.filled) await postRepo.update(f.id, { ...f.patch, metricsUpdatedAt: now });
 
   // Follower: mốc tại ngày quét (giờ VN). Dòng đã nhập tay -> giữ nguyên số của người dùng.
-  let followers: KpiSyncResult['followers'] = 'none';
-  let followerBefore: number | null = null;
   const snapshotDate = vnDateOf(now);
-  if (args.followers != null) {
-    const snapRepo = em.getRepository(FanpageMetricSnapshot);
-    const row = await snapRepo.findOne({ where: { fanpageId: args.fanpageId, snapshotDate } });
-    if (row && row.source !== 'bot') followers = 'skipped_manual';
-    else if (row) {
-      followerBefore = row.followers;
-      if (row.followers !== args.followers) await snapRepo.update(row.id, { followers: args.followers });
-      followers = 'saved';
-    } else {
-      await snapRepo.insert({ fanpageId: args.fanpageId, snapshotDate, followers: args.followers, source: 'bot', createdById: null, updatedById: null });
-      followers = 'saved';
-    }
-  }
+  const saved = args.followers != null ? await saveFollowers(em, args.fanpageId, args.followers, now) : null;
+  const followers: KpiSyncResult['followers'] = args.followersHeld ? 'held' : (saved?.result ?? 'none');
+  const followerBefore = saved?.before ?? null;
 
   const parts: string[] = [`${args.clips.length} clip`];
   if (plan.create.length) parts.push(`thêm ${plan.create.length} bài đăng`);
@@ -96,6 +84,7 @@ export async function applyKpiSync(
   if (plan.skipped.length) parts.push(`bỏ qua ${plan.skipped.length} bài đã nhập tay`);
   if (followers === 'saved') parts.push(`follower ${followerBefore != null && followerBefore !== args.followers ? `${n(followerBefore)} → ` : ''}${n(args.followers!)}`);
   if (followers === 'skipped_manual') parts.push('follower ngày này đã nhập tay nên giữ nguyên');
+  if (followers === 'held') parts.push('follower thay đổi bất thường nên chưa ghi');
   await em.getRepository(FanpageActivityLog).save({
     fanpageId: args.fanpageId,
     source: 'bot',

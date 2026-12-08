@@ -123,7 +123,7 @@ const ingestColumns: ColumnsType<RunIngestPage> = [
     render: (_, p) => (
       <Text type="secondary" style={{ fontSize: 12 }}>
         {p.sync.postsCreated} bài mới · {p.sync.postsUpdated} cập nhật{p.sync.postsFilled ? ` · bổ sung số cho ${p.sync.postsFilled} bài nhập tay` : ''}{p.sync.postsSkipped ? ` · bỏ qua ${p.sync.postsSkipped} bài nhập tay` : ''}
-        {p.sync.followers === 'saved' ? ' · đã ghi follower' : p.sync.followers === 'skipped_manual' ? ' · follower nhập tay, không ghi đè' : ''}
+        {p.sync.followers === 'saved' ? ' · đã ghi follower' : p.sync.followers === 'skipped_manual' ? ' · follower nhập tay, không ghi đè' : p.sync.followers === 'held' ? ' · follower bất thường, chờ xác nhận' : ''}
       </Text>
     ),
   },

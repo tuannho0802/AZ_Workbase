@@ -17,6 +17,7 @@ import { FanpageActivityLog } from '../../database/entities/fanpage-activity-log
 import { Setting } from '../../database/entities/setting.entity';
 import { User } from '../../database/entities/user.entity';
 import {
+  BotFollowersDto,
   BotPostMetricsDto,
   IngestFanpageKpiDto,
   UpdateFanpageKpiSettingsDto,
@@ -31,6 +32,7 @@ import {
 } from './fanpage-kpi-evaluate';
 import { kpiDateOf, kpiWindow, previousDate } from './fanpage-kpi-window';
 import { addDaysStr, buildTrend, dateRange, TREND_MAX_DAYS } from './fanpage-kpi-trend';
+import { recordHeldFollowers, reviewFollowers, saveFollowers } from './fanpage-kpi-followers';
 import { applyKpiSync, KpiSyncResult, planPostMetrics, videoIdOf } from './fanpage-kpi-sync';
 import { clipTotals, isClipMissingEngagement, KpiClipRow, mergeKpiClips } from './fanpage-kpi-clips';
 import { backupRetentionDays, dailyToBackup, kpiDataChanged, parseBackupClips } from './fanpage-kpi-backups';
@@ -476,7 +478,11 @@ export class FanpageKpiService {
           where: { fanpageId: page.fanpageId, reportDate: dto.date },
         });
         // Bot không gửi follower (ngày không phải mới nhất trong lượt, quét bù...) -> giữ số đã có, không xoá về trống.
-        const followers = page.followers ?? daily?.followers ?? null;
+        // Follower nhảy vọt so với mốc gần nhất (sự cố 08/12/2026: 0 -> 1.600) -> chưa ghi, chờ lần quét sau xác nhận.
+        const review = mode !== 'merge' && page.followers != null ? await reviewFollowers(em, page.fanpageId, page.followers, now) : null;
+        const followersHeld = !!review && !review.accept;
+        const readFollowers = followersHeld ? null : (page.followers ?? null);
+        const followers = readFollowers ?? daily?.followers ?? null;
         const newFollowers =
           followers != null && prev?.followers != null
             ? followers - prev.followers
@@ -516,6 +522,7 @@ export class FanpageKpiService {
           });
           continue;
         }
+        if (followersHeld) await recordHeldFollowers(em, page.fanpageId, page.followers!, review!, now);
         // replace: danh sách gửi lên = toàn bộ clip ngày đó; merge (quét bù): chỉ cập nhật / thêm clip gửi lên.
         const merged = mergeKpiClips(beforeClips, clips, mode);
         // SAO LƯU trước khi ghi đè (chỉ khi số liệu thật sự đổi) -> khôi phục được nếu lượt quét này đọc sai.
@@ -565,7 +572,8 @@ export class FanpageKpiService {
           reportDate: dto.date,
           isFinal,
           clips: merged.touched.map((c) => ({ ...c, publishedAt: c.publishedAt.toISOString() })),
-          followers: mode === 'merge' ? null : (page.followers ?? null),
+          followers: mode === 'merge' ? null : readFollowers,
+          followersHeld,
           scannedAt: now,
         });
         result.push({
@@ -693,6 +701,21 @@ export class FanpageKpiService {
       return { fanpageId: p.id, name: p.name, url: p.url, items };
     });
     return { date, missing, pages: out };
+  }
+
+  /** Bot: CHỈ cập nhật follower (Page không có reel nên không gửi số liệu clip). */
+  async applyFollowers(dto: BotFollowersDto) {
+    const page = await this.fanpageRepo.findOne({ where: { id: dto.fanpageId, archivedAt: IsNull() }, select: ['id'] });
+    if (!page) throw new BadRequestException(`Không tìm thấy Page id: ${dto.fanpageId}`);
+    const now = new Date();
+    return this.dataSource.transaction(async (em) => {
+      const review = await reviewFollowers(em, dto.fanpageId, dto.followers, now);
+      if (!review.accept) {
+        await recordHeldFollowers(em, dto.fanpageId, dto.followers, review, now);
+        return { followers: 'held' as const };
+      }
+      return { followers: (await saveFollowers(em, dto.fanpageId, dto.followers, now)).result };
+    });
   }
 
   /** QUÉT BÙ (bot): ghi số liệu bot đọc được cho bài đăng nằm NGOÀI khung giờ của ngày (không phải clip KPI). */

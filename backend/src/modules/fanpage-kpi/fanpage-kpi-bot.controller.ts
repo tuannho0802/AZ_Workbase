@@ -17,6 +17,7 @@ import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
 import {
   BotBackfillTargetsQueryDto,
   BotFinishRunDto,
+  BotFollowersDto,
   BotPostMetricsDto,
   BotHeartbeatDto,
   BotStartRunDto,
@@ -122,6 +123,17 @@ export class FanpageKpiBotController {
   ) {
     this.assertSecret(secret);
     return this.service.applyPostMetrics(dto);
+  }
+
+  @Post('followers')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Bot v1.0.9: chỉ cập nhật follower của Page không có reel (không đụng số liệu clip).' })
+  followers(
+    @Headers('x-bot-secret') secret: string | undefined,
+    @Body() dto: BotFollowersDto,
+  ) {
+    this.assertSecret(secret);
+    return this.service.applyFollowers(dto);
   }
 
   @Get('ping')

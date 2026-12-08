@@ -22,7 +22,7 @@ const vids = [
 const reelTime7 = now - 3 * H;
 const node = ([id, t, v, l, c]) => ({ node: { __typename: 'ReelCard', creation_time: t, video: { __typename: 'Video', id, play_count: v }, feedback: { reaction_count: { count: l }, total_comment_count: c } } });
 const tile = (id) => `<div><div><a href="/reel/${id}/"><span>▶</span></a><span>${id.slice(-1)}K</span></div></div>`;
-const reelsHtml = `<!doctype html><html><body><span>383 người theo dõi</span><div id="grid">${vids.slice(0, 2).map(([id]) => tile(id)).join('')}</div>
+const reelsHtml = `<!doctype html><html><body><div role="navigation"><span>Page khác: 1,6K người theo dõi</span><a href="/profile.php?id=61500000000001&sk=followers">1,6K người theo dõi</a></div><div role="main"><div><h1>Page</h1><span><a href="/profile.php?id=61580000000000&sk=followers">383 người theo dõi</a></span></div></div><div id="grid">${vids.slice(0, 2).map(([id]) => tile(id)).join('')}</div>
 <script type="application/json">${JSON.stringify({ require: [[{ __bbox: { result: { data: { edges: vids.slice(0, 2).map(node) } } } }]] })}</script>
 <div style="height:3000px"></div>
 <script>
