@@ -164,7 +164,11 @@ export const useFanpageKpiFill = (enabled: boolean) => {
         staleTime: 5 * 60 * 1000,
     });
     const byPage = new Map<number, FanpageKpiFill>();
-    for (const m of data?.missing ?? []) byPage.set(m.id, { kind: m.status ?? 'filling', missingDays: m.missingDays, reason: m.reason });
+    for (const m of data?.missing ?? []) {
+        // Page mới / reel đầu tiên mới hơn lịch sử chung: không phải thiếu thật -> không gắn huy hiệu (tránh nhiễu), trừ khi kẹt.
+        if (m.category === 'new_page' && m.status !== 'stuck') continue;
+        byPage.set(m.id, { kind: m.status ?? 'filling', missingDays: m.missingDays, reason: m.reason });
+    }
     for (const n of data?.noReels ?? []) byPage.set(n.id, { kind: 'no_reels', since: n.since });
     return { byPage };
 };

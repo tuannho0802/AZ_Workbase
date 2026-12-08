@@ -1,8 +1,10 @@
 /**
- * Đánh dấu Page để bot KHÔNG kéo bù vô nghĩa (bảng `fanpage_kpi_page_states`) - HÀM THUẦN.
+ * Đánh dấu Page để bot KHÔNG kéo bù vô nghĩa và web KHÔNG báo nhiễu (bảng `fanpage_kpi_page_states`) - HÀM THUẦN.
  *  - Page mới chưa có reel nào (`noReelsAt`): bỏ khỏi danh sách "thiếu ngày", bot bỏ qua kéo bù + lượt sáng, lượt tối kiểm tra lại.
  *  - Ngày reel đầu tiên (`firstReelDate`): các ngày KPI trước ngày đó không thể có số liệu -> không tính thiếu, không kéo bù.
- * Bot (v1.0.7) báo trong kết quả từng Page của lượt quét: `noReels: true` / `firstReelDate: 'YYYY-MM-DD'`.
+ *  - Lỗi quét gần nhất (`lastError` / `lastErrorAt`): web chỉ gắn "Kẹt" khi bot báo lỗi Page trong 24 giờ qua.
+ * Bot (v1.0.7+) báo trong kết quả từng Page: `noReels: true` / `firstReelDate`. Bot nào cũng báo lỗi "không thấy video nào ở tab
+ * Reels lẫn tab Video": Page CHƯA TỪNG có clip nào mà gặp lỗi này cũng được coi là Page chưa có reel.
  */
 import type { RunBotPage } from './fanpage-kpi-run-details';
 
@@ -10,39 +12,65 @@ export interface PageStateLike {
   fanpageId: number;
   noReelsAt: Date | null;
   firstReelDate: string | null;
+  lastError?: string | null;
+  lastErrorAt?: Date | null;
   checkedAt: Date;
 }
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
+/** Lỗi bot báo khi cả tab Reels lẫn tab Video không liệt kê được video nào (phiên Facebook vẫn bình thường). */
+export const EMPTY_LIST_RE = /Không thấy video nào ở tab Reels lẫn tab Video/i;
+
 export const toYmdStr = (v: string | Date | null | undefined): string | null => {
   if (!v) return null;
   if (typeof v === 'string') return v.slice(0, 10);
   return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
 };
 
+const same = (a: PageStateLike, b: PageStateLike) =>
+  (a.noReelsAt?.getTime?.() ?? null) === (b.noReelsAt?.getTime?.() ?? null) &&
+  toYmdStr(a.firstReelDate) === toYmdStr(b.firstReelDate) &&
+  (a.lastError ?? null) === (b.lastError ?? null);
+
 /**
  * Từ kết quả từng Page bot báo -> trạng thái mới cần ghi (chỉ Page có thay đổi). Quy tắc:
- *  - `noReels` -> đánh dấu chưa có reel (giữ mốc lần đầu thấy), bỏ ngày reel đầu tiên;
- *  - quét OK có reel -> xoá dấu "chưa có reel"; có `firstReelDate` thì ghi (giữ ngày SỚM hơn nếu đã có);
- *  - Page lỗi / bỏ qua vì lý do khác -> không đổi gì.
+ *  - `noReels`, hoặc lỗi "không thấy video nào" ở Page CHƯA TỪNG có clip (`neverHadClips`) -> đánh dấu chưa có reel;
+ *  - quét OK -> xoá dấu chưa có reel + lỗi; có `firstReelDate` thì ghi (giữ ngày SỚM hơn nếu đã có);
+ *  - lỗi khác -> ghi lỗi gần nhất (giữ các dấu khác).
  */
-export function nextPageStates(existing: Map<number, PageStateLike>, pages: RunBotPage[], now: Date): PageStateLike[] {
+export function nextPageStates(
+  existing: Map<number, PageStateLike>,
+  pages: RunBotPage[],
+  now: Date,
+  neverHadClips: ReadonlySet<number> = new Set(),
+): PageStateLike[] {
   const out: PageStateLike[] = [];
   for (const p of pages) {
     const id = Number(p.fanpageId);
     if (!Number.isInteger(id) || id <= 0) continue;
     const prev = existing.get(id);
-    if (p.noReels) {
-      out.push({ fanpageId: id, noReelsAt: prev?.noReelsAt ?? now, firstReelDate: null, checkedAt: now });
-      continue;
+    const base: PageStateLike = {
+      fanpageId: id,
+      noReelsAt: prev?.noReelsAt ?? null,
+      firstReelDate: toYmdStr(prev?.firstReelDate ?? null),
+      lastError: prev?.lastError ?? null,
+      lastErrorAt: prev?.lastErrorAt ?? null,
+      checkedAt: now,
+    };
+    let next: PageStateLike;
+    if (p.noReels || (!p.ok && EMPTY_LIST_RE.test(p.error ?? '') && neverHadClips.has(id))) {
+      next = { ...base, noReelsAt: prev?.noReelsAt ?? now, firstReelDate: null, lastError: null, lastErrorAt: null };
+    } else if (p.ok) {
+      const first = p.firstReelDate && YMD.test(p.firstReelDate) ? p.firstReelDate : null;
+      const prevFirst = base.firstReelDate;
+      const firstReelDate = first && prevFirst ? (first < prevFirst ? first : prevFirst) : (first ?? prevFirst);
+      next = { ...base, noReelsAt: null, firstReelDate, lastError: null, lastErrorAt: null };
+      if (!prev && !first) continue; // Page bình thường, chưa từng đánh dấu -> không cần dòng
+    } else {
+      next = { ...base, lastError: String(p.error ?? 'Quét lỗi').slice(0, 300), lastErrorAt: now };
     }
-    if (!p.ok) continue;
-    const first = p.firstReelDate && YMD.test(p.firstReelDate) ? p.firstReelDate : null;
-    const prevFirst = toYmdStr(prev?.firstReelDate ?? null);
-    const firstReelDate = first && prevFirst ? (first < prevFirst ? first : prevFirst) : (first ?? prevFirst);
-    if (!prev && !first) continue; // Page bình thường, chưa từng đánh dấu -> không cần dòng
-    if (prev && !prev.noReelsAt && firstReelDate === prevFirst) continue;
-    out.push({ fanpageId: id, noReelsAt: null, firstReelDate, checkedAt: now });
+    if (prev && same(prev, next) && !(next.lastErrorAt && next.lastErrorAt !== prev.lastErrorAt)) continue;
+    out.push(next);
   }
   return out;
 }
@@ -53,38 +81,30 @@ export function datesFromFirstReel(dates: string[], state: Pick<PageStateLike, '
   return first ? dates.filter((d) => d >= first) : dates;
 }
 
-/** Sau bao lâu kể từ khi Page được thêm mà vẫn thiếu ngày thì coi là "kẹt" (bot thường bù xong trong vài giờ). */
-export const FILL_STUCK_AFTER_MS = 24 * 60 * 60 * 1000;
-
-export interface FillStatus {
-  /** filling = bot đang / sẽ bù khi rảnh; stuck = bù mãi chưa được, cần người xem. */
-  status: 'filling' | 'stuck';
-  reason?: string;
-}
+/** "Kẹt" = bot báo lỗi Page này trong khoảng này. */
+export const FILL_STUCK_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Trạng thái kéo bù của 1 Page còn thiếu ngày (huy hiệu "Đang kéo bù" / "Kẹt" trên web):
- *  - lượt quét trong 24 giờ gần nhất báo Page này lỗi -> Kẹt (kèm lý do của bot);
- *  - Page đã thêm hơn 24 giờ mà vẫn thiếu -> Kẹt (link sai / Page ẩn / tài khoản bot không xem được);
- *  - còn lại -> Đang kéo bù.
+ * Phân loại 1 Page còn thiếu ngày đã chốt (để web không báo nhiễu):
+ *  - `new_page`: Page chưa có ngày nào đã chốt, hoặc mọi ngày thiếu đều TRƯỚC ngày có clip đầu tiên trong Workbase
+ *    (Page mới / reel đầu tiên mới hơn lịch sử chung - ngày trước đó nhiều khả năng không có reel; bot tự xác nhận khi quét);
+ *  - `gap`: thiếu ngày ở giữa / sau khi Page đã có clip -> thiếu thật, cần bù.
+ * `stuck`: bot báo lỗi Page này trong 24 giờ qua (kèm lý do). Còn lại: đang / sẽ được bot bù.
  */
-export function fillStatus(
-  page: { name: string; addedAt?: Date | string | null },
-  recentRuns: Array<{ startedAt: string; pagesFailed?: string[]; message?: string }>,
+export function classifyMissing(
+  page: { haveDays: number; missingDates: string[]; firstClipDate?: string | null },
+  state: Pick<PageStateLike, 'lastError' | 'lastErrorAt'> | undefined,
   now: Date,
-): FillStatus {
-  const dayAgo = now.getTime() - FILL_STUCK_AFTER_MS;
-  const failedRun = recentRuns.find((r) => new Date(r.startedAt).getTime() >= dayAgo && r.pagesFailed?.includes(page.name));
-  if (failedRun) {
-    const at = new Date(new Date(failedRun.startedAt).getTime() + 7 * 3600_000);
-    const hm = `${String(at.getUTCHours()).padStart(2, '0')}:${String(at.getUTCMinutes()).padStart(2, '0')} ${String(at.getUTCDate()).padStart(2, '0')}/${String(at.getUTCMonth() + 1).padStart(2, '0')}`;
-    return { status: 'stuck', reason: `Lượt quét lúc ${hm} báo Page này lỗi - xem "Chi tiết" lượt đó trong Lịch sử chạy.` };
-  }
-  if (page.addedAt && new Date(page.addedAt).getTime() < dayAgo) {
-    return {
-      status: 'stuck',
-      reason: 'Đã hơn 24 giờ mà bot vẫn chưa bù đủ số liệu - kiểm tra link Page, Page có bị ẩn không, tài khoản Facebook của bot có xem được Page không.',
-    };
-  }
-  return { status: 'filling' };
+): { category: 'new_page' | 'gap'; status: 'filling' | 'stuck'; reason?: string; estimatedStart?: string } {
+  const firstClip = page.firstClipDate ?? null;
+  const allBefore = !!firstClip && page.missingDates.every((d) => d < firstClip);
+  const category = page.haveDays === 0 || allBefore ? 'new_page' : 'gap';
+  const errAt = state?.lastErrorAt ? new Date(state.lastErrorAt).getTime() : 0;
+  const stuck = !!state?.lastError && now.getTime() - errAt <= FILL_STUCK_WINDOW_MS;
+  return {
+    category,
+    status: stuck ? 'stuck' : 'filling',
+    ...(stuck ? { reason: state!.lastError! } : {}),
+    ...(allBefore ? { estimatedStart: firstClip! } : {}),
+  };
 }

@@ -17,6 +17,13 @@ export class FanpageKpiPageState {
   @Column({ name: 'first_reel_date', type: 'date', nullable: true })
   firstReelDate: string | null;
 
+  /** Lỗi quét gần nhất bot báo cho Page (null = lần quét gần nhất OK). */
+  @Column({ name: 'last_error', type: 'varchar', length: 300, nullable: true })
+  lastError: string | null;
+
+  @Column({ name: 'last_error_at', type: 'datetime', precision: 6, nullable: true })
+  lastErrorAt: Date | null;
+
   @Column({ name: 'checked_at', type: 'datetime', precision: 6 })
   checkedAt: Date;
 

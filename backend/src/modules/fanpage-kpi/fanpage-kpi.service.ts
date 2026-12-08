@@ -9,8 +9,7 @@ import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-det
 import { buildFanpageExportBuffer } from '../fanpages/fanpage-export.excel';
 import { buildKpiExportModel, exportDays, KPI_EXPORT_MAX_DAYS, KpiExportDay, kpiExportFilename, vnDateTime } from './fanpage-kpi-export';
 import { FanpageKpiPageState } from '../../database/entities/fanpage-kpi-page-state.entity';
-import { datesFromFirstReel, fillStatus, toYmdStr } from './fanpage-kpi-page-states';
-import { BOT_STATE_KEY, BotRun, parseBotState } from './fanpage-kpi-bot-state';
+import { classifyMissing, datesFromFirstReel, toYmdStr } from './fanpage-kpi-page-states';
 import { FanpageKpiBackup } from '../../database/entities/fanpage-kpi-backup.entity';
 import { FanpagePost } from '../../database/entities/fanpage-post.entity';
 import { FanpageActivityLog } from '../../database/entities/fanpage-activity-log.entity';
@@ -300,40 +299,66 @@ export class FanpageKpiService {
   }
 
   /** Page còn thiếu ngày đã chốt so với khung chung (mốc = ngày cũ nhất trong Workbase, tối đa 60 ngày) - cảnh báo trên web. */
+  /** Ngày KPI sớm nhất có ít nhất 1 clip của từng Page (cả lịch sử) - để nhận ra Page mới / reel đầu tiên mới hơn lịch sử chung. */
+  async firstClipDates(ids: number[]): Promise<Map<number, string>> {
+    if (!ids.length) return new Map();
+    const rows = await this.dailyRepo
+      .createQueryBuilder('d')
+      .select('d.fanpage_id', 'fanpageId')
+      .addSelect('MIN(d.report_date)', 'first')
+      .where('d.clip_count > 0')
+      .andWhere('d.fanpage_id IN (:...ids)', { ids })
+      .groupBy('d.fanpage_id')
+      .getRawMany<{ fanpageId: number | string; first: string | Date }>();
+    return new Map(rows.map((r) => [Number(r.fanpageId), toYmd(r.first)!]));
+  }
+
+  /**
+   * Page còn thiếu ngày đã chốt (mốc = ngày cũ nhất trong Workbase, tối đa 60 ngày), ĐÃ PHÂN LOẠI để web không báo nhiễu:
+   *  - `gap`: thiếu thật (Page đã có clip mà lỡ ngày) -> cảnh báo; `new_page`: Page mới / reel đầu tiên mới hơn lịch sử chung;
+   *  - `stuck` chỉ khi bot báo lỗi Page đó trong 24 giờ qua (kèm lý do). Page chưa có reel nào: danh sách `noReels` riêng.
+   */
   async pagesMissingData() {
     const cov = await this.coverage({ maxDays: 60 });
-    // Huy hiệu "Đang kéo bù" / "Kẹt": ngày thêm Page + lượt quét gần đây báo Page lỗi. Lỗi đọc -> coi như đang kéo bù.
     const ids = cov.pages.map((p) => p.id);
-    const addedAt = new Map<number, Date>();
-    let runs: BotRun[] = [];
-    try {
-      if (ids.length) {
-        for (const f of await this.fanpageRepo.find({ where: { id: In(ids) }, select: ['id', 'createdAt'] })) addedAt.set(f.id, f.createdAt);
-        runs = parseBotState((await this.settingRepo.findOne({ where: { key: BOT_STATE_KEY } }))?.value).runs;
-      }
-    } catch {
-      // bỏ qua
-    }
+    const [states, firstClips] = await Promise.all([
+      this.pageStates(ids),
+      this.firstClipDates(ids).catch(() => new Map<number, string>()),
+    ]);
     const now = new Date();
-    return {
-      reference: cov.end,
-      anchor: cov.anchor,
-      days: cov.days,
-      total: cov.total,
-      missing: cov.pages.map((p) => ({
+    const missing = cov.pages.map((p) => {
+      const c = classifyMissing({ haveDays: p.haveDays, missingDates: p.missingDates, firstClipDate: firstClips.get(p.id) ?? null }, states.get(p.id), now);
+      return {
         id: p.id,
         name: p.name,
         lastDate: null as string | null,
         haveDays: p.haveDays,
         missingDays: p.missingDates.length,
         firstMissing: p.missingDates[0] ?? null,
+        lastMissing: p.missingDates[p.missingDates.length - 1] ?? null,
+        missingDates: p.missingDates,
         ...(p.firstReelDate ? { firstReelDate: p.firstReelDate } : {}),
-        ...fillStatus({ name: p.name, addedAt: addedAt.get(p.id) ?? null }, runs, now),
-      })),
+        ...c,
+      };
+    });
+    return {
+      reference: cov.end,
+      anchor: cov.anchor,
+      days: cov.days,
+      total: cov.total,
+      missing,
+      /** Đếm theo loại - web chỉ cảnh báo khi có `gaps` / `stuck`. */
+      counts: {
+        gaps: missing.filter((m) => m.category === 'gap').length,
+        newPages: missing.filter((m) => m.category === 'new_page').length,
+        stuck: missing.filter((m) => m.status === 'stuck').length,
+        noReels: cov.noReels.length,
+      },
       /** Page mới chưa có reel nào (bot bỏ qua kéo bù, lượt tối kiểm tra lại). */
       noReels: cov.noReels,
     };
   }
+
 
   async listPagesForBot() {
     const pages = await this.facebookPagesQuery()

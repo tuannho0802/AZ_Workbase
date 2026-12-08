@@ -12,6 +12,7 @@ import BotRunHistory from './BotRunHistory';
 import RunDetailModal from './RunDetailModal';
 import KpiBackupsModal from './KpiBackupsModal';
 import AlertRecipientsModal from './AlertRecipientsModal';
+import PagesMissingModal from './PagesMissingModal';
 
 const { Text } = Typography;
 
@@ -77,6 +78,7 @@ export default function BotPanel({
   const [detailRun, setDetailRun] = useState<BotRun | null>(null);
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [recipientsOpen, setRecipientsOpen] = useState(false);
+  const [missingOpen, setMissingOpen] = useState(false);
 
   const statusQuery = useQuery({
     queryKey: ['fanpage-kpi', 'bot'],
@@ -167,6 +169,25 @@ export default function BotPanel({
   const fb = hb?.facebook;
   const fbBad = !!fb && FB_BAD.has(fb.status);
   const latestRun = bot?.runs[0];
+  // Đang quét / đang chờ bot nhận lệnh -> số liệu đang thay đổi: ẩn cảnh báo Page thiếu (vẫn xem được trong modal).
+  const scanning = bot?.status === 'running' || !!bot?.request;
+  const missingSummary = (() => {
+    const all = missingPages?.missing ?? [];
+    // Backend cũ chưa phân loại -> coi như thiếu thật.
+    const real = all.filter((p) => p.status === 'stuck' || (p.category ?? 'gap') === 'gap');
+    const stuck = real.filter((p) => p.status === 'stuck').length;
+    const gaps = real.length - stuck;
+    const parts = [gaps ? `${gaps} Page thiếu ngày đã chốt` : '', stuck ? `${stuck} Page kẹt (bot báo lỗi trong 24 giờ qua)` : ''].filter(Boolean);
+    return {
+      alert: real.length > 0,
+      stuck,
+      title: `${parts.join(', ')}${missingPages?.anchor && missingPages.reference ? ` - khung ${dmy(missingPages.anchor)} → ${dmy(missingPages.reference)}` : ''}`,
+      pages: real.slice(0, 10),
+      more: Math.max(0, real.length - 10),
+      // Đếm cho nút "Kiểm tra Page thiếu số liệu".
+      total: all.length + (missingPages?.noReels?.length ?? 0),
+    };
+  })();
   // Tiến độ lượt đang chạy (bot v1.0.7 gửi X/Y Page qua heartbeat) + ước lượng thời gian còn lại theo tốc độ đã chạy.
   const runningRun = bot?.runs.find((r) => r.status === 'running');
   const runningProgress =
@@ -319,68 +340,45 @@ export default function BotPanel({
         />
       )}
 
-      {!!missingPages?.missing.length && missingPages.reference && (
+      {/* Page thiếu số liệu: CHỈ cảnh báo khi có ngày thiếu thật / Page kẹt và bot KHÔNG đang quét (số liệu đang đổi -> dễ nhiễu).
+          Page mới / chưa có reel không cảnh báo - xem trong "Kiểm tra Page thiếu số liệu". */}
+      {!scanning && missingSummary.alert && (
         <Alert
-          type="warning"
+          type={missingSummary.stuck ? 'error' : 'warning'}
           showIcon
           style={{ marginBottom: 12 }}
-          title={
-            missingPages.anchor
-              ? `${missingPages.missing.length}/${missingPages.total} Page còn thiếu ngày đã chốt (khung ${dmy(missingPages.anchor)} → ${dmy(missingPages.reference)})`
-              : `${missingPages.missing.length}/${missingPages.total} Page chưa có số liệu tới ngày ${dmy(missingPages.reference)} như các Page khác`
-          }
+          title={missingSummary.title}
           description={
-            <>
-              <Space size={[4, 4]} wrap style={{ marginBottom: 4 }}>
-                {missingPages.missing.slice(0, 12).map((p) => {
-                  const text =
-                    p.missingDays != null
-                      ? `${p.name} (${p.haveDays ? `thiếu ${p.missingDays} ngày` : `Page mới - chưa có ngày nào`}${p.firstReelDate ? `, reel đầu tiên ${dmy(p.firstReelDate)}` : ''})`
-                      : `${p.name} (${p.lastDate ? `tới ${dmy(p.lastDate)}` : 'chưa có ngày nào'})`;
-                  return (
-                    <Tooltip key={p.id} title={p.status === 'stuck' ? p.reason : 'Đang kéo bù: bot tự bù khi rảnh, lần lượt từng Page.'}>
-                      <Tag color={p.status === 'stuck' ? 'error' : 'processing'} style={{ marginInlineEnd: 0 }}>
-                        {p.status === 'stuck' ? 'Kẹt' : 'Đang kéo bù'}: {text}
-                      </Tag>
-                    </Tooltip>
-                  );
-                })}
-                {missingPages.missing.length > 12 ? <Text type="secondary">… +{missingPages.missing.length - 12} Page</Text> : null}
-              </Space>
-              <div>
-                Bot tự bù khi rảnh (poll bổ sung, lần lượt từng Page, từ ngày cũ nhất trong Workbase tới ngày đã chốt mới nhất). Bấm nút để xếp hàng bù ngay.
-              </div>
-            </>
+            <Space size={[4, 4]} wrap>
+              {missingSummary.pages.map((p) => (
+                <Tooltip key={p.id} title={p.status === 'stuck' ? `Bot báo lỗi: ${p.reason ?? ''}` : 'Bot tự bù khi rảnh, lần lượt từng Page.'}>
+                  <Tag color={p.status === 'stuck' ? 'error' : 'warning'} style={{ marginInlineEnd: 0 }}>
+                    {p.status === 'stuck' ? 'Kẹt: ' : ''}
+                    {p.name} (thiếu {p.missingDays} ngày)
+                  </Tag>
+                </Tooltip>
+              ))}
+              {missingSummary.more > 0 && <Text type="secondary">… +{missingSummary.more} Page</Text>}
+            </Space>
           }
           action={
-            canManage ? (
-              <Popconfirm
-                title="Kéo số liệu Page mới / còn thiếu?"
-                description={<div style={{ maxWidth: 320 }}>Bot quét lần lượt TỪNG Page này, đúng các ngày đã chốt nó còn thiếu (ngày không có reel ghi 0 clip), để khớp khung ngày với các Page cũ.</div>}
-                okText="Kéo số liệu"
-                cancelText="Không"
-                disabled={busy}
-                onConfirm={() => scan.mutate({ mode: 'newpages' })}
-              >
-                <Button size="small" type="primary" icon={<SyncOutlined />} loading={scan.isPending} disabled={busy}>
-                  Kéo số liệu Page mới
-                </Button>
-              </Popconfirm>
-            ) : undefined
-          }
-        />
-      )}
-      {!!missingPages?.noReels?.length && (
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 12 }}
-          title={`${missingPages.noReels.length} Page mới chưa có reel nào - bot bỏ qua kéo bù`}
-          description={
-            <>
-              <div>{missingPages.noReels.map((p) => `${p.name} (từ ${vn(p.since)})`).join(', ')}</div>
-              <div>Bot không tốn thời gian kéo bù / quét sáng các Page này; lượt quét tối vẫn kiểm tra lại, Page đăng reel đầu tiên là tự quét bình thường.</div>
-            </>
+            <Space orientation="vertical" size={4}>
+              <Button size="small" onClick={() => setMissingOpen(true)}>Xem chi tiết</Button>
+              {canManage && (
+                <Popconfirm
+                  title="Kéo số liệu Page còn thiếu?"
+                  description={<div style={{ maxWidth: 320 }}>Bot quét lần lượt TỪNG Page còn thiếu, đúng các ngày đã chốt nó thiếu, để khớp khung ngày với các Page khác.</div>}
+                  okText="Kéo số liệu"
+                  cancelText="Không"
+                  disabled={busy}
+                  onConfirm={() => scan.mutate({ mode: 'newpages' })}
+                >
+                  <Button size="small" type="primary" icon={<SyncOutlined />} loading={scan.isPending} disabled={busy}>
+                    Kéo số liệu Page mới
+                  </Button>
+                </Popconfirm>
+              )}
+            </Space>
           }
         />
       )}
@@ -408,6 +406,21 @@ export default function BotPanel({
             ) : undefined
           }
         />
+      )}
+
+      {missingSummary.total > 0 && !missingSummary.alert && (
+        <div style={{ marginBottom: 10 }}>
+          <Button size="small" type="link" style={{ paddingInline: 0 }} onClick={() => setMissingOpen(true)}>
+            Kiểm tra Page thiếu số liệu ({missingSummary.total} Page mới / chưa có reel{scanning ? ', bot đang quét' : ''})
+          </Button>
+        </div>
+      )}
+      {missingSummary.alert && scanning && (
+        <div style={{ marginBottom: 10 }}>
+          <Button size="small" type="link" style={{ paddingInline: 0 }} onClick={() => setMissingOpen(true)}>
+            Kiểm tra Page thiếu số liệu (ẩn cảnh báo trong lúc bot đang quét)
+          </Button>
+        </div>
       )}
 
       {canManage && (
@@ -494,6 +507,7 @@ export default function BotPanel({
       <RunDetailModal run={detailRun} onClose={() => setDetailRun(null)} />
       <KpiBackupsModal open={backupsOpen} date={selectedDate} canManage={canManage} onClose={() => setBackupsOpen(false)} />
       {canManage && <AlertRecipientsModal open={recipientsOpen} onClose={() => setRecipientsOpen(false)} />}
+      <PagesMissingModal open={missingOpen} onClose={() => setMissingOpen(false)} data={missingPages} />
     </Card>
   );
 }

@@ -94,7 +94,7 @@ Bot không kéo bù những ngày **không thể có số liệu**:
 - **Page mới chưa có reel nào** (chưa đăng reel / video): bot đánh dấu **Page mới - chưa có reel**, không kéo bù và không quét ở lượt sáng; lượt tối vẫn kiểm tra lại, Page đăng reel đầu tiên là được quét bình thường. Báo cáo ghi "Page mới - chưa có reel" và không tính Page đó vào số "Page đạt KPI".
 - **Page mới đăng reel đầu tiên vài ngày trước**: bot ghi nhận ngày reel đầu tiên, các ngày trước đó không tính là thiếu, không kéo bù, báo cáo ghi "Chưa có reel ngày này".
 
-Thẻ bot cũng hiện cảnh báo vàng liệt kê các Page còn thiếu ngày, mỗi Page có nhãn **Đang kéo bù** (bot đang / sẽ bù khi rảnh) hoặc **Kẹt** (bot báo Page lỗi trong 24 giờ qua, hoặc Page thêm đã hơn 24 giờ mà vẫn chưa bù đủ - rê chuột xem lý do, thường do link Page sai, Page bị ẩn hoặc tài khoản Facebook của bot không xem được). Nhãn này cũng hiện ở cột **Bot quét** của trang Fanpage, cùng dòng "chưa quét hôm nay" nếu hôm nay bot chưa quét Page đó. Người có quyền quản lý bấm **Kéo số liệu Page mới** để bot bù ngay.
+Thẻ bot **chỉ cảnh báo** khi có Page **thiếu ngày thật** (Page đã có số liệu mà lỡ ngày) hoặc **Kẹt** (bot báo lỗi Page đó trong 24 giờ qua - rê chuột xem lý do). Page mới, Page có reel đầu tiên mới hơn lịch sử chung, Page chưa có reel nào **không** bị cảnh báo. Trong lúc bot đang quét, cảnh báo được ẩn đi (số liệu đang thay đổi). Bấm **Xem chi tiết** / **Kiểm tra Page thiếu số liệu** để mở bảng phân loại đầy đủ: Kẹt, Thiếu ngày, Page mới, Chưa có reel, kèm các ngày thiếu và ghi chú. Nhãn Đang kéo bù / Kẹt / Chưa có reel cũng hiện ở cột **Bot quét** của trang Fanpage (Page mới không gắn nhãn), cùng dòng "chưa quét hôm nay" nếu hôm nay bot chưa quét Page đó.
 
 ### Chặn ghi 0 và Bản sao lưu
 

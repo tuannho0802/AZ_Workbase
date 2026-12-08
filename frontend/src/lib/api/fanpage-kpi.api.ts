@@ -163,10 +163,17 @@ export interface KpiPagesMissing {
   days?: number;
   total: number;
   missing: { id: number; name: string; lastDate: string | null; haveDays?: number; missingDays?: number; firstMissing?: string | null; firstReelDate?: string;
-    /** filling = bot đang / sẽ bù; stuck = bù mãi chưa được (kèm lý do). */
+    /** filling = bot đang / sẽ bù; stuck = bot báo lỗi Page này trong 24 giờ qua (kèm lý do). */
     status?: 'filling' | 'stuck';
     reason?: string;
+    /** gap = thiếu thật; new_page = Page mới / reel đầu tiên mới hơn lịch sử chung (không cảnh báo). */
+    category?: 'gap' | 'new_page';
+    /** Ngày có clip đầu tiên trong Workbase khi mọi ngày thiếu đều trước ngày đó. */
+    estimatedStart?: string;
+    lastMissing?: string | null;
+    missingDates?: string[];
   }[];
+  counts?: { gaps: number; newPages: number; stuck: number; noReels: number };
   /** Page mới chưa có reel nào: không tính thiếu, bot không kéo bù (lượt tối kiểm tra lại). */
   noReels?: { id: number; name: string; since: string; checkedAt: string }[];
 }

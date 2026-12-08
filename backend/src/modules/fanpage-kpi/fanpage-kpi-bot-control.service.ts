@@ -436,7 +436,17 @@ export class FanpageKpiBotControlService {
       const ids = [...new Set(pages.map((p) => Number(p.fanpageId)).filter((n) => Number.isInteger(n) && n > 0))];
       if (!ids.length) return;
       const existing = new Map((await repo.find({ where: { fanpageId: In(ids) } })).map((r) => [Number(r.fanpageId), r]));
-      const next = nextPageStates(existing, pages, new Date());
+      // Page CHƯA TỪNG có clip nào: lỗi "không thấy video nào" = Page chưa có reel (bot nào cũng nhận ra được).
+      const withClips = new Set(
+        (
+          await this.dataSource.query(
+            `SELECT DISTINCT fanpage_id AS fid FROM fanpage_kpi_daily WHERE clip_count > 0 AND fanpage_id IN (${ids.map(() => '?').join(',')})`,
+            ids,
+          )
+        ).map((r: { fid: number | string }) => Number(r.fid)),
+      );
+      const neverHadClips = new Set(ids.filter((id) => !withClips.has(id)));
+      const next = nextPageStates(existing, pages, new Date(), neverHadClips);
       if (next.length) await repo.save(next.map((x) => repo.create(x)));
     } catch (e) {
       this.logger.warn(`Không ghi được dấu Page (chưa có reel / reel đầu tiên): ${(e as Error).message}`);
