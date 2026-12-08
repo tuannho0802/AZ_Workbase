@@ -6,7 +6,7 @@ import { Tag } from '@/components/common/ThemedTag';
 import { RobotOutlined, UserOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { FanpageActivityItem } from '@/lib/api/fanpages.api';
-import { useFanpageActivity, useFanpageKpiLastScans } from '@/lib/hooks/useFanpages';
+import { useFanpageActivity, useFanpageKpiFill, useFanpageKpiLastScans } from '@/lib/hooks/useFanpages';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { FanpageBotScan } from './FanpageBotScan';
 import { themeBg } from '@/lib/user-settings/themed-colors';
@@ -29,13 +29,14 @@ export function FanpageActivityTab({ fanpageId }: { fanpageId: number }) {
     const { can } = useMyPermissions();
     const canKpi = can('fanpage_kpi.view');
     const { byPage } = useFanpageKpiLastScans(canKpi);
+    const { byPage: fill } = useFanpageKpiFill(canKpi);
 
     return (
         <div>
             {canKpi && (
                 <div style={{ marginBottom: 12, padding: '8px 12px', background: themeBg('#fafafa'), borderRadius: 8 }}>
                     <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 2 }}>Bot quét gần nhất</Text>
-                    <FanpageBotScan scan={byPage.get(fanpageId)} />
+                    <FanpageBotScan scan={byPage.get(fanpageId)} fill={fill.get(fanpageId)} />
                 </div>
             )}
             <Segmented

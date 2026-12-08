@@ -27,6 +27,16 @@ describe('FanpageBotScan', () => {
         expect(screen.getByText(/5 clip/)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Xem Báo cáo KPI' })).toHaveAttribute('href', '/bao-cao-kpi-fanpage?date=2026-11-30&page=7');
     });
+    it('chưa quét hôm nay -> ghi rõ; huy hiệu Kẹt / Đang kéo bù / Chưa có reel', () => {
+        const { rerender } = render(<FanpageBotScan scan={scan} now={Date.parse('2026-12-02T03:00:00Z')} fill={{ kind: 'stuck', missingDays: 4, reason: 'x' }} />);
+        expect(screen.getByText('chưa quét hôm nay')).toBeInTheDocument();
+        expect(screen.getByText('Kẹt kéo bù (4 ngày)')).toBeInTheDocument();
+        rerender(<FanpageBotScan scan={scan} now={Date.parse('2026-11-30T10:00:00Z')} fill={{ kind: 'filling' }} />);
+        expect(screen.queryByText('chưa quét hôm nay')).toBeNull();
+        expect(screen.getByText('Đang kéo bù')).toBeInTheDocument();
+        rerender(<FanpageBotScan scan={undefined} fill={{ kind: 'no_reels', since: '2026-11-30T07:05:00.000Z' }} />);
+        expect(screen.getByText('Chưa có reel')).toBeInTheDocument();
+    });
     it('chưa quét -> "Bot chưa quét", không có link', () => {
         render(<FanpageBotScan scan={undefined} />);
         expect(screen.getByText('Bot chưa quét')).toBeInTheDocument();

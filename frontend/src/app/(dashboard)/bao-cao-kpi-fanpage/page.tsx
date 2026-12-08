@@ -6,12 +6,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Empty, Row, Space, Statistic, Tabs, Tooltip, Typography } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
-import { LineChartOutlined, ReloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
+import { DownloadOutlined, LineChartOutlined, ReloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { fanpageKpiApi, type FanpageKpiClip, type FanpageKpiRow } from '@/lib/api/fanpage-kpi.api';
 import { PostTitle } from '@/components/fanpage/PostTitle';
 import KpiSettingsModal from './KpiSettingsModal';
+import KpiExportModal from './KpiExportModal';
 import BotPanel from './BotPanel';
 import { reportStatusText } from './kpi-format';
 import GrowthSection from './GrowthSection';
@@ -78,6 +79,7 @@ function FanpageKpiReportPageContent() {
   const focusPageId = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : null;
   const [date, setDate] = useState<string | undefined>(dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [expandedKeys, setExpandedKeys] = useState<number[]>(focusPageId ? [focusPageId] : []);
   const [tab, setTab] = useState<'daily' | 'growth'>('daily');
 
@@ -123,6 +125,15 @@ function FanpageKpiReportPageContent() {
               Chi tiết Page trong Fanpage
             </Link>
           )}
+          {r.scannedAt ? (
+            <Tooltip title={r.isFinal ? 'Lần bot quét số liệu ngày này (đã chốt sau 9:00 hôm sau)' : 'Lần bot quét gần nhất của ngày này (tạm tính, số còn tăng)'}>
+              <Text type="secondary" style={{ fontSize: 11 }}>
+                Quét {vnTime(r.scannedAt, true)} · {r.isFinal ? 'đã chốt' : 'tạm tính'}
+              </Text>
+            </Tooltip>
+          ) : (
+            <Text type="secondary" style={{ fontSize: 11 }}>Bot chưa quét ngày này</Text>
+          )}
         </Space>
       ),
     },
@@ -137,7 +148,14 @@ function FanpageKpiReportPageContent() {
       width: 210,
       render: (_, r) =>
         !r.scanned ? (
-          <Tag>Chưa tính</Tag>
+          r.notStarted ? (
+            <Space orientation="vertical" size={2}>
+              <Tag>{r.notStarted === 'no_reels' ? 'Page mới - chưa có reel' : 'Chưa có reel ngày này'}</Tag>
+              <Text type="secondary" style={{ fontSize: 12 }}>{r.reason}</Text>
+            </Space>
+          ) : (
+            <Tag>Chưa tính</Tag>
+          )
         ) : (
           <Space orientation="vertical" size={2}>
             <Space size={4} wrap>
@@ -181,6 +199,9 @@ function FanpageKpiReportPageContent() {
             <Button icon={<ReloadOutlined />} onClick={() => { void datesQuery.refetch(); void reportQuery.refetch(); }} loading={reportQuery.isFetching}>
               Làm mới
             </Button>
+            <Button icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>
+              Xuất Excel
+            </Button>
             {canManage && (
               <Button type="primary" icon={<SettingOutlined />} onClick={() => setSettingsOpen(true)}>
                 Cài đặt KPI
@@ -214,7 +235,18 @@ function FanpageKpiReportPageContent() {
       {reportQuery.isError && <Alert type="error" showIcon title="Không tải được báo cáo" style={{ marginBottom: 16 }} />}
 
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Page đạt KPI" value={report ? `${report.summary.passedPages}/${report.summary.pages}` : '—'} /></Card></Col>
+        <Col xs={12} md={6}><Card size="small"><Statistic
+              title={
+                report?.summary.notStartedPages ? (
+                  <Tooltip title={`${report.summary.notStartedPages} Page chưa có reel (Page mới / ngày trước reel đầu tiên) không tính vào số Page.`}>
+                    <span>Page đạt KPI (bỏ {report.summary.notStartedPages} Page chưa có reel)</span>
+                  </Tooltip>
+                ) : (
+                  'Page đạt KPI'
+                )
+              }
+              value={report ? `${report.summary.passedPages}/${report.summary.pages}` : '—'}
+            /></Card></Col>
         <Col xs={12} md={6}><Card size="small"><Statistic title="Tổng số clip" value={report?.summary.totalClips ?? '—'} /></Card></Col>
         <Col xs={12} md={6}><Card size="small"><Statistic title="Tổng lượt xem (≈)" value={report ? fmt(report.summary.totalViews) : '—'} /></Card></Col>
         <Col xs={12} md={6}><Card size="small"><Statistic title="Trạng thái" value={reportStatusText(report)} /></Card></Col>
@@ -235,6 +267,8 @@ function FanpageKpiReportPageContent() {
           mobileHideKeys={['date']}
           locale={{ emptyText: <Empty description="Chưa có Page Facebook nào trong module Fanpage" /> }}
           rowClassName={(r) => (focusPageId === r.fanpageId ? 'ant-table-row-selected' : '')}
+          // Page chưa được quét ngày này (hoặc chưa có reel) -> làm mờ để thấy ngay Page nào số liệu chưa có.
+          onRow={(r) => ({ style: r.scanned ? undefined : { opacity: 0.55 } })}
           expandable={{
             expandedRowKeys: expandedKeys,
             onExpandedRowsChange: (keys) => setExpandedKeys(keys as number[]),
@@ -257,6 +291,7 @@ function FanpageKpiReportPageContent() {
       )}
 
       <KpiSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <KpiExportModal open={exportOpen} onClose={() => setExportOpen(false)} endDate={selectedDate ?? report?.date} />
     </div>
   );
 }

@@ -152,6 +152,23 @@ export const useFanpageKpiLastScans = (enabled: boolean) => {
     return { byPage, isLoading };
 };
 
+/** Trạng thái kéo bù số liệu KPI từng Page (Đang kéo bù / Kẹt / Chưa có reel) - cùng query với thẻ Bot ở Báo cáo KPI. */
+export type FanpageKpiFill =
+    | { kind: 'filling' | 'stuck'; missingDays?: number; reason?: string }
+    | { kind: 'no_reels'; since: string };
+export const useFanpageKpiFill = (enabled: boolean) => {
+    const { data } = useQuery({
+        queryKey: ['fanpage-kpi', 'pages-missing'],
+        queryFn: fanpageKpiApi.getPagesMissing,
+        enabled,
+        staleTime: 5 * 60 * 1000,
+    });
+    const byPage = new Map<number, FanpageKpiFill>();
+    for (const m of data?.missing ?? []) byPage.set(m.id, { kind: m.status ?? 'filling', missingDays: m.missingDays, reason: m.reason });
+    for (const n of data?.noReels ?? []) byPage.set(n.id, { kind: 'no_reels', since: n.since });
+    return { byPage };
+};
+
 export const useFanpageHealthStatuses = (activeOnly = false, enabled = true) => {
     const { data, isLoading } = useQuery({
         queryKey: [...HEALTH_KEY, activeOnly],

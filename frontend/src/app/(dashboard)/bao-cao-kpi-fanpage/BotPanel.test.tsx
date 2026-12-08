@@ -181,6 +181,39 @@ describe('BotPanel', () => {
         expect(screen.getByText('Đang quét Page A (12/42 Page)')).toBeInTheDocument();
     });
 
+    it('đang quét có tiến độ -> thanh tiến độ X/Y Page + ước lượng thời gian còn lại', async () => {
+        const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
+        vi.mocked(fanpageKpiApi.getBotStatus).mockResolvedValueOnce({
+            ...status,
+            status: 'running',
+            serverTime: '2026-12-01T02:40:00.000Z',
+            heartbeat: { ...status.heartbeat, status: 'running', message: 'Đang quét "C" (11/41)', progress: { done: 11, total: 41 } },
+            runs: [{ id: 'run', source: 'schedule', mode: 'today', startedAt: '2026-12-01T02:30:00.000Z', status: 'running' }, ...status.runs],
+        } as never);
+        renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
+        expect(await screen.findByText('11/41 Page')).toBeInTheDocument();
+        // 10 Page xong trong 10 phút -> còn 31 Page ~ 31 phút
+        expect(screen.getByText(/còn khoảng 31 phút/)).toBeInTheDocument();
+    });
+
+    it('Page thiếu ngày: huy hiệu Kẹt / Đang kéo bù; Page mới chưa có reel liệt kê riêng', async () => {
+        const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
+        vi.mocked(fanpageKpiApi.getPagesMissing).mockResolvedValueOnce({
+            reference: '2026-12-06',
+            anchor: '2026-11-20',
+            total: 5,
+            missing: [
+                { id: 1, name: 'A', lastDate: null, haveDays: 3, missingDays: 2, status: 'stuck', reason: 'lỗi' },
+                { id: 2, name: 'B', lastDate: null, haveDays: 0, missingDays: 4, status: 'filling', firstReelDate: '2026-12-03' },
+            ],
+            noReels: [{ id: 9, name: 'Bảng Tin', since: '2026-12-05T02:00:00.000Z', checkedAt: '2026-12-08T11:00:00.000Z' }],
+        } as never);
+        renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
+        expect(await screen.findByText('Kẹt: A (thiếu 2 ngày)')).toBeInTheDocument();
+        expect(screen.getByText('Đang kéo bù: B (Page mới - chưa có ngày nào, reel đầu tiên 03/12)')).toBeInTheDocument();
+        expect(screen.getByText('1 Page mới chưa có reel nào - bot bỏ qua kéo bù')).toBeInTheDocument();
+    });
+
     it('Workbase phát hiện Page chưa có số liệu như các Page khác -> cảnh báo + nút "Kéo số liệu Page mới" (yêu cầu newpages)', async () => {
         const { fireEvent } = await import('@testing-library/react');
         const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
@@ -197,7 +230,8 @@ describe('BotPanel', () => {
         vi.mocked(fanpageKpiApi.requestBotScan).mockResolvedValue({ request: { id: 'x', mode: 'newpages', requestedAt: '', requestedBy: null } } as never);
         renderPanel({ canManage: true, selectedDate: '2026-12-06', currentKpiDate: '2026-12-07' });
         expect(await screen.findByText('2/27 Page còn thiếu ngày đã chốt (khung 20/11 → 06/12)')).toBeInTheDocument();
-        expect(screen.getByText(/Tiệm Vàng Thanh Mai \(Page mới - chưa có ngày nào\), Royal Luxury \(thiếu 2 ngày\)/)).toBeInTheDocument();
+        expect(screen.getByText('Đang kéo bù: Tiệm Vàng Thanh Mai (Page mới - chưa có ngày nào)')).toBeInTheDocument();
+        expect(screen.getByText('Đang kéo bù: Royal Luxury (thiếu 2 ngày)')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /Kéo số liệu Page mới/ }));
         const ok = await screen.findAllByRole('button', { name: 'Kéo số liệu' });
         fireEvent.click(ok[ok.length - 1]);

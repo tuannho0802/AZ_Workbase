@@ -152,6 +152,10 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
     }
   };
 
+  // Backend chưa có "dấu Page" (Page mới chưa có reel / ngày reel đầu tiên) -> gửi kết quả từng Page không kèm 2 field đó.
+  let noPageMarks = false;
+  const stripMarks = ({ noReels, firstReelDate, ...p }) => p;
+
   // Backend bản cũ chưa nhận các field mới trong heartbeat (`facebook` v1.0.3, `pageCount` v1.0.5, theo dõi lượt v1.0.7) -> nhớ lại, bỏ field đó.
   const HB_OPTIONAL = ['facebook', 'pageCount', 'schedule', 'runTracking', 'activeRunId', 'lockedElsewhere', 'progress'];
   const unsupported = new Set();
@@ -221,16 +225,31 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
       }
     },
     startRun: (input) => post('/fanpage-kpi-bot/runs', input).then((b) => b.id),
-    finishRun: (id, r) =>
-      postCompat(`/fanpage-kpi-bot/runs/${encodeURIComponent(id)}/finish`, {
+    finishRun: async (id, r) => {
+      const body = () => ({
         status: r.status === 'success' ? 'success' : 'failed',
         ...(r.message ? { message: String(r.message).slice(0, 1000) } : {}),
         ...(Array.isArray(r.dates) ? { dates: r.dates.slice(0, 31) } : {}),
         ...(Number.isInteger(r.pagesOk) ? { pagesOk: r.pagesOk } : {}),
         ...(Array.isArray(r.pagesFailed) ? { pagesFailed: r.pagesFailed.slice(0, 500).map((n) => String(n).slice(0, 200)) } : {}),
         // `skipped` chỉ dùng trong bot (Page bỏ qua vẫn gửi dạng ok=false + lý do) -> không gửi field lạ cho backend.
-        ...(Array.isArray(r.pages) ? { pages: r.pages.slice(0, 500).map(({ skipped, ...p }) => p) } : {}),
+        // `noReels` / `firstReelDate` (v1.0.7, dấu Page): backend cũ không nhận -> nhớ lại, bỏ 2 field này (vẫn giữ Chi tiết).
+        ...(Array.isArray(r.pages) ? { pages: r.pages.slice(0, 500).map(({ skipped, ...p }) => (noPageMarks ? stripMarks(p) : p)) } : {}),
         ...(Array.isArray(r.logs) ? { logs: r.logs.slice(-400) } : {}),
-      }, ['pages', 'logs']),
+      });
+      const path = `/fanpage-kpi-bot/runs/${encodeURIComponent(id)}/finish`;
+      try {
+        return await post(path, body());
+      } catch (e) {
+        // Backend chưa có dấu Page -> bỏ noReels / firstReelDate rồi gửi lại (vẫn giữ Chi tiết từng Page).
+        if (!noPageMarks && isUnknownField(e, ['noReels', 'firstReelDate'])) {
+          noPageMarks = true;
+          return postCompat(path, body(), ['pages', 'logs']);
+        }
+        if (!isUnknownField(e, ['pages', 'logs'])) throw e;
+        const { pages, logs, ...slim } = body();
+        return post(path, slim);
+      }
+    },
   };
 }

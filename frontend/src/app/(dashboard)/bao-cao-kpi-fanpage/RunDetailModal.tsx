@@ -37,7 +37,17 @@ const botPageColumns: ColumnsType<RunBotPage> = [
     title: 'Kết quả',
     width: 220,
     render: (_, p) =>
-      p.ok ? <Tag color="success">Quét OK</Tag> : (
+      p.noReels ? (
+        <Space orientation="vertical" size={0}>
+          <Tag>Chưa có reel</Tag>
+          <Text type="secondary" style={{ fontSize: 12 }}>Page mới chưa đăng reel / video nào - bỏ qua kéo bù, lượt quét tối kiểm tra lại.</Text>
+        </Space>
+      ) : p.ok ? (
+        <Space orientation="vertical" size={0}>
+          <Tag color="success">Quét OK</Tag>
+          {p.firstReelDate && <Text type="secondary" style={{ fontSize: 12 }}>Reel đầu tiên: {dmy(p.firstReelDate)} (ngày trước đó không kéo bù)</Text>}
+        </Space>
+      ) : (
         <Space orientation="vertical" size={0}>
           <Tag color="error">Lỗi</Tag>
           {p.error && <Text type="danger" style={{ fontSize: 12 }}>{p.error}</Text>}

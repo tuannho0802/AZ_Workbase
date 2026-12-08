@@ -264,7 +264,7 @@ const coverageDue = () => config.newPageBackfill && !missingConfig().length && (
 async function runFillItem(item, runId) {
   const r = await execute({ mode: 'newpages', dates: item.dates, pageIds: [item.id], pageName: item.name, source: item.source === 'auto' ? 'schedule' : 'manual', runId });
   const pr = (r.pages ?? []).find((p) => Number(p.fanpageId) === Number(item.id));
-  if (pr && (pr.ok || pr.skipped)) {
+  if (pr && (pr.ok || pr.skipped || pr.noReels)) {
     fillQueue = fillQueue.filter((q) => q.id !== item.id);
     if (item.source === 'auto') writeState({ fillAttempted: { ...(readState().fillAttempted ?? {}), [item.id]: item.end } });
   } else if (!pr && r.status === 'success') {

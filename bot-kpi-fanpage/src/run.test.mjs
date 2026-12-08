@@ -233,3 +233,50 @@ test('v1.0.6: lượt SÁNG luôn chốt lại ngày KPI hôm qua (kể cả đ�
   assert.deepEqual(planDates({ mode: 'morning' }, now, { lastSentFinal: '2026-12-05' }), { finals: ['2026-12-06', '2026-12-07'], provisional: null });
   assert.deepEqual(planDates({ mode: 'today' }, now, {}), { finals: [], provisional: '2026-12-08' });
 });
+
+test('v1.0.7: Page mới chưa có reel -> đánh dấu noReels (không phải lỗi); Page có reel đầu tiên -> không gửi ngày trước đó', async () => {
+  const pages = [
+    { id: 1, name: 'Mới tinh', url: 'https://www.facebook.com/n', lastDate: null },
+    { id: 2, name: 'Mới 3 ngày', url: 'https://www.facebook.com/m', lastDate: null },
+    { id: 3, name: 'Cũ ẩn', url: 'https://www.facebook.com/o', lastDate: '2026-11-20' },
+  ];
+  const sent = [];
+  const api = {
+    listPages: async () => pages,
+    ingest: async (payload) => {
+      sent.push(`${payload.pages[0].fanpageId} ${payload.date}`);
+      return { isFinal: true, pages: [{ fanpageId: payload.pages[0].fanpageId, clips: payload.pages[0].clips.length }] };
+    },
+  };
+  const empty = diag({ tabs: [{ tab: 'reels', listed: 0 }, { tab: 'videos', listed: 0 }], emptyList: true, older: 0, inWindow: 0 });
+  const first = kpiWindow('2026-11-28').start;
+  const scanPage = async (_p, url) =>
+    url.endsWith('m')
+      ? { clips: [{ externalId: '9', publishedAt: new Date(first.getTime() + 3600_000).toISOString(), views: 5, likes: 0, comments: 0 }], followers: 5, diag: diag({ older: 0 }), firstReelAt: new Date(first.getTime() + 3600_000) }
+      : { clips: [], followers: null, diag: empty };
+  const r = await runScan({ api, mode: 'range', dates: ['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29'], log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(sent, ['2 2026-11-28', '2 2026-11-29']);
+  assert.equal(r.status, 'success');
+  assert.deepEqual(r.pagesFailed, []);
+  assert.match(r.pages[0].error, /chưa có reel/);
+  assert.equal(r.pages[0].noReels, true);
+  assert.equal(r.pages[1].firstReelDate, '2026-11-28');
+  assert.equal(r.pages[2].skipped, true, 'Page đã có số liệu mà không thấy video vẫn là "bỏ qua" như cũ');
+});
+
+test('v1.0.7: lượt sáng / quét bù ngày thiếu bỏ qua Page đã đánh dấu chưa có reel', async () => {
+  const scanned = [];
+  const api = {
+    listPages: async () => [
+      { id: 1, name: 'A', url: 'https://www.facebook.com/a' },
+      { id: 2, name: 'Chưa có reel', url: 'https://www.facebook.com/z', noReels: true },
+    ],
+    ingest: async (payload) => ({ isFinal: true, pages: [{ fanpageId: payload.pages[0].fanpageId, clips: 0 }] }),
+  };
+  const scanPage = async (_p, url) => {
+    scanned.push(url.slice(-1));
+    return { clips: [], followers: null, diag: diag({ inWindow: 0 }) };
+  };
+  await runScan({ api, mode: 'morning', log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(scanned, ['a']);
+});

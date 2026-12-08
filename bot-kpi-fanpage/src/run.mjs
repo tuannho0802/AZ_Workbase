@@ -143,7 +143,16 @@ export async function runScan({
 
   const allPages = await api.listPages();
   const only = Array.isArray(pageIds) && pageIds.length ? new Set(pageIds.map(Number)) : null;
-  const pages = only ? allPages.filter((p) => only.has(Number(p.id))) : allPages;
+  let pages = only ? allPages.filter((p) => only.has(Number(p.id))) : allPages;
+  // Page mới CHƯA CÓ REEL (web đánh dấu): lượt sáng / quét bù ngày thiếu bỏ qua cho đỡ tốn thời gian; lượt tối (tạm tính
+  // hôm nay), quét lại ngày chọn và Page được chọn đích danh vẫn quét -> có reel đầu tiên là tự hết dấu.
+  if (!only && (mode === 'morning' || mode === 'catchup')) {
+    const noReel = pages.filter((p) => p.noReels);
+    if (noReel.length) {
+      log(`Bỏ qua ${noReel.length} Page mới chưa có reel (lượt tối kiểm tra lại): ${noReel.map((p) => p.name).join(', ')}.`);
+      pages = pages.filter((p) => !p.noReels);
+    }
+  }
   log(only ? `Lấy được ${allPages.length} Page Facebook từ web, quét ${pages.length} Page: ${pages.map((p) => p.name).join(', ')}.` : `Lấy được ${pages.length} Page Facebook từ web.`);
   if (!pages.length) {
     const msg = only ? 'Các Page cần quét không còn trong danh sách Page trên web (đã lưu trữ / xoá).' : 'Module Fanpage chưa có Page Facebook nào (chưa lưu trữ) để quét.';
@@ -158,6 +167,8 @@ export async function runScan({
   const failed = [];
   /** Page không liệt kê được video nào dù phiên Facebook bình thường -> KHÔNG gửi (giữ số cũ), không chặn mốc catchup. */
   const skipped = [];
+  /** Page mới chưa có số liệu và chưa có reel / video nào -> đánh dấu "chưa có reel" (không phải lỗi), web bỏ qua kéo bù. */
+  const noReelPages = [];
   const sent = new Set();
   const delayMs = Math.max(0, config.pageDelaySeconds) * 1000;
   // Quét lại ngày cũ: danh sách Reels mới nhất ở đầu -> cuộn sâu hơn theo số ngày lùi lại (tối đa ~40 lượt).
@@ -245,6 +256,13 @@ export async function runScan({
       }
       if (!scanned) continue;
       const { clips, followers, diag } = scanned;
+      if (diag?.emptyList && (p.noReels || p.lastDate === null)) {
+        const error = 'Page mới - chưa có reel / video nào. Đánh dấu "chưa có reel": bỏ qua kéo bù, lượt quét tối kiểm tra lại.';
+        report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, noReels: true, error, durationMs: Date.now() - t0, diag: describeDiag(diag).slice(0, 500) });
+        noReelPages.push(p.name);
+        log(`  - "${p.name}": ${error}`);
+        continue;
+      }
       if (diag?.emptyList) {
         const error = 'Không thấy video nào ở tab Reels lẫn tab Video (phiên Facebook vẫn bình thường). KHÔNG gửi để giữ nguyên số liệu cũ - kiểm tra link Page / Page bị ẩn.';
         report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, skipped: true, error, durationMs: Date.now() - t0, diag: describeDiag(diag).slice(0, 500) });
@@ -254,7 +272,14 @@ export async function runScan({
       }
       const perDate = [];
       const entries = [];
+      // Ngày reel đầu tiên của Page (web đã biết, hoặc lần quét này vừa thấy hết danh sách): ngày trước đó không có số liệu
+      // -> KHÔNG gửi (khỏi ghi 0 clip / "Chưa đạt" cho những ngày Page chưa đăng gì).
+      const seenFirst = scanned.firstReelAt ? kpiDateOf(scanned.firstReelAt, h) : null;
+      const firstReelDate = [p.firstReelDate, seenFirst].filter(Boolean).sort()[0] ?? null;
+      const beforeFirst = firstReelDate ? allDates.filter((d) => d < firstReelDate) : [];
+      if (beforeFirst.length) log(`  (Page đăng reel đầu tiên ngày ${firstReelDate}: bỏ ${beforeFirst.length} ngày trước đó - không có số liệu)`);
       for (const d of allDates) {
+        if (firstReelDate && d < firstReelDate) continue;
         const { start, end } = kpiWindow(d, h);
         const dayClips = clips.filter((c) => new Date(c.publishedAt) >= start && new Date(c.publishedAt) < end);
         // Follower chỉ đọc được số HIỆN TẠI -> chỉ gắn cho ngày mới nhất trong lần chạy.
@@ -275,6 +300,7 @@ export async function runScan({
         durationMs: Date.now() - t0,
         perDate,
         diag: diagText.slice(0, 500),
+        ...(seenFirst ? { firstReelDate: seenFirst } : {}),
       };
       report.pages.push(pageReport);
       try {
@@ -295,9 +321,11 @@ export async function runScan({
     const lastFinal = [...allDates].reverse().find((d) => sent.has(d) && finalByDate[d]);
     if (lastFinal) writeState({ lastSentFinal: lastFinal, lastRunAt: new Date().toISOString() });
   }
-  const pagesOk = pages.length - failed.length - skipped.length;
+  const pagesOk = pages.length - failed.length - skipped.length - noReelPages.length;
   if (failed.length) log(`Có Page quét lỗi (${failed.join(', ')}). Lần chạy sau sẽ quét lại các ngày này.`);
-  const skippedText = skipped.length ? `, bỏ qua (không thấy video, giữ số cũ): ${skipped.join(', ')}` : '';
+  const skippedText =
+    (skipped.length ? `, bỏ qua (không thấy video, giữ số cũ): ${skipped.join(', ')}` : '') +
+    (noReelPages.length ? `, Page mới chưa có reel: ${noReelPages.join(', ')}` : '');
   const message = dryRun
     ? `Quét thử (không gửi) ${allDates.join(', ')}: ${pagesOk}/${pages.length} Page OK${skippedText}`
     : `Đã gửi ${[...sent].join(', ') || '(không có)'}: ${pagesOk}/${pages.length} Page OK, ${postsCreated} bài đăng mới${failed.length ? `, lỗi: ${failed.join(', ')}` : ''}${skippedText}`;

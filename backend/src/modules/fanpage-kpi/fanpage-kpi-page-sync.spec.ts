@@ -58,6 +58,7 @@ describe('Đồng bộ Page với bot qua heartbeat (bot v1.0.5)', () => {
         { id: 2, name: 'B', haveDays: 2, missingDates: ['2026-12-02', '2026-12-03'] },
         { id: 9, name: 'Page mới', haveDays: 0, missingDates: full },
       ],
+      noReels: [],
     });
     // khung dài quá maxDays -> giữ các ngày gần mốc cuối
     expect((await svc.coverage({ maxDays: 2 })).anchor).toBe('2026-12-03');
@@ -66,5 +67,34 @@ describe('Đồng bộ Page với bot qua heartbeat (bot v1.0.5)', () => {
     const web = await svc.pagesMissingData();
     expect(web).toMatchObject({ reference: '2026-12-04', anchor: '2026-12-01', total: 3 });
     expect(web.missing[1]).toMatchObject({ name: 'Page mới', missingDays: 4, firstMissing: '2026-12-01' });
+  });
+
+  it('dấu Page: Page chưa có reel bỏ khỏi danh sách thiếu; ngày trước reel đầu tiên không tính thiếu', async () => {
+    const pageQb: any = {};
+    for (const k of ['select', 'orderBy']) pageQb[k] = jest.fn(() => pageQb);
+    pageQb.getMany = jest.fn().mockResolvedValue([
+      { id: 1, name: 'A' },
+      { id: 2, name: 'Mới 3 ngày' },
+      { id: 9, name: 'Chưa có reel' },
+    ]);
+    const dQb: any = {};
+    for (const k of ['select', 'addSelect', 'where', 'andWhere', 'groupBy']) dQb[k] = jest.fn(() => dQb);
+    dQb.getRawOne = jest.fn().mockResolvedValue({ first: '2026-12-01', last: '2026-12-04' });
+    dQb.getRawMany = jest.fn().mockResolvedValue(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].map((date) => ({ fanpageId: 1, date })));
+    const since = new Date('2026-12-05T02:00:00Z');
+    const stateRepo = {
+      find: jest.fn().mockResolvedValue([
+        { fanpageId: 2, noReelsAt: null, firstReelDate: '2026-12-03', checkedAt: since },
+        { fanpageId: 9, noReelsAt: since, firstReelDate: null, checkedAt: since },
+      ]),
+    };
+    const svc = new FanpageKpiService({} as never, { createQueryBuilder: jest.fn(() => dQb) } as never, {} as never, {} as never, {
+      getRepository: () => stateRepo,
+    } as never);
+    jest.spyOn(svc as any, 'facebookPagesQuery').mockReturnValue(pageQb);
+    const cov = await svc.coverage();
+    expect(cov.pages).toEqual([{ id: 2, name: 'Mới 3 ngày', haveDays: 0, missingDates: ['2026-12-03', '2026-12-04'], firstReelDate: '2026-12-03' }]);
+    expect(cov.noReels).toEqual([{ id: 9, name: 'Chưa có reel', since, checkedAt: since }]);
+    expect(cov.total).toBe(3);
   });
 });

@@ -27,8 +27,9 @@ Người không có quyền xem không thấy mục menu, gõ thẳng đường 
 1. Mở **Báo cáo KPI Fanpage** từ menu (hoặc Ctrl+K).
 2. Chọn ngày ở ô phía trên. Cạnh ô chọn ngày có nhãn trạng thái của ngày đó: **Đã chốt** (bot đã quét sau 9:00 sáng hôm sau), **Tạm tính** (mới có lượt quét tối, số còn tăng) hoặc **Chưa tính** (bot chưa quét lượt nào).
 3. Bấm vào một dòng để xem chi tiết từng clip.
-4. Chuyển sang tab **Thống kê tăng trưởng** để xem Page tăng follower, clip, lượt xem qua nhiều ngày.
-5. Bấm **Cài đặt KPI** để đổi mức KPI.
+4. Bấm **Xuất Excel**, chọn khoảng ngày (tối đa 31 ngày) để tải file báo cáo: sheet **Theo ngày** (từng Page từng ngày: clip, lượt xem, tương tác, follower, Đạt / Chưa đạt, đã chốt / tạm tính, lúc bot quét) và sheet **Theo Page** (gộp cả kỳ: số ngày đạt KPI, tỷ lệ đạt, tổng clip / lượt xem, follower đầu → cuối kỳ).
+5. Chuyển sang tab **Thống kê tăng trưởng** để xem Page tăng follower, clip, lượt xem qua nhiều ngày.
+6. Bấm **Cài đặt KPI** để đổi mức KPI.
 
 ## Giải thích từng phần
 
@@ -36,11 +37,12 @@ Người không có quyền xem không thấy mục menu, gõ thẳng đường 
 - **Số lượng clip**: số clip (reel/video) Page đăng trong khung giờ trên.
 - **Lượt xem**: Facebook làm tròn số view (ví dụ 1,8K) nên tổng là số gần đúng.
 - **Follower mới**: so với số follower của ngày KPI trước. Ngày đầu tiên sẽ hiện "—".
+- **Lần quét**: dưới tên Page ghi giờ bot quét số liệu ngày đó và **đã chốt** / **tạm tính**. Page bot chưa quét ngày đó bị làm mờ.
 - **KPI**: Page **Đạt** khi có đủ số clip tối thiểu và mỗi clip được tính đạt mức view tối thiểu. Dòng chữ nhỏ bên dưới nói rõ lý do.
 
 ## Bot quét Facebook & nút quét
 
-Thẻ **Bot quét Facebook** ở đầu trang cho biết bot đang **Online**, **Đang quét** hay **Offline** (máy chạy bot tắt hoặc mất mạng). Khi đang quét, thẻ hiện bot đang làm gì kèm tiến độ (ví dụ "Đang quét "Page A" (12/42 Page)"), bot báo về web khoảng 30 giây một lần trong lúc quét.
+Thẻ **Bot quét Facebook** ở đầu trang cho biết bot đang **Online**, **Đang quét** hay **Offline** (máy chạy bot tắt hoặc mất mạng). Khi đang quét, thẻ có thanh tiến độ **X/Y Page** và thời gian còn lại ước tính, kèm dòng bot đang làm gì (ví dụ "Đang quét "Page A" (12/42 Page)"), bot báo về web khoảng 30 giây một lần trong lúc quét.
 
 Nút quét luôn gắn với **ngày đang xem** ở ô chọn ngày phía trên, thẻ ghi rõ khung giờ của ngày đó (ví dụ 09:00 30/11 → 09:00 01/12):
 
@@ -87,7 +89,12 @@ Tài khoản Facebook của bot hỏng thì có thông báo riêng (mục trên)
 
 Bot đồng bộ danh sách Page với web mỗi lần liên lạc (thẻ bot hiện **Page: bot X/Y**). Ngoài 2 lượt chính, bot còn tự kiểm tra Page nào **còn thiếu ngày đã chốt**, tính từ ngày cũ nhất có số liệu trong Workbase. Page mới thêm (hoặc Page lỡ quét) được bot bù **lần lượt từng Page**, đúng các ngày còn thiếu, để có số liệu cùng khung ngày với các Page cũ.
 
-Thẻ bot cũng hiện cảnh báo vàng liệt kê các Page còn thiếu ngày. Người có quyền quản lý bấm **Kéo số liệu Page mới** để bot bù ngay.
+Bot không kéo bù những ngày **không thể có số liệu**:
+
+- **Page mới chưa có reel nào** (chưa đăng reel / video): bot đánh dấu **Page mới - chưa có reel**, không kéo bù và không quét ở lượt sáng; lượt tối vẫn kiểm tra lại, Page đăng reel đầu tiên là được quét bình thường. Báo cáo ghi "Page mới - chưa có reel" và không tính Page đó vào số "Page đạt KPI".
+- **Page mới đăng reel đầu tiên vài ngày trước**: bot ghi nhận ngày reel đầu tiên, các ngày trước đó không tính là thiếu, không kéo bù, báo cáo ghi "Chưa có reel ngày này".
+
+Thẻ bot cũng hiện cảnh báo vàng liệt kê các Page còn thiếu ngày, mỗi Page có nhãn **Đang kéo bù** (bot đang / sẽ bù khi rảnh) hoặc **Kẹt** (bot báo Page lỗi trong 24 giờ qua, hoặc Page thêm đã hơn 24 giờ mà vẫn chưa bù đủ - rê chuột xem lý do, thường do link Page sai, Page bị ẩn hoặc tài khoản Facebook của bot không xem được). Nhãn này cũng hiện ở cột **Bot quét** của trang Fanpage, cùng dòng "chưa quét hôm nay" nếu hôm nay bot chưa quét Page đó. Người có quyền quản lý bấm **Kéo số liệu Page mới** để bot bù ngay.
 
 ### Chặn ghi 0 và Bản sao lưu
 

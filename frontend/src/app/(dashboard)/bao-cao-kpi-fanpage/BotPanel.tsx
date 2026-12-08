@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Badge, Button, Card, Popconfirm, Space, Tooltip, Typography } from 'antd';
+import { Alert, App, Badge, Button, Card, Popconfirm, Progress, Space, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import { CloudSyncOutlined, FacebookOutlined, HistoryOutlined, SaveOutlined, SyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { fanpageKpiApi, type BotFacebookStatus, type BotRun, type BotScanMode } from '@/lib/api/fanpage-kpi.api';
 import { hasGlobalErrorToast, getApiErrorMessage } from '@/lib/utils/error-message.util';
@@ -164,6 +165,18 @@ export default function BotPanel({
   const fb = hb?.facebook;
   const fbBad = !!fb && FB_BAD.has(fb.status);
   const latestRun = bot?.runs[0];
+  // Tiến độ lượt đang chạy (bot v1.0.7 gửi X/Y Page qua heartbeat) + ước lượng thời gian còn lại theo tốc độ đã chạy.
+  const runningRun = bot?.runs.find((r) => r.status === 'running');
+  const runningProgress =
+    runningRun && hb?.progress?.total
+      ? (() => {
+          const { done, total } = hb.progress!;
+          const doneN = Math.min(Math.max(done - 1, 0), total); // "(3/12)" = đang quét Page thứ 3 -> xong 2
+          const elapsed = now - new Date(runningRun.startedAt).getTime();
+          const etaMin = doneN > 0 && elapsed > 0 ? Math.round(((elapsed / doneN) * (total - doneN)) / 60000) : null;
+          return { run: runningRun, done: Math.min(done, total), total, percent: Math.round((doneN / total) * 100), etaMin };
+        })()
+      : null;
   const busy = !!bot?.request;
 
   return (
@@ -263,11 +276,20 @@ export default function BotPanel({
           showIcon
           style={{ marginBottom: 12 }}
           title={
-            bot.status === 'running' && hb.progress?.total
+            bot.status === 'running' && hb.progress?.total && !runningProgress
               ? `${hb.message} (${Math.min(hb.progress.done, hb.progress.total)}/${hb.progress.total} Page)`
               : hb.message
           }
         />
+      )}
+      {bot?.status === 'running' && runningProgress && (
+        <div style={{ marginBottom: 12 }}>
+          <Progress percent={runningProgress.percent} size="small" status="active" format={() => `${runningProgress.done}/${runningProgress.total} Page`} />
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            {botRunTypeLabel(runningProgress.run)} · bắt đầu {vn(runningProgress.run.startedAt)}
+            {runningProgress.etaMin != null ? ` · còn khoảng ${runningProgress.etaMin < 1 ? 'dưới 1' : runningProgress.etaMin} phút` : ''}
+          </Text>
+        </div>
       )}
       {hb?.schedule?.enabled && morningTooEarly(hb.schedule.morning) && (
         <Alert
@@ -307,17 +329,22 @@ export default function BotPanel({
           }
           description={
             <>
-              <div>
-                {missingPages.missing
-                  .slice(0, 8)
-                  .map((p) =>
+              <Space size={[4, 4]} wrap style={{ marginBottom: 4 }}>
+                {missingPages.missing.slice(0, 12).map((p) => {
+                  const text =
                     p.missingDays != null
-                      ? `${p.name} (${p.haveDays ? `thiếu ${p.missingDays} ngày` : `Page mới - chưa có ngày nào`})`
-                      : `${p.name} (${p.lastDate ? `tới ${dmy(p.lastDate)}` : 'chưa có ngày nào'})`,
-                  )
-                  .join(', ')}
-                {missingPages.missing.length > 8 ? `, … +${missingPages.missing.length - 8} Page` : ''}
-              </div>
+                      ? `${p.name} (${p.haveDays ? `thiếu ${p.missingDays} ngày` : `Page mới - chưa có ngày nào`}${p.firstReelDate ? `, reel đầu tiên ${dmy(p.firstReelDate)}` : ''})`
+                      : `${p.name} (${p.lastDate ? `tới ${dmy(p.lastDate)}` : 'chưa có ngày nào'})`;
+                  return (
+                    <Tooltip key={p.id} title={p.status === 'stuck' ? p.reason : 'Đang kéo bù: bot tự bù khi rảnh, lần lượt từng Page.'}>
+                      <Tag color={p.status === 'stuck' ? 'error' : 'processing'} style={{ marginInlineEnd: 0 }}>
+                        {p.status === 'stuck' ? 'Kẹt' : 'Đang kéo bù'}: {text}
+                      </Tag>
+                    </Tooltip>
+                  );
+                })}
+                {missingPages.missing.length > 12 ? <Text type="secondary">… +{missingPages.missing.length - 12} Page</Text> : null}
+              </Space>
               <div>
                 Bot tự bù khi rảnh (poll bổ sung, lần lượt từng Page, từ ngày cũ nhất trong Workbase tới ngày đã chốt mới nhất). Bấm nút để xếp hàng bù ngay.
               </div>
@@ -338,6 +365,20 @@ export default function BotPanel({
                 </Button>
               </Popconfirm>
             ) : undefined
+          }
+        />
+      )}
+      {!!missingPages?.noReels?.length && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={`${missingPages.noReels.length} Page mới chưa có reel nào - bot bỏ qua kéo bù`}
+          description={
+            <>
+              <div>{missingPages.noReels.map((p) => `${p.name} (từ ${vn(p.since)})`).join(', ')}</div>
+              <div>Bot không tốn thời gian kéo bù / quét sáng các Page này; lượt quét tối vẫn kiểm tra lại, Page đăng reel đầu tiên là tự quét bình thường.</div>
+            </>
           }
         />
       )}

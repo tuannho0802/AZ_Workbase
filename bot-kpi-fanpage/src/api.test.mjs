@@ -127,3 +127,28 @@ test('backend bản cũ từ chối runId / pages / logs -> tự gửi lại b�
   assert.equal('runId' in bodies[1], false);
   assert.deepEqual(Object.keys(bodies[3]), ['status']);
 });
+
+test('v1.0.7: backend chưa có dấu Page -> bỏ noReels / firstReelDate, vẫn giữ Chi tiết từng Page', async () => {
+  const bodies = [];
+  await withServer(
+    (req, res) => {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        const body = JSON.parse(raw);
+        bodies.push(body);
+        const bad = (body.pages ?? []).some((p) => 'noReels' in p || 'firstReelDate' in p);
+        res.writeHead(bad ? 400 : 200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(bad ? { message: ['pages.0.property noReels should not exist'] } : { ok: true }));
+      });
+    },
+    async (base) => {
+      const api = createApi(base, 'x');
+      await api.finishRun('abc', { status: 'success', pages: [{ fanpageId: 1, ok: false, noReels: true, skipped: true }] });
+      await api.finishRun('abd', { status: 'success', pages: [{ fanpageId: 2, ok: true, firstReelDate: '2026-12-05' }] });
+    },
+  );
+  assert.equal(bodies.length, 3);
+  assert.deepEqual(bodies[1].pages, [{ fanpageId: 1, ok: false }]);
+  assert.deepEqual(bodies[2].pages, [{ fanpageId: 2, ok: true }]);
+});

@@ -162,6 +162,8 @@ export async function readVideosTab(page, tabUrl, scrollRounds = 4, { collector 
   let lastCount = -1;
   let still = 0;
   let rounds = 0;
+  /** Cuộn tới HẾT danh sách (2 lượt cuộn liền không có video mới) -> video cuối là video cũ nhất của Page. */
+  let ended = false;
   for (let i = 0; i < scrollRounds; i++) {
     if (collector && from) {
       await collector.flush();
@@ -169,7 +171,10 @@ export async function readVideosTab(page, tabUrl, scrollRounds = 4, { collector 
       const times = ids.map((id) => collector.map.get(id)?.publishTime).filter(Boolean);
       // Danh sách có thể có vài video ghim ở đầu -> cần ít nhất 2 video cũ hơn mốc mới chắc đã cuộn qua khung giờ.
       if (times.filter((t) => t * 1000 < from.getTime()).length >= 2) break;
-      if (ids.length === lastCount && ++still >= 2) break;
+      if (ids.length === lastCount && ++still >= 2) {
+        ended = true;
+        break;
+      }
       if (ids.length !== lastCount) still = 0;
       lastCount = ids.length;
     }
@@ -207,7 +212,7 @@ export async function readVideosTab(page, tabUrl, scrollRounds = 4, { collector 
     const folText = [...document.querySelectorAll('a, span')].map((e) => e.innerText || '').find((t) => /người theo dõi|followers/i.test(t) && t.length < 60) || null;
     return { videos: [...byId.values()], followersText: folText };
   }, BARE_COUNT_RE.source);
-  return { ...result, scrollRounds: rounds };
+  return { ...result, scrollRounds: rounds, ended };
 }
 
 /** Chặn tải ảnh / video / font (không cần cho số liệu). Trả hàm gỡ. */
@@ -353,6 +358,7 @@ export async function scanPage(
         continue;
       }
       diag.scrollRounds += list.scrollRounds ?? 0;
+      if (list.videos.length && !list.ended) diag.notEnded = true;
       followersText ??= list.followersText;
       const fresh = list.videos.filter((v) => !done.has(v.id));
       const known = collector ? fresh.filter((v) => collector.map.get(v.id)?.publishTime).length : 0;
@@ -388,6 +394,7 @@ export async function scanPage(
           continue;
         }
         const at = new Date(info.publishTime * 1000);
+        if (!diag.oldestAt || at < diag.oldestAt) diag.oldestAt = at;
         if (at < from) {
           diag.older++;
           if (++olderStreak >= stopAfterOlder) break;
@@ -440,7 +447,13 @@ export async function scanPage(
   // Cả 2 tab không liệt kê nổi 1 video: gần như luôn là Facebook không cho xem (phiên hỏng / bị chặn / đổi giao diện),
   // KHÔNG phải "Page có 0 clip" -> người gọi phải kiểm tra phiên và KHÔNG gửi số 0 đè số liệu cũ.
   diag.emptyList = diag.tabs.every((t) => !t.listed);
-  return { clips, followers: parseCount(followersText), diag };
+  // Đã cuộn hết danh sách mọi tab, mọi video đọc được giờ đăng và không video nào cũ hơn khung cần quét -> video cũ nhất
+  // thấy được chính là REEL ĐẦU TIÊN của Page: các ngày trước đó không thể có số liệu (web không kéo bù những ngày đó).
+  const firstReelAt =
+    !diag.emptyList && !diag.notEnded && !diag.older && !diag.noPublishTime && !diag.readErrors && diag.tabs.every((t) => !t.error) && diag.oldestAt
+      ? diag.oldestAt
+      : null;
+  return { clips, followers: parseCount(followersText), diag, firstReelAt };
 }
 
 /** Câu giải thích ngắn cho nhật ký / "Chi tiết" lượt quét. */

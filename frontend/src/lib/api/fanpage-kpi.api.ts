@@ -1,4 +1,5 @@
 import axiosInstance from './axios-instance';
+import { rethrowWithParsedBlobError, triggerBrowserDownload } from './attendance-export.api';
 
 /** Báo cáo KPI Fanpage - quyền fanpage_kpi.view / fanpage_kpi.manage. KPI đặt theo TỪNG PAGE (không theo người). */
 export type KpiMode = 'all' | 'page';
@@ -52,6 +53,9 @@ export interface FanpageKpiRow {
   /** Clip / bài đăng (ngày đăng = ngày này, link reel) còn thiếu số tương tác -> cần "Quét bù số liệu". */
   missingClips?: number;
   missingPosts?: number;
+  /** no_reels = Page mới chưa có reel nào; before_first_reel = ngày trước reel đầu tiên của Page. Không tính KPI ngày này. */
+  notStarted?: 'no_reels' | 'before_first_reel' | null;
+  firstReelDate?: string;
   kpi: KpiThreshold & { custom: boolean };
   passed: boolean;
   qualifiedClips: number;
@@ -66,6 +70,8 @@ export interface FanpageKpiReport {
   config: FanpageKpiConfig;
   summary: {
     pages: number;
+    /** Page chưa có reel / ngày trước reel đầu tiên (không tính vào số Page). */
+    notStartedPages?: number;
     scannedPages: number;
     passedPages: number;
     totalClips: number;
@@ -156,7 +162,13 @@ export interface KpiPagesMissing {
   anchor?: string | null;
   days?: number;
   total: number;
-  missing: { id: number; name: string; lastDate: string | null; haveDays?: number; missingDays?: number; firstMissing?: string | null }[];
+  missing: { id: number; name: string; lastDate: string | null; haveDays?: number; missingDays?: number; firstMissing?: string | null; firstReelDate?: string;
+    /** filling = bot đang / sẽ bù; stuck = bù mãi chưa được (kèm lý do). */
+    status?: 'filling' | 'stuck';
+    reason?: string;
+  }[];
+  /** Page mới chưa có reel nào: không tính thiếu, bot không kéo bù (lượt tối kiểm tra lại). */
+  noReels?: { id: number; name: string; since: string; checkedAt: string }[];
 }
 export interface BotUserRef { id: number; name: string }
 export interface BotScanRequest {
@@ -261,6 +273,10 @@ export interface RunBotPage {
   perDate?: { date: string; clips: number; views: number }[];
   /** Chẩn đoán của bot: thấy bao nhiêu video ở tab Reels/Video, bao nhiêu trong / ngoài khung giờ... */
   diag?: string;
+  /** Page mới chưa có reel / video nào (bot v1.0.7). */
+  noReels?: boolean;
+  /** Ngày KPI reel đầu tiên của Page (bot v1.0.7). */
+  firstReelDate?: string;
 }
 export interface BotRunDetail {
   run: BotRun | null;
@@ -353,6 +369,17 @@ export const fanpageKpiApi = {
   updateSettings: async (payload: UpdateFanpageKpiSettingsPayload): Promise<FanpageKpiSettings> => {
     const response = await axiosInstance.put<FanpageKpiSettings>('/fanpage-kpi/settings', payload);
     return response.data;
+  },
+  /** Xuất Excel báo cáo KPI [from, to] (tối đa 31 ngày) - tải file về máy. */
+  exportReport: async (from: string, to: string): Promise<string> => {
+    const filename = `BaoCaoKpiFanpage_${from}_${to}.xlsx`;
+    try {
+      const res = await axiosInstance.get('/fanpage-kpi/report/export', { params: { from, to }, responseType: 'blob' });
+      triggerBrowserDownload(res.data, filename);
+      return filename;
+    } catch (error) {
+      return rethrowWithParsedBlobError(error);
+    }
   },
   getPagesMissing: async (): Promise<KpiPagesMissing> => {
     const response = await axiosInstance.get<KpiPagesMissing>('/fanpage-kpi/pages/missing-data');

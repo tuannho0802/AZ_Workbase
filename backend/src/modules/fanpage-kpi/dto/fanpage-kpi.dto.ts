@@ -50,6 +50,16 @@ export class FanpageKpiTrendQueryDto {
   fanpageId?: number;
 }
 
+export class FanpageKpiExportQueryDto {
+  @ApiProperty({ example: '2026-12-01', description: 'Ngày KPI bắt đầu' })
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  from: string;
+
+  @ApiProperty({ example: '2026-12-07', description: 'Ngày KPI kết thúc (tối đa 31 ngày)' })
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  to: string;
+}
+
 export class KpiThresholdDto {
   @ApiProperty({ example: 3 })
   @IsInt()
@@ -558,6 +568,16 @@ export class BotRunPageDto {
   @IsString()
   @MaxLength(500)
   diag?: string;
+
+  @ApiPropertyOptional({ example: true, description: 'Page mới chưa có reel / video nào (bot v1.0.7+)' })
+  @IsOptional()
+  @IsBoolean()
+  noReels?: boolean;
+
+  @ApiPropertyOptional({ example: '2026-12-05', description: 'Ngày KPI của reel đầu tiên Page đăng (bot v1.0.7+)' })
+  @IsOptional()
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  firstReelDate?: string;
 }
 
 export class BotRunLogDto {

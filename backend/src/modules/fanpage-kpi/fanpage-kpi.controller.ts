@@ -10,8 +10,10 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
@@ -22,6 +24,7 @@ import { FanpageKpiService } from './fanpage-kpi.service';
 import {
   BotRunsQueryDto,
   DeleteBotRunsQueryDto,
+  FanpageKpiExportQueryDto,
   FanpageKpiReportQueryDto,
   FanpageKpiTrendQueryDto,
   RequestBotScanDto,
@@ -52,6 +55,20 @@ export class FanpageKpiController {
   })
   report(@Query() query: FanpageKpiReportQueryDto) {
     return this.service.getReport(query.date);
+  }
+
+  @RequirePermission('fanpage_kpi.view')
+  @Get('report/export')
+  @ApiOperation({
+    summary: 'Xuất Excel Báo cáo KPI theo khoảng ngày (tối đa 31 ngày): sheet Theo ngày (từng Page x ngày) + Theo Page (gộp kỳ).',
+  })
+  async exportReport(@Query() query: FanpageKpiExportQueryDto, @Res() res: Response) {
+    const { buffer, filename } = await this.service.exportReport(query.from, query.to);
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    });
+    res.send(buffer);
   }
 
   @RequirePermission('fanpage_kpi.view')

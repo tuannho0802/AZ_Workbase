@@ -60,6 +60,10 @@ export interface RunBotPage {
   perDate?: RunBotPageDate[];
   /** Chẩn đoán của bot: thấy bao nhiêu video ở tab Reels/Video, bao nhiêu trong / ngoài khung giờ... */
   diag?: string;
+  /** Page mới chưa có reel / video nào (chưa có số liệu) -> đánh dấu, bỏ qua kéo bù (bot v1.0.7+). */
+  noReels?: boolean;
+  /** Ngày KPI của reel đầu tiên Page đăng (bot đã cuộn hết danh sách) -> ngày trước đó không có số liệu (bot v1.0.7+). */
+  firstReelDate?: string;
 }
 
 export interface RunLogLine {

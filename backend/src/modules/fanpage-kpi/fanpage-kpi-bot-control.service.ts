@@ -11,6 +11,8 @@ import { DataSource, EntityManager, In, LessThan, Not, Repository } from 'typeor
 import { Setting } from '../../database/entities/setting.entity';
 import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
 import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
+import { FanpageKpiPageState } from '../../database/entities/fanpage-kpi-page-state.entity';
+import { nextPageStates } from './fanpage-kpi-page-states';
 import { User } from '../../database/entities/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PermissionsService } from '../permissions/permissions.service';
@@ -366,11 +368,29 @@ export class FanpageKpiBotControlService {
     if (!ok) throw new NotFoundException(`Không thấy lượt chạy ${id}`);
     await this.persistRun(run);
     if (pages || logs) await this.saveBotReport(id, { pages, logs });
+    if (pages?.length) await this.savePageStates(pages);
     const alert = run ? runResultAlert(run, hb, this.failedPagesThreshold()) : null;
     if (alert) await this.notifyBotAlerts([alert]);
     // Lượt tạm tính hôm nay (lượt tối) xong -> số bài đăng hôm nay đã mới: gửi nhắc "chưa đăng bài" ngay (tự thoát nếu chưa tới 17:00).
     if (run?.mode === 'today' && run.status === 'success') await this.runPostReminders();
     return { ok };
+  }
+
+  /**
+   * Ghi dấu từng Page từ kết quả bot báo (Page mới chưa có reel / ngày reel đầu tiên) - để bot không kéo bù vô nghĩa.
+   * Phụ trợ: bảng chưa migrate / lỗi ghi chỉ cảnh báo.
+   */
+  private async savePageStates(pages: RunBotPage[]) {
+    try {
+      const repo = this.dataSource.getRepository(FanpageKpiPageState);
+      const ids = [...new Set(pages.map((p) => Number(p.fanpageId)).filter((n) => Number.isInteger(n) && n > 0))];
+      if (!ids.length) return;
+      const existing = new Map((await repo.find({ where: { fanpageId: In(ids) } })).map((r) => [Number(r.fanpageId), r]));
+      const next = nextPageStates(existing, pages, new Date());
+      if (next.length) await repo.save(next.map((x) => repo.create(x)));
+    } catch (e) {
+      this.logger.warn(`Không ghi được dấu Page (chưa có reel / reel đầu tiên): ${(e as Error).message}`);
+    }
   }
 
   private async runPostReminders() {
