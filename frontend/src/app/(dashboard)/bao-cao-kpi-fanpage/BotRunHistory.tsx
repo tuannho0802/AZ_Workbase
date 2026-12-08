@@ -8,7 +8,8 @@ import { DeleteOutlined, FileSearchOutlined, SettingOutlined } from '@ant-design
 import type { ColumnsType } from 'antd/es/table';
 import { fanpageKpiApi, type BotRun, type RunLogSettings } from '@/lib/api/fanpage-kpi.api';
 import { getApiErrorMessage, hasGlobalErrorToast } from '@/lib/utils/error-message.util';
-import { botRunTypeLabel, sourceLabel, vnClock } from './kpi-format';
+import { botRunTypeLabel, dmy, sourceLabel, vnClock } from './kpi-format';
+import { groupRuns, groupSummary, type HistoryRow, type RunGroup } from './run-groups';
 
 const { Text } = Typography;
 
@@ -20,7 +21,6 @@ const vn = (iso?: string) => (iso ? vnClock(iso, true) : '—');
 /** Ghi chú của bot có ngày dạng 2026-11-30 -> 30/11/2026 cho dễ đọc. */
 const prettyDates = (m?: string) => (m ?? '').replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2/$1');
 
-type RunRow = BotRun & { hasDetails: boolean };
 
 /** Cài đặt log lịch sử: số ngày giữ + bật/tắt cron tự dọn (mặc định tắt), kèm nút dọn ngay / xoá tất cả. */
 function RunLogSettingsModal({ open, onClose, settings }: { open: boolean; onClose: () => void; settings?: RunLogSettings }) {
@@ -161,28 +161,40 @@ export default function BotRunHistory({
     },
   });
 
-  const columns: ColumnsType<RunRow> = [
-    { title: 'Bắt đầu', dataIndex: 'startedAt', width: 105, render: (v: string) => vn(v) },
+  const statusTag = (s: BotRun['status'], failed = 0) =>
+    s === 'running' ? <Tag color="processing">Đang chạy</Tag> : s === 'success' ? <Tag color="success">Thành công</Tag> : <Tag color="error">{failed ? `${failed} lỗi` : 'Lỗi'}</Tag>;
+  // Dòng nhóm (nhiều lượt bù từng Page liền nhau) dùng chung cột với dòng thường.
+  const isGroup = (r: HistoryRow): r is RunGroup => r.group === true;
+  const groupDates = (g: RunGroup) => {
+    const all = [...new Set(g.runs.flatMap((r) => r.dates ?? []))].sort();
+    return all.length ? `${dmy(all[0])}${all.length > 1 ? ` → ${dmy(all[all.length - 1])}` : ''}` : '';
+  };
+  const columns: ColumnsType<HistoryRow> = [
+    {
+      title: 'Bắt đầu',
+      dataIndex: 'startedAt',
+      width: 105,
+      render: (v: string, r) => (isGroup(r) ? `${vn(v)}${r.finishedAt ? ` → ${vnClock(r.finishedAt)}` : ''}` : vn(v)),
+    },
     {
       title: 'Nguồn',
-      dataIndex: 'source',
       width: 160,
-      render: (s: BotRun['source'], r) => `${sourceLabel[s]}${r.requestedBy?.name ? ` (${r.requestedBy.name})` : ''}`,
+      render: (_, r) => {
+        const x = isGroup(r) ? r.runs[0] : r;
+        return `${sourceLabel[x.source]}${x.requestedBy?.name ? ` (${x.requestedBy.name})` : ''}`;
+      },
     },
-    { title: 'Loại / Ngày KPI', width: 220, render: (_, r) => botRunTypeLabel(r) },
     {
-      title: 'Kết quả',
-      dataIndex: 'status',
-      width: 100,
-      render: (s: BotRun['status']) =>
-        s === 'running' ? <Tag color="processing">Đang chạy</Tag> : s === 'success' ? <Tag color="success">Thành công</Tag> : <Tag color="error">Lỗi</Tag>,
+      title: 'Loại / Ngày KPI',
+      width: 220,
+      render: (_, r) => (isGroup(r) ? `Kéo số liệu Page mới · ${r.runs.length} Page${groupDates(r) ? ` (${groupDates(r)})` : ''}` : botRunTypeLabel(r)),
     },
+    { title: 'Kết quả', width: 100, render: (_, r) => (isGroup(r) ? statusTag(r.status, r.failed) : statusTag(r.status)) },
     {
       title: 'Tóm tắt',
       render: (_, r) => (
         <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>
-          {r.pagesOk != null ? `${r.pagesOk} Page OK${r.pagesFailed?.length ? `, ${r.pagesFailed.length} lỗi` : ''} · ` : ''}
-          {prettyDates(r.message)}
+          {isGroup(r) ? groupSummary(r) : prettyDates(r.message)}
         </Text>
       ),
     },
@@ -190,7 +202,10 @@ export default function BotRunHistory({
       title: 'Chi tiết',
       width: canManage ? 140 : 100,
       fixed: 'right',
-      render: (_, r) => (
+      render: (_, r) =>
+        isGroup(r) ? (
+          <Text type="secondary" style={{ fontSize: 12 }}>Bấm để xem {r.runs.length} lượt</Text>
+        ) : (
         <Space size={4} onClick={(e) => e.stopPropagation()}>
           <Button size="small" icon={<FileSearchOutlined />} onClick={() => onOpenDetail(r)}>
             Chi tiết
@@ -203,9 +218,10 @@ export default function BotRunHistory({
             </Popconfirm>
           )}
         </Space>
-      ),
+        ),
     },
   ];
+  const rows = groupRuns(data?.items ?? []);
 
   const settings = data?.settings;
   const keepText = settings
@@ -239,12 +255,28 @@ export default function BotRunHistory({
               </Button>
             ) : undefined,
             children: (
-              <Table<RunRow>
+              <Table<HistoryRow>
                 size="small"
                 rowKey="id"
                 loading={query.isLoading}
                 columns={columns}
-                dataSource={data?.items ?? []}
+                dataSource={rows}
+                expandable={{
+                  rowExpandable: (r) => isGroup(r),
+                  expandRowByClick: true,
+                  expandedRowRender: (r) =>
+                    isGroup(r) ? (
+                      <Table<HistoryRow>
+                        size="small"
+                        rowKey="id"
+                        columns={columns}
+                        dataSource={r.runs}
+                        pagination={false}
+                        showHeader={false}
+                        onRow={(x) => ({ onClick: () => !isGroup(x) && onOpenDetail(x), style: { cursor: 'pointer' } })}
+                      />
+                    ) : null,
+                }}
                 pagination={{
                   current: page,
                   pageSize: RUN_HISTORY_PAGE_SIZE,
@@ -257,7 +289,7 @@ export default function BotRunHistory({
                 }}
                 scroll={{ x: 940 }}
                 locale={{ emptyText: 'Chưa có lượt quét nào' }}
-                onRow={(r) => ({ onClick: () => onOpenDetail(r), style: { cursor: 'pointer' } })}
+                onRow={(r) => ({ onClick: () => !isGroup(r) && onOpenDetail(r), style: { cursor: 'pointer' } })}
               />
             ),
           },

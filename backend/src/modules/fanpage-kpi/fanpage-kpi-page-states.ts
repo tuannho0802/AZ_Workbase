@@ -162,3 +162,40 @@ export function resolveEmptyPages(result: FinishRunInput, neverHadClips: Readonl
     resolved: [...resolvedNames],
   };
 }
+
+/** Câu đầu (tối đa `max` ký tự) của 1 lỗi dài. */
+const firstSentence = (s: string, max = 80) => {
+  const t = s.split(/[.\n]/)[0].trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+
+/**
+ * Tóm tắt NGẮN của 1 lượt quét (hiện ở "Lịch sử chạy"): chỉ HÀNH ĐỘNG + kết quả, chi tiết từng Page / nhật ký xem ở "Chi tiết".
+ *  - 1 Page: "GIÁ VÀNG HÔM NAY: chưa có reel" / "Giải mã giá vàng: 3 clip" / "A: lỗi - Timeout ..."
+ *  - nhiều Page: "40/41 Page OK · 52 clip · 2 Page chưa có reel · lỗi: A"
+ * Lượt dừng bằng tay / không có kết quả từng Page -> giữ lời nhắn của bot (cắt ngắn).
+ */
+export function conciseRunMessage(r: FinishRunInput): string {
+  const msg = (r.message ?? '').trim();
+  const pages = r.pages ?? [];
+  if (!pages.length || msg.startsWith('Đã dừng bằng tay')) return msg.length > 200 ? `${msg.slice(0, 199)}…` : msg;
+  const ok = pages.filter((p) => p.ok);
+  const noReels = pages.filter((p) => p.noReels);
+  const failed = pages.filter((p) => !p.ok && !p.noReels);
+  const clips = ok.reduce((a, p) => a + (p.clipsFound ?? 0), 0);
+  if (pages.length === 1) {
+    const p = pages[0];
+    const state = p.noReels ? 'chưa có reel' : p.ok ? `${p.clipsFound ?? 0} clip` : `lỗi - ${firstSentence(p.error ?? 'không rõ')}`;
+    return `${p.name}: ${state}`.slice(0, 200);
+  }
+  const names = (list: RunBotPage[]) => `${list.slice(0, 3).map((p) => p.name).join(', ')}${list.length > 3 ? ` (+${list.length - 3})` : ''}`;
+  return [
+    `${ok.length}/${pages.length} Page OK`,
+    `${clips} clip`,
+    noReels.length ? `${noReels.length} Page chưa có reel` : '',
+    failed.length ? `lỗi: ${names(failed)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+    .slice(0, 300);
+}

@@ -1,4 +1,4 @@
-import { classifyMissing, datesFromFirstReel, nextPageStates, PageStateLike, resolveEmptyPages } from './fanpage-kpi-page-states';
+import { classifyMissing, conciseRunMessage, datesFromFirstReel, nextPageStates, PageStateLike, resolveEmptyPages } from './fanpage-kpi-page-states';
 
 const NOW = new Date('2026-12-08T11:00:00Z');
 const page = (over: Record<string, unknown>) => ({ fanpageId: 1, name: 'P', ok: true, ...over }) as never;
@@ -98,5 +98,26 @@ describe('resolveEmptyPages (0 reel trong khoảng quét khi phiên tốt = khô
     );
     expect(r.result.status).toBe('failed');
     expect(r.result.pagesFailed).toEqual(['C']);
+  });
+});
+
+describe('conciseRunMessage (Lịch sử chạy: chỉ hành động)', () => {
+  const base = { status: 'success' as const, message: 'Đã gửi (không có): 0/1 Page OK, 0 bài đăng mới, bỏ qua (không thấy video, giữ số cũ): X · Web: ...' };
+  it('1 Page', () => {
+    expect(conciseRunMessage({ ...base, pages: [{ fanpageId: 1, name: 'GIÁ VÀNG HÔM NAY', ok: false, noReels: true }] })).toBe('GIÁ VÀNG HÔM NAY: chưa có reel');
+    expect(conciseRunMessage({ ...base, pages: [{ fanpageId: 1, name: 'A', ok: true, clipsFound: 3 }] })).toBe('A: 3 clip');
+    expect(conciseRunMessage({ ...base, pages: [{ fanpageId: 1, name: 'A', ok: false, error: 'Timeout 60000ms. Chi tiết dài' }] })).toBe('A: lỗi - Timeout 60000ms');
+  });
+  it('nhiều Page', () => {
+    const pages = [
+      { fanpageId: 1, name: 'A', ok: true, clipsFound: 3 },
+      { fanpageId: 2, name: 'B', ok: true, clipsFound: 2 },
+      { fanpageId: 3, name: 'C', ok: false, noReels: true },
+      { fanpageId: 4, name: 'D', ok: false, error: 'x' },
+    ];
+    expect(conciseRunMessage({ ...base, pages })).toBe('2/4 Page OK · 5 clip · 1 Page chưa có reel · lỗi: D');
+  });
+  it('không có kết quả từng Page / dừng bằng tay -> giữ lời nhắn bot', () => {
+    expect(conciseRunMessage({ ...base, message: 'Đã xếp 10 Page' })).toBe('Đã xếp 10 Page');
   });
 });

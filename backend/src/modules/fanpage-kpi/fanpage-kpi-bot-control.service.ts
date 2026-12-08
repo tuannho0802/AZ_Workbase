@@ -12,7 +12,7 @@ import { Setting } from '../../database/entities/setting.entity';
 import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
 import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
 import { FanpageKpiPageState } from '../../database/entities/fanpage-kpi-page-state.entity';
-import { EMPTY_LIST_RE, nextPageStates, resolveEmptyPages, toYmdStr } from './fanpage-kpi-page-states';
+import { conciseRunMessage, EMPTY_LIST_RE, nextPageStates, resolveEmptyPages, toYmdStr } from './fanpage-kpi-page-states';
 import { FanpageKpiService } from './fanpage-kpi.service';
 import { User } from '../../database/entities/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -408,6 +408,8 @@ export class FanpageKpiBotControlService {
   ) {
     // Page "không thấy video nào" khi phiên Facebook tốt = không có reel trong khoảng quét -> 0 clip / chưa có reel, không phải lỗi.
     result = await this.resolveEmptyPages(id, result);
+    // Lịch sử chạy chỉ ghi HÀNH ĐỘNG ngắn gọn (nhật ký đầy đủ của bot vẫn ở "Chi tiết" > Nhật ký).
+    result = { ...result, message: conciseRunMessage(result) };
     const { pages, logs, ...summary } = result;
     const { ok, run, hb } = await this.mutate((s, now) => ({
       ok: finishRun(s, id, summary, now),
