@@ -24,6 +24,14 @@ export class FanpageKpiPageState {
   @Column({ name: 'last_error_at', type: 'datetime', precision: 6, nullable: true })
   lastErrorAt: Date | null;
 
+  /** Số lượt quét LIÊN TIẾP bot không thấy video nào dù Page có clip gần đây. */
+  @Column({ name: 'empty_streak', type: 'int', default: 0 })
+  emptyStreak: number;
+
+  /** Lúc gắn "Nghi bị ẩn / đổi link" (null = không nghi). */
+  @Column({ name: 'suspect_hidden_at', type: 'datetime', precision: 6, nullable: true })
+  suspectHiddenAt: Date | null;
+
   @Column({ name: 'checked_at', type: 'datetime', precision: 6 })
   checkedAt: Date;
 

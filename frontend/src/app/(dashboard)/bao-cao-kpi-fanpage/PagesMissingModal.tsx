@@ -14,12 +14,12 @@ type Row = {
   key: string;
   id: number;
   name: string;
-  kind: 'gap' | 'new_page' | 'no_reels';
+  kind: 'gap' | 'new_page' | 'no_reels' | 'suspect_hidden';
   stuck: boolean;
   dates: string;
   note: string;
 };
-type Filter = 'all' | 'gap' | 'stuck' | 'new_page' | 'no_reels';
+type Filter = 'all' | 'gap' | 'stuck' | 'new_page' | 'no_reels' | 'suspect_hidden';
 
 /** Gộp các ngày liên tiếp: 01/12 → 03/12, 05/12. */
 export function dateRuns(dates: string[] | undefined, first?: string | null, last?: string | null, count?: number): string {
@@ -72,8 +72,18 @@ export function missingRows(data: KpiPagesMissing | undefined): Row[] {
       dates: '—',
       note: `Chưa đăng reel / video nào (từ ${vnClock(n.since, true)}). Bot bỏ qua kéo bù và lượt sáng, lượt tối kiểm tra lại.`,
     });
-  // Kẹt trước, rồi thiếu thật, Page mới, chưa có reel.
-  const order = (r: Row) => (r.stuck ? 0 : r.kind === 'gap' ? 1 : r.kind === 'new_page' ? 2 : 3);
+  for (const n of data.suspectHidden ?? [])
+    rows.push({
+      key: `h${n.id}`,
+      id: n.id,
+      name: n.name,
+      kind: 'suspect_hidden',
+      stuck: false,
+      dates: '—',
+      note: `Có clip gần đây nhưng bot không thấy video nào nhiều lượt liền (từ ${vnClock(n.since, true)}). Mở Page kiểm tra link / Page bị ẩn, khoá.`,
+    });
+  // Nghi bị ẩn + kẹt trước, rồi thiếu thật, Page mới, chưa có reel.
+  const order = (r: Row) => (r.kind === 'suspect_hidden' ? 0 : r.stuck ? 1 : r.kind === 'gap' ? 2 : r.kind === 'new_page' ? 3 : 4);
   return rows.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name, 'vi'));
 }
 
@@ -81,6 +91,7 @@ const KIND: Record<Row['kind'], { label: string; color?: string; tip: string }> 
   gap: { label: 'Thiếu ngày', color: 'warning', tip: 'Page đã có số liệu nhưng lỡ ngày - thiếu thật, cần bù.' },
   new_page: { label: 'Page mới', color: 'blue', tip: 'Page mới / reel đầu tiên mới hơn lịch sử chung - ngày trước đó thường không có reel, không phải lỗi.' },
   no_reels: { label: 'Chưa có reel', tip: 'Page chưa đăng reel / video nào - bot bỏ qua kéo bù.' },
+  suspect_hidden: { label: 'Nghi bị ẩn', color: 'error', tip: 'Có clip gần đây mà bot không thấy video nào - tạm không kéo bù, không chấm KPI.' },
 };
 
 /** Kiểm tra Page còn thiếu số liệu: phân loại thiếu thật / Page mới / chưa có reel / kẹt, xem ngày thiếu và lý do. */
@@ -123,6 +134,7 @@ export default function PagesMissingModal({ open, onClose, data }: { open: boole
             { value: 'gap', label: `Thiếu ngày (${count('gap')})` },
             { value: 'new_page', label: `Page mới (${count('new_page')})` },
             { value: 'no_reels', label: `Chưa có reel (${count('no_reels')})` },
+            { value: 'suspect_hidden', label: `Nghi bị ẩn (${count('suspect_hidden')})` },
           ]}
         />
         <Table<Row> size="small" rowKey="key" columns={columns} dataSource={shown} pagination={shown.length > 20 ? { pageSize: 20 } : false} scroll={{ x: 760 }} />

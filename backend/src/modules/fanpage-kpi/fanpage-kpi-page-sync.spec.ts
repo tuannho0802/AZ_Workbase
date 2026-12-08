@@ -59,6 +59,7 @@ describe('Đồng bộ Page với bot qua heartbeat (bot v1.0.5)', () => {
         { id: 9, name: 'Page mới', haveDays: 0, missingDates: full },
       ],
       noReels: [],
+      suspectHidden: [],
     });
     // khung dài quá maxDays -> giữ các ngày gần mốc cuối
     expect((await svc.coverage({ maxDays: 2 })).anchor).toBe('2026-12-03');

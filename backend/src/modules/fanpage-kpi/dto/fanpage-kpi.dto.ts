@@ -123,6 +123,15 @@ export class UpdateFanpageKpiSettingsDto {
   @ValidateNested({ each: true })
   @Type(() => KpiPageThresholdDto)
   perPage: KpiPageThresholdDto[];
+
+  @ApiPropertyOptional({ type: [Number], example: [1, 2, 3, 4, 5], description: 'Ngày áp KPI (0 = CN ... 6 = T7). Bỏ trống = giữ như cũ.' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(7)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(6, { each: true })
+  workDays?: number[];
 }
 
 export class IngestClipDto {

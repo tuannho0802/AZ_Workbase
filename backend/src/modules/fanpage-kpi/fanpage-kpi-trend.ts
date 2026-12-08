@@ -59,10 +59,14 @@ export interface TrendDay {
   followers: number | null;
   newFollowers: number | null;
   passed: boolean | null;
+  /** Ngày nghỉ (ngoài "Ngày áp KPI"): không chấm Đạt / Chưa đạt (`passed` = null). */
+  dayOff?: boolean;
 }
 
 export interface TrendPageSummary {
   scannedDays: number;
+  /** Số ngày đã quét CÓ chấm KPI (bỏ ngày nghỉ) - mẫu số của "ngày đạt KPI". */
+  kpiDays: number;
   passedDays: number;
   totalClips: number;
   totalViews: number;
@@ -93,6 +97,8 @@ export function buildTrend(
   dates: string[],
   pages: TrendPageInput[],
   dailies: TrendDailyInput[],
+  /** Ngày nghỉ (không chấm KPI). Mặc định: không có ngày nghỉ. */
+  isDayOff: (date: string) => boolean = () => false,
 ) {
   const byKey = new Map(
     dailies.map((d) => [`${d.fanpageId}|${d.reportDate}`, d]),
@@ -101,8 +107,10 @@ export function buildTrend(
   const rows = pages.map((p) => {
     const days: TrendDay[] = dates.map((date) => {
       const d = byKey.get(`${p.fanpageId}|${date}`);
+      const off = isDayOff(date);
       if (!d)
         return {
+          ...(off ? { dayOff: true } : {}),
           date,
           scanned: false,
           isFinal: false,
@@ -124,7 +132,8 @@ export function buildTrend(
         totalComments: d.totalComments,
         followers: d.followers,
         newFollowers: d.newFollowers,
-        passed: evaluateKpi(d.clipViews, p.kpi).passed,
+        passed: off ? null : evaluateKpi(d.clipViews, p.kpi).passed,
+        ...(off ? { dayOff: true } : {}),
       };
     });
     const scanned = days.filter((x) => x.scanned);
@@ -143,6 +152,7 @@ export function buildTrend(
     const totalViews = sum('totalViews');
     const summary: TrendPageSummary = {
       scannedDays: scanned.length,
+      kpiDays: scanned.filter((x) => !x.dayOff).length,
       passedDays: scanned.filter((x) => x.passed).length,
       totalClips,
       totalViews,

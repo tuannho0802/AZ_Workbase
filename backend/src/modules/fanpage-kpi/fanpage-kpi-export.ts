@@ -30,6 +30,8 @@ export interface KpiExportRow {
   passed: boolean;
   reason: string;
   notStarted?: string | null;
+  /** Lý do không chấm KPI ngày này (ngày nghỉ, chưa có reel, đang khởi động, nghi bị ẩn...). */
+  exempt?: string | null;
 }
 export interface KpiExportDay {
   date: string;
@@ -57,8 +59,18 @@ export function exportDays(from: string, to: string): string[] {
   return out;
 }
 
-const kpiText = (r: KpiExportRow) =>
-  r.scanned ? (r.passed ? 'Đạt' : 'Chưa đạt') : r.notStarted === 'no_reels' ? 'Chưa có reel' : r.notStarted ? 'Chưa có reel ngày này' : 'Chưa tính';
+const EXEMPT_TEXT: Record<string, string> = {
+  day_off: 'Ngày nghỉ',
+  no_reels: 'Chưa có reel',
+  before_first_reel: 'Trước reel đầu tiên',
+  starting: 'Đang khởi động',
+  suspect_hidden: 'Nghi bị ẩn',
+};
+const kpiText = (r: KpiExportRow) => {
+  const ex = r.exempt ?? r.notStarted;
+  if (ex) return EXEMPT_TEXT[ex] ?? 'Không chấm KPI';
+  return r.scanned ? (r.passed ? 'Đạt' : 'Chưa đạt') : 'Chưa tính';
+};
 
 function table(id: string, title: string, columns: ExportColumn[], rows: ExportCell[][], extra: Partial<ExportTable> = {}): ExportTable {
   return { id, title, columns, rows, totalRows: rows.length, truncated: false, ...extra };
@@ -132,7 +144,7 @@ function pageTable(days: KpiExportDay[]): ExportTable {
   const columns = [
     col('page', 'Page', 'text', 28),
     col('owners', 'Người phụ trách', 'text', 24),
-    col('scannedDays', 'Ngày đã quét', 'number', 11),
+    col('scannedDays', 'Ngày chấm KPI', 'number', 11),
     col('passedDays', 'Ngày đạt KPI', 'number', 11),
     col('rate', 'Tỷ lệ đạt (%)', 'number', 11),
     col('clips', 'Tổng clip', 'number', 10),
@@ -154,7 +166,8 @@ function pageTable(days: KpiExportDay[]): ExportTable {
         byPage.set(r.fanpageId, a);
       }
       if (!r.scanned) continue;
-      a.scanned++;
+      // Ngày nghỉ / không chấm KPI: vẫn cộng clip, lượt xem... nhưng không tính vào số ngày chấm KPI.
+      if (!(r.exempt ?? r.notStarted)) a.scanned++;
       if (r.passed) a.passed++;
       a.clips += r.clipCount;
       a.views += r.totalViews;

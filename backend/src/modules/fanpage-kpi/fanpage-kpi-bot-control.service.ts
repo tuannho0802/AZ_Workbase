@@ -12,7 +12,7 @@ import { Setting } from '../../database/entities/setting.entity';
 import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
 import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
 import { FanpageKpiPageState } from '../../database/entities/fanpage-kpi-page-state.entity';
-import { conciseRunMessage, EMPTY_LIST_RE, nextPageStates, resolveEmptyPages, toYmdStr } from './fanpage-kpi-page-states';
+import { conciseRunMessage, EMPTY_LIST_RE, nextPageStates, RECENT_CLIP_DAYS, resolveEmptyPages, toYmdStr } from './fanpage-kpi-page-states';
 import { FanpageKpiService } from './fanpage-kpi.service';
 import { User } from '../../database/entities/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -419,7 +419,18 @@ export class FanpageKpiBotControlService {
     if (!ok) throw new NotFoundException(`Không thấy lượt chạy ${id}`);
     await this.persistRun(run);
     if (pages || logs) await this.saveBotReport(id, { pages, logs });
-    if (pages?.length) await this.savePageStates(pages);
+    if (pages?.length) {
+      const hidden = await this.savePageStates(pages);
+      // Page vừa bị gắn "Nghi bị ẩn / đổi link" -> báo ngay (1 lần / Page / lần gắn).
+      if (hidden.length)
+        await this.notifyBotAlerts([
+          {
+            kind: 'page_hidden',
+            key: `hidden:${hidden.map((h) => h.id).join(',')}:${new Date().toISOString().slice(0, 13)}`,
+            params: { count: hidden.length, pages: hidden.map((h) => h.name).slice(0, 5).join(', ').slice(0, 200) },
+          },
+        ]);
+    }
     // Sự cố của lượt này: dồn vào khung gom 10 phút (bot bù 10 Page mới = 10 lượt -> 1 thông báo).
     const problemPages = (pages ?? []).filter((p) => !p.ok && !p.noReels).map((p) => p.name);
     const alert = run ? runResultAlert(run, hb, this.failedPagesThreshold(), problemPages) : null;
@@ -436,6 +447,21 @@ export class FanpageKpiBotControlService {
    * Ghi dấu từng Page từ kết quả bot báo (Page mới chưa có reel / ngày reel đầu tiên) - để bot không kéo bù vô nghĩa.
    * Phụ trợ: bảng chưa migrate / lỗi ghi chỉ cảnh báo.
    */
+  /** Page có clip trong 14 ngày gần đây (trong các id). Lỗi đọc -> rỗng (giữ cách cũ: ghi 0 clip). */
+  private async recentClips(ids: number[]): Promise<Set<number>> {
+    if (!ids.length) return new Set();
+    try {
+      const since = new Date(Date.now() - RECENT_CLIP_DAYS * 86400000 + 7 * 3600000).toISOString().slice(0, 10);
+      const rows: Array<{ fid: number | string }> = await this.dataSource.query(
+        `SELECT DISTINCT fanpage_id AS fid FROM fanpage_kpi_daily WHERE clip_count > 0 AND report_date >= ? AND fanpage_id IN (${ids.map(() => '?').join(',')})`,
+        [since, ...ids],
+      );
+      return new Set(rows.map((r) => Number(r.fid)));
+    } catch {
+      return new Set();
+    }
+  }
+
   /** Page chưa từng có clip nào (trong các id). Lỗi đọc -> coi như đã có clip (an toàn: không đánh dấu chưa có reel). */
   private async neverHadClips(ids: number[]): Promise<Set<number>> {
     if (!ids.length) return new Set();
@@ -459,7 +485,7 @@ export class FanpageKpiBotControlService {
     if (!result.pages?.length || !result.pages.some((p) => !p.ok && EMPTY_LIST_RE.test(p.error ?? ''))) return result;
     try {
       const ids = result.pages.filter((p) => !p.ok).map((p) => Number(p.fanpageId));
-      const r = resolveEmptyPages(result, await this.neverHadClips(ids));
+      const r = resolveEmptyPages(result, await this.neverHadClips(ids), await this.recentClips(ids));
       const dates = (result.dates ?? []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
       const failedFill = new Set<number>();
       if (this.kpi && r.zeroFill.length && dates.length) {
@@ -489,18 +515,23 @@ export class FanpageKpiBotControlService {
     }
   }
 
-  private async savePageStates(pages: RunBotPage[]) {
+  private async savePageStates(pages: RunBotPage[]): Promise<Array<{ id: number; name: string }>> {
     try {
       const repo = this.dataSource.getRepository(FanpageKpiPageState);
       const ids = [...new Set(pages.map((p) => Number(p.fanpageId)).filter((n) => Number.isInteger(n) && n > 0))];
-      if (!ids.length) return;
+      if (!ids.length) return [];
       const existing = new Map((await repo.find({ where: { fanpageId: In(ids) } })).map((r) => [Number(r.fanpageId), r]));
       // Page CHƯA TỪNG có clip nào: lỗi "không thấy video nào" = Page chưa có reel (bot nào cũng nhận ra được).
       const neverHadClips = await this.neverHadClips(ids);
       const next = nextPageStates(existing, pages, new Date(), neverHadClips);
       if (next.length) await repo.save(next.map((x) => repo.create(x)));
+      // Page vừa chuyển sang "Nghi bị ẩn" ở lần ghi này.
+      return next
+        .filter((x) => x.suspectHiddenAt && !existing.get(x.fanpageId)?.suspectHiddenAt)
+        .map((x) => ({ id: x.fanpageId, name: pages.find((p) => Number(p.fanpageId) === x.fanpageId)?.name ?? String(x.fanpageId) }));
     } catch (e) {
       this.logger.warn(`Không ghi được dấu Page (chưa có reel / reel đầu tiên): ${(e as Error).message}`);
+      return [];
     }
   }
 

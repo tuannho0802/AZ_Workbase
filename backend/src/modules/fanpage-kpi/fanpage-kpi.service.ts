@@ -9,7 +9,7 @@ import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-det
 import { buildFanpageExportBuffer } from '../fanpages/fanpage-export.excel';
 import { buildKpiExportModel, exportDays, KPI_EXPORT_MAX_DAYS, KpiExportDay, kpiExportFilename, vnDateTime } from './fanpage-kpi-export';
 import { FanpageKpiPageState } from '../../database/entities/fanpage-kpi-page-state.entity';
-import { classifyMissing, datesFromFirstReel, toYmdStr } from './fanpage-kpi-page-states';
+import { classifyMissing, datesFromFirstReel, KpiExempt, pageLifecycle, STARTING_DAYS, toYmdStr } from './fanpage-kpi-page-states';
 import { FanpageKpiBackup } from '../../database/entities/fanpage-kpi-backup.entity';
 import { FanpagePost } from '../../database/entities/fanpage-post.entity';
 import { FanpageActivityLog } from '../../database/entities/fanpage-activity-log.entity';
@@ -21,8 +21,10 @@ import {
   UpdateFanpageKpiSettingsDto,
 } from './dto/fanpage-kpi.dto';
 import {
+  cleanWorkDays,
   FanpageKpiConfig,
   evaluateKpi,
+  isKpiDay,
   kpiForPage,
   parseKpiConfig,
 } from './fanpage-kpi-evaluate';
@@ -250,9 +252,13 @@ export class FanpageKpiService {
     const noReels = allPages
       .filter((p) => states.get(p.id)?.noReelsAt)
       .map((p) => ({ id: p.id, name: p.name, since: states.get(p.id)!.noReelsAt!, checkedAt: states.get(p.id)!.checkedAt }));
-    const pages = allPages.filter((p) => !states.get(p.id)?.noReelsAt);
+    // Page "Nghi bị ẩn / đổi link": tạm KHÔNG tính thiếu, không kéo bù (bot không thấy video nào - cần người kiểm tra).
+    const suspectHidden = allPages
+      .filter((p) => states.get(p.id)?.suspectHiddenAt && !states.get(p.id)?.noReelsAt)
+      .map((p) => ({ id: p.id, name: p.name, since: states.get(p.id)!.suspectHiddenAt!, checkedAt: states.get(p.id)!.checkedAt }));
+    const pages = allPages.filter((p) => !states.get(p.id)?.noReelsAt && !states.get(p.id)?.suspectHiddenAt);
     const ids = pages.map((p) => p.id);
-    const empty = { anchor: null as string | null, end: null as string | null, days: 0, total: allPages.length, pages: [] as CoveragePage[], noReels };
+    const empty = { anchor: null as string | null, end: null as string | null, days: 0, total: allPages.length, pages: [] as CoveragePage[], noReels, suspectHidden };
     if (!ids.length) return empty;
     let anchor = opts.from ?? null;
     let end = opts.to ?? null;
@@ -295,22 +301,42 @@ export class FanpageKpiService {
       const firstReelDate = toYmdStr(st?.firstReelDate ?? null);
       if (missingDates.length) out.push({ id: p.id, name: p.name, haveDays: got.size, missingDates, ...(firstReelDate ? { firstReelDate } : {}) });
     }
-    return { anchor: from, end: to, days: window.length, total: allPages.length, pages: out, noReels };
+    return { anchor: from, end: to, days: window.length, total: allPages.length, pages: out, noReels, suspectHidden };
   }
 
   /** Page còn thiếu ngày đã chốt so với khung chung (mốc = ngày cũ nhất trong Workbase, tối đa 60 ngày) - cảnh báo trên web. */
   /** Ngày KPI sớm nhất có ít nhất 1 clip của từng Page (cả lịch sử) - để nhận ra Page mới / reel đầu tiên mới hơn lịch sử chung. */
   async firstClipDates(ids: number[]): Promise<Map<number, string>> {
+    const range = await this.clipDateRange(ids);
+    return new Map([...range].map(([id, r]) => [id, r.first]));
+  }
+
+  /** Ngày KPI đầu tiên / gần nhất có ít nhất 1 clip của từng Page (cả lịch sử) - cho trạng thái vòng đời Page. */
+  async clipDateRange(ids: number[]): Promise<Map<number, { first: string; last: string }>> {
     if (!ids.length) return new Map();
     const rows = await this.dailyRepo
       .createQueryBuilder('d')
       .select('d.fanpage_id', 'fanpageId')
       .addSelect('MIN(d.report_date)', 'first')
+      .addSelect('MAX(d.report_date)', 'last')
       .where('d.clip_count > 0')
       .andWhere('d.fanpage_id IN (:...ids)', { ids })
       .groupBy('d.fanpage_id')
-      .getRawMany<{ fanpageId: number | string; first: string | Date }>();
-    return new Map(rows.map((r) => [Number(r.fanpageId), toYmd(r.first)!]));
+      .getRawMany<{ fanpageId: number | string; first: string | Date; last: string | Date }>();
+    return new Map(rows.map((r) => [Number(r.fanpageId), { first: toYmd(r.first)!, last: toYmd(r.last)! }]));
+  }
+
+  /** Trạng thái vòng đời của các Page (xem `pageLifecycle`). Lỗi đọc -> rỗng. */
+  async lifecycles(ids: number[]) {
+    const out = new Map<number, NonNullable<ReturnType<typeof pageLifecycle>>>();
+    if (!ids.length) return out;
+    const [states, range] = await Promise.all([this.pageStates(ids), this.clipDateRange(ids).catch(() => new Map<number, { first: string; last: string }>())]);
+    const today = kpiDateOf(new Date());
+    for (const id of ids) {
+      const lc = pageLifecycle({ state: states.get(id), firstClipDate: range.get(id)?.first, lastClipDate: range.get(id)?.last }, today);
+      if (lc) out.set(id, lc);
+    }
+    return out;
   }
 
   /**
@@ -353,9 +379,12 @@ export class FanpageKpiService {
         newPages: missing.filter((m) => m.category === 'new_page').length,
         stuck: missing.filter((m) => m.status === 'stuck').length,
         noReels: cov.noReels.length,
+        suspectHidden: cov.suspectHidden.length,
       },
       /** Page mới chưa có reel nào (bot bỏ qua kéo bù, lượt tối kiểm tra lại). */
       noReels: cov.noReels,
+      /** Page "Nghi bị ẩn / đổi link" (có clip gần đây mà bot không thấy video nào nhiều lượt). */
+      suspectHidden: cov.suspectHidden,
     };
   }
 
@@ -379,7 +408,8 @@ export class FanpageKpiService {
           name: p.name,
           url: p.url,
           ...(lastDates ? { lastDate: lastDates[String(p.id)] ?? null } : {}),
-          ...(st?.noReelsAt ? { noReels: true } : {}),
+          // Chưa có reel / nghi bị ẩn: bot bỏ qua lượt sáng + kéo bù (lượt tối kiểm tra lại).
+          ...(st?.noReelsAt || st?.suspectHiddenAt ? { noReels: true } : {}),
           ...(first ? { firstReelDate: first } : {}),
         };
       }),
@@ -744,6 +774,7 @@ export class FanpageKpiService {
       mode: dto.mode,
       all: { minClips: dto.all.minClips, minViews: dto.all.minViews },
       perPage,
+      workDays: dto.workDays ? cleanWorkDays(dto.workDays) : (await this.getConfig()).workDays,
     };
     await this.settingRepo.save({
       key: KPI_SETTINGS_KEY,
@@ -832,6 +863,12 @@ export class FanpageKpiService {
     // Phát hiện thiếu số liệu: bài đăng có ngày đăng = ngày này (link reel) chưa có số chia sẻ và không nằm trong clip.
     const reelPosts = await this.reelPostsOn(reportDate, pages.map((p) => p.id));
     const states = await this.pageStates(pages.map((p) => p.id));
+    const [clipRange, lifecycles] = await Promise.all([
+      this.clipDateRange(pages.map((p) => p.id)).catch(() => new Map<number, { first: string; last: string }>()),
+      this.lifecycles(pages.map((p) => p.id)).catch(() => new Map<number, NonNullable<ReturnType<typeof pageLifecycle>>>()),
+    ]);
+    // Ngày nghỉ (ngoài "Ngày áp KPI" trong Cài đặt): vẫn ghi số liệu, KHÔNG chấm Đạt / Chưa đạt.
+    const dayOff = !isKpiDay(config, reportDate);
 
     const rows = pages.map((p) => {
       const d = byPage.get(p.id);
@@ -860,7 +897,21 @@ export class FanpageKpiService {
       // Page chưa có reel nào / ngày này trước reel đầu tiên của Page (chưa có dữ liệu ngày này) -> không tính KPI ngày này.
       const st = states.get(p.id);
       const firstReelDate = toYmdStr(st?.firstReelDate ?? null);
-      const notStarted = !d ? (st?.noReelsAt ? 'no_reels' : firstReelDate && reportDate < firstReelDate ? 'before_first_reel' : null) : null;
+      const first = [firstReelDate, clipRange.get(p.id)?.first ?? null].filter((x): x is string => !!x).sort()[0] ?? null;
+      const daysFromFirst = first ? Math.round((Date.parse(`${reportDate}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86400000) : null;
+      // Lý do KHÔNG chấm KPI ngày này (null = chấm bình thường).
+      const exempt: KpiExempt | null = dayOff
+        ? 'day_off'
+        : !d && st?.suspectHiddenAt
+          ? 'suspect_hidden'
+          : !d && st?.noReelsAt
+            ? 'no_reels'
+            : daysFromFirst != null && daysFromFirst < 0
+              ? 'before_first_reel'
+              : daysFromFirst != null && daysFromFirst < STARTING_DAYS
+                ? 'starting'
+                : null;
+      const notStarted = exempt === 'no_reels' || exempt === 'before_first_reel' ? exempt : null;
       const ownerNames = p.owners?.length
         ? p.owners.map((o) => o.name)
         : p.owner
@@ -886,15 +937,24 @@ export class FanpageKpiService {
         missingClips: clips.filter((c) => c.missingEngagement).length,
         missingPosts,
         kpi,
-        passed: evaluation?.passed ?? false,
+        passed: !exempt && (evaluation?.passed ?? false),
         qualifiedClips: evaluation?.qualifiedClips ?? 0,
         reason:
-          evaluation?.reason ??
-          (notStarted === 'no_reels'
-            ? 'Page mới - chưa có reel nào (bot không kéo bù, lượt quét tối kiểm tra lại)'
-            : notStarted === 'before_first_reel'
-              ? `Trước ngày Page đăng reel đầu tiên (${firstReelDate!.split('-').reverse().join('/')}) - không tính KPI`
-              : 'Chưa có dữ liệu quét cho ngày này'),
+          exempt === 'day_off'
+            ? 'Ngày nghỉ - không chấm KPI'
+            : exempt === 'suspect_hidden'
+              ? 'Nghi bị ẩn / đổi link - bot không thấy video nào, tạm không chấm KPI'
+              : exempt === 'no_reels'
+                ? 'Page mới - chưa có reel nào'
+                : exempt === 'before_first_reel'
+                  ? `Trước reel đầu tiên (${first!.split('-').reverse().join('/')}) - không chấm KPI`
+                  : exempt === 'starting'
+                    ? `Đang khởi động (reel đầu tiên ${first!.split('-').reverse().join('/')}) - chưa chấm KPI`
+                    : (evaluation?.reason ?? 'Chưa có dữ liệu quét cho ngày này'),
+        /** Lý do không chấm KPI ngày này: day_off | suspect_hidden | no_reels | before_first_reel | starting. */
+        exempt,
+        /** Trạng thái vòng đời HIỆN TẠI của Page (không theo ngày đang xem). */
+        lifecycle: lifecycles.get(p.id) ?? null,
         /** no_reels = Page chưa có reel nào; before_first_reel = ngày trước reel đầu tiên. Không tính vào "Page đạt KPI". */
         notStarted,
         ...(firstReelDate ? { firstReelDate } : {}),
@@ -910,9 +970,11 @@ export class FanpageKpiService {
       isFinal: scanned.length > 0 && scanned.every((r) => r.isFinal),
       config,
       summary: {
-        // Page chưa có reel / ngày trước reel đầu tiên không tính vào mẫu số "Page đạt KPI".
-        pages: rows.filter((r) => !r.notStarted).length,
-        notStartedPages: rows.filter((r) => r.notStarted).length,
+        // Page không chấm KPI ngày này (ngày nghỉ, chưa có reel, đang khởi động, nghi bị ẩn...) không tính vào mẫu số.
+        pages: rows.filter((r) => !r.exempt).length,
+        notStartedPages: rows.filter((r) => r.exempt).length,
+        exemptPages: rows.filter((r) => r.exempt).length,
+        dayOff,
         scannedPages: scanned.length,
         passedPages: rows.filter((r) => r.passed).length,
         totalClips: rows.reduce((a, r) => a + r.clipCount, 0),
@@ -991,6 +1053,7 @@ export class FanpageKpiService {
         newFollowers: d.newFollowers,
         clipViews: viewsByDaily.get(d.id) ?? [],
       })),
+      (date) => !isKpiDay(config, date),
     );
     return { from, to, currentKpiDate: current, ...trend };
   }
@@ -1037,6 +1100,9 @@ export class FanpageKpiService {
         followers: d.followers,
       });
     }
-    return { pages };
+    // Trạng thái vòng đời mọi Page Facebook (cột Bot quét ở trang Fanpage). Lỗi -> bỏ qua.
+    const fbIds = await this.facebookPagesQuery().select(['f.id']).getMany().then((r) => r.map((x) => x.id)).catch(() => [] as number[]);
+    const lc = await this.lifecycles(fbIds).catch(() => new Map());
+    return { pages, lifecycles: [...lc].map(([fanpageId, v]) => ({ fanpageId, ...v })) };
   }
 }

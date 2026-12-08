@@ -22,7 +22,7 @@ export const DEFAULT_ALERT_FAILED_PAGES = 3;
 const VN_OFFSET_MS = 7 * 3600 * 1000;
 const BAD_FB = new Set(['logged_out', 'checkpoint', 'missing']);
 
-export type BotAlertKind = 'offline' | 'online' | 'missed_slot' | 'run_failed' | 'pages_failed' | 'stalled' | 'runs_digest';
+export type BotAlertKind = 'offline' | 'online' | 'missed_slot' | 'run_failed' | 'pages_failed' | 'stalled' | 'runs_digest' | 'page_hidden';
 export interface BotAlert {
   kind: BotAlertKind;
   /** Khoá chống trùng (dedupeSuffix của thông báo). */

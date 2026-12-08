@@ -72,3 +72,15 @@ export function reportStatusText(report?: { isFinal: boolean; summary: { pages: 
   const base = report.isFinal ? 'Đã chốt' : 'Tạm tính';
   return report.summary.scannedPages < report.summary.pages ? `${base} (${report.summary.scannedPages}/${report.summary.pages} Page)` : base;
 }
+
+/** Tên thứ (0 = CN). */
+export const WEEKDAY_LABEL = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+/** "T2–T6" / "T2–T7" / "T2, T4, T6" / "Cả tuần". Thiếu -> mặc định T2–T6. */
+export function workDaysText(days?: number[]): string {
+  const list = days?.length ? [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)) : [1, 2, 3, 4, 5];
+  if (list.length === 7) return 'Cả tuần';
+  const order = list.map((d) => (d + 6) % 7); // T2 = 0 ... CN = 6
+  const consecutive = order.every((v, i) => i === 0 || v === order[i - 1] + 1);
+  if (consecutive && list.length > 2) return `${WEEKDAY_LABEL[list[0]]}–${WEEKDAY_LABEL[list[list.length - 1]]}`;
+  return list.map((d) => WEEKDAY_LABEL[d]).join(', ');
+}

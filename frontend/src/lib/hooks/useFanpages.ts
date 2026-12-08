@@ -149,7 +149,9 @@ export const useFanpageKpiLastScans = (enabled: boolean) => {
         staleTime: 60 * 1000,
     });
     const byPage = new Map((data?.pages ?? []).map((x) => [x.fanpageId, x]));
-    return { byPage, isLoading };
+    /** Trạng thái vòng đời từng Page (Hoạt động / Im lặng / Nghi bị ẩn...). Backend cũ không có -> rỗng. */
+    const lifecycles = new Map((data?.lifecycles ?? []).map((x) => [x.fanpageId, x]));
+    return { byPage, lifecycles, isLoading };
 };
 
 /** Trạng thái kéo bù số liệu KPI từng Page (Đang kéo bù / Kẹt / Chưa có reel) - cùng query với thẻ Bot ở Báo cáo KPI. */

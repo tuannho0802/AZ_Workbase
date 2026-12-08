@@ -28,7 +28,7 @@ export function FanpageActivityTab({ fanpageId }: { fanpageId: number }) {
     const { items, isLoading, hasMore, loadMore, loadingMore } = useFanpageActivity(fanpageId, source);
     const { can } = useMyPermissions();
     const canKpi = can('fanpage_kpi.view');
-    const { byPage } = useFanpageKpiLastScans(canKpi);
+    const { byPage, lifecycles } = useFanpageKpiLastScans(canKpi);
     const { byPage: fill } = useFanpageKpiFill(canKpi);
 
     return (
@@ -36,7 +36,7 @@ export function FanpageActivityTab({ fanpageId }: { fanpageId: number }) {
             {canKpi && (
                 <div style={{ marginBottom: 12, padding: '8px 12px', background: themeBg('#fafafa'), borderRadius: 8 }}>
                     <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 2 }}>Bot quét gần nhất</Text>
-                    <FanpageBotScan scan={byPage.get(fanpageId)} fill={fill.get(fanpageId)} />
+                    <FanpageBotScan scan={byPage.get(fanpageId)} fill={fill.get(fanpageId)} lifecycle={lifecycles.get(fanpageId)} />
                 </div>
             )}
             <Segmented

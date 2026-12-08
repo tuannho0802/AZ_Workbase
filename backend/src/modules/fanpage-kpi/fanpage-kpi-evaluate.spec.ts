@@ -1,4 +1,6 @@
 import {
+  cleanWorkDays,
+  isKpiDay,
   DEFAULT_KPI_CONFIG,
   evaluateKpi,
   kpiForPage,
@@ -87,6 +89,16 @@ describe('fanpage-kpi evaluate', () => {
       mode: 'page',
       all: { minClips: 1, minViews: 5 },
       perPage: {},
+      workDays: [1, 2, 3, 4, 5],
     });
+  });
+
+  it('ngày áp KPI: mặc định T2-T6; T7 / CN là ngày nghỉ; danh sách sai -> mặc định', () => {
+    const cfg = parseKpiConfig(JSON.stringify({ mode: 'all', all: { minClips: 1, minViews: 5 } }));
+    expect(isKpiDay(cfg, '2026-12-07')).toBe(true); // T2
+    expect(isKpiDay(cfg, '2026-12-05')).toBe(false); // T7
+    expect(isKpiDay(cfg, '2026-12-06')).toBe(false); // CN
+    expect(parseKpiConfig(JSON.stringify({ mode: 'all', all: { minClips: 1, minViews: 5 }, workDays: [6, 0, 9, 6] })).workDays).toEqual([0, 6]);
+    expect(cleanWorkDays([])).toEqual([1, 2, 3, 4, 5]);
   });
 });

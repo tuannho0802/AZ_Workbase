@@ -72,7 +72,7 @@ function FanpagePageContent() {
     // Khớp nav-config (`fanpages.view`) - không cho mở bằng URL trực tiếp khi thiếu quyền.
     const canView = can('fanpages.view');
     const canKpi = can('fanpage_kpi.view');
-    const { byPage: botScans } = useFanpageKpiLastScans(canKpi);
+    const { byPage: botScans, lifecycles: kpiLifecycles } = useFanpageKpiLastScans(canKpi);
     const { byPage: kpiFill } = useFanpageKpiFill(canKpi);
     useEffect(() => {
         // [AGENT] OLD CODE (giữ để rollback): message.warning('Bạn không có quyền truy cập trang này');
@@ -322,10 +322,19 @@ function FanpagePageContent() {
         { title: 'Người phụ trách', key: 'owner', width: 240, render: (_: unknown, p) => renderOwners(p) },
         { title: 'Tình trạng', key: 'health', width: 140, render: (_: unknown, p) => <HealthTag health={p.health} note={p.healthNote} /> },
         { title: 'Follower', key: 'followers', width: 150, render: (_: unknown, p) => <FanpageFollowerCell fanpage={p} /> },
-        { title: 'Nhịp đăng', key: 'cadence', width: 170, render: (_: unknown, p) => renderCadence(p) },
+        {
+            title: (
+                <Tooltip title="Đếm MỌI bài đăng (bài viết, ảnh, reel) theo ngày lịch. Báo cáo KPI chỉ đếm reel / video trong khung 9:00 → 9:00 hôm sau, nên 2 số có thể khác nhau.">
+                    <span>Nhịp đăng</span>
+                </Tooltip>
+            ),
+            key: 'cadence',
+            width: 170,
+            render: (_: unknown, p) => renderCadence(p),
+        },
         // Cột "Bot quét" chỉ cho người có fanpage_kpi.view (BE /fanpage-kpi/pages/last-scans cũng chặn 403 người khác).
         ...(canKpi
-            ? [{ title: 'Bot quét', key: 'botScan', width: 170, render: (_: unknown, p: Fanpage) => <FanpageBotScan scan={botScans.get(p.id)} fill={kpiFill.get(p.id)} /> }]
+            ? [{ title: 'Bot quét', key: 'botScan', width: 170, render: (_: unknown, p: Fanpage) => <FanpageBotScan scan={botScans.get(p.id)} fill={kpiFill.get(p.id)} lifecycle={kpiLifecycles.get(p.id)} /> }]
             : []),
         { title: 'Thao tác', key: 'actions', width: 120, fixed: 'right', render: (_: unknown, p) => renderActions(p) },
     ];

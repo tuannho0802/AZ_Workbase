@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { Space, Tooltip, Typography } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { RobotOutlined } from '@ant-design/icons';
-import type { FanpageKpiLastScan } from '@/lib/api/fanpage-kpi.api';
+import type { FanpageKpiLastScan, PageLifecycleInfo } from '@/lib/api/fanpage-kpi.api';
+import { LifecycleTag } from './kpi-status';
 import type { FanpageKpiFill } from '@/lib/hooks/useFanpages';
 
 const { Text } = Typography;
@@ -55,11 +56,14 @@ export function FanpageBotScan({
     compact = false,
     fill,
     now,
+    lifecycle,
 }: {
     scan: FanpageKpiLastScan | undefined;
     compact?: boolean;
     fill?: FanpageKpiFill;
     now?: number;
+    /** Trạng thái vòng đời Page (1 nhãn ngắn, ẩn khi Hoạt động). */
+    lifecycle?: PageLifecycleInfo | null;
 }) {
     // "Hôm nay" chốt lúc component hiện lên (không gọi Date.now() mỗi lần render).
     const [mountedAt] = useState(() => Date.now());
@@ -67,7 +71,8 @@ export function FanpageBotScan({
         return (
             <Space orientation="vertical" size={2}>
                 <Text type="secondary" style={{ fontSize: 12 }}>Bot chưa quét</Text>
-                <FanpageKpiFillTag fill={fill} />
+                <LifecycleTag lc={lifecycle} />
+                {lifecycle?.status !== 'no_reels' && <FanpageKpiFillTag fill={fill} />}
             </Space>
         );
     const stale = vnDay(scan.scannedAt) < vnDay(now ?? mountedAt);
@@ -80,7 +85,10 @@ export function FanpageBotScan({
                 {!scan.isFinal && <Tag color="warning" style={{ marginInlineEnd: 0 }}>tạm</Tag>}
                 {stale && <Text type="secondary" style={{ fontSize: 12 }}>chưa quét hôm nay</Text>}
             </Space>
-            <FanpageKpiFillTag fill={fill} />
+            <Space size={4} wrap>
+                <LifecycleTag lc={lifecycle} />
+                {lifecycle?.status !== 'no_reels' && lifecycle?.status !== 'suspect_hidden' && <FanpageKpiFillTag fill={fill} />}
+            </Space>
             {!compact && (
                 <Text type="secondary" style={{ fontSize: 12 }}>
                     {fmt(scan.clipCount)} clip · ≈{fmt(scan.totalViews)} view

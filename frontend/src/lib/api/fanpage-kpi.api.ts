@@ -12,6 +12,8 @@ export interface KpiThreshold {
 export interface FanpageKpiConfig {
   mode: KpiMode;
   all: KpiThreshold;
+  /** Ngày áp KPI (0 = CN ... 6 = T7). Ngày khác = Ngày nghỉ (không chấm KPI). Mặc định T2-T6. */
+  workDays?: number[];
   /** fanpageId -> mức riêng; thiếu field = dùng mức chung. */
   perPage: Record<string, Partial<KpiThreshold>>;
   /** Cấu hình cũ theo người (chỉ đọc, Page chưa có mức riêng kế thừa từ đây). */
@@ -55,6 +57,10 @@ export interface FanpageKpiRow {
   missingPosts?: number;
   /** no_reels = Page mới chưa có reel nào; before_first_reel = ngày trước reel đầu tiên của Page. Không tính KPI ngày này. */
   notStarted?: 'no_reels' | 'before_first_reel' | null;
+  /** Lý do KHÔNG chấm KPI ngày này (không tính vào "Page đạt KPI"). */
+  exempt?: KpiExempt | null;
+  /** Trạng thái vòng đời HIỆN TẠI của Page. */
+  lifecycle?: PageLifecycleInfo | null;
   firstReelDate?: string;
   kpi: KpiThreshold & { custom: boolean };
   passed: boolean;
@@ -72,6 +78,9 @@ export interface FanpageKpiReport {
     pages: number;
     /** Page chưa có reel / ngày trước reel đầu tiên (không tính vào số Page). */
     notStartedPages?: number;
+    exemptPages?: number;
+    /** Ngày đang xem là ngày nghỉ (không chấm KPI). */
+    dayOff?: boolean;
     scannedPages: number;
     passedPages: number;
     totalClips: number;
@@ -110,6 +119,7 @@ export interface UpdateFanpageKpiSettingsPayload {
   mode: KpiMode;
   all: KpiThreshold;
   perPage: { fanpageId: number; minClips?: number; minViews?: number }[];
+  workDays?: number[];
 }
 
 /** ok = vào được Facebook; logged_out = bị đăng xuất; checkpoint = Facebook bắt xác minh / captcha; missing = chưa có phiên. */
@@ -176,6 +186,8 @@ export interface KpiPagesMissing {
   counts?: { gaps: number; newPages: number; stuck: number; noReels: number };
   /** Page mới chưa có reel nào: không tính thiếu, bot không kéo bù (lượt tối kiểm tra lại). */
   noReels?: { id: number; name: string; since: string; checkedAt: string }[];
+  /** Page nghi bị ẩn / đổi link (có clip gần đây mà bot không thấy video nào nhiều lượt). */
+  suspectHidden?: { id: number; name: string; since: string; checkedAt: string }[];
 }
 export interface KpiAlertRecipients {
   userIds: number[];
@@ -237,6 +249,14 @@ export interface FanpageKpiBotStatus {
 }
 
 /** Lần bot quét gần nhất của 1 Page (trang Fanpage, chỉ người có fanpage_kpi.view). */
+export type KpiExempt = 'day_off' | 'no_reels' | 'suspect_hidden' | 'before_first_reel' | 'starting';
+export type PageLifecycle = 'no_reels' | 'suspect_hidden' | 'starting' | 'active' | 'silent';
+export interface PageLifecycleInfo {
+  status: PageLifecycle;
+  since?: string;
+  /** Nên đổi Tình trạng Page sang "Ngưng hoạt động". */
+  suggestInactive?: boolean;
+}
 export interface FanpageKpiLastScan {
   fanpageId: number;
   reportDate: string;
@@ -308,6 +328,8 @@ export interface TrendDay {
   followers: number | null;
   newFollowers: number | null;
   passed: boolean | null;
+  /** Ngày nghỉ: không chấm KPI. */
+  dayOff?: boolean;
 }
 export interface TrendPage {
   fanpageId: number;
@@ -319,6 +341,8 @@ export interface TrendPage {
   summary: {
     scannedDays: number;
     passedDays: number;
+    /** Số ngày đã quét có chấm KPI (bỏ ngày nghỉ). Backend cũ không có. */
+    kpiDays?: number;
     totalClips: number;
     totalViews: number;
     totalLikes: number;
@@ -411,8 +435,8 @@ export const fanpageKpiApi = {
     const response = await axiosInstance.post(`/fanpage-kpi/backups/${id}/restore`);
     return response.data;
   },
-  getLastScans: async (): Promise<{ pages: FanpageKpiLastScan[] }> => {
-    const response = await axiosInstance.get<{ pages: FanpageKpiLastScan[] }>('/fanpage-kpi/pages/last-scans');
+  getLastScans: async (): Promise<{ pages: FanpageKpiLastScan[]; lifecycles?: (PageLifecycleInfo & { fanpageId: number })[] }> => {
+    const response = await axiosInstance.get<{ pages: FanpageKpiLastScan[]; lifecycles?: (PageLifecycleInfo & { fanpageId: number })[] }>('/fanpage-kpi/pages/last-scans');
     return response.data;
   },
   getBotStatus: async (): Promise<FanpageKpiBotStatus> => {

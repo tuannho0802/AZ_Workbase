@@ -53,7 +53,7 @@ function DayStrip({ days }: { days: TrendDay[] }) {
       {days.map((d) => (
         <Tooltip
           key={d.date}
-          title={`${dmy(d.date)}: ${!d.scanned ? 'chưa quét' : `${d.passed ? 'Đạt' : 'Chưa đạt'} · ${d.clipCount} clip · ${fmtNum(d.totalViews)} view${d.isFinal ? '' : ' (tạm tính)'}`}`}
+          title={`${dmy(d.date)}: ${d.dayOff ? `Ngày nghỉ${d.scanned ? ` · ${d.clipCount} clip` : ''}` : !d.scanned ? 'chưa tính' : `${d.passed ? 'Đạt' : 'Chưa đạt'} · ${d.clipCount} clip · ${fmtNum(d.totalViews)} view${d.isFinal ? '' : ' (tạm tính)'}`}`}
         >
           <span
             style={{
@@ -61,7 +61,10 @@ function DayStrip({ days }: { days: TrendDay[] }) {
               height: 14,
               borderRadius: 2,
               display: 'inline-block',
-              background: !d.scanned ? '#e5e5e5' : d.passed ? '#52c41a' : '#ff4d4f',
+              // Ngày nghỉ: viền chấm, không tô màu Đạt / Chưa đạt.
+              background: d.dayOff ? 'transparent' : !d.scanned ? '#e5e5e5' : d.passed ? '#52c41a' : '#ff4d4f',
+              border: d.dayOff ? '1px dashed #bfbfbf' : undefined,
+              boxSizing: 'border-box',
               opacity: d.scanned && !d.isFinal ? 0.55 : 1,
             }}
           />
@@ -127,7 +130,7 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
       views,
       avgViews: clips ? Math.round(views / clips) : null,
       passed: pages.reduce((a, p) => a + p.summary.passedDays, 0),
-      scanned: pages.reduce((a, p) => a + p.summary.scannedDays, 0),
+      scanned: pages.reduce((a, p) => a + (p.summary.kpiDays ?? p.summary.scannedDays), 0),
     };
   }, [data]);
 
@@ -168,7 +171,7 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
       render: (_, p) => (
         <Space orientation="vertical" size={2}>
           <Text>
-            {p.summary.passedDays}/{p.summary.scannedDays} ngày đã quét
+            {p.summary.passedDays}/{p.summary.kpiDays ?? p.summary.scannedDays} ngày chấm KPI
             <Text type="secondary" style={{ fontSize: 12 }}> · KPI {p.kpi.minClips} clip ≥ {fmtNum(p.kpi.minViews)} view{p.kpi.custom ? ' (riêng)' : ''}</Text>
           </Text>
           <DayStrip days={p.days} />
@@ -268,7 +271,7 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
         />
         <div style={{ padding: '8px 12px' }}>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            Follower tăng = số follower ngày cuối có dữ liệu trừ ngày đầu có dữ liệu trong kỳ. Ô ngày: xanh = Đạt, đỏ = Chưa đạt, xám = chưa quét, mờ = tạm tính.
+            Follower tăng = số follower ngày cuối có dữ liệu trừ ngày đầu có dữ liệu trong kỳ. Ô ngày: xanh = Đạt, đỏ = Chưa đạt, xám = chưa tính, viền chấm = ngày nghỉ, mờ = tạm tính.
           </Text>
         </div>
       </Card>

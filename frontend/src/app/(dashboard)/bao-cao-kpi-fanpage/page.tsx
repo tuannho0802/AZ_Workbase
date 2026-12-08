@@ -14,10 +14,11 @@ import { PostTitle } from '@/components/fanpage/PostTitle';
 import KpiSettingsModal from './KpiSettingsModal';
 import KpiExportModal from './KpiExportModal';
 import BotPanel from './BotPanel';
-import { reportStatusText } from './kpi-format';
+import { reportStatusText, workDaysText } from './kpi-format';
 import GrowthSection from './GrowthSection';
 import KpiDateFilter from './KpiDateFilter';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
+import { EXEMPT, KpiLegend, LifecycleTag } from '@/components/fanpage/kpi-status';
 
 const { Title, Text } = Typography;
 
@@ -120,11 +121,14 @@ function FanpageKpiReportPageContent() {
       render: (name: string, r) => (
         <Space orientation="vertical" size={0}>
           <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>{name}</a>
-          {canOpenFanpage && (
-            <Link href={`/fanpage?id=${r.fanpageId}`} onClick={(e) => e.stopPropagation()} style={{ fontSize: 12 }}>
-              Chi tiết Page trong Fanpage
-            </Link>
-          )}
+          <Space size={4} wrap>
+            <LifecycleTag lc={r.lifecycle} />
+            {canOpenFanpage && (
+              <Link href={`/fanpage?id=${r.fanpageId}`} onClick={(e) => e.stopPropagation()} style={{ fontSize: 12 }}>
+                Chi tiết Page
+              </Link>
+            )}
+          </Space>
           {r.scannedAt ? (
             <Tooltip title={r.isFinal ? 'Lần bot quét số liệu ngày này (đã chốt sau 9:00 hôm sau)' : 'Lần bot quét gần nhất của ngày này (tạm tính, số còn tăng)'}>
               <Text type="secondary" style={{ fontSize: 11 }}>
@@ -137,7 +141,17 @@ function FanpageKpiReportPageContent() {
         </Space>
       ),
     },
-    { title: 'Số lượng clip', dataIndex: 'clipCount', align: 'right', width: 96, render: fmt },
+    {
+      title: (
+        <Tooltip title="Số reel / video đăng trong khung ngày KPI 9:00 → 9:00 hôm sau (bot quét). Khác cột Nhịp đăng ở trang Fanpage (đếm mọi bài đăng theo ngày lịch).">
+          <span>Số lượng clip</span>
+        </Tooltip>
+      ),
+      dataIndex: 'clipCount',
+      align: 'right',
+      width: 96,
+      render: fmt,
+    },
     { title: 'Lượt xem', dataIndex: 'totalViews', align: 'right', width: 96, render: fmt },
     { title: 'Cảm xúc', dataIndex: 'totalLikes', align: 'right', width: 96, render: fmt },
     { title: 'Lượt bình luận', dataIndex: 'totalComments', align: 'right', width: 96, render: fmt },
@@ -146,20 +160,22 @@ function FanpageKpiReportPageContent() {
     {
       title: 'KPI',
       width: 210,
-      render: (_, r) =>
-        !r.scanned ? (
-          r.notStarted ? (
-            <Space orientation="vertical" size={2}>
-              <Tag>{r.notStarted === 'no_reels' ? 'Page mới - chưa có reel' : 'Chưa có reel ngày này'}</Tag>
-              <Text type="secondary" style={{ fontSize: 12 }}>{r.reason}</Text>
-            </Space>
-          ) : (
-            <Tag>Chưa tính</Tag>
-          )
-        ) : (
+      render: (_, r) => {
+        // Không chấm KPI ngày này (ngày nghỉ, chưa có reel, đang khởi động, nghi bị ẩn...): 1 nhãn, lý do ở tooltip.
+        const ex = r.exempt ?? r.notStarted;
+        if (ex)
+          return (
+            <Tooltip title={r.reason}>
+              <Tag color={EXEMPT[ex].color}>{EXEMPT[ex].label}</Tag>
+            </Tooltip>
+          );
+        if (!r.scanned) return <Tag>Chưa tính</Tag>;
+        return (
           <Space orientation="vertical" size={2}>
             <Space size={4} wrap>
-              <Tag color={r.passed ? 'success' : 'error'}>{r.passed ? 'Đạt' : 'Chưa đạt'}</Tag>
+              <Tooltip title={`KPI Page: ${r.kpi.minClips} clip, mỗi clip ≥ ${fmt(r.kpi.minViews)} view`}>
+                <Tag color={r.passed ? 'success' : 'error'}>{r.passed ? 'Đạt' : 'Chưa đạt'}</Tag>
+              </Tooltip>
               {!r.isFinal && <Tag color="warning">tạm</Tag>}
               {report?.config.mode === 'page' && r.kpi.custom && <Tag color="blue">KPI riêng</Tag>}
               {(r.missingClips ?? 0) + (r.missingPosts ?? 0) > 0 && (
@@ -169,9 +185,9 @@ function FanpageKpiReportPageContent() {
               )}
             </Space>
             <Text type="secondary" style={{ fontSize: 12 }}>{r.reason}</Text>
-            <Text type="secondary" style={{ fontSize: 11 }}>KPI Page: {r.kpi.minClips} clip ≥ {fmt(r.kpi.minViews)} view</Text>
           </Space>
-        ),
+        );
+      },
     },
   ];
 
@@ -180,7 +196,8 @@ function FanpageKpiReportPageContent() {
     ? ''
     : cfg.mode === 'page'
       ? `KPI riêng từng Page (Page không đặt riêng dùng mức chung ${cfg.all.minClips} clip, mỗi clip ≥ ${fmt(cfg.all.minViews)} view)`
-      : `KPI chung cho mọi Page: tối thiểu ${cfg.all.minClips} clip, mỗi clip ≥ ${fmt(cfg.all.minViews)} view`;
+      : `KPI chung cho mọi Page: tối thiểu ${cfg.all.minClips} clip, mỗi clip ≥ ${fmt(cfg.all.minViews)} view`
+  const workText = cfg ? ` · Áp KPI: ${workDaysText(cfg.workDays)}` : '';
 
   return (
     <div style={{ padding: 24 }}>
@@ -235,18 +252,22 @@ function FanpageKpiReportPageContent() {
       {reportQuery.isError && <Alert type="error" showIcon title="Không tải được báo cáo" style={{ marginBottom: 16 }} />}
 
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
-        <Col xs={12} md={6}><Card size="small"><Statistic
+        <Col xs={12} md={6}>
+          <Card size="small">
+            <Statistic
               title={
-                report?.summary.notStartedPages ? (
-                  <Tooltip title={`${report.summary.notStartedPages} Page chưa có reel (Page mới / ngày trước reel đầu tiên) không tính vào số Page.`}>
-                    <span>Page đạt KPI (bỏ {report.summary.notStartedPages} Page chưa có reel)</span>
+                report?.summary.notStartedPages && !report.summary.dayOff ? (
+                  <Tooltip title={`${report.summary.notStartedPages} Page không chấm KPI ngày này (chưa có reel, đang khởi động, nghi bị ẩn...) - không tính vào số Page.`}>
+                    <span>Page đạt KPI ⓘ</span>
                   </Tooltip>
                 ) : (
                   'Page đạt KPI'
                 )
               }
-              value={report ? `${report.summary.passedPages}/${report.summary.pages}` : '—'}
-            /></Card></Col>
+              value={!report ? '—' : report.summary.dayOff ? 'Ngày nghỉ' : `${report.summary.passedPages}/${report.summary.pages}`}
+            />
+          </Card>
+        </Col>
         <Col xs={12} md={6}><Card size="small"><Statistic title="Tổng số clip" value={report?.summary.totalClips ?? '—'} /></Card></Col>
         <Col xs={12} md={6}><Card size="small"><Statistic title="Tổng lượt xem (≈)" value={report ? fmt(report.summary.totalViews) : '—'} /></Card></Col>
         <Col xs={12} md={6}><Card size="small"><Statistic title="Trạng thái" value={reportStatusText(report)} /></Card></Col>
@@ -254,7 +275,10 @@ function FanpageKpiReportPageContent() {
 
       <Card title="Bảng thống kê theo Page" styles={{ body: { padding: 0 } }}>
         <div style={{ padding: '10px 16px' }}>
-          <Text type="secondary">{ruleText}</Text>
+          <Space size={8} wrap>
+            <Text type="secondary">{ruleText}{workText}</Text>
+            <KpiLegend />
+          </Space>
         </div>
         <ResponsiveTable<FanpageKpiRow>
           rowKey="fanpageId"

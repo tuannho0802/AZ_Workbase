@@ -2,19 +2,21 @@
 
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Col, Form, Input, InputNumber, Modal, Row, Segmented, Skeleton, Table, Typography } from 'antd';
+import { App, Checkbox, Col, Form, Input, InputNumber, Modal, Row, Segmented, Skeleton, Table, Typography } from 'antd';
+import { WEEKDAY_LABEL } from './kpi-format';
 import { SearchOutlined } from '@ant-design/icons';
 import { fanpageKpiApi, type FanpageKpiSettings, type KpiMode, type KpiThreshold } from '@/lib/api/fanpage-kpi.api';
 
 const { Text } = Typography;
 
 type PageDraft = { fanpageId: number; name: string; ownerName: string | null; minClips: number | null; minViews: number | null };
-type Draft = { mode: KpiMode; all: KpiThreshold; pages: PageDraft[] };
+type Draft = { mode: KpiMode; all: KpiThreshold; pages: PageDraft[]; workDays: number[] };
 
 function toDraft(data: FanpageKpiSettings): Draft {
   return {
     mode: data.config.mode,
     all: data.config.all,
+    workDays: data.config.workDays?.length ? data.config.workDays : [1, 2, 3, 4, 5],
     pages: data.pages.map((p) => {
       // Chưa có mức riêng nhưng đang kế thừa cấu hình cũ theo người -> điền sẵn để lưu lại không bị mất.
       const own = p.custom ?? (p.effective.custom ? p.effective : {});
@@ -60,6 +62,7 @@ export default function KpiSettingsModal({ open, onClose }: { open: boolean; onC
       fanpageKpiApi.updateSettings({
         mode,
         all,
+        workDays: current?.workDays ?? [1, 2, 3, 4, 5],
         perPage: pages
           .filter((p) => p.minClips != null || p.minViews != null)
           .map((p) => ({ fanpageId: p.fanpageId, minClips: p.minClips ?? undefined, minViews: p.minViews ?? undefined })),
@@ -88,6 +91,16 @@ export default function KpiSettingsModal({ open, onClose }: { open: boolean; onC
         <Skeleton active />
       ) : (
         <Form layout="vertical">
+          <Form.Item
+            label="Ngày áp KPI"
+            extra="Ngày không chọn = Ngày nghỉ: vẫn ghi số liệu nhưng không chấm Đạt / Chưa đạt, không tính vào tỷ lệ đạt."
+          >
+            <Checkbox.Group
+              value={current?.workDays ?? [1, 2, 3, 4, 5]}
+              onChange={(v) => v.length && update({ workDays: (v as number[]).slice().sort() })}
+              options={[1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: d, label: WEEKDAY_LABEL[d] }))}
+            />
+          </Form.Item>
           <Form.Item label="Cách áp dụng KPI">
             <Segmented<KpiMode>
               block

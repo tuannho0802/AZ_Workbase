@@ -17,13 +17,37 @@ export interface FanpageKpiConfig {
   /** fanpageId -> mức riêng; thiếu field nào thì dùng mức chung cho field đó. */
   perPage: Record<string, Partial<KpiThreshold>>;
   legacyPerUser?: Record<string, Partial<KpiThreshold>>;
+  /**
+   * Ngày trong tuần ÁP KPI (0 = CN, 1 = T2 ... 6 = T7). Ngày ngoài danh sách = "Ngày nghỉ": vẫn ghi số liệu, KHÔNG chấm
+   * Đạt / Chưa đạt, không tính vào số Page đạt / tỷ lệ đạt. Mặc định T2-T6.
+   */
+  workDays?: number[];
 }
+
+export const DEFAULT_WORK_DAYS = [1, 2, 3, 4, 5];
 
 export const DEFAULT_KPI_CONFIG: FanpageKpiConfig = {
   mode: 'all',
   all: { minClips: 3, minViews: 1000 },
   perPage: {},
+  workDays: DEFAULT_WORK_DAYS,
 };
+
+/** Thứ trong tuần của ngày KPI 'YYYY-MM-DD' (0 = CN). */
+export const weekdayOf = (date: string): number => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+};
+
+/** Ngày KPI có áp KPI không (ngoài danh sách = ngày nghỉ). */
+export const isKpiDay = (config: Pick<FanpageKpiConfig, 'workDays'>, date: string): boolean =>
+  (config.workDays?.length ? config.workDays : DEFAULT_WORK_DAYS).includes(weekdayOf(date));
+
+/** Danh sách thứ hợp lệ (0-6, không trùng, tăng dần). Rỗng / sai -> mặc định T2-T6. */
+export function cleanWorkDays(raw: unknown): number[] {
+  const list = Array.isArray(raw) ? [...new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : [];
+  return list.length ? list : [...DEFAULT_WORK_DAYS];
+}
 
 export interface AppliedKpi extends KpiThreshold {
   /** true = Page đang dùng mức riêng (ít nhất 1 field). */
@@ -101,6 +125,7 @@ export function parseKpiConfig(
       all?: { minClips?: unknown; minViews?: unknown };
       perPage?: unknown;
       perUser?: unknown;
+      workDays?: unknown;
     } | null;
     if (!v || !v.all || !okNum(v.all.minClips) || !okNum(v.all.minViews))
       return structuredClone(DEFAULT_KPI_CONFIG);
@@ -113,6 +138,7 @@ export function parseKpiConfig(
         minViews: v.all.minViews as number,
       },
       perPage,
+      workDays: cleanWorkDays(v.workDays),
     };
     if (Object.keys(legacyPerUser).length) config.legacyPerUser = legacyPerUser;
     return config;

@@ -178,15 +178,21 @@ export default function BotPanel({
     const real = all.filter((p) => p.status === 'stuck' || (p.category ?? 'gap') === 'gap');
     const stuck = real.filter((p) => p.status === 'stuck').length;
     const gaps = real.length - stuck;
-    const parts = [gaps ? `${gaps} Page thiếu ngày đã chốt` : '', stuck ? `${stuck} Page kẹt (bot báo lỗi trong 24 giờ qua)` : ''].filter(Boolean);
+    const hidden = missingPages?.suspectHidden?.length ?? 0;
+    const parts = [
+      hidden ? `${hidden} Page nghi bị ẩn` : '',
+      gaps ? `${gaps} Page thiếu ngày đã chốt` : '',
+      stuck ? `${stuck} Page kẹt (bot báo lỗi trong 24 giờ qua)` : '',
+    ].filter(Boolean);
     return {
-      alert: real.length > 0,
-      stuck,
+      alert: real.length > 0 || hidden > 0,
+      stuck: stuck + hidden,
+      hidden: missingPages?.suspectHidden ?? [],
       title: `${parts.join(', ')}${missingPages?.anchor && missingPages.reference ? ` - khung ${dmy(missingPages.anchor)} → ${dmy(missingPages.reference)}` : ''}`,
       pages: real.slice(0, 10),
       more: Math.max(0, real.length - 10),
       // Đếm cho nút "Kiểm tra Page thiếu số liệu".
-      total: all.length + (missingPages?.noReels?.length ?? 0),
+      total: all.length + (missingPages?.noReels?.length ?? 0) + hidden,
     };
   })();
   // Tiến độ lượt đang chạy (bot v1.0.7 gửi X/Y Page qua heartbeat) + ước lượng thời gian còn lại theo tốc độ đã chạy.
@@ -351,6 +357,13 @@ export default function BotPanel({
           title={missingSummary.title}
           description={
             <Space size={[4, 4]} wrap>
+              {missingSummary.hidden.map((p) => (
+                <Tooltip key={`h${p.id}`} title="Có clip gần đây nhưng bot không thấy video nào nhiều lượt liền - mở Page kiểm tra link / Page bị ẩn, khoá.">
+                  <Tag color="error" style={{ marginInlineEnd: 0 }}>
+                    Nghi bị ẩn: <KpiPageLink id={p.id} name={p.name} />
+                  </Tag>
+                </Tooltip>
+              ))}
               {missingSummary.pages.map((p) => (
                 <Tooltip key={p.id} title={p.status === 'stuck' ? `Bot báo lỗi: ${p.reason ?? ''}` : 'Bot tự bù khi rảnh, lần lượt từng Page.'}>
                   <Tag color={p.status === 'stuck' ? 'error' : 'warning'} style={{ marginInlineEnd: 0 }}>

@@ -36,7 +36,7 @@ describe('GrowthSection', () => {
         wrap(<GrowthSection currentKpiDate="2026-11-30" />);
         expect(await screen.findByText('100 → 120')).toBeInTheDocument();
         expect(screen.getAllByText('+20 (+20%)').length).toBeGreaterThan(0);
-        expect(screen.getByText(/1\/2 ngày đã quét/)).toBeInTheDocument();
+        expect(screen.getByText(/1\/2 ngày chấm KPI/)).toBeInTheDocument();
     });
 });
 

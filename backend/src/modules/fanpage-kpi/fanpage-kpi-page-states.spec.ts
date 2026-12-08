@@ -1,4 +1,4 @@
-import { classifyMissing, conciseRunMessage, datesFromFirstReel, nextPageStates, PageStateLike, resolveEmptyPages } from './fanpage-kpi-page-states';
+import { classifyMissing, conciseRunMessage, datesFromFirstReel, nextPageStates, PageStateLike, pageLifecycle, resolveEmptyPages } from './fanpage-kpi-page-states';
 
 const NOW = new Date('2026-12-08T11:00:00Z');
 const page = (over: Record<string, unknown>) => ({ fanpageId: 1, name: 'P', ok: true, ...over }) as never;
@@ -119,5 +119,32 @@ describe('conciseRunMessage (Lịch sử chạy: chỉ hành động)', () => {
   });
   it('không có kết quả từng Page / dừng bằng tay -> giữ lời nhắn bot', () => {
     expect(conciseRunMessage({ ...base, message: 'Đã xếp 10 Page' })).toBe('Đã xếp 10 Page');
+  });
+});
+
+describe('Nghi bị ẩn + vòng đời Page', () => {
+  const empty = 'Không thấy video nào ở tab Reels lẫn tab Video (phiên Facebook vẫn bình thường).';
+  it('2 lượt liền không thấy video (Page có clip) -> Nghi bị ẩn; quét OK có clip -> bỏ nhãn', () => {
+    const r1 = nextPageStates(new Map(), [page({ ok: false, error: empty })], NOW)[0];
+    expect(r1).toMatchObject({ emptyStreak: 1, suspectHiddenAt: null });
+    const later = new Date(NOW.getTime() + 3600_000);
+    const r2 = nextPageStates(new Map([[1, r1]]), [page({ ok: false, error: empty })], later)[0];
+    expect(r2).toMatchObject({ emptyStreak: 2, suspectHiddenAt: later });
+    expect(nextPageStates(new Map([[1, r2]]), [page({ clipsFound: 2 })], later)[0]).toMatchObject({ emptyStreak: 0, suspectHiddenAt: null });
+  });
+  it('Page có clip gần đây -> không ghi 0 (để phát hiện bị ẩn)', () => {
+    const r = resolveEmptyPages({ status: 'failed', pages: [{ fanpageId: 1, name: 'A', ok: false, error: empty }] }, new Set(), new Set([1]));
+    expect(r.zeroFill).toEqual([]);
+    expect(r.result.status).toBe('failed');
+  });
+  it('vòng đời', () => {
+    const today = '2026-12-08';
+    expect(pageLifecycle({ firstClipDate: '2026-12-05', lastClipDate: '2026-12-08' }, today)).toMatchObject({ status: 'starting' });
+    expect(pageLifecycle({ firstClipDate: '2026-11-01', lastClipDate: '2026-12-07' }, today)).toEqual({ status: 'active' });
+    expect(pageLifecycle({ firstClipDate: '2026-10-01', lastClipDate: '2026-11-25' }, today)).toMatchObject({ status: 'silent', since: '2026-11-25' });
+    expect(pageLifecycle({ firstClipDate: '2026-09-01', lastClipDate: '2026-10-01' }, today)).toMatchObject({ suggestInactive: true });
+    expect(pageLifecycle({ state: { noReelsAt: NOW, suspectHiddenAt: null, firstReelDate: null } }, today)).toMatchObject({ status: 'no_reels' });
+    expect(pageLifecycle({ state: { noReelsAt: null, suspectHiddenAt: NOW, firstReelDate: null }, firstClipDate: '2026-10-01' }, today, NOW)).toMatchObject({ status: 'suspect_hidden' });
+    expect(pageLifecycle({}, today)).toBeNull();
   });
 });

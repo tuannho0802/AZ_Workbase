@@ -126,7 +126,19 @@ Tab **Thống kê tăng trưởng** xem nhiều ngày một lúc (7, 14, 30 ho�
 - Biểu đồ **Clip và lượt xem mỗi ngày**, kèm follower mới.
 - Bảng **Tăng trưởng từng Page**: follower đầu → cuối kỳ và mức tăng (%), tổng clip, clip trung bình mỗi ngày, tổng lượt xem, view trung bình mỗi clip, số ngày đạt KPI. Dải ô màu cho biết từng ngày: xanh = Đạt, đỏ = Chưa đạt, xám = chưa tính.
 
+## Trạng thái Page & ngày không chấm KPI
+
+Mỗi Page chỉ có **1 nhãn trạng thái** ngắn (rê chuột xem lý do; bấm **Chú thích** ở đầu bảng để xem giải thích mọi nhãn):
+
+- **Hoạt động** (không hiện nhãn), **Đang khởi động** (chưa đủ 7 ngày từ reel đầu tiên - chưa chấm KPI), **Im lặng** (quá 7 ngày không có clip - vẫn chấm KPI), **Chưa có reel**, **Nghi bị ẩn** (Page có clip gần đây mà bot không thấy video nào 2 lượt liền - kiểm tra link Page / Page bị ẩn, khoá; tạm không chấm KPI, không kéo bù, có thông báo cho người nhận đã chỉ định).
+- Nhãn có dấu ⚠: nên đổi Tình trạng Page sang "Ngưng hoạt động" ở trang Fanpage (im lặng quá 30 ngày / nghi bị ẩn quá 3 ngày).
+- **Ngày nghỉ**: ngày ngoài "Ngày áp KPI" (Cài đặt KPI, mặc định T2–T6). Vẫn ghi số liệu nhưng không chấm Đạt / Chưa đạt.
+
+"Page đạt KPI" chỉ tính các Page **có chấm KPI** ngày đó. Ở trang Fanpage, cột **Bot quét** hiện cùng nhãn trạng thái; cột **Nhịp đăng** đếm mọi bài đăng theo ngày lịch, còn **Số lượng clip** ở báo cáo chỉ đếm reel / video trong khung 9:00 → 9:00 (rê chuột lên tên cột để xem).
+
 ## Cài đặt KPI
+
+**Ngày áp KPI**: chọn các thứ trong tuần có chấm KPI (mặc định T2–T6). Ngày không chọn là Ngày nghỉ.
 
 KPI tính cho **từng Page**, không theo người phụ trách:
 

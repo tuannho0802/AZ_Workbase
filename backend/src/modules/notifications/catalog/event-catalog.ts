@@ -829,6 +829,12 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
           }
           case 'stalled':
             return { title: `Bot KPI Fanpage${where}: lượt ${mode} bị dừng giữa chừng${why}` };
+          case 'page_hidden': {
+            const pages = strParam(i.params.pages);
+            return {
+              title: `Bot KPI Fanpage${where}: ${pages ?? 'Page'} nghi bị ẩn / đổi link - Page có clip gần đây nhưng bot không thấy video nào nhiều lượt liền. Mở Page kiểm tra (link Page, Page bị ẩn / khoá).`,
+            };
+          }
           case 'runs_digest': {
             const n = numParam(i.params.count) ?? 0;
             const parts = [
