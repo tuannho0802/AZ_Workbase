@@ -152,7 +152,9 @@ export const useFanpageKpiLastScans = (enabled: boolean) => {
     const byPage = new Map((data?.pages ?? []).map((x) => [x.fanpageId, x]));
     /** Trạng thái vòng đời từng Page (Hoạt động / Im lặng / Nghi bị ẩn...). Backend cũ không có -> rỗng. */
     const lifecycles = new Map((data?.lifecycles ?? []).map((x) => [x.fanpageId, x]));
-    return { byPage, lifecycles, isLoading };
+    /** Tuổi Page + cờ Nghi ngờ follower. Backend cũ không có -> rỗng. */
+    const watches = new Map((data?.followerWatch ?? []).map((x) => [x.fanpageId, x]));
+    return { byPage, lifecycles, watches, isLoading };
 };
 
 /** Trạng thái kéo bù số liệu KPI từng Page (Đang kéo bù / Kẹt / Chưa có reel) - cùng query với thẻ Bot ở Báo cáo KPI. */

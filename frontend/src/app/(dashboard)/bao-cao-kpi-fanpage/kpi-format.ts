@@ -36,6 +36,7 @@ export function botRunTypeLabel(r: { mode: BotRunMode; date?: string; dates?: st
   if (r.mode === 'date') return `Quét lại ngày ${r.date ? dmy(r.date) : days}`;
   if (r.mode === 'backfill') return `Quét bù số liệu reel ngày ${r.date ? dmy(r.date) : days}`;
   if (r.mode === 'range') return `Quét lại ${r.dates?.length ?? ''} ngày: ${days || (r.date ? dmy(r.date) : '')}`.replace('  ', ' ');
+  if (r.mode === 'page') return `Quét riêng 1 Page${days ? `: ${days}` : ''}`;
   if (r.mode === 'newpages') return `Kéo số liệu Page mới${days ? `: ${days}` : ''}`;
   return days ? `Quét bù ngày đã chốt: ${days}` : 'Quét bù ngày đã chốt (không còn ngày thiếu)';
 }

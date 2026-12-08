@@ -68,6 +68,9 @@ Desktop / Start Menu > **AZ Bot KPI Fanpage** mở `http://127.0.0.1:<cổng>` (
 
 - **Mở Chromium thật (cửa sổ)** (v1.0.4): nút **Mở Chromium - phiên đang dùng**, **Đăng nhập lại từ đầu** (trình duyệt trống, bỏ cookie cũ - dùng khi Facebook báo *Invalid request* hoặc phiên kẹt ở bước xác minh), **Thêm tài khoản dự phòng**, và **Mở Chromium** ở từng phiên dự phòng. Bản Production (chạy bằng SYSTEM) mở cửa sổ trên **màn hình của người đang đăng nhập VPS** qua Task Scheduler (tác vụ `AZBotKpiFanpage-FacebookLogin`, kiểu Interactive, quyền cao nhất) -> phải đang đăng nhập VPS qua RDP. Facebook vào được thì bot tự lưu phiên, cửa sổ vẫn mở để xem tiếp; đóng cửa sổ khi xong, bot tự kiểm tra lại phiên. Start Menu > *Dang nhap Facebook* làm việc tương tự.
 
+- **Quét riêng 1 Page** (v1.0.9): thẻ **Danh sách Page** trong giao diện bot liệt kê Page đồng bộ từ web (**Đồng bộ ngay**, tìm theo tên), bấm **Quét** để quét đúng Page đó; bỏ trống ngày = hôm qua + hôm nay. Web: Fanpage > menu ⋮ > **Quét lại Page này** (cần bot v1.0.9+).
+- **Kiểm tra lại follower lúc rảnh** (v1.0.9): sau mỗi lần tự kiểm tra phiên, sau mỗi lượt quét và mỗi 60 phút, bot hỏi web Page nào follower đột biến / chưa biết ngày tạo rồi đọc lại follower + ngày tạo (mục Minh bạch Trang), tối đa 3 Page / đợt. Web treo cờ **Nghi ngờ** tới khi số về mức cũ hoặc người quản lý bỏ cờ.
+
 ### Ghi chú
 - Dữ liệu ở `C:\ProgramData\AZBotKpiFanpage`: `bot.env` (cấu hình), `fb-session.json` (phiên đăng nhập Facebook đang dùng), `fb-sessions\` (phiên dự phòng + kết quả kiểm tra, chỉ chứa cookie, không có mật khẩu), `logs\`. Thư mục này chỉ SYSTEM + Administrators đọc được; chế độ Local thêm quyền cho người dùng đang cài. Nâng cấp hay gỡ cài đặt **không** xóa thư mục này.
 - Windows 8.1 / Server 2012 R2 tự nhận **Chromium 109** (bản cuối chạy được). Windows mới dùng Chromium mới.

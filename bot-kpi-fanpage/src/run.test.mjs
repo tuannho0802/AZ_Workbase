@@ -8,7 +8,7 @@ import { test } from 'node:test';
 process.env.AZ_BOT_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-run-'));
 process.env.AZ_BOT_ENV_FILE = path.join(process.env.AZ_BOT_DATA, 'bot.env');
 const { planDates, runScan, zeroClipHint } = await import('./run.mjs');
-const { kpiWindow } = await import('./kpi-time.mjs');
+const { addDays, kpiDateOf, kpiWindow } = await import('./kpi-time.mjs');
 const { readState } = await import('./common.mjs');
 const { describeDiag } = await import('./facebook.mjs');
 
@@ -323,4 +323,23 @@ test('v1.0.9: Page không có reel -> vẫn gửi follower (không gửi clip); 
   checks = 0;
   await run('error'); // không chắc phiên tốt -> không gửi
   assert.deepEqual(got, []);
+});
+
+test('v1.0.9: quét 1 Page bất kỳ -> chỉ Page đó, hôm qua + hôm nay, kể cả Page chưa có reel; thiếu id thì báo lỗi', async () => {
+  const scanned = [];
+  const sent = [];
+  const created = [];
+  const api = {
+    listPages: async () => [1, 2].map((id) => ({ id, name: `P${id}`, url: `https://www.facebook.com/p${id}`, noReels: true })),
+    ingest: async (p) => (sent.push([p.pages[0].fanpageId, p.date]), { isFinal: false, pages: [{ fanpageId: 2, clips: 0 }] }),
+    sendFollowers: async (b) => created.push(b),
+  };
+  const scanPage = async (_p, url) => (scanned.push(url.slice(-1)), { clips: [], followers: 7, diag: diag({ inWindow: 0 }) });
+  const deps = { ...fakeBrowser, scanPage, readPageInfo: async () => ({ followers: 7, createdDate: '2026-12-04' }) };
+  await runScan({ api, mode: 'page', pageIds: [2], log: () => {}, deps });
+  const cur = kpiDateOf(new Date());
+  assert.deepEqual(scanned, ['2']);
+  assert.deepEqual(sent, [[2, addDays(cur, -1)], [2, cur]]);
+  assert.deepEqual(created, [{ fanpageId: 2, pageCreatedDate: '2026-12-04' }]);
+  await assert.rejects(runScan({ api, mode: 'page', log: () => {}, deps }), /Chưa chọn Page/);
 });

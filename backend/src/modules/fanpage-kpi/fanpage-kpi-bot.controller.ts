@@ -125,6 +125,13 @@ export class FanpageKpiBotController {
     return this.service.applyPostMetrics(dto);
   }
 
+  @Get('follower-watch')
+  @ApiOperation({ summary: 'Bot v1.0.9 (lúc rảnh): Page cần đọc lại follower + ngày tạo (đang treo cờ nghi ngờ / chưa biết tuổi Page).' })
+  followerWatch(@Headers('x-bot-secret') secret?: string) {
+    this.assertSecret(secret);
+    return this.service.followerWatchItems();
+  }
+
   @Post('followers')
   @HttpCode(200)
   @ApiOperation({ summary: 'Bot v1.0.9: chỉ cập nhật follower của Page không có reel (không đụng số liệu clip).' })

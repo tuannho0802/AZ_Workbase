@@ -29,7 +29,7 @@ export const BOT_REQUEST_EXPIRE_MS = 24 * 60 * 60 * 1000;
 const MIN_ONLINE_MS = 3 * 60 * 1000;
 
 /** newpages = kéo số liệu các ngày gần nhất cho Page mới thêm / còn thiếu ngày (web bấm được, bot v1.0.5+). */
-export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill' | 'newpages';
+export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill' | 'newpages' | 'page';
 /**
  * Chế độ của 1 lượt chạy: như BotScanMode + `range` (quét lại khoảng ngày - bấm ở giao diện bot, `date` = ngày đầu, `dates` =
  * các ngày) + `newpages` (bot tự kéo số liệu những ngày gần nhất cho Page mới thêm). Hai chế độ sau chỉ bot tạo.
@@ -47,6 +47,9 @@ export interface BotScanRequest {
   id: string;
   mode: BotScanMode;
   date?: string;
+  /** mode = page: Page cần quét riêng (bot v1.0.9+). */
+  fanpageId?: number;
+  pageName?: string;
   requestedAt: string;
   requestedBy: BotUserRef | null;
 }
@@ -294,12 +297,21 @@ export function finishRun(
 
 export class BotRequestConflictError extends Error {}
 
+/** Bot v1.0.9+ quét riêng được 1 Page. */
+export function supportsPageScan(version: string | undefined): boolean {
+  const [a, b, c] = (version ?? '').split('.').map(Number);
+  return [a, b, c].every(Number.isInteger) && (a > 1 || (a === 1 && (b > 0 || c >= 9)));
+}
+
 export function queueScan(
   state: BotState,
-  input: { mode: BotScanMode; date?: string; requestedBy: BotUserRef | null },
+  input: { mode: BotScanMode; date?: string; fanpageId?: number; pageName?: string; requestedBy: BotUserRef | null },
   now: Date,
 ): BotScanRequest {
   expireRequest(state, now);
+  // Bot cũ không hiểu "quét 1 Page" (sẽ hiểu nhầm thành quét tất cả) -> không giao việc.
+  if (input.mode === 'page' && !supportsPageScan(state.heartbeat?.version))
+    throw new BotRequestConflictError('Cần bot v1.0.9 trở lên để quét riêng 1 Page. Cập nhật bot rồi thử lại.');
   if (state.request)
     throw new BotRequestConflictError(
       'Đã có 1 yêu cầu quét đang chờ bot nhận. Huỷ yêu cầu đó trước nếu muốn đổi.',
@@ -308,6 +320,7 @@ export function queueScan(
     id: newId(),
     mode: input.mode,
     ...((input.mode === 'date' || input.mode === 'backfill') && input.date ? { date: input.date } : {}),
+    ...(input.mode === 'page' ? { fanpageId: input.fanpageId, pageName: input.pageName } : {}),
     requestedAt: now.toISOString(),
     requestedBy: input.requestedBy,
   };

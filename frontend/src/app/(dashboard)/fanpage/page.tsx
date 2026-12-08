@@ -6,7 +6,9 @@ import { App, Badge, Button, Card, Dropdown, Empty, Grid, Space, Table, Tabs, To
 import { Tag } from '@/components/common/ThemedTag';
 import type { MenuProps } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { DeleteOutlined, DownloadOutlined, EditOutlined, EyeOutlined, InboxOutlined, LinkOutlined, MoreOutlined, PlusOutlined, SettingOutlined, TeamOutlined, UndoOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownloadOutlined, EditOutlined, EyeOutlined, InboxOutlined, LinkOutlined, FlagOutlined, MoreOutlined, PlusOutlined, RobotOutlined, SettingOutlined, TeamOutlined, UndoOutlined } from '@ant-design/icons';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { fanpageKpiApi } from '@/lib/api/fanpage-kpi.api';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { useUsableUtms } from '@/lib/hooks/useUtms';
@@ -73,7 +75,7 @@ function FanpagePageContent() {
     // Khớp nav-config (`fanpages.view`) - không cho mở bằng URL trực tiếp khi thiếu quyền.
     const canView = can('fanpages.view');
     const canKpi = can('fanpage_kpi.view');
-    const { byPage: botScans, lifecycles: kpiLifecycles } = useFanpageKpiLastScans(canKpi);
+    const { byPage: botScans, lifecycles: kpiLifecycles, watches: followerWatches } = useFanpageKpiLastScans(canKpi);
     const { byPage: kpiFill } = useFanpageKpiFill(canKpi);
     useEffect(() => {
         // [AGENT] OLD CODE (giữ để rollback): message.warning('Bạn không có quyền truy cập trang này');
@@ -168,6 +170,25 @@ function FanpagePageContent() {
     const { owners } = useFanpageOwnerOptions(canView && showOwnerFilter);
     const deleteMut = useDeleteFanpage();
     const archiveMut = useArchiveFanpage();
+    const queryClient = useQueryClient();
+    // Quét riêng 1 Page + bỏ cờ Nghi ngờ: cùng quyền với nút "Quét ngay" ở Báo cáo KPI Fanpage.
+    const canKpiManage = can('fanpage_kpi.manage');
+    const scanPage = useMutation({
+        mutationFn: (p: Fanpage) => fanpageKpiApi.requestBotScan({ mode: 'page', fanpageId: p.id }),
+        onSuccess: (_r, p) => {
+            message.success(`Đã gửi yêu cầu quét lại "${p.name}". Bot quét ngay khi rảnh.`);
+            void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi'] });
+        },
+        onError: (err) => toastApiError(message, err, 'Không gửi được yêu cầu quét'),
+    });
+    const dismissFlag = useMutation({
+        mutationFn: (p: Fanpage) => fanpageKpiApi.dismissFollowerFlag(p.id),
+        onSuccess: () => {
+            message.success('Đã bỏ cờ nghi ngờ');
+            void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi'] });
+        },
+        onError: (err) => toastApiError(message, err, 'Không bỏ được cờ nghi ngờ'),
+    });
 
     const [formState, setFormState] = useState<{ open: boolean; page?: Fanpage }>({ open: false });
     const [detailId, setDetailId] = useState<number | null>(null);
@@ -229,6 +250,12 @@ function FanpagePageContent() {
 
     const rowMenu = (p: Fanpage): MenuProps['items'] => {
         const items: NonNullable<MenuProps['items']> = [];
+        if (canKpiManage && !p.archivedAt && /facebook\.com|fb\.com/i.test(p.url)) {
+            items.push({ key: 'rescan', icon: <RobotOutlined />, label: 'Quét lại Page này', disabled: scanPage.isPending, onClick: () => scanPage.mutate(p) });
+            if (followerWatches.get(p.id)?.flag) {
+                items.push({ key: 'dismiss-flag', icon: <FlagOutlined />, label: 'Bỏ cờ nghi ngờ', disabled: dismissFlag.isPending, onClick: () => dismissFlag.mutate(p) });
+            }
+        }
         if (p.flags.canEdit) {
             items.push({
                 key: 'archive',
@@ -333,7 +360,7 @@ function FanpagePageContent() {
         },
         { title: 'Người phụ trách', key: 'owner', width: 240, render: (_: unknown, p) => renderOwners(p) },
         { title: 'Tình trạng', key: 'health', width: 140, render: (_: unknown, p) => <HealthTag health={p.health} note={p.healthNote} /> },
-        { title: 'Follower', key: 'followers', width: 150, render: (_: unknown, p) => <FanpageFollowerCell fanpage={p} /> },
+        { title: 'Follower', key: 'followers', width: 150, render: (_: unknown, p) => <FanpageFollowerCell fanpage={p} watch={followerWatches.get(p.id)} /> },
         {
             title: (
                 <Tooltip title="Đếm MỌI bài đăng (bài viết, ảnh, reel) theo ngày lịch. Báo cáo KPI chỉ đếm reel / video trong khung 9:00 → 9:00 hôm sau, nên 2 số có thể khác nhau.">
@@ -372,7 +399,7 @@ function FanpagePageContent() {
                             {p.cadence && <CadenceBadge cadence={p.cadence} detail />}
                             <HealthTag health={p.health} note={p.healthNote} />
                         </Space>
-                        <FanpageFollowerCell fanpage={p} />
+                        <FanpageFollowerCell fanpage={p} watch={followerWatches.get(p.id)} />
                         {renderOwners(p)}
                         <div style={{ textAlign: 'right' }}>{renderActions(p)}</div>
                     </Space>

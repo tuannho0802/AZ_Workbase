@@ -44,6 +44,7 @@ import { HOW_TO_LOGIN, IS_INSTALLED, IS_LEGACY_WINDOWS, IS_SERVICE, MODE, ROOT, 
 import { checkForUpdate, cleanupUpdateTask, compareVersions, downloadUpdate, launchInstaller } from './updater.mjs';
 import { dateRange, planDates, runScan, sessionStatusText } from './run.mjs';
 import { planPageBackfill } from './page-sync.mjs';
+import { runFollowerWatch } from './follower-watch.mjs';
 import { buildQueue, describeDates, mergeQueue, nextItem } from './coverage-queue.mjs';
 import { dueSlot, fmtHHMM, nextSlotAt, parseHHMM, vnClock } from './schedule.mjs';
 import { startUiServer, UiError } from './ui-server.mjs';
@@ -215,6 +216,67 @@ async function syncPagesFallback({ force = false } = {}) {
     if (pageSync) pageSync.at = new Date().toISOString();
   }
 }
+// DANH SÁCH PAGE đầy đủ (tên, link, ngày gần nhất) cho giao diện chọn quét 1 Page.
+let pageList = { at: null, pages: [] };
+async function loadPageList() {
+  const pages = await api.listPages();
+  pageList = { at: new Date().toISOString(), pages };
+  const withDates = pages.some((p) => Object.prototype.hasOwnProperty.call(p, 'lastDate'));
+  syncPages({ ids: pages.map((p) => p.id), ...(withDates ? { lastDates: Object.fromEntries(pages.map((p) => [String(p.id), p.lastDate ?? null])) } : {}) }, 'pages');
+  return pageList;
+}
+
+// KIỂM TRA LẠI FOLLOWER + TUỔI PAGE lúc rảnh: hỏi web mỗi 60 phút, ngay sau mỗi lần tự kiểm tra phiên và sau mỗi lượt quét.
+let watchAt = 0;
+let watchUnsupported = false;
+const WATCH_EVERY_MS = 60 * 60 * 1000;
+const watchDue = () => !watchUnsupported && !BAD_STATUSES.has(fbCheck?.status) && Date.now() - watchAt > WATCH_EVERY_MS;
+/** Trả true nếu đã mở Facebook kiểm tra (vòng lặp quay lại từ đầu). */
+async function followerWatch() {
+  watchAt = Date.now();
+  let items;
+  try {
+    items = await api.followerWatch();
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) watchUnsupported = true; // backend bản cũ
+    else log(`  ! Không lấy được danh sách Page cần kiểm tra lại follower: ${e.message}`);
+    return false;
+  }
+  if (!items.length || !(holdingLock = acquireLock())) return false;
+  busy = true;
+  stopRequested = false;
+  progress = 'Kiểm tra lại follower';
+  const timer = config.pollMode === 'off' ? null : setInterval(() => beat('running').catch(() => {}), config.runningPollSeconds * 1000);
+  const shouldStop = () => stopRequested || stopping;
+  try {
+    log(`Kiểm tra lại follower + tuổi Page lúc rảnh: ${items.length} Page (${items.filter((x) => x.reason === 'flag').length} Page nghi ngờ).`);
+    const done = await runFollowerWatch({
+      api,
+      items,
+      log,
+      onSession: setFbCheck,
+      onProgress: (m) => (progress = m),
+      shouldStop,
+      delay: async () => {
+        const until = Date.now() + config.pageDelaySeconds * 1000;
+        while (Date.now() < until && !shouldStop()) await new Promise((r) => setTimeout(r, 500));
+      },
+    });
+    // Còn Page chưa kiểm tra -> 5 phút nữa làm tiếp (nhường lệnh quét / lịch ở giữa).
+    if (done && items.length > done) watchAt = Date.now() - WATCH_EVERY_MS + 5 * 60_000;
+  } catch (e) {
+    log(`  ! Kiểm tra lại follower dừng: ${String(e.message).split('\n')[0]}`);
+  } finally {
+    if (timer) clearInterval(timer);
+    progress = '';
+    stopRequested = false;
+    releaseLock();
+    holdingLock = false;
+    busy = false;
+  }
+  return true;
+}
+
 const pageSyncDue = () => !missingConfig().length && Date.now() - new Date(pageSync?.at ?? 0).getTime() > PAGE_LIST_FALLBACK_MS;
 
 const saveQueue = () => writeState({ fillQueue: fillQueue.map(({ id, name, dates, end, source, failAt }) => ({ id, name, dates, end, source, failAt: failAt ?? 0 })) });
@@ -376,6 +438,7 @@ async function periodicFbCheck() {
   fbChecking = true;
   try {
     const chk = await checkSessionNow(ACTIVE_ID);
+    watchAt = 0; // rảnh: kiểm tra phiên xong thì kiểm tra lại follower đột biến + tuổi Page
     log(`Tự kiểm tra phiên Facebook: ${sessionStatusText(chk.status)}${chk.detail ? ` - ${chk.detail}` : ''}.`);
   } catch (e) {
     log(`  ! Tự kiểm tra phiên Facebook lỗi: ${e.message}`);
@@ -412,7 +475,9 @@ async function execute({ mode, date, dates, pageIds, pageName, source, runId }) 
   if (viewerOpen()) await stopViewer({ reason: 'bắt đầu lượt quét', log });
   const pageNames = pageName ? ` "${pageName}"` : pageIds?.length ? ` cho ${pageIds.length} Page` : '';
   const label =
-    mode === 'morning'
+    mode === 'page'
+      ? `quét riêng Page${pageNames}${dates?.length ? ` (${describeDates(dates)})` : ' (hôm qua + hôm nay)'}`
+      : mode === 'morning'
       ? `quét sáng: chốt ngày ${addDays(kpiDateOf(new Date(), config.startHour), -1)} (+ ngày đã chốt còn thiếu)`
       : mode === 'newpages'
       ? `bù số liệu Page${pageNames} (${describeDates(dates)})`
@@ -466,6 +531,7 @@ async function execute({ mode, date, dates, pageIds, pageName, source, runId }) 
     holdingLock = false;
     busy = false;
   }
+  watchAt = 0; // sau mỗi lượt quét: có Page follower đột biến thì kiểm tra lại khi rảnh
   lastResult = { startedAt, finishedAt: new Date().toISOString(), source, mode, date, ...result };
   return result;
 }
@@ -610,6 +676,7 @@ async function loop() {
         lastLoggedError = '';
         if (job) {
           if (job.mode === 'newpages') await queueFromWeb(job.id);
+          else if (job.mode === 'page') await execute({ mode: 'page', pageIds: [job.fanpageId], pageName: job.pageName, source: 'web', runId: job.id });
           else await execute({ mode: job.mode, date: job.date, source: 'web', runId: job.id });
           continue;
         }
@@ -641,6 +708,8 @@ async function loop() {
       await runFillItem(item);
       continue;
     }
+
+    if (loggedIn && !viewerOpen() && !autoPaused() && watchDue() && (await followerWatch())) continue;
 
     if (updateDue()) {
       await checkUpdate();
@@ -903,6 +972,40 @@ const routes = {
     const test = missingConfig().length ? null : await testConnection();
     wake();
     return { ok: true, test };
+  },
+
+  // Danh sách Page đồng bộ từ web + quét riêng 1 Page (v1.0.9).
+  'GET /api/pages': async () => {
+    if (missingConfig().length) return pageList;
+    return pageList.at ? pageList : loadPageList();
+  },
+  'POST /api/pages/sync': async () => {
+    if (missingConfig().length) throw new UiError(400, 'Chưa cấu hình địa chỉ API + mã bí mật');
+    return loadPageList();
+  },
+  'POST /api/pages/scan': async (b) => {
+    if (missingConfig().length) throw new UiError(400, 'Chưa cấu hình địa chỉ API + mã bí mật');
+    if (!hasSession()) throw new UiError(400, `Chưa đăng nhập Facebook. ${HOW_TO_LOGIN}`);
+    if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét, chờ lượt này xong');
+    const id = Number(b.id);
+    const find = () => pageList.pages.find((p) => Number(p.id) === id);
+    const target = find() ?? (await loadPageList(), find());
+    if (!target) throw new UiError(404, 'Page này không còn trong danh sách trên web. Bấm "Đồng bộ ngay".');
+    let dates;
+    if (b.from || b.to) {
+      const from = b.from || b.to;
+      const to = b.to || b.from;
+      if (![from, to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))) throw new UiError(400, 'Ngày không hợp lệ');
+      if (from > to) throw new UiError(400, 'Ngày bắt đầu phải trước ngày kết thúc');
+      const current = kpiDateOf(new Date(), config.startHour);
+      if (to > current) throw new UiError(400, `Ngày KPI ${to} chưa bắt đầu (ngày KPI hiện tại là ${current})`);
+      dates = dateRange(from, to, 31);
+      if (dates[0] !== from) throw new UiError(400, 'Tối đa 31 ngày mỗi lượt');
+    }
+    if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét, chờ lượt này xong');
+    pendingLocal = { mode: 'page', pageIds: [id], pageName: target.name, ...(dates ? { dates } : {}) };
+    wake();
+    return { queued: true, name: target.name };
   },
 
   'POST /api/scan': async (b) => {

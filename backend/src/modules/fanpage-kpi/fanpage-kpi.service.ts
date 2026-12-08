@@ -1,7 +1,7 @@
 import { onlyActiveHealth } from './fanpage-kpi-pages';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { Brackets, DataSource, In, IsNull, LessThan, Repository } from 'typeorm';
+import { Brackets, DataSource, EntityManager, In, IsNull, LessThan, Repository } from 'typeorm';
 import { Fanpage } from '../../database/entities/fanpage.entity';
 import { FanpageKpiDaily } from '../../database/entities/fanpage-kpi-daily.entity';
 import { FanpageKpiClip } from '../../database/entities/fanpage-kpi-clip.entity';
@@ -32,7 +32,9 @@ import {
 } from './fanpage-kpi-evaluate';
 import { kpiDateOf, kpiWindow, previousDate } from './fanpage-kpi-window';
 import { addDaysStr, buildTrend, dateRange, TREND_MAX_DAYS } from './fanpage-kpi-trend';
-import { recordHeldFollowers, reviewFollowers, saveFollowers } from './fanpage-kpi-followers';
+import { FollowerReview, recordHeldFollowers, reviewFollowers, saveFollowers } from './fanpage-kpi-followers';
+import { emptyWatch, flagFromHistory, nextWatch, pageAgeDays, recheckReason, WatchRow } from './fanpage-kpi-follower-watch';
+import { FanpageFollowerWatch } from '../../database/entities/fanpage-follower-watch.entity';
 import { applyKpiSync, KpiSyncResult, planPostMetrics, videoIdOf } from './fanpage-kpi-sync';
 import { clipTotals, isClipMissingEngagement, KpiClipRow, mergeKpiClips } from './fanpage-kpi-clips';
 import { backupRetentionDays, dailyToBackup, kpiDataChanged, parseBackupClips } from './fanpage-kpi-backups';
@@ -522,6 +524,7 @@ export class FanpageKpiService {
           });
           continue;
         }
+        if (review) await this.trackFollowers(em, page.fanpageId, now, { reading: page.followers!, review });
         if (followersHeld) await recordHeldFollowers(em, page.fanpageId, page.followers!, review!, now);
         // replace: danh sách gửi lên = toàn bộ clip ngày đó; merge (quét bù): chỉ cập nhật / thêm clip gửi lên.
         const merged = mergeKpiClips(beforeClips, clips, mode);
@@ -703,19 +706,113 @@ export class FanpageKpiService {
     return { date, missing, pages: out };
   }
 
-  /** Bot: CHỈ cập nhật follower (Page không có reel nên không gửi số liệu clip). */
+  /**
+   * Bot: CHỈ cập nhật follower / ngày tạo Page (Page không có reel, hoặc kiểm tra lại lúc rảnh), không đụng số liệu clip.
+   * `recheck` = lượt kiểm tra lại -> ghi mốc đã kiểm tra.
+   */
   async applyFollowers(dto: BotFollowersDto) {
     const page = await this.fanpageRepo.findOne({ where: { id: dto.fanpageId, archivedAt: IsNull() }, select: ['id'] });
     if (!page) throw new BadRequestException(`Không tìm thấy Page id: ${dto.fanpageId}`);
     const now = new Date();
     return this.dataSource.transaction(async (em) => {
-      const review = await reviewFollowers(em, dto.fanpageId, dto.followers, now);
-      if (!review.accept) {
-        await recordHeldFollowers(em, dto.fanpageId, dto.followers, review, now);
-        return { followers: 'held' as const };
-      }
-      return { followers: (await saveFollowers(em, dto.fanpageId, dto.followers, now)).result };
+      const reading = dto.followers ?? null;
+      const review = reading != null ? await reviewFollowers(em, dto.fanpageId, reading, now) : null;
+      let followers: 'none' | 'held' | 'saved' | 'skipped_manual' = 'none';
+      if (review && !review.accept) {
+        await recordHeldFollowers(em, dto.fanpageId, reading!, review, now);
+        followers = 'held';
+      } else if (review) followers = (await saveFollowers(em, dto.fanpageId, reading!, now)).result;
+      const w = await this.trackFollowers(em, dto.fanpageId, now, { reading, review, pageCreatedDate: dto.pageCreatedDate, checked: dto.recheck });
+      return { followers, flagged: !!w?.flag };
     });
+  }
+
+  /** Cập nhật theo dõi follower (ngày tạo Page, cờ Nghi ngờ). Phụ trợ: lỗi / chưa migrate bảng -> bỏ qua. */
+  private async trackFollowers(
+    em: EntityManager,
+    fanpageId: number,
+    now: Date,
+    x: { reading: number | null; review: FollowerReview | null; pageCreatedDate?: string; checked?: boolean },
+  ): Promise<WatchRow | null> {
+    try {
+      const repo = em.getRepository(FanpageFollowerWatch);
+      const old = await repo.findOne({ where: { fanpageId } });
+      let w: WatchRow = { ...emptyWatch(fanpageId), ...(old ?? {}) };
+      if (x.pageCreatedDate) w = { ...w, pageCreatedDate: x.pageCreatedDate };
+      if (x.reading != null && x.review)
+        w = nextWatch(w, { reading: x.reading, prev: x.review.prev, reverted: x.review.reverted, accepted: x.review.accept }, now);
+      if (x.checked) w = { ...w, checkedAt: now };
+      const keys = Object.keys(w) as Array<keyof WatchRow>;
+      if (old ? keys.some((k) => w[k] !== old[k]) : keys.some((k) => k !== 'fanpageId' && w[k] != null)) await repo.save(w);
+      return w;
+    } catch (e) {
+      this.logger.warn(`Không cập nhật được theo dõi follower Page ${fanpageId}: ${(e as Error).message}`);
+      return null;
+    }
+  }
+
+  /** Theo dõi follower của các Page, gồm cả cú nhảy đã lỡ ghi trước khi có cờ (14 ngày gần đây). Chưa migrate bảng -> rỗng. */
+  async followerWatches(ids: number[]): Promise<Map<number, WatchRow>> {
+    if (!ids.length) return new Map();
+    const now = new Date();
+    try {
+      const rows = await this.dataSource.getRepository(FanpageFollowerWatch).find({ where: { fanpageId: In(ids) } });
+      const snaps: Array<{ fid: number | string; v: number | string }> = await this.dataSource.query(
+        `SELECT fanpage_id AS fid, followers AS v FROM fanpage_metric_snapshots
+         WHERE fanpage_id IN (${ids.map(() => '?').join(',')}) AND followers IS NOT NULL AND snapshot_date >= ?
+         ORDER BY fanpage_id, snapshot_date DESC`,
+        [...ids, addDaysStr(kpiDateOf(now), -14)],
+      );
+      const recent = new Map<number, number[]>();
+      for (const s of snaps) recent.set(Number(s.fid), [...(recent.get(Number(s.fid)) ?? []), Number(s.v)]);
+      const byId = new Map(rows.map((r) => [Number(r.fanpageId), r]));
+      return new Map(ids.map((id) => [id, flagFromHistory({ ...emptyWatch(id), ...(byId.get(id) ?? {}) }, recent.get(id) ?? [], now)]));
+    } catch (e) {
+      this.logger.warn(`Không đọc được theo dõi follower: ${(e as Error).message}`);
+      return new Map();
+    }
+  }
+
+  /** Bot (lúc rảnh): Page cần đọc lại follower + ngày tạo. Page đang treo cờ trước, tối đa 10 Page / lần. */
+  async followerWatchItems() {
+    const pages = await this.facebookPagesQuery().select(['f.id', 'f.name', 'f.url']).orderBy('f.id', 'ASC').getMany();
+    const watches = await this.followerWatches(pages.map((p) => p.id));
+    const now = new Date();
+    const repo = this.dataSource.getRepository(FanpageFollowerWatch);
+    const items: Array<{ id: number; name: string; url: string; reason: 'flag' | 'age' }> = [];
+    for (const p of pages) {
+      const w = watches.get(p.id);
+      const reason = w ? recheckReason(w, now) : null;
+      if (!w || !reason) continue;
+      // Cờ suy ra từ lịch sử: lưu lại để không mất khi có mốc mới.
+      if (w.flag) await repo.save(w);
+      items.push({ id: p.id, name: p.name, url: p.url, reason });
+    }
+    return { items: items.sort((a, b) => Number(b.reason === 'flag') - Number(a.reason === 'flag')).slice(0, 10) };
+  }
+
+  /** Web: người quản lý đã xem -> bỏ cờ Nghi ngờ (không treo lại cho số tương tự). */
+  async dismissFollowerFlag(fanpageId: number, userId?: number) {
+    const w = (await this.followerWatches([fanpageId])).get(fanpageId);
+    if (!w?.flag) throw new BadRequestException('Page này không có cờ nghi ngờ');
+    await this.dataSource.getRepository(FanpageFollowerWatch).save({
+      ...w,
+      flag: null,
+      flagFrom: null,
+      flagTo: null,
+      flaggedAt: null,
+      confirmedAt: null,
+      dismissedFollowers: w.flagTo,
+      dismissedById: userId ?? null,
+    });
+    return { ok: true };
+  }
+
+  /** Page bot quét được (chưa lưu trữ, đang hoạt động, là Page Facebook) - để "Quét lại Page này". */
+  async botPage(id: number): Promise<{ id: number; name: string }> {
+    const p = await this.facebookPagesQuery().select(['f.id', 'f.name']).andWhere('f.id = :pid', { pid: id }).getOne();
+    if (!p) throw new BadRequestException('Bot không quét được Page này (không phải Facebook, đã lưu trữ hoặc ngưng hoạt động)');
+    return { id: p.id, name: p.name };
   }
 
   /** QUÉT BÙ (bot): ghi số liệu bot đọc được cho bài đăng nằm NGOÀI khung giờ của ngày (không phải clip KPI). */
@@ -1205,6 +1302,21 @@ export class FanpageKpiService {
     // Trạng thái vòng đời mọi Page Facebook (cột Bot quét ở trang Fanpage). Lỗi -> bỏ qua.
     const fbIds = await this.facebookPagesQuery().select(['f.id']).getMany().then((r) => r.map((x) => x.id)).catch(() => [] as number[]);
     const lc = await this.lifecycles(fbIds).catch(() => new Map());
-    return { pages, lifecycles: [...lc].map(([fanpageId, v]) => ({ fanpageId, ...v })) };
+    // Cờ Nghi ngờ (follower đột biến / Page quá mới) + tuổi Page.
+    const now = new Date();
+    const watches = await this.followerWatches(fbIds);
+    const followerWatch = [...watches.values()]
+      .filter((w) => w.flag || w.pageCreatedDate)
+      .map((w) => ({
+        fanpageId: w.fanpageId,
+        pageCreatedDate: toYmdStr(w.pageCreatedDate),
+        ageDays: pageAgeDays(w.pageCreatedDate, now),
+        flag: w.flag,
+        from: w.flagFrom,
+        to: w.flagTo,
+        flaggedAt: w.flaggedAt,
+        confirmedAt: w.confirmedAt,
+      }));
+    return { pages, lifecycles: [...lc].map(([fanpageId, v]) => ({ fanpageId, ...v })), followerWatch };
   }
 }

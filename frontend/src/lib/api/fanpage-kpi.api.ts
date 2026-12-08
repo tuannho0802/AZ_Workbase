@@ -164,7 +164,7 @@ export interface KpiBackupList {
 // ===== Bot quét Facebook (agent chạy trên máy văn phòng, gọi ra backend bằng heartbeat) =====
 /** backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI. */
 /** newpages = kéo số liệu các ngày gần nhất cho Page mới thêm / còn thiếu ngày (bot v1.0.5+). */
-export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill' | 'newpages';
+export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill' | 'newpages' | 'page';
 /** Lượt chạy: thêm `range` (quét lại khoảng ngày bấm ở giao diện bot) - bot v1.0.5+. */
 export type BotRunMode = BotScanMode | 'range';
 /** Page còn thiếu số liệu so với các Page khác (mốc = ngày đã chốt mới nhất có số liệu). */
@@ -205,6 +205,22 @@ export interface BotScanRequest {
   date?: string;
   requestedAt: string;
   requestedBy: BotUserRef | null;
+}
+/** Tuổi Page + cờ Nghi ngờ follower (spike = đột biến, young = Page quá mới mà follower cao). */
+export interface FanpageFollowerWatch {
+  fanpageId: number;
+  pageCreatedDate: string | null;
+  ageDays: number | null;
+  flag: 'spike' | 'young' | null;
+  from: number | null;
+  to: number | null;
+  flaggedAt: string | null;
+  confirmedAt: string | null;
+}
+export interface FanpageKpiLastScans {
+  pages: FanpageKpiLastScan[];
+  lifecycles?: (PageLifecycleInfo & { fanpageId: number })[];
+  followerWatch?: FanpageFollowerWatch[];
 }
 export interface BotRun {
   id: string;
@@ -482,15 +498,18 @@ export const fanpageKpiApi = {
     const response = await axiosInstance.post(`/fanpage-kpi/backups/${id}/restore`);
     return response.data;
   },
-  getLastScans: async (): Promise<{ pages: FanpageKpiLastScan[]; lifecycles?: (PageLifecycleInfo & { fanpageId: number })[] }> => {
-    const response = await axiosInstance.get<{ pages: FanpageKpiLastScan[]; lifecycles?: (PageLifecycleInfo & { fanpageId: number })[] }>('/fanpage-kpi/pages/last-scans');
+  getLastScans: async (): Promise<FanpageKpiLastScans> => {
+    const response = await axiosInstance.get<FanpageKpiLastScans>('/fanpage-kpi/pages/last-scans');
     return response.data;
+  },
+  dismissFollowerFlag: async (fanpageId: number): Promise<void> => {
+    await axiosInstance.post(`/fanpage-kpi/pages/${fanpageId}/dismiss-flag`);
   },
   getBotStatus: async (): Promise<FanpageKpiBotStatus> => {
     const response = await axiosInstance.get<FanpageKpiBotStatus>('/fanpage-kpi/bot');
     return response.data;
   },
-  requestBotScan: async (payload: { mode: BotScanMode; date?: string }): Promise<{ request: BotScanRequest }> => {
+  requestBotScan: async (payload: { mode: BotScanMode; date?: string; fanpageId?: number }): Promise<{ request: BotScanRequest }> => {
     const response = await axiosInstance.post<{ request: BotScanRequest }>('/fanpage-kpi/bot/scan', payload);
     return response.data;
   },

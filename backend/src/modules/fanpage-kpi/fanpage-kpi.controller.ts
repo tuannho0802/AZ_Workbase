@@ -162,6 +162,14 @@ export class FanpageKpiController {
     return this.service.lastScans();
   }
 
+  @RequirePermission('fanpage_kpi.manage')
+  @Post('pages/:id/dismiss-flag')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Bỏ cờ Nghi ngờ follower của 1 Page (đã xem xét).' })
+  dismissFlag(@Param('id', ParseIntPipe) id: number, @GetUser() user: { id: number } | undefined) {
+    return this.service.dismissFollowerFlag(id, user?.id);
+  }
+
   @RequirePermission('fanpage_kpi.view')
   @Get('bot')
   @ApiOperation({
@@ -235,15 +243,17 @@ export class FanpageKpiController {
     summary:
       '"Quét ngay": tạo yêu cầu cho bot. Bot nhận ở lần heartbeat kế tiếp (≤ 1 phút trong giờ làm việc).',
   })
-  requestScan(
+  async requestScan(
     @Body() dto: RequestBotScanDto,
     @GetUser() user: { id: number; name?: string } | undefined,
   ) {
     const needsDate = dto.mode === 'date' || dto.mode === 'backfill';
     if (needsDate && !dto.date)
       throw new BadRequestException(dto.mode === 'backfill' ? 'Chọn ngày KPI cần quét bù số liệu' : 'Chọn ngày KPI cần quét lại');
+    if (dto.mode === 'page' && !dto.fanpageId) throw new BadRequestException('Chọn Page cần quét');
+    const page = dto.mode === 'page' ? await this.service.botPage(dto.fanpageId!) : null;
     return this.botControl.requestScan(
-      { mode: dto.mode, ...(needsDate ? { date: dto.date } : {}) },
+      { mode: dto.mode, ...(page ? { fanpageId: page.id, pageName: page.name } : {}), ...(needsDate ? { date: dto.date } : {}) },
       user ? { id: user.id, name: user.name ?? '' } : null,
     );
   }

@@ -6,6 +6,13 @@ const now = new Date('2026-12-08T11:00:00Z');
 const ago = (h: number) => new Date(now.getTime() - h * 3600_000);
 
 describe('Follower bất thường', () => {
+  it('số quay về mức trước cú nhảy đã ghi (0 -> 1.600 -> 0) -> ghi ngay', () => {
+    expect(decideFollowers(1600, 0, null, now, 0)).toMatchObject({ accept: true, reverted: true });
+    expect(decideFollowers(1600, 5000, null, now, 0).accept).toBe(false);
+    // đã sửa về 0 mà lại đọc nhầm 1.600 -> vẫn phải chặn
+    expect(decideFollowers(0, 1600, null, now, 1600, 0).accept).toBe(false);
+  });
+
   it.each([
     [0, 1600, true],
     [1600, 0, true],
@@ -39,15 +46,15 @@ describe('Follower bất thường', () => {
       getRepository: (E: unknown) =>
         E === FanpageActivityLog
           ? { findOne: async () => logs[logs.length - 1] ?? null, save: async (v: any) => logs.push(v) }
-          : { findOne: async ({ where }: any) => (where.snapshotDate ? null : { followers: 1600 }), insert: async (v: any) => inserted.push(v) },
+          : { findOne: async () => null, find: async () => [{ followers: 1600 }], save: async () => undefined, insert: async (v: any) => inserted.push(v) },
     };
     const service = new FanpageKpiService({ findOne: async () => ({ id: 7 }) } as any, {} as any, {} as any, {} as any, { transaction: (fn: any) => fn(em) } as any);
-    expect(await service.applyFollowers({ fanpageId: 7, followers: 0 })).toEqual({ followers: 'held' });
-    expect(await service.applyFollowers({ fanpageId: 7, followers: 0 })).toEqual({ followers: 'held' });
+    expect(await service.applyFollowers({ fanpageId: 7, followers: 0 })).toMatchObject({ followers: 'held', flagged: true });
+    expect(await service.applyFollowers({ fanpageId: 7, followers: 0 })).toMatchObject({ followers: 'held', flagged: true });
     expect(logs).toHaveLength(1);
     expect(inserted).toHaveLength(0);
     logs[0].data.at = new Date(Date.now() - 9 * 3600_000).toISOString();
-    expect(await service.applyFollowers({ fanpageId: 7, followers: 0 })).toEqual({ followers: 'saved' });
+    expect(await service.applyFollowers({ fanpageId: 7, followers: 0 })).toMatchObject({ followers: 'saved' });
     expect(inserted[0]).toMatchObject({ fanpageId: 7, followers: 0, source: 'bot' });
   });
 });

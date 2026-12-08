@@ -89,5 +89,11 @@ export function reelsTabUrl(pageUrl) {
   return b.id ? `https://www.facebook.com/profile.php?id=${b.id}&sk=reels_tab` : `https://www.facebook.com${b.path}/reels/`;
 }
 
+/** Mục "Minh bạch Trang" (có ngày tạo Page). */
+export function aboutTabUrl(pageUrl) {
+  const b = pageBase(pageUrl);
+  return b.id ? `https://www.facebook.com/profile.php?id=${b.id}&sk=about_profile_transparency` : `https://www.facebook.com${b.path}/about_profile_transparency`;
+}
+
 /** Dòng chỉ có con số lượt xem trên ô Reels ("1,2K", "806", "3,4 Tr") - ô Reels thường không ghi chữ "lượt xem". */
 export const BARE_COUNT_RE = /^[\d.,]+\s*(K|N|Tr|M)?$/i;

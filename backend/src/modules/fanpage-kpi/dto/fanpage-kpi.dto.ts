@@ -274,7 +274,7 @@ export class IngestFanpageKpiDto {
 
 // ===== Cầu nối web <-> bot (heartbeat, Quét ngay, lịch sử chạy) =====
 
-const SCAN_MODES = ['catchup', 'today', 'date', 'backfill', 'newpages'] as const;
+const SCAN_MODES = ['catchup', 'today', 'date', 'backfill', 'newpages', 'page'] as const;
 /** Lượt chạy bot tự tạo có thêm `range` (quét lại khoảng ngày, bấm ở giao diện bot). */
 const RUN_MODES = [...SCAN_MODES, 'range'] as const;
 
@@ -285,7 +285,13 @@ export class RequestBotScanDto {
       'catchup = quét các ngày đã chốt còn thiếu (như lịch 9:00); today = số tạm tính từ 9:00 hôm nay tới giờ; date = quét lại đúng 1 ngày KPI; backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI; newpages = kéo số liệu các ngày gần nhất cho Page mới thêm / còn thiếu ngày (bot v1.0.5+)',
   })
   @IsIn([...SCAN_MODES])
-  mode: 'catchup' | 'today' | 'date' | 'backfill' | 'newpages';
+  mode: 'catchup' | 'today' | 'date' | 'backfill' | 'newpages' | 'page';
+
+  @ApiPropertyOptional({ example: 12, description: 'Bắt buộc khi mode = page: quét riêng Page này (bot v1.0.9+)' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  fanpageId?: number;
 
   @ApiPropertyOptional({
     example: '2026-11-29',
@@ -463,7 +469,7 @@ export class BotStartRunDto {
 
   @ApiProperty({ enum: [...RUN_MODES] })
   @IsIn([...RUN_MODES])
-  mode: 'catchup' | 'today' | 'date' | 'backfill' | 'range' | 'newpages';
+  mode: 'catchup' | 'today' | 'date' | 'backfill' | 'range' | 'newpages' | 'page';
 
   @ApiPropertyOptional({ example: '2026-11-29' })
   @IsOptional()
@@ -710,10 +716,21 @@ export class BotFollowersDto {
   @Min(1)
   fanpageId: number;
 
-  @ApiProperty({ example: 847, description: 'Tổng follower lúc quét' })
+  @ApiPropertyOptional({ example: 847, description: 'Tổng follower lúc quét (thiếu = bot không đọc được)' })
+  @IsOptional()
   @IsInt()
   @Min(0)
-  followers: number;
+  followers?: number;
+
+  @ApiPropertyOptional({ example: '2026-12-04', description: 'Ngày tạo Page (Minh bạch Trang)' })
+  @IsOptional()
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  pageCreatedDate?: string;
+
+  @ApiPropertyOptional({ description: 'true = lượt kiểm tra lại lúc rảnh' })
+  @IsOptional()
+  @IsBoolean()
+  recheck?: boolean;
 }
 
 export class BotPostMetricsDto {

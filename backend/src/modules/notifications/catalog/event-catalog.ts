@@ -804,6 +804,7 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
           catchup: 'quét sáng (chốt ngày)',
           today: 'quét tối (tạm tính)',
           newpages: 'kéo số liệu Page mới',
+          page: 'quét riêng 1 Page',
           date: 'quét lại ngày',
           range: 'quét lại khoảng ngày',
           backfill: 'quét bù số liệu reel',

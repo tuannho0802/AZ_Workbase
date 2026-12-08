@@ -229,7 +229,7 @@ export class FanpageKpiBotControlService {
   }
 
   async requestScan(
-    input: { mode: BotScanMode; date?: string },
+    input: { mode: BotScanMode; date?: string; fanpageId?: number; pageName?: string },
     user: BotUserRef | null,
   ) {
     try {

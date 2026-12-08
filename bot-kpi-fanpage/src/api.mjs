@@ -224,7 +224,9 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
         return once('/fanpage-kpi-bot/heartbeat', { method: 'POST', body: JSON.stringify({ ...hb, status: 'idle', claim: false }), timeoutMs: 15_000 });
       }
     },
-    /** Chỉ cập nhật follower (Page không có reel). */
+    /** Page cần kiểm tra lại follower / tuổi Page lúc rảnh (v1.0.9). */
+    followerWatch: () => call('/fanpage-kpi-bot/follower-watch').then((b) => b.items ?? []),
+    /** Chỉ cập nhật follower / ngày tạo Page (không đụng số liệu clip). */
     sendFollowers: (body) => post('/fanpage-kpi-bot/followers', body),
     startRun: (input) => post('/fanpage-kpi-bot/runs', input).then((b) => b.id),
     finishRun: async (id, r) => {

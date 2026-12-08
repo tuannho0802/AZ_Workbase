@@ -198,6 +198,23 @@
     </div>
   </section>
 
+  <section class="card full" id="pages-card">
+    <h2>Danh sách Page (đồng bộ từ web) - quét riêng 1 Page</h2>
+    <div class="actions" style="margin-top:0">
+      <input type="text" id="pl-search" placeholder="Tìm tên hoặc link Page…" style="width:auto;flex:1;min-width:180px">
+      <label class="small">Từ <input type="date" id="pl-from" style="width:auto"></label>
+      <label class="small">đến <input type="date" id="pl-to" style="width:auto"></label>
+      <button id="pl-sync">Đồng bộ ngay</button>
+    </div>
+    <div class="small muted" style="margin:6px 0">Bấm <b>Quét</b> để quét đúng 1 Page rồi gửi web. Bỏ trống ngày = hôm qua + hôm nay. <span id="pl-info"></span></div>
+    <div style="max-height:340px;overflow:auto">
+      <table class="sess">
+        <thead><tr><th>Page</th><th>Số liệu gần nhất</th><th></th></tr></thead>
+        <tbody id="pl-body"><tr><td colspan="3" class="muted">…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
   <section class="card full" id="fb-card">
     <h2>Tài khoản Facebook của bot (phiên đang dùng + dự phòng)</h2>
     <div class="small muted">Trạng thái lấy từ lần <b>kiểm tra thật</b> gần nhất (bot mở Facebook và xem Facebook hiện gì), không phải chỉ "có file phiên". Phiên đang dùng bị đăng xuất / bị bắt xác minh thì bot <b>không quét</b> (giữ nguyên số liệu cũ), tự đổi sang phiên dự phòng còn tốt (nếu bật) và báo ngay lên web.</div>
@@ -335,7 +352,7 @@ const ago = (iso) => { if (!iso) return ''; const s = Math.max(0, Math.round((Da
 const MODE = { prod: ['Production · VPS', 'prod'], local: ['Local test', 'local'], dev: ['Chạy tay (dev)', ''] };
 const SRC = { web: 'bấm trên web', schedule: 'theo lịch', manual: 'bấm ở đây' };
 const FB_ST = { ok: 'Đăng nhập tốt', logged_out: 'Bị đăng xuất', checkpoint: 'Facebook bắt xác minh / captcha', error: 'Không kiểm tra được', missing: 'Chưa có phiên', unknown: 'Chưa kiểm tra' };
-const MODES = { catchup: 'ngày còn thiếu', today: 'tạm tính hôm nay', date: 'quét lại 1 ngày', backfill: 'quét bù số liệu reel' };
+const MODES = { page: 'quét riêng 1 Page', catchup: 'ngày còn thiếu', today: 'tạm tính hôm nay', date: 'quét lại 1 ngày', backfill: 'quét bù số liệu reel' };
 
 async function call(path, body) {
   const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', 'x-az-bot': '1' }, body: JSON.stringify(body) });
@@ -388,7 +405,9 @@ function render(s) {
   if (document.activeElement !== $('sched-morning') && document.activeElement !== $('sched-evening') && !schedDirty) { $('sched-morning').value = s.config.scheduleMorning || ''; $('sched-evening').value = s.config.scheduleEvening || ''; }
   $('t-schedule-note').dataset.done = JSON.stringify(sc.done || {});
   $('btn-newpages').disabled = !fb.loggedIn || !!s.missing.length;
-  if (s.currentKpiDate) { $('range-from').max = s.currentKpiDate; $('range-to').max = s.currentKpiDate; }
+  document.querySelectorAll('#pl-body button').forEach((x) => (x.disabled = s.busy || s.pendingLocal || !fb.loggedIn));
+  if (pg.syncedAt && pg.syncedAt !== plSeen) { plSeen = pg.syncedAt; if (pg.count !== plPages.length) loadPages(true).catch(() => {}); }
+  if (s.currentKpiDate) { $('pl-from').max = $('pl-to').max = s.currentKpiDate; $('range-from').max = s.currentKpiDate; $('range-to').max = s.currentKpiDate; }
   $('btn-range').disabled = s.busy || s.pendingLocal || !!s.missing.length || !fb.loggedIn;
   $('btn-range-backfill').disabled = !!s.missing.length || !fb.loggedIn;
   const r = s.lastResult;
@@ -422,6 +441,29 @@ async function refresh() {
   if (poweredOff) return;
   try { render(await call('/api/status')); } catch { $('s-web').innerHTML = '<span class="dot err"></span>Không gọi được bot (agent đã dừng?)'; }
 }
+
+// ===== Danh sách Page + quét riêng 1 Page =====
+let plPages = [], plSeen = null;
+const noAccent = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+function renderPages() {
+  const q = noAccent($('pl-search').value.trim());
+  const list = plPages.filter((p) => !q || noAccent(`${p.name} ${p.url}`).includes(q));
+  const off = !S || S.busy || S.pendingLocal || !S.facebook.loggedIn ? 'disabled' : '';
+  $('pl-body').innerHTML = list.map((p) => `<tr><td><b>${esc(p.name)}</b>${/^https?:\/\//i.test(p.url) ? ` <a class="small" href="${esc(p.url)}" target="_blank" rel="noopener">mở</a>` : ''}</td>` +
+    `<td class="small">${p.lastDate ? esc(p.lastDate) : '<span class="muted">chưa có</span>'}${p.noReels ? ' <span class="muted">· chưa có reel</span>' : ''}</td>` +
+    `<td style="text-align:right"><button data-scan="${Number(p.id)}" ${off}>Quét</button></td></tr>`).join('') ||
+    `<tr><td colspan="3" class="muted">${plPages.length ? 'Không có Page khớp' : 'Chưa có Page nào - bấm Đồng bộ ngay'}</td></tr>`;
+}
+async function loadPages(sync) {
+  try { const r = await call(...(sync ? ['/api/pages/sync', {}] : ['/api/pages'])); plPages = r.pages; $('pl-info').textContent = r.at ? `${r.pages.length} Page, đồng bộ lúc ${vn(r.at)}.` : ''; renderPages(); }
+  catch (e) { $('pl-info').textContent = e.message; if (sync) throw e; }
+}
+$('pl-search').oninput = renderPages;
+$('pl-sync').onclick = () => busy($('pl-sync'), async () => { await loadPages(true); toast(`Đã đồng bộ ${plPages.length} Page`); refresh(); });
+$('pl-body').onclick = (e) => {
+  const b = e.target.closest('button[data-scan]'); if (!b) return;
+  busy(b, async () => { const r = await call('/api/pages/scan', { id: Number(b.dataset.scan), from: $('pl-from').value, to: $('pl-to').value }); toast(`Đã bắt đầu quét "${r.name}"`); refresh(); });
+};
 
 let pollLoaded = false, updLoaded = false;
 const lim = (s, k) => `${s.limits[k][0]}-${s.limits[k][1]}`;
@@ -713,7 +755,7 @@ $('v-save-backup').onclick = () => saveViewer('backup', $('v-save-backup'));
 // Ngày cần quét: mặc định hôm qua, không chọn được ngày tương lai.
 (() => { const d = new Date(Date.now() + 7 * 3600_000); const today = d.toISOString().slice(0, 10); const y = new Date(d.getTime() - 86400_000).toISOString().slice(0, 10); $('scan-date').max = today; if (!$('scan-date').value) $('scan-date').value = y; if (!$('range-from').value) { $('range-from').value = y; $('range-to').value = y; } })();
 
-refresh().then(refreshAutostart); refreshLog();
+refresh().then(refreshAutostart); loadPages(); refreshLog();
 setInterval(refresh, 3000); setInterval(refreshLog, 6000);
 </script>
 </body>

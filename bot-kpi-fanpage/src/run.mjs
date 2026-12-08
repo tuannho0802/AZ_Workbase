@@ -2,7 +2,7 @@
 // Dùng chung cho `npm start/now/dry-run` (index.mjs) và agent (agent.mjs, khi Admin bấm "Quét ngay" hoặc tới lịch).
 import { openBrowser } from './browser.mjs';
 import { config, readState, writeState } from './common.mjs';
-import { checkFacebookSession, describeDiag, NotLoggedInError, readVideo, scanPage } from './facebook.mjs';
+import { checkFacebookSession, describeDiag, NotLoggedInError, readPageInfo, readVideo, scanPage } from './facebook.mjs';
 import * as fbSessions from './fb-sessions.mjs';
 import { addDays, finalDatesToSend, kpiDateOf, kpiWindow, parseCount } from './kpi-time.mjs';
 
@@ -23,7 +23,7 @@ async function stoppableSleep(ms, shouldStop = () => false) {
   const until = Date.now() + ms;
   while (Date.now() < until && !shouldStop()) await sleep(Math.min(500, until - Date.now()));
 }
-const DEFAULT_DEPS = { openBrowser, scanPage, readVideo, checkSession: checkFacebookSession, sessions: fbSessions, pageDelay: stoppableSleep };
+const DEFAULT_DEPS = { openBrowser, scanPage, readVideo, readPageInfo, checkSession: checkFacebookSession, sessions: fbSessions, pageDelay: stoppableSleep };
 
 /** Lời nhắn khi lượt quét dừng bằng tay (web nhận ra để KHÔNG báo sự cố). */
 export const STOPPED_MSG = 'Đã dừng bằng tay (bấm "Dừng quét" trên máy bot)';
@@ -85,6 +85,8 @@ export function planDates({ mode = 'catchup', date, dates } = {}, now = new Date
     if (bad) throw new Error(`Ngày KPI không hợp lệ hoặc chưa bắt đầu: ${bad}`);
     return { finals: list.filter((d) => d < current), provisional: list.includes(current) ? current : null };
   }
+  // Quét 1 Page (v1.0.9): không chọn ngày -> ngày KPI hôm qua (đã chốt) + hôm nay (tạm tính).
+  if (mode === 'page') return planDates({ mode: 'range', dates: dates?.length ? dates : [addDays(current, -1), current] }, now, state);
   const finals = finalDatesToSend(now, state.lastSentFinal, config.maxCatchup, h);
   if (mode === 'morning') {
     // Lượt SÁNG (v1.0.6): luôn chốt lại ngày KPI hôm qua (kể cả đã gửi) + các ngày đã chốt còn thiếu; không gửi tạm tính.
@@ -152,6 +154,8 @@ export async function runScan({
   log(`Ngày cần quét: ${[...finals, ...(provisional ? [provisional + ' (tạm tính)'] : [])].join(', ')}`);
 
   const allPages = await api.listPages();
+  // Chặn nhầm: chế độ "1 Page" mà thiếu id thì KHÔNG được quét tất cả.
+  if (mode === 'page' && !(Array.isArray(pageIds) && pageIds.length)) throw new Error('Chưa chọn Page cần quét');
   const only = Array.isArray(pageIds) && pageIds.length ? new Set(pageIds.map(Number)) : null;
   let pages = only ? allPages.filter((p) => only.has(Number(p.id))) : allPages;
   // Page mới CHƯA CÓ REEL (web đánh dấu): lượt sáng / quét bù ngày thiếu bỏ qua cho đỡ tốn thời gian; lượt tối (tạm tính
@@ -288,6 +292,14 @@ export async function runScan({
         }
       }
       if (!scanned) continue;
+      // Quét riêng 1 Page: đọc luôn ngày tạo Page (tuổi Page) cho web đánh giá follower đột biến. Phụ trợ, lỗi thì bỏ qua.
+      if (mode === 'page' && !dryRun) {
+        const info = await deps.readPageInfo(browser.page, p.url).catch(() => null);
+        if (info?.createdDate) {
+          log(`  Page tạo ngày ${info.createdDate}.`);
+          await api.sendFollowers({ fanpageId: p.id, pageCreatedDate: info.createdDate }).catch((e) => log(`  ! Không gửi được ngày tạo Page: ${String(e.message).split('\n')[0]}`));
+        }
+      }
       const { clips, followers, diag } = scanned;
       // Page không có reel: không gửi clip (tránh ghi 0), nhưng follower vẫn phải cập nhật - nếu không số cũ / sai bị giữ mãi.
       if (diag?.emptyList && sessionOk && followers != null) await sendFollowers(p, followers);
