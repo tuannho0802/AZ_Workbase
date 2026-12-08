@@ -20,6 +20,8 @@ const clamp = (v, [min, max]) => Math.min(max, Math.max(min, Math.round(v)));
 export const POLL_LIMITS = {
   pollSeconds: [15, 3600],
   pollSecondsOffHours: [60, 6 * 3600],
+  /** Chu kỳ báo web KHI ĐANG QUÉT (giây) - ngắn để web theo dõi sát lượt quét, phát hiện bot treo / mất liên lạc sớm. */
+  runningPollSeconds: [10, 600],
   signalWaitSeconds: [5, 55],
   updateCheckHours: [1, 168],
   /** Nghỉ giữa 2 Page khi quét (giây). */
@@ -50,6 +52,7 @@ function buildConfig(env) {
     pollMode: ['interval', 'signal', 'off'].includes(env.POLL_MODE) ? env.POLL_MODE : 'interval',
     pollSeconds: clamp(num(env.POLL_SECONDS, 60), POLL_LIMITS.pollSeconds),
     pollSecondsOffHours: clamp(num(env.POLL_SECONDS_OFFHOURS, 900), POLL_LIMITS.pollSecondsOffHours),
+    runningPollSeconds: clamp(num(env.RUNNING_POLL_SECONDS, 30), POLL_LIMITS.runningPollSeconds),
     signalWaitSeconds: clamp(num(env.SIGNAL_WAIT_SECONDS, 25), POLL_LIMITS.signalWaitSeconds),
     signalAllDay: env.SIGNAL_ALL_DAY === 'true',
     /**
@@ -84,7 +87,7 @@ function buildConfig(env) {
     /** Bù Page mới / thiếu ngày: tối đa N ngày gần nhất (mốc = ngày đã chốt cũ nhất trong Workbase). */
     backfillMaxDays: clamp(num(env.BACKFILL_MAX_DAYS, 60), POLL_LIMITS.backfillMaxDays),
     /** Lịch 2 lượt chính (giờ VN, 'off' = tắt lượt đó): sáng chốt ngày hôm qua, tối tạm tính hôm nay. */
-    scheduleMorning: hhmm(env.SCHEDULE_MORNING, '09:00'),
+    scheduleMorning: notBeforeStart(hhmm(env.SCHEDULE_MORNING, '09:00'), num(env.KPI_START_HOUR, 9)),
     scheduleEvening: hhmm(env.SCHEDULE_EVENING, '18:00'),
     /** false = agent KHÔNG tự quét theo lịch, chỉ chạy khi bấm "Quét ngay" (web hoặc giao diện). */
     scheduleEnabled: env.SCHEDULE_ENABLED !== 'false',
@@ -99,6 +102,16 @@ function buildConfig(env) {
 export const config = buildConfig(process.env);
 
 /** Giờ 'HH:MM' từ bot.env: trống -> mặc định; 'off' / sai -> tắt (''). */
+/**
+ * Lượt sáng CHỐT ngày KPI hôm qua, mà ngày KPI chỉ kết thúc lúc KPI_START_HOUR (9:00) -> giờ quét sáng sớm hơn thì tự dời về
+ * đúng giờ bắt đầu ngày KPI (quét sớm chỉ được tính tạm tính và bỏ sót bài đăng tới 9:00).
+ */
+export function notBeforeStart(v, startHour = 9) {
+  const m = /^(\d{2}):(\d{2})$/.exec(v ?? '');
+  if (!m) return v;
+  return Number(m[1]) * 60 + Number(m[2]) < startHour * 60 ? `${String(startHour).padStart(2, '0')}:00` : v;
+}
+
 function hhmm(v, def) {
   if (v === undefined || v === '') return def;
   const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(v).trim());
@@ -171,6 +184,14 @@ export function acquireLock() {
   return true;
 }
 export const releaseLock = () => fs.rmSync(LOCK_FILE, { force: true });
+/** Có lượt quét đang giữ khoá (còn hạn) - dùng khi tiến trình này KHÔNG giữ khoá -> lượt đó chạy ở tiến trình khác. */
+export function lockHeld() {
+  try {
+    return Date.now() - fs.statSync(LOCK_FILE).mtimeMs < 3 * 3600 * 1000;
+  } catch {
+    return false;
+  }
+}
 
 const VN_OFFSET_MS = 7 * 3600 * 1000;
 /** T2-T6, 08:45-18:45 giờ VN (khớp khung giờ làm việc của backend). */

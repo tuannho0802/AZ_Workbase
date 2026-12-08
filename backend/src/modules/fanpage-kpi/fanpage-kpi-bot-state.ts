@@ -15,6 +15,15 @@ export const BOT_STATE_KEY = 'fanpage_kpi.bot_state';
 export const BOT_RUNS_KEEP = 30;
 /** Lượt chạy "running" quá lâu không báo kết thúc (bot tắt giữa chừng) -> hiển thị là lỗi. */
 export const BOT_RUN_STALE_MS = 3 * 60 * 60 * 1000;
+/**
+ * Bot v1.0.7+ gửi kèm mã lượt đang chạy (`activeRunId`) trong heartbeat. Lượt "running" mà bot báo KHÔNG còn chạy -> đánh dấu
+ * lỗi ngay (bot tắt / khởi động lại giữa lượt). Chừa 2 phút cho lượt vừa tạo (bot chưa kịp gửi mã).
+ */
+export const BOT_RUN_GRACE_MS = 2 * 60 * 1000;
+/** Đang có lượt chạy mà bot mất liên lạc quá 10 phút (hoặc 2.5 chu kỳ liên lạc nếu dài hơn) -> coi lượt đó đã dừng. */
+export const BOT_RUN_LOST_MS = 10 * 60 * 1000;
+export const RUN_STOPPED_MSG = 'Bot ngừng giữa chừng: bot báo không còn chạy lượt này (bot bị tắt / khởi động lại giữa lượt).';
+export const RUN_LOST_MSG = 'Mất liên lạc với bot giữa lượt quét (máy bot tắt / mất mạng / bot bị treo).';
 /** Yêu cầu "Quét ngay" không có bot nào nhận sau 24 giờ -> tự huỷ. */
 export const BOT_REQUEST_EXPIRE_MS = 24 * 60 * 60 * 1000;
 const MIN_ONLINE_MS = 3 * 60 * 1000;
@@ -98,12 +107,28 @@ export interface BotHeartbeat {
   pageCount?: number;
   /** Lịch quét chính của bot (v1.0.6): sáng = chốt ngày hôm qua, tối = tạm tính hôm nay ('HH:MM', thiếu = tắt). */
   schedule?: { enabled: boolean; morning?: string; evening?: string };
+  /** v1.0.7+: true = bot gửi `activeRunId` (lượt đang chạy, null = rảnh) -> web phát hiện lượt treo ngay. */
+  runTracking?: boolean;
+  activeRunId?: string | null;
+  /** v1.0.7+: có lượt quét đang chạy ở TIẾN TRÌNH KHÁC trên máy bot (chạy tay bằng lệnh) -> không kết luận lượt treo. */
+  lockedElsewhere?: boolean;
+  /** v1.0.7+: tiến độ lượt đang chạy (vd 12/42 Page). */
+  progress?: { done: number; total: number };
+}
+
+/** Bộ nhớ chống báo trùng của "Báo sự cố bot" (xem fanpage-kpi-bot-watch.ts). */
+export interface BotAlertMemory {
+  /** `at` của heartbeat cuối cùng khi đã báo "bot offline" (bot online lại -> báo đã hoạt động lại rồi xoá). */
+  offlineHbAt?: string;
+  /** Khoá lượt lịch đã báo lỡ ('YYYY-MM-DD:morning'). */
+  missedSlots?: string[];
 }
 
 export interface BotState {
   heartbeat: BotHeartbeat | null;
   request: BotScanRequest | null;
   runs: BotRun[];
+  alerts?: BotAlertMemory;
 }
 
 export const emptyBotState = (): BotState => ({
@@ -120,6 +145,7 @@ export function parseBotState(raw: string | null | undefined): BotState {
       heartbeat: v.heartbeat ?? null,
       request: v.request ?? null,
       runs: Array.isArray(v.runs) ? v.runs.slice(0, BOT_RUNS_KEEP) : [],
+      ...(v.alerts && typeof v.alerts === 'object' ? { alerts: v.alerts } : {}),
     };
   } catch {
     return emptyBotState();
@@ -154,9 +180,10 @@ export function applyHeartbeat(
   hb: Omit<BotHeartbeat, 'at'>,
   now: Date,
   claim = true,
-): { state: BotState; job: BotScanRequest | null } {
+): { state: BotState; job: BotScanRequest | null; stopped: BotRun[] } {
   expireRequest(state, now);
   state.heartbeat = { ...hb, at: now.toISOString() };
+  const stopped = reconcileRuns(state, hb, now);
   let job: BotScanRequest | null = null;
   if (claim && hb.status === 'idle' && state.request) {
     job = state.request;
@@ -172,7 +199,48 @@ export function applyHeartbeat(
     });
     state.heartbeat.status = 'running';
   }
-  return { state, job };
+  return { state, job, stopped };
+}
+
+/**
+ * Bot v1.0.7+ báo lượt đang chạy (`activeRunId`): lượt "running" khác (tạo quá 2 phút) mà bot không còn chạy -> lỗi ngay.
+ * Bot cũ (không `runTracking`) hoặc đang có lượt ở tiến trình khác trên máy -> không kết luận. Trả các lượt vừa đổi.
+ */
+export function reconcileRuns(state: BotState, hb: Partial<BotHeartbeat>, now: Date): BotRun[] {
+  if (!hb.runTracking || hb.lockedElsewhere) return [];
+  const changed: BotRun[] = [];
+  for (const r of state.runs) {
+    if (r.status !== 'running' || r.id === hb.activeRunId) continue;
+    if (now.getTime() - new Date(r.startedAt).getTime() <= BOT_RUN_GRACE_MS) continue;
+    Object.assign(r, { status: 'failed' as const, finishedAt: now.toISOString(), message: r.message ?? RUN_STOPPED_MSG });
+    changed.push(r);
+  }
+  return changed;
+}
+
+/** Ngưỡng mất liên lạc khi đang có lượt chạy: 10 phút, hoặc 2.5 chu kỳ liên lạc bot báo nếu dài hơn. */
+export const lostAfterMs = (hb: BotHeartbeat | null) => Math.max(BOT_RUN_LOST_MS, (hb?.pollSeconds ?? 60) * 2500);
+
+/** Lượt "running" coi như đã dừng: quá 3 giờ, hoặc bot mất liên lạc quá ngưỡng. null = vẫn đang chạy. */
+export function runStopReason(run: BotRun, hb: BotHeartbeat | null, now: Date): string | null {
+  if (run.status !== 'running') return null;
+  const age = now.getTime() - new Date(run.startedAt).getTime();
+  if (age > BOT_RUN_STALE_MS) return 'Bot ngừng giữa chừng (không báo kết thúc).';
+  if (!hb || hb.status === 'stopped') return hb ? RUN_STOPPED_MSG : null;
+  const silent = now.getTime() - new Date(hb.at).getTime();
+  return silent > lostAfterMs(hb) && age > lostAfterMs(hb) ? RUN_LOST_MSG : null;
+}
+
+/** Đánh dấu lỗi (ghi vào state) mọi lượt "running" đã dừng theo `runStopReason`. Trả các lượt vừa đổi. */
+export function closeStoppedRuns(state: BotState, now: Date): BotRun[] {
+  const changed: BotRun[] = [];
+  for (const r of state.runs) {
+    const why = runStopReason(r, state.heartbeat, now);
+    if (!why) continue;
+    Object.assign(r, { status: 'failed' as const, finishedAt: now.toISOString(), message: r.message ?? why });
+    changed.push(r);
+  }
+  return changed;
 }
 
 /** Bot tự chạy (lịch 9:00 / chạy tay trên máy) -> ghi 1 lượt "running" để web thấy. */
@@ -208,6 +276,8 @@ export function finishRun(
 ): boolean {
   const run = state.runs.find((r) => r.id === id);
   if (!run) return false;
+  // Lượt từng bị coi là dừng (mất liên lạc) mà bot vẫn báo kết thúc -> lấy kết quả thật của bot.
+  if (run.message === RUN_LOST_MSG || run.message === RUN_STOPPED_MSG) delete run.message;
   Object.assign(run, result, { finishedAt: now.toISOString() });
   if (state.heartbeat) state.heartbeat.status = 'idle';
   return true;
@@ -252,16 +322,10 @@ export function viewBotState(state: BotState, now: Date) {
   );
   const stopped = hb?.status === 'stopped';
   const online = !stopped && ageMs != null && ageMs <= onlineWindow;
-  const runs = state.runs.map((r) =>
-    r.status === 'running' &&
-    now.getTime() - new Date(r.startedAt).getTime() > BOT_RUN_STALE_MS
-      ? {
-          ...r,
-          status: 'failed' as const,
-          message: r.message ?? 'Bot ngừng giữa chừng (không báo kết thúc).',
-        }
-      : r,
-  );
+  const runs = state.runs.map((r) => {
+    const why = runStopReason(r, hb, now);
+    return why ? { ...r, status: 'failed' as const, message: r.message ?? why } : r;
+  });
   const request =
     state.request &&
     now.getTime() - new Date(state.request.requestedAt).getTime() <=

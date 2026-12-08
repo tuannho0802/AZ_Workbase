@@ -50,7 +50,7 @@ export class FanpagesCronController {
         try {
             const result = await this.remindersService.runDueReminders({ dryRun: dryRun === 'true' });
             this.logger.log(
-                `[Cron] Nhắc Fanpage (${result.todayVn} ${result.nowVnHour}h${result.dryRun ? ', dryRun' : ''}): checked=${result.candidatesChecked}, silent=${result.silentPageIds.length}, atRisk=${result.atRiskPageIds.length}`,
+                `[Cron] Nhắc Fanpage (${result.todayVn} ${result.nowVnHour}h${result.dryRun ? ', dryRun' : ''}): checked=${result.candidatesChecked}, silent=${result.silentPageIds.length}, atRisk=${result.atRiskPageIds.length}, chưa quét=${result.unscannedPageIds.length}`,
             );
             return result;
         } catch (err) {

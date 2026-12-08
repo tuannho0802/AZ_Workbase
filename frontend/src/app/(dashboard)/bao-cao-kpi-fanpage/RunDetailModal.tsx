@@ -166,8 +166,8 @@ export default function RunDetailModal({ run, onClose }: { run: BotRun | null; o
             <Alert
               type="info"
               showIcon
-              title="Lượt này chưa có log chi tiết"
-              description="Lượt chạy bằng bot bản cũ (cài trước khi phát hành lại bản 1.0.0) hoặc backend chưa chạy migration bảng chi tiết, nên chỉ có phần tóm tắt ở trên. Cài bot bản 1.0.0 mới để các lượt sau có đủ chi tiết."
+              title="Lượt này không có log chi tiết"
+              description="Bot không gửi được nhật ký cho lượt này (bot bị tắt / mất liên lạc giữa lượt, lỗi mạng lúc gửi kết quả, hoặc lượt bị web đánh dấu dừng), nên chỉ có phần tóm tắt ở trên. Xem file log trên máy bot nếu cần biết chi tiết."
             />
           ) : (
             <Tabs

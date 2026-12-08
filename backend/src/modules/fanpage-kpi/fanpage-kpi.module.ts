@@ -13,6 +13,7 @@ import { FanpageKpiBotController } from './fanpage-kpi-bot.controller';
 import { FanpageKpiCronController } from './fanpage-kpi-cron.controller';
 import { FanpageKpiService } from './fanpage-kpi.service';
 import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
+import { FanpagesModule } from '../fanpages/fanpages.module';
 
 /** Báo cáo KPI Fanpage (module MỚI, độc lập - không sửa module Fanpage cũ). */
 @Module({
@@ -27,6 +28,7 @@ import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
       Setting,
       User,
     ]),
+    FanpagesModule, // FanpageRemindersService: nhắc "chưa đăng bài" ngay sau lượt quét tối
   ],
   controllers: [FanpageKpiController, FanpageKpiBotController, FanpageKpiCronController],
   providers: [FanpageKpiService, FanpageKpiBotControlService],

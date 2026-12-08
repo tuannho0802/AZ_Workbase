@@ -14,6 +14,16 @@ import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.en
 import { User } from '../../database/entities/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PermissionsService } from '../permissions/permissions.service';
+import { FanpageRemindersService } from '../fanpages/fanpage-reminders.service';
+import {
+  BotAlert,
+  DEFAULT_ALERT_FAILED_PAGES,
+  missedSlotAlerts,
+  offlineAlert,
+  rememberAlerts,
+  runResultAlert,
+  stalledAlert,
+} from './fanpage-kpi-bot-watch';
 import {
   cutoffOf,
   normalizePaging,
@@ -42,10 +52,13 @@ import {
   BotState,
   BotUserRef,
   cancelScan,
+  closeStoppedRuns,
   fbStatusChange,
   finishRun,
+  lostAfterMs,
   parseBotState,
   queueScan,
+  runStopReason,
   startRun,
   viewBotState,
 } from './fanpage-kpi-bot-state';
@@ -74,6 +87,7 @@ export class FanpageKpiBotControlService {
     @Optional() private readonly notifications?: NotificationsService,
     @Optional() private readonly permissions?: PermissionsService,
     @Optional() @InjectRepository(User) private readonly userRepo?: Repository<User>,
+    @Optional() private readonly reminders?: FanpageRemindersService,
   ) {}
 
   /**
@@ -120,7 +134,77 @@ export class FanpageKpiBotControlService {
     const row = await this.settingRepo.findOne({
       where: { key: BOT_STATE_KEY },
     });
-    return viewBotState(parseBotState(row?.value), new Date());
+    const state = parseBotState(row?.value);
+    const now = new Date();
+    const view = viewBotState(state, now);
+    // Mở trang Báo cáo KPI cũng là 1 lần "kiểm tra sự cố bot": có việc cần ghi / báo thì chạy watchdog (hiếm), không thì chỉ đọc.
+    if (this.watchdogDue(state, now, view.online)) {
+      try {
+        await this.watchdog();
+        const fresh = await this.settingRepo.findOne({ where: { key: BOT_STATE_KEY } });
+        return viewBotState(parseBotState(fresh?.value), new Date());
+      } catch (e) {
+        this.logger.warn(`Kiểm tra sự cố bot lỗi: ${(e as Error).message}`);
+      }
+    }
+    return view;
+  }
+
+  private watchdogDue(state: BotState, now: Date, online: boolean): boolean {
+    return (
+      state.runs.some((r) => runStopReason(r, state.heartbeat, now) != null) ||
+      offlineAlert(state, now) != null ||
+      missedSlotAlerts(state, now, online).length > 0
+    );
+  }
+
+  /**
+   * "Báo sự cố bot" (xem fanpage-kpi-bot-watch.ts): đóng lượt đã dừng (quá 3 giờ / mất liên lạc), báo bot offline, báo lượt
+   * lịch bị lỡ. Gọi bởi cron `fanpage-kpi-cron/bot-watchdog` (Uptime) và khi có người mở trang Báo cáo KPI.
+   */
+  async watchdog() {
+    const { stopped, alerts } = await this.mutate((s, now) => {
+      const stopped = closeStoppedRuns(s, now);
+      const online = viewBotState(s, now).online;
+      const alerts: BotAlert[] = [
+        ...stopped.map((r) => stalledAlert(r, s.heartbeat)),
+        ...[offlineAlert(s, now)].filter((a): a is BotAlert => !!a),
+        ...missedSlotAlerts(s, now, online),
+      ];
+      rememberAlerts(s, alerts);
+      return { stopped: stopped.map((r) => ({ ...r })), alerts };
+    });
+    for (const r of stopped) await this.persistRun(r);
+    await this.notifyBotAlerts(alerts);
+    return { stoppedRuns: stopped.map((r) => r.id), alerts: alerts.map((a) => a.key) };
+  }
+
+  /** Báo sự cố bot cho người quản lý Báo cáo KPI Fanpage. Lỗi chỉ cảnh báo (phụ trợ). */
+  private async notifyBotAlerts(alerts: BotAlert[]) {
+    if (!alerts.length) return;
+    try {
+      if (!this.notifications?.isEnabled() || !this.userRepo || !this.permissions) return;
+      const managerIds = await this.kpiManagerIds();
+      if (!managerIds.length) return;
+      for (const a of alerts) {
+        await this.notifications.emitNow({
+          type: 'fanpage_kpi.bot_alert',
+          actorId: null,
+          entity: { type: 'fanpage', id: null },
+          entityName: 'Bot KPI Fanpage',
+          recipients: { fanpageKpi: { managerIds } },
+          params: { kind: a.kind, ...a.params },
+          dedupeSuffix: a.key.slice(0, 60),
+        });
+      }
+    } catch (e) {
+      this.logger.warn(`Báo sự cố bot lỗi: ${(e as Error).message}`);
+    }
+  }
+
+  private failedPagesThreshold(): number {
+    const n = Number(process.env.FANPAGE_KPI_ALERT_FAILED_PAGES);
+    return Number.isInteger(n) && n > 0 ? n : DEFAULT_ALERT_FAILED_PAGES;
   }
 
   async requestScan(
@@ -148,14 +232,35 @@ export class FanpageKpiBotControlService {
 
   async heartbeat(input: Omit<BotHeartbeat, 'at'> & { claim?: boolean }) {
     const { claim, ...hb } = input;
-    const { job, run, prevFb } = await this.mutate((s, now) => {
+    const { job, run, prevFb, stopped, alerts } = await this.mutate((s, now) => {
       const prevFb = s.heartbeat?.facebook?.status ?? null;
+      const offlineHbAt = s.alerts?.offlineHbAt;
+      // Bot vừa liên lạc lại sau 1 quãng mất liên lạc: lượt lịch lỡ sẽ được bot chạy bù ngay, chưa kết luận "lỡ lịch" lần này.
+      const justBack = !s.heartbeat || now.getTime() - new Date(s.heartbeat.at).getTime() > lostAfterMs(s.heartbeat);
       const r = applyHeartbeat(s, hb, now, claim !== false);
-      return { job: r.job, run: r.job ? s.runs.find((x) => x.id === r.job!.id) : null, prevFb };
+      const alerts: BotAlert[] = r.stopped.map((x) => stalledAlert(x, s.heartbeat));
+      // Đã báo "bot offline" -> bot liên lạc lại: báo đã hoạt động lại (1 lần) rồi quên mốc.
+      if (offlineHbAt) {
+        delete s.alerts!.offlineHbAt;
+        alerts.push({ kind: 'online', key: `online:${offlineHbAt}`, params: hb.host ? { host: String(hb.host).slice(0, 60) } : {} });
+      }
+      // Bot đang liên lạc (heartbeat đều đặn) -> đây là lúc kiểm tra lượt lịch bị lỡ, không cần cron.
+      const missed = justBack ? [] : missedSlotAlerts(s, now, true);
+      rememberAlerts(s, missed);
+      alerts.push(...missed);
+      return {
+        job: r.job,
+        run: r.job ? s.runs.find((x) => x.id === r.job!.id) : null,
+        prevFb,
+        stopped: r.stopped.map((x) => ({ ...x })),
+        alerts,
+      };
     });
     if (run) await this.persistRun(run);
+    for (const x of stopped) await this.persistRun(x);
     const change = fbStatusChange(prevFb, hb.facebook?.status ?? null);
     if (change) void this.notifyBotAccount(change, hb);
+    if (alerts.length) await this.notifyBotAlerts(alerts);
     return { job, serverTime: new Date().toISOString() };
   }
 
@@ -253,14 +358,30 @@ export class FanpageKpiBotControlService {
     },
   ) {
     const { pages, logs, ...summary } = result;
-    const { ok, run } = await this.mutate((s, now) => ({
+    const { ok, run, hb } = await this.mutate((s, now) => ({
       ok: finishRun(s, id, summary, now),
       run: s.runs.find((x) => x.id === id),
+      hb: s.heartbeat,
     }));
     if (!ok) throw new NotFoundException(`Không thấy lượt chạy ${id}`);
     await this.persistRun(run);
     if (pages || logs) await this.saveBotReport(id, { pages, logs });
+    const alert = run ? runResultAlert(run, hb, this.failedPagesThreshold()) : null;
+    if (alert) await this.notifyBotAlerts([alert]);
+    // Lượt tạm tính hôm nay (lượt tối) xong -> số bài đăng hôm nay đã mới: gửi nhắc "chưa đăng bài" ngay (tự thoát nếu chưa tới 17:00).
+    if (run?.mode === 'today' && run.status === 'success') await this.runPostReminders();
     return { ok };
+  }
+
+  private async runPostReminders() {
+    if (!this.reminders) return;
+    try {
+      const r = await this.reminders.runDueReminders();
+      if (r.pastCutoff)
+        this.logger.log(`Nhắc Fanpage sau lượt quét tối: silent=${r.silentPageIds.length}, atRisk=${r.atRiskPageIds.length}, chưa quét=${r.unscannedPageIds.length}`);
+    } catch (e) {
+      this.logger.warn(`Nhắc Fanpage sau lượt quét tối lỗi: ${(e as Error).message}`);
+    }
   }
 
   /** Ghi phần bot báo (từng Page + nhật ký) vào "Chi tiết" lượt quét. Lỗi chỉ bỏ qua (phụ trợ). Dọn log: xem cron. */

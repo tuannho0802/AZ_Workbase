@@ -112,4 +112,46 @@ describe('FanpageRemindersService', () => {
         expect(r.pastCutoff).toBe(true);
         expect(insights.forPages).not.toHaveBeenCalled();
     });
+    describe('chỉ nhắc Page bot đã quét từ mốc nhắc (bài đăng đến từ bot)', () => {
+        const withBot = (state: unknown, scannedIds: number[]) => {
+            const query = jest.fn(async (sql: string, _params?: unknown[]) =>
+                sql.startsWith('SELECT value FROM settings') ? [{ value: state == null ? null : JSON.stringify(state) }] : scannedIds.map((fid) => ({ fid })),
+            );
+            service = new FanpageRemindersService(scoped as any, insights as any, settings as any, notifications as any, { query } as any);
+            return query;
+        };
+
+        it('Page chưa được quét từ 17:00 hôm nay -> bỏ qua, ghi vào unscannedPageIds', async () => {
+            const query = withBot({ heartbeat: { at: '2026-11-11T10:00:00Z', schedule: { enabled: true, evening: '18:00' } } }, [2]);
+            const r = await service.runDueReminders({ clock: { hour: 17, today: TODAY } });
+            expect(r.silentPageIds).toEqual([]);
+            expect(r.atRiskPageIds).toEqual([2]);
+            expect(r.unscannedPageIds).toEqual([1]);
+            expect(r.scannedSince).toBe('2026-11-11T10:00:00.000Z'); // 17:00 VN
+            expect(query.mock.calls[1][1]?.[0]).toEqual(new Date('2026-11-11T10:00:00Z'));
+        });
+
+        it('giờ quét tối sớm hơn 17:00 -> mốc = giờ quét tối', async () => {
+            withBot({ heartbeat: { at: 'x', schedule: { enabled: true, evening: '16:30' } } }, [1, 2]);
+            const r = await service.runDueReminders({ clock: { hour: 17, today: TODAY } });
+            expect(r.scannedSince).toBe('2026-11-11T09:30:00.000Z');
+            expect(r.silentPageIds).toEqual([1]);
+            expect(r.unscannedPageIds).toEqual([]);
+        });
+
+        it('chưa dùng bot (không có heartbeat) -> nhắc như cũ', async () => {
+            withBot(null, []);
+            const r = await service.runDueReminders({ clock: { hour: 17, today: TODAY } });
+            expect(r.silentPageIds).toEqual([1]);
+            expect(r.scannedSince).toBeNull();
+        });
+
+        it('lỗi đọc bảng KPI -> nhắc như cũ, không ném lỗi', async () => {
+            service = new FanpageRemindersService(scoped as any, insights as any, settings as any, notifications as any, {
+                query: jest.fn().mockRejectedValue(new Error('no table')),
+            } as any);
+            const r = await service.runDueReminders({ clock: { hour: 17, today: TODAY } });
+            expect(r.silentPageIds).toEqual([1]);
+        });
+    });
 });

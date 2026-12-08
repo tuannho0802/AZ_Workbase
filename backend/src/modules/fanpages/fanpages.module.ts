@@ -101,6 +101,6 @@ import {
     FanpageTeamsService,
   ],
   // SidebarBadgesService đếm badge "cần đăng bài" bằng đúng nguồn của tab Hôm nay (X2/X16).
-  exports: [FanpageTodayService, FanpageActivityService],
+  exports: [FanpageTodayService, FanpageActivityService, FanpageRemindersService],
 })
 export class FanpagesModule {}

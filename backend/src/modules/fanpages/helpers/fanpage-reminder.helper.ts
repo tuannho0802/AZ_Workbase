@@ -14,6 +14,19 @@ export function isReminderHour(nowVnHour: number): boolean {
     return nowVnHour >= FANPAGE_REMINDER_START_HOUR_VN;
 }
 
+/**
+ * Mốc "dữ liệu đủ mới" để nhắc (bài đăng giờ chỉ đến từ bot quét): Page chỉ được xét nhắc khi bot đã quét Page đó TỪ mốc này
+ * hôm nay. Mốc = 17:00 VN, hoặc giờ quét tối của bot nếu đặt sớm hơn 17:00 (khi đó lượt tối là lần quét cuối trước giờ nhắc).
+ * Trả thời điểm UTC (Date). `evening` dạng 'HH:MM' (thiếu / sai = dùng 17:00).
+ */
+export function scanFreshnessCutoff(todayVn: string, evening?: string | null): Date {
+    let minutes = FANPAGE_REMINDER_START_HOUR_VN * 60;
+    const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(evening ?? '').trim());
+    if (m) minutes = Math.min(minutes, Number(m[1]) * 60 + Number(m[2]));
+    const [y, mo, d] = todayVn.split('-').map(Number);
+    return new Date(Date.UTC(y, mo - 1, d) + minutes * 60_000 - 7 * 3600_000);
+}
+
 /** Danh sách mốc hiệu lực: `silentDays` + các mốc cố định lớn hơn nó, sắp tăng dần, không trùng. */
 export function silentMilestones(silentDays: number): number[] {
     const set = new Set<number>([silentDays]);

@@ -162,6 +162,25 @@ describe('BotPanel', () => {
         expect(screen.getByText('Lịch: sáng 09:00 · tối 18:00')).toBeInTheDocument();
     });
 
+    it('giờ quét sáng < 9:00 -> cảnh báo; đang quét -> hiện tiến độ X/Y Page (bot v1.0.7)', async () => {
+        const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
+        vi.mocked(fanpageKpiApi.getBotStatus).mockResolvedValueOnce({
+            ...status,
+            online: true,
+            status: 'running',
+            heartbeat: {
+                ...status.heartbeat,
+                status: 'running',
+                message: 'Đang quét Page A',
+                progress: { done: 12, total: 42 },
+                schedule: { enabled: true, morning: '08:00', evening: '18:00' },
+            },
+        } as never);
+        renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
+        expect(await screen.findByText('Giờ quét sáng của bot (08:00) sớm hơn 9:00')).toBeInTheDocument();
+        expect(screen.getByText('Đang quét Page A (12/42 Page)')).toBeInTheDocument();
+    });
+
     it('Workbase phát hiện Page chưa có số liệu như các Page khác -> cảnh báo + nút "Kéo số liệu Page mới" (yêu cầu newpages)', async () => {
         const { fireEvent } = await import('@testing-library/react');
         const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');

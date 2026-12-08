@@ -168,7 +168,7 @@
       <label class="switch"><input type="checkbox" id="t-schedule"><span></span></label>
       <div><b>Tự quét theo lịch</b><div class="small muted" id="t-schedule-note">Mỗi ngày 2 lượt chính (giờ Việt Nam): <b>sáng</b> chốt ngày KPI hôm qua (+ ngày đã chốt còn thiếu), <b>tối</b> tạm tính ngày hôm nay. Lỡ giờ thì chạy bù trong ngày khi bot rảnh.</div>
         <div class="actions" style="align-items:center;margin-top:6px">
-          <label class="small">Sáng <input type="time" id="sched-morning" style="width:auto"></label>
+          <label class="small">Sáng <input type="time" id="sched-morning" min="09:00" title="Từ 09:00 trở đi (ngày KPI kết thúc lúc 9:00)" style="width:auto"></label>
           <label class="small">Tối <input type="time" id="sched-evening" style="width:auto"></label>
           <button id="btn-sched-save">Lưu giờ</button>
         </div>
@@ -271,6 +271,7 @@
       <div id="f-poll"><label class="field" for="poll-sec">Chu kỳ giờ làm việc (giây)</label><input type="number" id="poll-sec" step="1"><div class="small muted" id="poll-sec-hint"></div></div>
       <div id="f-poll-off"><label class="field" for="poll-off">Chu kỳ ngoài giờ (giây)</label><input type="number" id="poll-off" step="1"><div class="small muted" id="poll-off-hint"></div></div>
       <div id="f-wait"><label class="field" for="wait-sec">Giữ kết nối chờ tín hiệu (giây)</label><input type="number" id="wait-sec" step="1"><div class="small muted" id="wait-sec-hint"></div></div>
+      <div id="f-run-poll"><label class="field" for="run-poll">Chu kỳ khi đang quét (giây)</label><input type="number" id="run-poll" step="1"><div class="small muted" id="run-poll-hint">Trong lúc quét, bot báo web dày hơn để web theo dõi tiến độ và phát hiện bot treo / mất liên lạc sớm (mặc định 30).</div></div>
       <div id="f-allday" style="align-self:end;padding-bottom:6px"><label class="small"><input type="checkbox" id="signal-allday"> Chờ tín hiệu cả ngoài giờ làm việc</label></div>
     </div>
     <div class="actions"><button class="primary" id="btn-poll">Lưu cài đặt liên lạc</button></div>
@@ -418,6 +419,7 @@ function showPollFields() {
   const m = document.querySelector('input[name=pm]:checked')?.value || 'interval';
   $('f-poll').classList.toggle('hide', m !== 'interval');
   $('f-poll-off').classList.toggle('hide', m === 'off');
+  $('f-run-poll').classList.toggle('hide', m === 'off');
   $('f-wait').classList.toggle('hide', m !== 'signal');
   $('f-allday').classList.toggle('hide', m !== 'signal');
 }
@@ -426,8 +428,9 @@ function renderPoll(s) {
   if (!pollLoaded) {
     pollLoaded = true;
     document.querySelectorAll('input[name=pm]').forEach((r) => (r.checked = r.value === c.pollMode));
-    $('poll-sec').value = c.pollSeconds; $('poll-off').value = c.pollSecondsOffHours; $('wait-sec').value = c.signalWaitSeconds;
+    $('poll-sec').value = c.pollSeconds; $('poll-off').value = c.pollSecondsOffHours; $('wait-sec').value = c.signalWaitSeconds; $('run-poll').value = c.runningPollSeconds;
     $('signal-allday').checked = c.signalAllDay;
+    $('run-poll').min = s.limits.runningPollSeconds[0]; $('run-poll').max = s.limits.runningPollSeconds[1];
     for (const [id, k] of [['poll-sec', 'pollSeconds'], ['poll-off', 'pollSecondsOffHours'], ['wait-sec', 'signalWaitSeconds']]) {
       $(id).min = s.limits[k][0]; $(id).max = s.limits[k][1]; $(id + '-hint').textContent = `Từ ${lim(s, k)} giây`;
     }
@@ -549,7 +552,7 @@ document.querySelectorAll('input[name=pm]').forEach((r) => (r.onchange = showPol
 $('btn-poll').onclick = () => busy($('btn-poll'), async () => {
   const pollMode = document.querySelector('input[name=pm]:checked')?.value || 'interval';
   const n = (id) => ($(id).value === '' ? undefined : Number($(id).value));
-  const r = await call('/api/poll', { pollMode, pollSeconds: n('poll-sec'), pollSecondsOffHours: n('poll-off'), signalWaitSeconds: n('wait-sec'), signalAllDay: $('signal-allday').checked });
+  const r = await call('/api/poll', { pollMode, pollSeconds: n('poll-sec'), pollSecondsOffHours: n('poll-off'), signalWaitSeconds: n('wait-sec'), runningPollSeconds: n('run-poll'), signalAllDay: $('signal-allday').checked });
   toast('Đã lưu: ' + r.description); refresh();
 });
 $('btn-u-check').onclick = () => busy($('btn-u-check'), async () => {

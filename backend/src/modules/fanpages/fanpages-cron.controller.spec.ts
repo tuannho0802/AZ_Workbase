@@ -3,7 +3,7 @@ import { FanpagesCronController } from './fanpages-cron.controller';
 
 describe('FanpagesCronController', () => {
     const OLD = process.env.CRON_SECRET;
-    const result = { nowVnHour: 18, todayVn: '2026-11-11', pastCutoff: true, dryRun: false, candidatesChecked: 0, silentPageIds: [], atRiskPageIds: [] };
+    const result = { nowVnHour: 18, todayVn: '2026-11-11', pastCutoff: true, dryRun: false, candidatesChecked: 0, silentPageIds: [], atRiskPageIds: [], unscannedPageIds: [], scannedSince: null };
     let reminders: { runDueReminders: jest.Mock };
     let controller: FanpagesCronController;
 

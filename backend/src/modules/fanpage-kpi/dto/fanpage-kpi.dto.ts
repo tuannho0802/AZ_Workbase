@@ -327,6 +327,20 @@ export class BotScheduleDto {
   evening?: string;
 }
 
+export class BotProgressDto {
+  @ApiProperty({ example: 12 })
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  done: number;
+
+  @ApiProperty({ example: 42 })
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  total: number;
+}
+
 export class BotHeartbeatDto {
   @ApiProperty({
     enum: ['idle', 'running', 'stopped'],
@@ -390,6 +404,28 @@ export class BotHeartbeatDto {
   @ValidateNested()
   @Type(() => BotFacebookStatusDto)
   facebook?: BotFacebookStatusDto;
+
+  @ApiPropertyOptional({ example: true, description: 'Bot gửi kèm mã lượt đang chạy (v1.0.7+) -> web phát hiện lượt treo ngay' })
+  @IsOptional()
+  @IsBoolean()
+  runTracking?: boolean;
+
+  @ApiPropertyOptional({ example: 'a1b2c3d4', nullable: true, description: 'Mã lượt bot đang chạy, null = rảnh (v1.0.7+)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  activeRunId?: string | null;
+
+  @ApiPropertyOptional({ example: false, description: 'Có lượt quét chạy ở tiến trình khác trên máy bot (v1.0.7+)' })
+  @IsOptional()
+  @IsBoolean()
+  lockedElsewhere?: boolean;
+
+  @ApiPropertyOptional({ type: BotProgressDto, description: 'Tiến độ lượt đang chạy (v1.0.7+)' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BotProgressDto)
+  progress?: BotProgressDto;
 }
 
 export class BotStartRunDto {

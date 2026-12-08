@@ -1,4 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { getNowVn, todayVnStr, toVnDateStr } from '../../common/utils/date-vn.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { FanpageInsightsService, PageInsights } from './fanpage-insights.service';
@@ -9,6 +11,7 @@ import {
     currentSilentMilestone,
     effectiveSilentDays,
     isReminderHour,
+    scanFreshnessCutoff,
     silentDedupeSuffix,
 } from './helpers/fanpage-reminder.helper';
 
@@ -22,6 +25,13 @@ export interface RunFanpageRemindersResult {
     candidatesChecked: number;
     silentPageIds: number[];
     atRiskPageIds: number[];
+    /**
+     * Page BỎ QUA vì bot chưa quét Page đó từ mốc nhắc hôm nay (bài đăng chỉ đến từ bot -> chưa quét = chưa biết đã đăng chưa,
+     * nhắc lúc này dễ nhắc nhầm Page đã đăng). Rỗng khi chưa dùng bot quét.
+     */
+    unscannedPageIds: number[];
+    /** Mốc "đã quét từ" dùng để lọc (ISO), null = không lọc (chưa có bot). */
+    scannedSince: string | null;
 }
 
 export interface RunFanpageRemindersOptions {
@@ -50,6 +60,8 @@ const chunkBy = <T, K>(items: T[], key: (t: T) => K): Map<K, T[]> => {
  *
  * Idempotent: `dedupeSuffix` + `findEmittedEntityIds` -> gọi lặp bao nhiêu lần cũng chỉ 1 thông báo / Page / mốc (hoặc / tuần) / người.
  * Chỉ nhắc Page `isTracked`, chưa đăng hôm nay, và CHỈ sau 17:00 giờ VN (người phụ trách đã có cả ngày để đăng).
+ * Bài đăng giờ chỉ đến từ bot quét -> khi đã dùng bot, chỉ nhắc Page bot ĐÃ QUÉT từ mốc nhắc hôm nay (`scanFreshnessCutoff`);
+ * lượt quét tối của bot xong sẽ gọi nhắc ngay (FanpageKpiBotControlService), không phải chờ Uptime.
  */
 @Injectable()
 export class FanpageRemindersService {
@@ -60,7 +72,36 @@ export class FanpageRemindersService {
         private readonly insights: FanpageInsightsService,
         private readonly settings: FanpageSettingsService,
         private readonly notifications: NotificationsService,
+        @Optional() @InjectDataSource() private readonly dataSource?: DataSource,
     ) { }
+
+    /**
+     * Page bot đã quét từ mốc nhắc hôm nay. null = chưa dùng bot quét (chưa có heartbeat nào) -> không lọc, giữ cách nhắc cũ.
+     * Đọc thẳng bảng của Báo cáo KPI Fanpage (không import module đó để tránh vòng phụ thuộc).
+     */
+    private async freshlyScanned(pageIds: number[], todayVn: string): Promise<{ ids: Set<number>; since: Date } | null> {
+        if (!this.dataSource || !pageIds.length) return null;
+        try {
+            const rows: Array<{ value: string | null }> = await this.dataSource.query(
+                'SELECT value FROM settings WHERE `key` = ? LIMIT 1',
+                ['fanpage_kpi.bot_state'],
+            );
+            const raw = rows?.[0]?.value;
+            if (!raw) return null;
+            const hb = (JSON.parse(raw) as { heartbeat?: { schedule?: { evening?: string } } | null }).heartbeat;
+            if (!hb) return null;
+            const since = scanFreshnessCutoff(todayVn, hb.schedule?.evening);
+            const scanned: Array<{ fid: number | string }> = await this.dataSource.query(
+                `SELECT DISTINCT fanpage_id AS fid FROM fanpage_kpi_daily WHERE scanned_at >= ? AND fanpage_id IN (${pageIds.map(() => '?').join(',')})`,
+                [since, ...pageIds],
+            );
+            return { ids: new Set(scanned.map((r) => Number(r.fid))), since };
+        } catch (error) {
+            // Bảng KPI chưa có / lỗi đọc -> không lọc (giữ hành vi cũ), không làm hỏng nhắc việc.
+            this.logger.warn(`Không đọc được lần quét của bot, nhắc như cũ: ${(error as Error)?.message}`);
+            return null;
+        }
+    }
 
     async runDueReminders(opts: RunFanpageRemindersOptions = {}): Promise<RunFanpageRemindersResult> {
         const dryRun = opts.dryRun === true;
@@ -68,6 +109,7 @@ export class FanpageRemindersService {
         const todayVn = opts.clock?.today ?? todayVnStr();
         const empty: RunFanpageRemindersResult = {
             nowVnHour, todayVn, pastCutoff: false, dryRun, candidatesChecked: 0, silentPageIds: [], atRiskPageIds: [],
+            unscannedPageIds: [], scannedSince: null,
         };
         if (!isReminderHour(nowVnHour)) return empty;
 
@@ -86,10 +128,17 @@ export class FanpageRemindersService {
             createdDate: string;
         }
         const tracked: Candidate[] = [];
+        const fresh = await this.freshlyScanned(pages.map((p) => p.id), todayVn);
+        const unscannedPageIds: number[] = [];
         for (const p of pages) {
             const ins = map.get(p.id) as PageInsights;
             // Page đã đăng hôm nay không cần nhắc (chỉ cần MỘT người phụ trách đăng - PLAN 3.4).
             if (!ins.isTracked || ins.cadence.postedToday) continue;
+            // Bot chưa quét Page này từ mốc nhắc -> chưa biết hôm nay đã đăng chưa -> KHÔNG nhắc (lượt quét tối xong sẽ xét lại).
+            if (fresh && !fresh.ids.has(p.id)) {
+                unscannedPageIds.push(p.id);
+                continue;
+            }
             tracked.push({ id: p.id, name: p.name, ownerIds: (p.owners ?? []).map((o) => o.id), ins, createdDate: toVnDateStr(p.createdAt) });
         }
 
@@ -109,6 +158,7 @@ export class FanpageRemindersService {
 
         const result: RunFanpageRemindersResult = {
             nowVnHour, todayVn, pastCutoff: true, dryRun, candidatesChecked: tracked.length, silentPageIds: [], atRiskPageIds: [],
+            unscannedPageIds, scannedSince: fresh ? fresh.since.toISOString() : null,
         };
 
         // Bỏ Page ĐÃ nhắc (Uptime gọi lặp) TRƯỚC khi gọi emitNow: tối ưu - emitNow vẫn tự dedupe bằng khoá duy nhất nên lỡ sót cũng không gửi trùng.

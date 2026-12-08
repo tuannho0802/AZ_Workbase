@@ -26,6 +26,12 @@ const nextDay = (d: string) => {
   const [y, m, day] = d.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, day + 1)).toISOString().slice(0, 10);
 };
+/** Giờ quét sáng 'HH:MM' sớm hơn 9:00 (đầu ngày KPI) -> lượt sáng không chốt được ngày hôm qua. */
+const morningTooEarly = (hhmm?: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm ?? '');
+  return !!m && Number(m[1]) * 60 + Number(m[2]) < 9 * 60;
+};
+
 /** "09:00 30/11 → 09:00 01/12" - khung giờ của 1 ngày KPI. */
 const windowText = (d: string) => `09:00 ${dmy(d)} → 09:00 ${dmy(nextDay(d))}`;
 
@@ -44,7 +50,7 @@ const FB_BAD = new Set(['logged_out', 'checkpoint', 'missing']);
  * Nút quét GẮN VỚI NGÀY ĐANG XEM ở bộ chọn ngày phía trên (không còn chọn chế độ mơ hồ):
  *  - ngày đang xem là ngày KPI hiện tại -> "Quét tạm tính ngày dd/mm" (số tới lúc quét);
  *  - ngày đã chốt -> "Quét lại ngày dd/mm" (ghi đè số liệu ngày đó);
- *  - "Quét bù ngày còn thiếu": như lịch tự chạy 9:00, bot tự tìm các ngày đã chốt chưa gửi.
+ *  - "Quét bù ngày còn thiếu": như lượt quét sáng, bot tự tìm các ngày đã chốt chưa gửi.
  *  - "Quét bù số liệu ngày dd/mm": bot mở lại từng reel của ngày đang xem, đọc lượt xem + cảm xúc + bình luận + chia sẻ
  *    (cập nhật cả reel đã đổi số). Web PHÁT HIỆN ngày có clip / bài đăng thiếu số liệu (`missing`) -> hiện cảnh báo + nút.
  * Lịch sử chạy hiện NGÀY THẬT đã quét, mỗi lượt có nút "Chi tiết" (từng Page, số liệu trước → sau, nhật ký).
@@ -252,7 +258,25 @@ export default function BotPanel({
         />
       )}
       {bot?.online && hb?.message && !fbBad && (
-        <Alert type={bot.status === 'running' ? 'info' : 'warning'} showIcon style={{ marginBottom: 12 }} title={hb.message} />
+        <Alert
+          type={bot.status === 'running' ? 'info' : 'warning'}
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={
+            bot.status === 'running' && hb.progress?.total
+              ? `${hb.message} (${Math.min(hb.progress.done, hb.progress.total)}/${hb.progress.total} Page)`
+              : hb.message
+          }
+        />
+      )}
+      {hb?.schedule?.enabled && morningTooEarly(hb.schedule.morning) && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={`Giờ quét sáng của bot (${hb.schedule.morning}) sớm hơn 9:00`}
+          description="Ngày KPI tính từ 9:00 tới 9:00 hôm sau, quét trước 9:00 chỉ được tính là tạm tính (chưa chốt) và bỏ sót bài đăng tới 9:00. Đổi giờ quét sáng trong giao diện bot thành 09:00 trở đi (bot v1.0.7 tự chuyển)."
+        />
       )}
       {bot?.request && (
         <Alert
@@ -387,7 +411,7 @@ export default function BotPanel({
               Bản sao lưu
             </Button>
           </Tooltip>
-          <Tooltip title="Giống lịch tự chạy lúc 09:00: bot tự tìm các ngày KPI ĐÃ CHỐT chưa gửi (tối đa 7 ngày gần nhất) và quét bù. Không quét ngày đang diễn ra.">
+          <Tooltip title="Giống lượt quét sáng: bot tự tìm các ngày KPI ĐÃ CHỐT chưa gửi (mặc định tối đa 7 ngày gần nhất) và quét bù. Không quét ngày đang diễn ra. Page mới thêm: dùng Kéo số liệu Page mới.">
             <Button size="small" icon={<HistoryOutlined />} disabled={busy} loading={scan.isPending} onClick={() => scan.mutate({ mode: 'catchup' })}>
               Quét bù ngày còn thiếu
             </Button>

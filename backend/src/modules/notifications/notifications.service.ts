@@ -369,7 +369,8 @@ export class NotificationsService {
             input.type === 'task.deadline_reminder' ||
             input.type === 'task.deadline_passed' ||
             input.type === 'task.overdue' ||
-            input.type === 'fanpage_kpi.bot_account',
+            input.type === 'fanpage_kpi.bot_account' ||
+            (input.type === 'fanpage_kpi.bot_alert' && params?.kind !== 'online'),
           pushKey: pushKeyFor(input.type, params),
           relation: r.relation,
         });

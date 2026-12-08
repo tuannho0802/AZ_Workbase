@@ -152,8 +152,8 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
     }
   };
 
-  // Backend bản cũ chưa nhận các field mới trong heartbeat (`facebook` v1.0.3, `pageCount` v1.0.5) -> nhớ lại, bỏ field đó.
-  const HB_OPTIONAL = ['facebook', 'pageCount', 'schedule'];
+  // Backend bản cũ chưa nhận các field mới trong heartbeat (`facebook` v1.0.3, `pageCount` v1.0.5, theo dõi lượt v1.0.7) -> nhớ lại, bỏ field đó.
+  const HB_OPTIONAL = ['facebook', 'pageCount', 'schedule', 'runTracking', 'activeRunId', 'lockedElsewhere', 'progress'];
   const unsupported = new Set();
   const hbBody = (hb) => {
     if (!hb || !unsupported.size) return hb;

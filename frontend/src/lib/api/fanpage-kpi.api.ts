@@ -198,6 +198,11 @@ export interface FanpageKpiBotStatus {
     pageCount?: number;
     /** Lịch 2 lượt chính của bot (v1.0.6): sáng chốt hôm qua, tối tạm tính hôm nay. */
     schedule?: { enabled: boolean; morning?: string; evening?: string };
+    /** Bot v1.0.7+: mã lượt đang chạy (null = rảnh) -> web phát hiện lượt treo ngay. */
+    runTracking?: boolean;
+    activeRunId?: string | null;
+    /** Bot v1.0.7+: tiến độ lượt đang chạy. */
+    progress?: { done: number; total: number };
   } | null;
   request: BotScanRequest | null;
   runs: BotRun[];

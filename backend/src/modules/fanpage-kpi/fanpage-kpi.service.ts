@@ -307,7 +307,9 @@ export class FanpageKpiService {
     const now = new Date();
     if (start.getTime() > now.getTime())
       throw new BadRequestException('Ngày KPI chưa bắt đầu');
-    const isFinal = dto.isFinal ?? now.getTime() >= end.getTime();
+    // Chỉ CHỐT khi khung ngày đã kết thúc (9:00 hôm sau): quét sớm hơn (vd lượt sáng đặt trước 9:00) luôn là tạm tính,
+    // kể cả khi bot gửi isFinal=true - tránh chốt thiếu các bài đăng từ lúc quét tới 9:00.
+    const isFinal = now.getTime() >= end.getTime() ? (dto.isFinal ?? true) : false;
     const mode = dto.mode ?? 'replace';
 
     const ids = [...new Set(dto.pages.map((p) => p.fanpageId))];

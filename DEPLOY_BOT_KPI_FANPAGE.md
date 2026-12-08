@@ -148,3 +148,13 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 - Backend: `GET /fanpage-kpi-bot/coverage?from&to&days` (Page còn thiếu ngày đã chốt trong khung [ngày chốt cũ nhất | from, ngày chốt mới nhất | to], tối đa `days`); `GET /fanpage-kpi/pages/missing-data` dùng cùng khung (60 ngày); heartbeat nhận `schedule`. Không cần migration.
 - Bot: `SCHEDULE_MORNING` (09:00) / `SCHEDULE_EVENING` (18:00), `BACKFILL_MAX_DAYS` (60). Bot v1.0.6 chạy được với backend cũ (bỏ `schedule`, không có /coverage thì dùng ngày gần nhất từng Page).
 - Web: ngày chưa có lượt quét nào hiện "Chưa tính".
+
+## 10. Bot v1.0.7: theo dõi lượt quét, báo sự cố, nhắc đăng bài đúng lúc
+
+- **Heartbeat khi đang quét**: bot báo web mỗi `RUNNING_POLL_SECONDS` giây (mặc định 30, 10-600; ô *Chu kỳ khi đang quét* trong giao diện bot) trong lúc quét, kèm mã lượt đang chạy (`activeRunId`) và tiến độ (`progress`). Rảnh thì vẫn theo chu kỳ cũ (vd 400s).
+- **Lượt treo**: bot báo không còn chạy 1 lượt "Đang chạy" (tắt / khởi động lại giữa lượt) -> web đánh dấu lỗi ngay; mất liên lạc > 10 phút giữa lượt -> "Mất liên lạc với bot". Bot báo kết thúc muộn thì lấy kết quả thật.
+- **Giờ quét sáng** không được sớm hơn 09:00 (ngày KPI kết thúc lúc 9:00): giao diện bot chặn, cấu hình cũ tự dời về 09:00. Backend: số liệu gửi trước khi khung ngày kết thúc luôn là tạm tính.
+- **Báo sự cố bot** (thông báo `fanpage_kpi.bot_alert` cho người có quyền `fanpage_kpi.manage`): lượt lỗi, lượt có >= 3 Page lỗi (`FANPAGE_KPI_ALERT_FAILED_PAGES`), lượt bị dừng giữa chừng, lỡ lượt sáng / tối quá 30 phút, bot mất liên lạc > 30 phút (và khi liên lạc lại).
+  - Báo offline cần có người gọi định kỳ: thêm 1 monitor Uptime / cron-job.org mỗi 10-15 phút gọi `GET https://<backend>/api/fanpage-kpi-cron/bot-watchdog?secret=<CRON_SECRET>` (hoặc header `x-cron-secret`). Mở trang Báo cáo KPI Fanpage cũng tự kiểm tra. Lỡ lịch được kiểm tra ngay khi bot heartbeat.
+- **Nhắc "chưa đăng bài"** (fanpage.silent / weekly_at_risk): chỉ nhắc Page bot đã quét từ 17:00 hôm nay (hoặc từ giờ quét tối nếu sớm hơn); lượt quét tối xong là gửi nhắc ngay. Page chưa quét được bỏ qua (`unscannedPageIds` trong kết quả cron).
+- Không cần migration. Bot v1.0.7 chạy được với backend cũ (tự bỏ các field mới); bot cũ chạy được với backend mới (không có phát hiện lượt treo ngay).

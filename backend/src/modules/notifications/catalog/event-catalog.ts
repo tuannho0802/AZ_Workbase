@@ -92,6 +92,8 @@ export const NOTIFICATION_EVENT_TYPES = [
   'fanpage.weekly_at_risk',
   // Bot KPI Fanpage: tài khoản Facebook của bot bị đăng xuất / bắt xác minh (hoặc đã hoạt động lại)
   'fanpage_kpi.bot_account',
+  // Bot KPI Fanpage: sự cố (offline, lỡ lịch quét, lượt lỗi / nhiều Page lỗi, lượt bị treo) + đã hoạt động lại
+  'fanpage_kpi.bot_alert',
   // Manual (không đi qua emit(); do notification-broadcasts ghi ở Phase M1)
   'manual.broadcast',
 ] as const;
@@ -782,6 +784,58 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
     },
   },
 
+  'fanpage_kpi.bot_alert': {
+    type: 'fanpage_kpi.bot_alert',
+    category: NotificationCategory.TASK,
+    entityType: 'fanpage',
+    mandatory: false,
+    coalesce: false,
+    defaultEnabled: true,
+    emittable: true,
+    relations: [R.FANPAGE_KPI_MANAGER],
+    templates: {
+      default: (i) => {
+        const kind = strParam(i.params.kind);
+        const host = strParam(i.params.host);
+        const where = host ? ` (máy ${host})` : '';
+        const msg = strParam(i.params.message);
+        const why = msg ? `: ${msg}` : '.';
+        const MODE: Record<string, string> = {
+          catchup: 'quét sáng (chốt ngày)',
+          today: 'quét tối (tạm tính)',
+          newpages: 'kéo số liệu Page mới',
+          date: 'quét lại ngày',
+          range: 'quét lại khoảng ngày',
+          backfill: 'quét bù số liệu reel',
+        };
+        const mode = MODE[strParam(i.params.mode) ?? ''] ?? 'quét';
+        switch (kind) {
+          case 'offline': {
+            const min = numParam(i.params.minutes);
+            if (i.params.stopped) return { title: `Bot KPI Fanpage${where} đang TẮT (bấm nút nguồn trên máy bot) - bot không tự quét cho tới khi bật lại.` };
+            return { title: `Bot KPI Fanpage${where} mất liên lạc${min != null ? ` ${min} phút` : ''} - kiểm tra máy bot (tắt máy / mất mạng / bot bị treo).` };
+          }
+          case 'online':
+            return { title: `Bot KPI Fanpage${where} đã liên lạc lại bình thường.` };
+          case 'missed_slot': {
+            const slot = strParam(i.params.slot) === 'evening' ? 'tối' : 'sáng';
+            const time = strParam(i.params.time);
+            return { title: `Bot KPI Fanpage${where} chưa chạy lượt quét ${slot}${time ? ` ${time}` : ''} hôm nay (đã quá 30 phút) - mở giao diện bot để kiểm tra.` };
+          }
+          case 'pages_failed': {
+            const failed = numParam(i.params.failed);
+            const pages = strParam(i.params.pages);
+            return { title: `Bot KPI Fanpage${where}: lượt ${mode} xong nhưng ${failed ?? 'nhiều'} Page lỗi${pages ? ` (${pages})` : ''}.` };
+          }
+          case 'stalled':
+            return { title: `Bot KPI Fanpage${where}: lượt ${mode} bị dừng giữa chừng${why}` };
+          default:
+            return { title: `Bot KPI Fanpage${where}: lượt ${mode} bị lỗi${why}` };
+        }
+      },
+    },
+  },
+
   // ──────────────────────────── MANUAL ────────────────────────────
   // Không đi qua emit(): dòng được ghi trực tiếp bởi notification-broadcasts
   // (Phase M1, đồng bộ trong transaction). Khai ở đây để: (1) trang Tuỳ chọn
@@ -858,6 +912,17 @@ const PARAM_ALLOWLIST = new Set([
   // Bot KPI Fanpage: trạng thái tài khoản Facebook + tên máy chạy bot
   'fbStatus',
   'host',
+  // Bot KPI Fanpage - sự cố: loại sự cố, số phút mất liên lạc, lượt lịch (sáng/tối, giờ), chế độ quét, lý do, số Page lỗi
+  'kind',
+  'minutes',
+  'stopped',
+  'slot',
+  'time',
+  'mode',
+  'message',
+  'failed',
+  'ok',
+  'pages',
 ]);
 
 export function sanitizeParams(

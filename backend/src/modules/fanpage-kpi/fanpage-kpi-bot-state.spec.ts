@@ -4,12 +4,15 @@ import {
   BOT_RUNS_KEEP,
   BotRequestConflictError,
   cancelScan,
+  closeStoppedRuns,
   emptyBotState,
   finishRun,
   parseBotState,
   queueScan,
   startRun,
   viewBotState,
+  RUN_LOST_MSG,
+  RUN_STOPPED_MSG,
 } from './fanpage-kpi-bot-state';
 
 const T0 = new Date('2026-11-30T02:00:00.000Z'); // 9:00 VN
@@ -119,5 +122,40 @@ describe('nút nguồn (stopped)', () => {
     queueScan(s, { mode: 'today', requestedBy: null }, T0);
     expect(applyHeartbeat(s, { status: 'stopped' }, T0).job).toBeNull();
     expect(s.request).not.toBeNull();
+  });
+});
+
+describe('Phát hiện lượt quét bị treo (bot v1.0.7 gửi activeRunId)', () => {
+  const T = new Date('2026-12-08T03:00:00.000Z');
+  const mk = (startedMinAgo: number) => {
+    const s = parseBotState(null);
+    s.runs = [{ id: 'r1', source: 'schedule', mode: 'newpages', startedAt: new Date(T.getTime() - startedMinAgo * 60000).toISOString(), status: 'running' }];
+    return s;
+  };
+  it('bot báo không còn chạy lượt (quá 2 phút) -> lỗi ngay', () => {
+    const s = mk(5);
+    const { stopped } = applyHeartbeat(s, { status: 'idle', runTracking: true, activeRunId: null }, T);
+    expect(stopped.map((r) => r.id)).toEqual(['r1']);
+    expect(s.runs[0]).toMatchObject({ status: 'failed', message: RUN_STOPPED_MSG });
+  });
+  it('lượt vừa tạo (< 2 phút) / đúng lượt đang chạy / bot cũ / lượt ở tiến trình khác -> giữ nguyên', () => {
+    for (const [s, hb] of [
+      [mk(1), { status: 'idle' as const, runTracking: true, activeRunId: null }],
+      [mk(5), { status: 'running' as const, runTracking: true, activeRunId: 'r1' }],
+      [mk(5), { status: 'idle' as const }],
+      [mk(5), { status: 'idle' as const, runTracking: true, activeRunId: null, lockedElsewhere: true }],
+    ] as const) {
+      expect(applyHeartbeat(s, hb, T).stopped).toEqual([]);
+      expect(s.runs[0].status).toBe('running');
+    }
+  });
+  it('mất liên lạc > 10 phút giữa lượt -> hiển thị lỗi; bot báo kết thúc sau đó -> lấy kết quả thật', () => {
+    const s = mk(20);
+    applyHeartbeat(s, { status: 'running', pollSeconds: 30, runTracking: true, activeRunId: 'r1' }, new Date(T.getTime() - 12 * 60000));
+    expect(viewBotState(s, T).runs[0]).toMatchObject({ status: 'failed', message: RUN_LOST_MSG });
+    expect(closeStoppedRuns(s, T).map((r) => r.id)).toEqual(['r1']);
+    finishRun(s, 'r1', { status: 'success', pagesOk: 3 }, T);
+    expect(s.runs[0]).toMatchObject({ status: 'success', pagesOk: 3 });
+    expect(s.runs[0].message).toBeUndefined();
   });
 });

@@ -20,6 +20,8 @@ import { launchLoginInUserSession, loginArgs } from './user-session-launch.mjs';
 import { startViewer, stopViewer, viewerFrame, viewerInfo, viewerInput, viewerOpen, viewerSave } from './fb-viewer.mjs';
 import {
   acquireLock,
+  lockHeld,
+  notBeforeStart,
   config,
   DATA_DIR,
   DEFAULT_UPDATE_REPO,
@@ -106,8 +108,16 @@ const pollSeconds = () => (isVnWorkingHours() ? config.pollSeconds : config.poll
 /** Đang dùng chế độ chờ tín hiệu? (ngoài giờ làm việc dùng chu kỳ ngoài giờ, trừ khi bật "cả ngày") */
 const useSignal = () => config.pollMode === 'signal' && !signalUnsupported && (config.signalAllDay || isVnWorkingHours());
 const signalWait = () => Math.min(config.signalWaitSeconds, signalCap ?? Infinity);
+/** Đang quét (và có liên lạc với web) -> báo web theo chu kỳ "khi đang quét" (mặc định 30s) để theo dõi sát lượt quét. */
+const scanningPoll = () => busy && config.pollMode !== 'off';
 /** Chu kỳ báo web (giây) để web tính Online/Offline. */
-const reportedPoll = () => (useSignal() ? signalWait() + 10 : pollSeconds());
+const reportedPoll = () => (scanningPoll() ? config.runningPollSeconds : useSignal() ? signalWait() + 10 : pollSeconds());
+/** Tiến độ lượt đang chạy, đọc từ dòng tiến độ ("Đang quét "X" (3/12)"). */
+function progressCount() {
+  if (!busy) return null;
+  const m = /\((\d+)\/(\d+)\)/.exec(progress || '');
+  return m ? { done: Number(m[1]), total: Number(m[2]) } : null;
+}
 const updateDue = () => config.autoUpdate && Date.now() - lastUpdateCheckMs >= config.updateCheckHours * 3600_000;
 const msUntilUpdateCheck = () => (config.autoUpdate ? Math.max(0, lastUpdateCheckMs + config.updateCheckHours * 3600_000 - Date.now()) : Infinity);
 
@@ -148,6 +158,11 @@ function hbPayload(status) {
     ...(next ? { nextScheduledAt: next } : {}),
     facebook: facebookReport(),
     ...(pageSync?.ids ? { pageCount: pageSync.ids.length } : {}),
+    // v1.0.7: mã lượt đang chạy -> web đóng ngay lượt "đang chạy" mà bot không còn chạy (tắt / khởi động lại giữa lượt).
+    runTracking: true,
+    activeRunId: currentRunId ?? null,
+    ...(!holdingLock && lockHeld() ? { lockedElsewhere: true } : {}),
+    ...(progressCount() ? { progress: progressCount() } : {}),
     schedule: {
       enabled: config.scheduleEnabled,
       ...(config.scheduleMorning ? { morning: config.scheduleMorning } : {}),
@@ -397,8 +412,8 @@ async function execute({ mode, date, dates, pageIds, pageName, source, runId }) 
           : 'quét các ngày đã chốt còn thiếu';
   log(`== Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) ==`);
   progress = 'Đang chuẩn bị quét';
-  // Đang quét: báo web định kỳ (chế độ tắt liên lạc thì không báo).
-  const timer = config.pollMode === 'off' ? null : setInterval(() => beat('running').catch(() => {}), (config.pollMode === 'interval' ? pollSeconds() : 60) * 1000);
+  // Đang quét: báo web theo chu kỳ "khi đang quét" (RUNNING_POLL_SECONDS, mặc định 30s; chế độ tắt liên lạc thì không báo).
+  const timer = config.pollMode === 'off' ? null : setInterval(() => beat('running').catch(() => {}), config.runningPollSeconds * 1000);
   const startedAt = new Date().toISOString();
   // Nhật ký RIÊNG của lượt này (gửi lên web làm "Chi tiết" lượt quét) + vẫn ghi file log như cũ.
   const runLogs = [];
@@ -412,6 +427,7 @@ async function execute({ mode, date, dates, pageIds, pageName, source, runId }) 
     const runDate = date ?? dates?.[0];
     if (!runId) runId = await api.startRun({ source: source === 'schedule' ? 'schedule' : 'manual', mode: mode === 'morning' ? 'catchup' : mode, ...(runDate ? { date: runDate } : {}) }).catch(() => null);
     currentRunId = runId;
+    if (config.pollMode !== 'off') void beat('running').catch(() => {}); // báo web ngay: đang chạy lượt nào, chu kỳ ngắn
     runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${HOST}, bot v${VERSION}`);
     result = await runScan({ api, mode, date, dates, pageIds, runId, log: runLog, onProgress: (m) => (progress = m), report, onSession: setFbCheck });
     stickyError = '';
@@ -448,8 +464,8 @@ function describeContact() {
   if (config.pollMode === 'off') return 'Liên lạc với web: TẮT (không nhận lệnh Quét từ web, web hiện Offline; vẫn tự quét theo lịch).';
   const interval = `định kỳ ${config.pollSeconds}s (giờ làm việc) / ${config.pollSecondsOffHours}s (ngoài giờ)`;
   if (config.pollMode === 'signal')
-    return `Liên lạc với web: CHỜ TÍN HIỆU (giữ kết nối tối đa ${config.signalWaitSeconds}s, có lệnh là chạy ngay)${config.signalAllDay ? ' cả ngày' : `, ngoài giờ làm việc ${config.pollSecondsOffHours}s/lần`}.`;
-  return `Liên lạc với web: ${interval}.`;
+    return `Liên lạc với web: CHỜ TÍN HIỆU (giữ kết nối tối đa ${config.signalWaitSeconds}s, có lệnh là chạy ngay)${config.signalAllDay ? ' cả ngày' : `, ngoài giờ làm việc ${config.pollSecondsOffHours}s/lần`}; khi đang quét ${config.runningPollSeconds}s/lần.`;
+  return `Liên lạc với web: ${interval}; khi đang quét ${config.runningPollSeconds}s/lần.`;
 }
 
 /** 1 lần liên lạc với web theo chế độ đang chọn. Trả `job` (lệnh quét từ web) hoặc null. */
@@ -744,6 +760,7 @@ const routes = {
       pollMode: config.pollMode,
       pollSeconds: config.pollSeconds,
       pollSecondsOffHours: config.pollSecondsOffHours,
+      runningPollSeconds: config.runningPollSeconds,
       signalWaitSeconds: config.signalWaitSeconds,
       signalAllDay: config.signalAllDay,
       autoUpdate: config.autoUpdate,
@@ -844,6 +861,8 @@ const routes = {
       if (b[key] === undefined || b[key] === null) continue;
       const v = String(b[key]).trim();
       if (v && parseHHMM(v) === null) throw new UiError(400, `${label} phải dạng HH:MM (vd 09:00), bỏ trống = tắt lượt này`);
+      if (key === 'scheduleMorning' && v && notBeforeStart(fmtHHMM(parseHHMM(v)), config.startHour) !== fmtHHMM(parseHHMM(v)))
+        throw new UiError(400, `Giờ quét sáng phải từ ${String(config.startHour).padStart(2, '0')}:00 trở đi: ngày KPI kết thúc lúc ${config.startHour}:00, quét sớm hơn sẽ chưa chốt được ngày hôm qua và bỏ sót bài đăng`);
       patch[envKey] = v ? fmtHHMM(parseHHMM(v)) : 'off';
     }
     for (const [key, envKey, label] of [
@@ -927,6 +946,7 @@ const routes = {
     intField('pollSeconds', 'POLL_SECONDS', 'Chu kỳ giờ làm việc (giây)');
     intField('pollSecondsOffHours', 'POLL_SECONDS_OFFHOURS', 'Chu kỳ ngoài giờ (giây)');
     intField('signalWaitSeconds', 'SIGNAL_WAIT_SECONDS', 'Thời gian chờ tín hiệu (giây)');
+    intField('runningPollSeconds', 'RUNNING_POLL_SECONDS', 'Chu kỳ khi đang quét (giây)');
     if (typeof b.signalAllDay === 'boolean') patch.SIGNAL_ALL_DAY = String(b.signalAllDay);
     updateEnvFile(patch);
     signalCap = null;

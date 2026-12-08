@@ -2,7 +2,7 @@
 title: Báo cáo KPI Fanpage
 slug: bao-cao-kpi-fanpage
 sortOrder: 157
-published: false
+published: true
 roles: []
 positions: []
 departments: []
@@ -25,7 +25,7 @@ Người không có quyền xem không thấy mục menu, gõ thẳng đường 
 ## Bắt đầu nhanh
 
 1. Mở **Báo cáo KPI Fanpage** từ menu (hoặc Ctrl+K).
-2. Chọn ngày ở ô phía trên. Ngày chưa qua 9:00 sáng hôm sau sẽ ghi "tạm tính".
+2. Chọn ngày ở ô phía trên. Cạnh ô chọn ngày có nhãn trạng thái của ngày đó: **Đã chốt** (bot đã quét sau 9:00 sáng hôm sau), **Tạm tính** (mới có lượt quét tối, số còn tăng) hoặc **Chưa tính** (bot chưa quét lượt nào).
 3. Bấm vào một dòng để xem chi tiết từng clip.
 4. Chuyển sang tab **Thống kê tăng trưởng** để xem Page tăng follower, clip, lượt xem qua nhiều ngày.
 5. Bấm **Cài đặt KPI** để đổi mức KPI.
@@ -40,13 +40,13 @@ Người không có quyền xem không thấy mục menu, gõ thẳng đường 
 
 ## Bot quét Facebook & nút quét
 
-Thẻ **Bot quét Facebook** ở đầu trang cho biết bot đang **Online**, **Đang quét** hay **Offline** (máy chạy bot tắt hoặc mất mạng).
+Thẻ **Bot quét Facebook** ở đầu trang cho biết bot đang **Online**, **Đang quét** hay **Offline** (máy chạy bot tắt hoặc mất mạng). Khi đang quét, thẻ hiện bot đang làm gì kèm tiến độ (ví dụ "Đang quét "Page A" (12/42 Page)"), bot báo về web khoảng 30 giây một lần trong lúc quét.
 
 Nút quét luôn gắn với **ngày đang xem** ở ô chọn ngày phía trên, thẻ ghi rõ khung giờ của ngày đó (ví dụ 09:00 30/11 → 09:00 01/12):
 
 - **Quét lại ngày dd/mm**: ngày đã chốt. Bot quét lại đúng khung giờ của ngày đó và ghi đè số liệu cũ.
 - **Quét tạm tính ngày dd/mm**: ngày đang diễn ra. Bot lấy số liệu từ 09:00 tới lúc quét.
-- **Quét bù ngày còn thiếu**: giống lịch tự chạy 9:00, bot tự tìm các ngày đã chốt chưa gửi (tối đa 7 ngày) và quét bù.
+- **Quét bù ngày còn thiếu**: giống lượt quét sáng, bot tự tìm các ngày đã chốt chưa gửi (mặc định tối đa 7 ngày gần nhất) và quét bù. Page mới thêm thì dùng nút **Kéo số liệu Page mới** (xem mục Page mới thêm).
 
 Trước khi gửi, web hỏi lại ngày và khung giờ sẽ quét để tránh nhầm. Bot nhận yêu cầu trong khoảng 1 phút, xong thì bảng tự làm mới. Bot Offline thì yêu cầu vẫn được giữ tối đa 24 giờ. Có thể bấm **Huỷ** khi yêu cầu còn đang chờ.
 
@@ -63,10 +63,25 @@ Cách xử lý: trên máy chạy bot, mở giao diện bot, bấm **Mở Chromi
 
 Mỗi ngày bot quét 2 lượt chính (giờ đổi được trên máy bot, thẻ bot hiện **Lịch: sáng … · tối …**):
 
-- **Sáng** (mặc định 09:00): **chốt** ngày hôm qua.
-- **Tối** (mặc định 18:00): **tạm tính** ngày hôm nay.
+- **Sáng** (mặc định 09:00): **chốt** ngày hôm qua (khung 9:00 hôm qua → 9:00 sáng nay) và quét bù các ngày đã chốt còn thiếu. Giờ quét sáng phải **từ 09:00 trở đi**: quét sớm hơn thì ngày hôm qua chưa kết thúc, số liệu chỉ được tính tạm và bỏ sót bài đăng tới 9:00. Bot bản mới tự dời về 09:00, web cũng hiện cảnh báo vàng nếu bot đang đặt sớm hơn.
+- **Tối** (mặc định 18:00): **tạm tính** ngày hôm nay (từ 9:00 sáng tới lúc quét). Lượt tối xong thì hệ thống gửi luôn nhắc "chưa đăng bài" (xem bên dưới).
 
-Ngày chưa có lượt quét nào hiện **Chưa tính**, không phải "Tạm tính".
+Ngày chưa có lượt quét nào hiện **Chưa tính**, không phải "Tạm tính". Máy bot tắt hoặc bot đang bận lúc tới giờ thì bot chạy bù lượt đó ngay khi rảnh trong ngày; lượt lỗi thì 60 phút sau thử lại.
+
+### Nhắc "chưa đăng bài" của trang Fanpage
+
+Bài đăng của Page do bot quét gửi lên, nên hệ thống chỉ nhắc Page **im lặng nhiều ngày** hoặc **nguy cơ không đạt mục tiêu tuần** khi bot đã quét Page đó **sau 17:00 hôm nay** (hoặc sau giờ quét tối nếu giờ đó sớm hơn 17:00). Thường là ngay sau lượt quét tối. Page bot chưa quét kịp thì chưa nhắc, tránh nhắc nhầm Page đã đăng.
+
+### Báo sự cố bot
+
+Người có quyền **Cài đặt KPI & ra lệnh bot** nhận thông báo (chuông thông báo, và thông báo đẩy nếu đã bật ở **Cài đặt → Thông báo đẩy**, mục Bot KPI Fanpage) khi:
+
+- Lượt quét **bị lỗi**, hoặc xong nhưng **từ 3 Page lỗi** trở lên.
+- Lượt quét **bị dừng giữa chừng**: bot bị tắt / khởi động lại giữa lượt, hoặc mất liên lạc quá 10 phút. Lượt đó chuyển sang **Lỗi** ngay, không phải chờ 3 giờ như trước.
+- Đã quá giờ lượt sáng / tối **30 phút** mà bot chưa chạy lượt đó.
+- Bot **mất liên lạc quá 30 phút** (máy tắt, mất mạng, bot treo) hoặc bị tắt bằng nút nguồn; khi bot liên lạc lại cũng có thông báo.
+
+Tài khoản Facebook của bot hỏng thì có thông báo riêng (mục trên), không báo trùng.
 
 ### Page mới thêm
 
@@ -92,7 +107,7 @@ Lịch sử hiện **20 lượt mỗi trang** (mới nhất trước), chuyển 
 - Nút **xoá** ở từng lượt (xoá cả Chi tiết của lượt đó).
 - **Cài đặt log**: số ngày giữ lịch sử (mặc định 30 ngày = 1 tháng), bật/tắt **cron tự xoá log cũ** mỗi ngày lúc 03:30 (mặc định **tắt**), và nút dọn ngay: **Xoá log cũ hơn N ngày** hoặc **Xoá tất cả**. Lượt đang chạy không bị xoá.
 
-Lượt chạy bằng bot bản cũ (cài trước khi phát hành lại bản 1.0.0) chỉ có phần tóm tắt.
+Lượt **đang chạy** chưa có Chi tiết: bot gửi nhật ký một lần lúc xong, cửa sổ tự làm mới mỗi 10 giây. Lượt bị dừng giữa chừng (bot tắt, mất liên lạc) chỉ có phần tóm tắt.
 
 ## Thống kê tăng trưởng
 
@@ -100,7 +115,7 @@ Tab **Thống kê tăng trưởng** xem nhiều ngày một lúc (7, 14, 30 ho�
 
 - Biểu đồ **Follower theo ngày** của từng Page.
 - Biểu đồ **Clip và lượt xem mỗi ngày**, kèm follower mới.
-- Bảng **Tăng trưởng từng Page**: follower đầu → cuối kỳ và mức tăng (%), tổng clip, clip trung bình mỗi ngày, tổng lượt xem, view trung bình mỗi clip, số ngày đạt KPI. Dải ô màu cho biết từng ngày: xanh = Đạt, đỏ = Chưa đạt, xám = chưa quét.
+- Bảng **Tăng trưởng từng Page**: follower đầu → cuối kỳ và mức tăng (%), tổng clip, clip trung bình mỗi ngày, tổng lượt xem, view trung bình mỗi clip, số ngày đạt KPI. Dải ô màu cho biết từng ngày: xanh = Đạt, đỏ = Chưa đạt, xám = chưa tính.
 
 ## Cài đặt KPI
 
@@ -125,6 +140,7 @@ Hai trang nối nhau hai chiều: ở báo cáo, bấm **Chi tiết Page trong F
 
 ## Câu hỏi thường gặp
 
-- **Vì sao Page hiện "Chưa quét"?** Bot chưa gửi số liệu ngày đó cho Page này (ví dụ máy chạy bot chưa bật). Chọn ngày đó ở ô chọn ngày rồi bấm **Quét lại ngày dd/mm**, sau đó bấm **Chi tiết** ở Lịch sử chạy để xem Page đó quét OK hay lỗi.
+- **Vì sao Page hiện "Chưa tính"?** Bot chưa gửi số liệu ngày đó cho Page này (ví dụ máy chạy bot chưa bật, hoặc ngày hôm nay chưa tới lượt quét tối). Page mới thêm thì bấm **Kéo số liệu Page mới**. Chọn ngày đó ở ô chọn ngày rồi bấm **Quét lại ngày dd/mm**, sau đó bấm **Chi tiết** ở Lịch sử chạy để xem Page đó quét OK hay lỗi.
 - **Page mới thêm có tự vào báo cáo không?** Có. Mọi Page Facebook chưa lưu trữ trong module Fanpage đều được bot quét, **trừ Page đang ở tình trạng "Ngưng hoạt động"** (xem câu dưới).
 - **Page "Đã bỏ" / "Bị khoá" có bị quét không?** Không. Page có **tình trạng** thuộc loại **Ngưng hoạt động** (cài ở **Fanpage → Tình trạng Page**, vd "Đã bỏ", "Bị khoá") không được gửi cho bot, không hiện trong báo cáo, biểu đồ xu hướng và danh sách **Cài đặt KPI**, và **không tính** vào số "Page đạt". Đổi Page về tình trạng thường (vd "Bình thường") là Page tự xuất hiện lại từ lần quét kế tiếp; số liệu cũ và mức KPI riêng của Page vẫn được giữ.
+- **Lượt quét "Đang chạy" rất lâu thì sao?** Bot bản 1.0.7 trở lên báo web mỗi ~30 giây khi đang quét. Nếu bot tắt / mất liên lạc giữa lượt, web tự chuyển lượt đó sang **Lỗi** trong khoảng 10 phút và báo cho người quản lý. Lượt có nghỉ 30 giây giữa 2 Page nên quét nhiều Page mất khá lâu là bình thường, xem tiến độ X/Y Page ở thẻ bot.
