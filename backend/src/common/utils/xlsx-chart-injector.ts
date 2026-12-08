@@ -198,13 +198,14 @@ function seriesXml(spec: ChartSpec, s: ChartSeries, i: number): string {
 const AX_CAT = 50010;
 const AX_VAL = 50020;
 
-function axesXml(): string {
+/** `minZero`: cột bắt đầu từ 0 (trình xem tự co trục có thể cắt chân cột -> so sánh sai); đường (follower) để tự co cho thấy biến động. */
+function axesXml(minZero = false): string {
   return (
     `<c:catAx><c:axId val="${AX_CAT}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>` +
     `<c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/>` +
     `<c:tickLblPos val="nextTo"/><c:crossAx val="${AX_VAL}"/><c:crosses val="autoZero"/><c:auto val="1"/>` +
     `<c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
-    `<c:valAx><c:axId val="${AX_VAL}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>` +
+    `<c:valAx><c:axId val="${AX_VAL}"/><c:scaling><c:orientation val="minMax"/>${minZero ? '<c:min val="0"/>' : ''}</c:scaling><c:delete val="0"/>` +
     `<c:axPos val="l"/><c:majorGridlines/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="out"/>` +
     `<c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${AX_CAT}"/><c:crosses val="autoZero"/>` +
     `<c:crossBetween val="between"/></c:valAx>`
@@ -219,7 +220,7 @@ export function buildChartXml(spec: ChartSpec): string {
   if (spec.type === 'barStacked') {
     plot =
       `<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>${sers}` +
-      `<c:gapWidth val="60"/><c:overlap val="100"/><c:axId val="${AX_CAT}"/><c:axId val="${AX_VAL}"/></c:barChart>${axesXml()}`;
+      `<c:gapWidth val="60"/><c:overlap val="100"/><c:axId val="${AX_CAT}"/><c:axId val="${AX_VAL}"/></c:barChart>${axesXml(true)}`;
   } else if (spec.type === 'line') {
     plot =
       `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}` +

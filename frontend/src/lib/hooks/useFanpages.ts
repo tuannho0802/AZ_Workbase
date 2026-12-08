@@ -20,6 +20,7 @@ import {
     FanpageSnapshot,
     FanpageTarget,
     StatsRange,
+    StatsQuery,
     UpdateFanpagePayload,
     FanpageTeam,
     FanpageTeamPayload,
@@ -422,7 +423,7 @@ export const useFanpageHeatmap = (fanpageId: number | null, weeks = 12) =>
         staleTime: 30 * 1000,
     });
 
-export const useFanpageStatsGrowth = (params: StatsRange & { groupBy?: 'week' | 'month'; pageIds?: number[] }, enabled = true) =>
+export const useFanpageStatsGrowth = (params: StatsQuery & { groupBy?: 'week' | 'month'; pageIds?: number[] }, enabled = true) =>
     useQuery({
         queryKey: fanpageKeys.stats('growth', params),
         queryFn: () => fanpagesApi.statsGrowth(params),
@@ -431,7 +432,16 @@ export const useFanpageStatsGrowth = (params: StatsRange & { groupBy?: 'week' | 
         placeholderData: keepPreviousData,
     });
 
-export const useFanpageStatsPosts = (params: StatsRange, enabled = true) =>
+export const useFanpageStatsSummary = (params: StatsQuery, enabled = true) =>
+    useQuery({
+        queryKey: fanpageKeys.stats('summary', params),
+        queryFn: () => fanpagesApi.statsSummary(params),
+        enabled,
+        staleTime: 60 * 1000,
+        placeholderData: keepPreviousData,
+    });
+
+export const useFanpageStatsPosts = (params: StatsQuery, enabled = true) =>
     useQuery({
         queryKey: fanpageKeys.stats('posts', params),
         queryFn: () => fanpagesApi.statsPosts(params),
@@ -440,7 +450,7 @@ export const useFanpageStatsPosts = (params: StatsRange, enabled = true) =>
         placeholderData: keepPreviousData,
     });
 
-export const useFanpageStatsTopPosts = (params: StatsRange & { limit?: number }, enabled = true) =>
+export const useFanpageStatsTopPosts = (params: StatsQuery & { limit?: number }, enabled = true) =>
     useQuery({
         queryKey: fanpageKeys.stats('top-posts', params),
         queryFn: () => fanpagesApi.statsTopPosts(params),
@@ -531,7 +541,7 @@ export const useDeleteFanpageTeam = () => {
     return useMutation({ mutationFn: (id: number) => fanpagesApi.deleteTeam(id), onSuccess: invalidate });
 };
 
-export const useFanpageStatsTeams = (params: StatsRange, enabled = true) =>
+export const useFanpageStatsTeams = (params: StatsQuery, enabled = true) =>
     useQuery({
         queryKey: fanpageKeys.stats('teams', params),
         queryFn: () => fanpagesApi.statsTeams(params),

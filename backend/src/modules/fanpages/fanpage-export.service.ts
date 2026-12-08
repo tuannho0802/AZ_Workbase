@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { FanpageMetricSnapshot } from '../../database/entities/fanpage-metric-snapshot.entity';
@@ -25,12 +25,19 @@ import { FanpageOutcomesService } from './fanpage-outcomes.service';
 import { FanpageScopedQuery } from './fanpage-scoped-query';
 import { FanpageAccessHelper } from './helpers/fanpage-access.helper';
 import { resolveStatsRange } from './helpers/fanpage-metrics.helper';
+import { FanpageStatsService } from './fanpage-stats.service';
+import { FanpageTeamsService } from './fanpage-teams.service';
+import { buildStatsSheet } from './fanpage-export-stats.model';
+import { FanpageExportMode } from './fanpage-export.model';
 
 const chunk = <T>(arr: T[], size: number): T[][] => {
     const out: T[][] = [];
     for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
     return out;
 };
+
+/** Tiền tố tên file theo kiểu xuất - FE dựng lại đúng công thức này (`fanpage-export.api.ts`). */
+export const fanpageExportPrefix = (mode?: FanpageExportMode): string => (mode === 'stats' ? 'Fanpage-ThongKe' : mode === 'both' ? 'Fanpage-TongHop' : 'Fanpage');
 
 export type FanpageExportViewer = FanpageCaller & { name?: string };
 
@@ -55,9 +62,81 @@ export class FanpageExportService {
         private readonly metrics: FanpageMetricsService,
         private readonly outcomes: FanpageOutcomesService,
         private readonly auditService: AuditService,
+        // @Optional để test cũ không phải dựng.
+        @Optional() private readonly stats?: FanpageStatsService,
+        @Optional() private readonly teams?: FanpageTeamsService,
     ) { }
 
     async buildModel(user: FanpageExportViewer, q: FanpageExportQueryDto): Promise<FanpageExportModel> {
+        const mode: FanpageExportMode = q.mode ?? 'table';
+        if (mode === 'table') return this.buildTableModel(user, q);
+        // Thống kê: cần quyền xem tab Thống kê (cùng cổng với các API /fanpages/stats/*), kỳ luôn xác định (mặc định 30 ngày, ≤ 366 ngày).
+        const statsScope = await this.access.scopeOf(user, 'fanpage_stats.view');
+        if (!statsScope || !this.stats) throw new ForbiddenException('Bạn không có quyền xuất Thống kê Fanpage');
+        const range = resolveStatsRange(q.from, q.to, todayVnStr());
+        if (!range.ok) throw new BadRequestException(range.message);
+        const rq = { ...q, from: range.from, to: range.to };
+        const [stats, table] = await Promise.all([
+            this.buildStatsPart(user, rq),
+            mode === 'both' ? this.buildTableModel(user, rq) : Promise.resolve(null),
+        ]);
+        return {
+            title: 'Fanpage',
+            period: { from: range.from, to: range.to },
+            isEmpty: table ? table.isEmpty : stats.sheet.tables.length === 0,
+            sheets: table ? table.sheets : [],
+            stats,
+        };
+    }
+
+    /** Sheet "Thống kê": số liệu lấy từ CÙNG các API của tab Thống kê (phạm vi `fanpage_stats.view` + bộ lọc Page). */
+    private async buildStatsPart(user: FanpageExportViewer, q: FanpageExportQueryDto & { from: string; to: string }) {
+        const stats = this.stats as FanpageStatsService;
+        const filters = { from: q.from, to: q.to, platformId: q.platformId, ownerId: q.ownerId, healthStatusId: q.healthStatusId, teamId: q.teamId, utmId: q.utmId, search: q.search };
+        const [summary, growth, top] = await Promise.all([
+            stats.summary(user, filters),
+            stats.growth(user, filters),
+            stats.topPosts(user, { ...filters, limit: 20 }),
+        ]);
+        const sheet = buildStatsSheet({
+            from: summary.from,
+            to: summary.to,
+            prevFrom: summary.prevFrom,
+            prevTo: summary.prevTo,
+            summary,
+            growth: { groupBy: growth.groupBy, points: growth.points, gain: growth.gain, pagesWithoutMetrics: growth.pagesWithoutMetrics },
+            topPosts: top.posts,
+            filterText: await this.filterText(q, summary),
+        });
+        return { from: summary.from, to: summary.to, sheet };
+    }
+
+    /** Mô tả bộ lọc đang áp dụng bằng tên (lấy từ dữ liệu đã nạp - không truy vấn thêm ngoài danh sách team). */
+    private async filterText(q: FanpageExportQueryDto, s: { byPlatform: Array<{ id: number | null; name: string }>; byOwner: Array<{ id: number | null; name: string }> }): Promise<string> {
+        const parts: string[] = [];
+        if (q.search?.trim()) parts.push(`Tìm: "${q.search.trim()}"`);
+        if (q.platformId != null) parts.push(`Nền tảng: ${s.byPlatform.find((p) => p.id === q.platformId)?.name ?? `#${q.platformId}`}`);
+        if (q.ownerId != null) parts.push(`Người phụ trách: ${s.byOwner.find((o) => o.id === q.ownerId)?.name ?? `#${q.ownerId}`}`);
+        if (q.teamId != null) {
+            const name = q.teamId === 0 ? 'Chưa có team' : ((await this.teams?.list())?.find((t) => t.id === q.teamId)?.name ?? `#${q.teamId}`);
+            parts.push(`Team: ${name}`);
+        }
+        if (q.healthStatusId != null) parts.push(`Tình trạng: ${(await this.nameOf('fanpage_health_statuses', q.healthStatusId)) ?? `#${q.healthStatusId}`}`);
+        if (q.utmId != null) parts.push(`UTM: ${(await this.nameOf('utms', q.utmId)) ?? `#${q.utmId}`}`);
+        return parts.join(' · ');
+    }
+
+    /** Tên hiển thị của 1 danh mục (chỉ để ghi mô tả bộ lọc); lỗi/không thấy -> null. */
+    private async nameOf(tableName: 'fanpage_health_statuses' | 'utms', id: number): Promise<string | null> {
+        try {
+            const rows: Array<{ name: string }> = await this.postRepo.manager.query(`SELECT name FROM ${tableName} WHERE id = ? LIMIT 1`, [id]);
+            return rows[0]?.name ?? null;
+        } catch {
+            return null;
+        }
+    }
+
+    private async buildTableModel(user: FanpageExportViewer, q: FanpageExportQueryDto): Promise<FanpageExportModel> {
         const exportScopes = await this.access.scopesForKey(user, 'fanpages.export');
         const exportScope = exportScopes.view;
         if (exportScope !== 'own' && exportScope !== 'department' && exportScope !== 'all') {
@@ -65,8 +144,14 @@ export class FanpageExportService {
         }
         if (q.from && q.to && q.from > q.to) throw new BadRequestException('"Từ ngày" phải trước hoặc bằng "Đến ngày"');
 
-        const { cadence, from, to, ...sqlFilters } = q;
-        const allPages = await this.scoped.load(user, exportScopes, sqlFilters);
+        const { cadence, from, to, teamId, mode: _mode, ...sqlFilters } = q;
+        void _mode;
+        let allPages = await this.scoped.load(user, exportScopes, sqlFilters);
+        // Team = team của người phụ trách CHÍNH (lọc sau, giống danh sách Page); teamId = 0 -> Page chưa có team.
+        if (teamId != null) {
+            const teamOf = this.teams ? await this.teams.teamByUser() : new Map<number, { id: number }>();
+            allPages = allPages.filter((p) => (p.ownerId != null ? (teamOf.get(p.ownerId)?.id ?? 0) : 0) === teamId);
+        }
 
         const [insights, latest] = await Promise.all([this.insights.forPages(allPages), this.metrics.latestFollowers(allPages.map((p) => p.id))]);
         const pagesAll = allPages.map((p) => ({ page: p, ins: insights.get(p.id) }));
@@ -164,8 +249,20 @@ export class FanpageExportService {
             null,
             {
                 period: model.period,
-                filters: { platformId: q.platformId ?? null, ownerId: q.ownerId ?? null, healthStatusId: q.healthStatusId ?? null, cadence: q.cadence ?? null, archived: q.archived ?? 'false' },
-                sheets: model.sheets.map((s) => ({ name: s.name, rows: s.table.totalRows })),
+                mode: q.mode ?? 'table',
+                filters: {
+                    platformId: q.platformId ?? null,
+                    ownerId: q.ownerId ?? null,
+                    healthStatusId: q.healthStatusId ?? null,
+                    teamId: q.teamId ?? null,
+                    utmId: q.utmId ?? null,
+                    cadence: q.cadence ?? null,
+                    archived: q.archived ?? 'false',
+                },
+                sheets: [
+                    ...(model.stats ? [{ name: model.stats.sheet.name, rows: model.stats.sheet.tables.reduce((n, t) => n + t.totalRows, 0) }] : []),
+                    ...model.sheets.map((s) => ({ name: s.name, rows: s.table.totalRows })),
+                ],
             },
             ip,
             userAgent,
@@ -173,7 +270,7 @@ export class FanpageExportService {
 
         const nameSlug = user.name ? toPascalSlug(user.name) : '';
         const span = model.period.from && model.period.to ? `${model.period.from}_${model.period.to}` : todayVnStr();
-        return { buffer, filename: `Fanpage_${span}${nameSlug ? `_ExportBy-${nameSlug}` : ''}.xlsx` };
+        return { buffer, filename: `${fanpageExportPrefix(q.mode)}_${span}${nameSlug ? `_ExportBy-${nameSlug}` : ''}.xlsx` };
     }
 
     /** Bài của các Page được phép xem; ngày lọc theo `posted_date` (bài chưa có ngày chỉ có khi KHÔNG lọc kỳ). Dừng ở trần dòng. */

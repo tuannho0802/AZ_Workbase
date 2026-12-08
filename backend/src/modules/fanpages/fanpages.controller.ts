@@ -212,6 +212,13 @@ export class FanpageStatsController {
     return this.service.growth(user, query);
   }
 
+  @Get('summary')
+  @RequirePermission('fanpage_stats.view')
+  @ApiOperation({ summary: 'Tổng hợp kỳ: số bài (so kỳ trước), tuần đạt mục tiêu, lượt xem / tương tác, phân bổ theo thứ / nền tảng / người phụ trách, chi tiết từng Page' })
+  summary(@Query() query: StatsRangeQueryDto, @GetUser() user: FanpageCaller) {
+    return this.service.summary(user, query);
+  }
+
   @Get('posts')
   @RequirePermission('fanpage_stats.view')
   @ApiOperation({ summary: 'Số bài theo tuần Thứ Hai-CN + tổng mục tiêu bài/tuần của Page đang theo dõi' })

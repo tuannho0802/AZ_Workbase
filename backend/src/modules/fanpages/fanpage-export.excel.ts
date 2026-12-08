@@ -1,7 +1,8 @@
 import type * as ExcelJS from 'exceljs';
 import { loadExcelJS } from '../../common/utils/exceljs-loader';
-import type { ExportCell, ExportColumn } from '../leave-requests/leave-export.model';
-import { ymdToDmy } from '../leave-requests/leave-export.excel';
+import type { ExportCell, ExportColumn, ExportSheet } from '../leave-requests/leave-export.model';
+import { CHART_FIRST_ROW, CHART_FROM_COL, CHART_GAP_ROWS, CHART_ROWS, TablePlacement, toChartSpec, writeTable, ymdToDmy } from '../leave-requests/leave-export.excel';
+import { ChartSpec, injectCharts } from '../../common/utils/xlsx-chart-injector';
 import type { FanpageExportModel, FanpageExportSheet } from './fanpage-export.model';
 
 /**
@@ -113,12 +114,48 @@ function writeSheet(wb: ExcelJS.Workbook, model: FanpageExportModel, sheet: Fanp
     }
 }
 
+/**
+ * Sheet "Thống kê": các bảng xếp dọc ở cột A-E, biểu đồ gốc Excel bên phải (từ cột F, xếp chồng); bảng rộng hơn 5 cột nằm dưới
+ * vùng biểu đồ để không đè nhau (cùng cách form E của xuất nghỉ phép). Trả về ChartSpec để chèn sau khi exceljs ghi xong.
+ */
+function writeStatsSheet(wb: ExcelJS.Workbook, sheet: ExportSheet, stats: NonNullable<FanpageExportModel['stats']>, meta: FanpageExcelMeta): ChartSpec[] {
+    const ws = wb.addWorksheet(sheet.name);
+    ws.getRow(1).getCell(1).value = 'Fanpage - Thống kê';
+    ws.getRow(1).getCell(1).font = { bold: true, size: 14 };
+    ws.getRow(2).getCell(1).value =
+        `Kỳ: ${ymdToDmy(stats.from)} - ${ymdToDmy(stats.to)}` +
+        (meta.exportedByName ? `   |   Người xuất: ${meta.exportedByName}` : '') +
+        (meta.generatedAtText ? `   |   Xuất lúc: ${meta.generatedAtText}` : '');
+    ws.getRow(2).getCell(1).font = { color: { argb: 'FF595959' } };
+
+    const widths: number[] = [];
+    for (const t of sheet.tables) t.columns.forEach((c, i) => (widths[i] = Math.max(widths[i] ?? 10, c.width ?? 12)));
+    widths.forEach((w, i) => (ws.getColumn(i + 1).width = w));
+    // Cột vùng biểu đồ (F..) chưa có bảng nào đặt độ rộng -> để mặc định đều nhau cho biểu đồ cân.
+    for (let c = CHART_FROM_COL + 1; c <= CHART_FROM_COL + 10; c++) if (widths[c - 1] == null) ws.getColumn(c).width = 12;
+
+    const chartBottomRow = sheet.charts.length ? CHART_FIRST_ROW + sheet.charts.length * (CHART_ROWS + CHART_GAP_ROWS) + 1 : 0;
+    if (sheet.charts.length) ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+    const placements = new Map<string, TablePlacement>();
+    let r = CHART_FIRST_ROW + 1;
+    for (const t of sheet.tables) {
+        if (t.columns.length > CHART_FROM_COL) r = Math.max(r, chartBottomRow);
+        // 1 sheet chỉ có 1 autoFilter -> gắn cho bảng chi tiết từng Page (bảng hay lọc nhất).
+        r = writeTable(ws, t, r, true, placements, t.id === 'perPage') + 1;
+    }
+    return sheet.charts.map((c, idx) => toChartSpec(c, sheet, ws.name, placements, idx));
+}
+
 export async function buildFanpageExportBuffer(model: FanpageExportModel, meta: FanpageExcelMeta = {}): Promise<Buffer> {
     const ExcelJSLib = loadExcelJS();
     const wb = new ExcelJSLib.Workbook();
     wb.creator = 'AZ Workbase';
     wb.created = new Date();
+    const charts: ChartSpec[] = [];
+    // "Thống kê" đứng đầu (tổng quan trước, dữ liệu chi tiết sau).
+    if (model.stats) charts.push(...writeStatsSheet(wb, model.stats.sheet, model.stats, meta));
     for (const sheet of model.sheets) writeSheet(wb, model, sheet, meta);
     const ab = await wb.xlsx.writeBuffer();
-    return Buffer.from(ab);
+    return injectCharts(Buffer.from(ab), charts);
 }

@@ -43,7 +43,7 @@ function toExcelValue(cell: ExportCell, col: ExportColumn): ExcelJS.CellValue {
 }
 
 /** Vị trí thật của 1 bảng trên sheet (1-based) - để quy chart ra vùng ô. */
-interface TablePlacement {
+export interface TablePlacement {
   headerRow: number;
   firstDataRow: number;
   rowCount: number;
@@ -61,9 +61,9 @@ export const CHART_FROM_COL = 5;
 export const CHART_COLS = 9;
 export const CHART_ROWS = 16;
 export const CHART_GAP_ROWS = 1;
-const CHART_FIRST_ROW = 3; // 0-based => dòng 4 của sheet
+export const CHART_FIRST_ROW = 3; // 0-based => dòng 4 của sheet
 
-function writeTable(
+export function writeTable(
   ws: ExcelJS.Worksheet,
   table: ExportTable,
   startRow: number,

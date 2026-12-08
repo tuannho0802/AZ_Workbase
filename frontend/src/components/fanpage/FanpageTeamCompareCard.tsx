@@ -6,7 +6,7 @@ import { TrophyOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
-import type { StatsRange, TeamCompareRow } from '@/lib/api/fanpages.api';
+import type { StatsQuery, TeamCompareRow } from '@/lib/api/fanpages.api';
 import { useFanpageStatsTeams } from '@/lib/hooks/useFanpages';
 import { fmtNum } from '@/lib/utils/fanpageMetrics';
 import { TeamTag } from './TeamTag';
@@ -35,7 +35,7 @@ type ChartKey = 'followers' | 'activity';
  * này vs kỳ trước, lượt xem / tương tác bài; biểu đồ follower theo tuần/tháng của từng team hoặc cột bài & tương tác.
  * Page thuộc team của người phụ trách CHÍNH; "Chưa có team" = Page của người chưa được phân team.
  */
-export function FanpageTeamCompareCard({ params, enabled }: { params: StatsRange; enabled: boolean }) {
+export function FanpageTeamCompareCard({ params, enabled }: { params: StatsQuery; enabled: boolean }) {
     const q = useFanpageStatsTeams(params, enabled);
     const [chart, setChart] = useState<ChartKey>('followers');
     const d = q.data;

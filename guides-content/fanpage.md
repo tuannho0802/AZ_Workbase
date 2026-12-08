@@ -109,11 +109,17 @@ Không còn tab nhập số liệu. **Follower**, **lượt xem**, và bài đă
 
 ### Thống kê
 
-Chọn kỳ **30 ngày**, **90 ngày** hoặc **12 tháng** ở đầu tab. Mỗi khối tải riêng nên một khối lỗi không làm hỏng khối khác:
+**Chọn kỳ**: bấm nhanh **7 / 30 / 90 ngày / 12 tháng**, hoặc chọn **khoảng ngày** bất kỳ (có sẵn *Tháng này*, *Tháng trước*; tối đa 366 ngày, không chọn ngày tương lai). Kỳ được lưu trên link nên gửi link cho đồng nghiệp sẽ mở đúng kỳ.
 
-- **Hàng tổng quan kỳ** (trên cùng): tổng bài, bài trung bình mỗi tuần, số tuần đạt mục tiêu, số Page có bài / đang theo dõi, follower tăng trong kỳ, số Page chưa có follower.
+**Bộ lọc**: dùng **chung** thanh lọc với tab Danh sách (tìm tên, nền tảng, người phụ trách, tình trạng, team, UTM) — áp cho mọi khối, trừ *Khách & Tiền nạp* và *Xếp hạng* (chỉ theo kỳ).
+
+Mỗi khối tải riêng nên một khối lỗi không làm hỏng khối khác:
+
+- **Ô tổng quan** (trên cùng): tổng bài (**▲/▼ % so với kỳ trước** cùng độ dài), bài trung bình mỗi tuần, tuần đạt mục tiêu, Page có bài / đang theo dõi (bấm vào để xem các Page **không có bài**), lượt xem (trung bình mỗi bài), tương tác (cảm xúc + bình luận + chia sẻ), follower tăng. Di chuột vào ô có biểu tượng ⓘ để xem chi tiết.
+- **Số bài theo tuần**: so với đường mục tiêu.
+- **Phân bổ số bài**: chuyển giữa **Theo thứ** (ngày nào trong tuần đăng nhiều), **Nền tảng**, **Người phụ trách**.
+- **Chi tiết từng Page**: số bài (chênh lệch so kỳ trước), ngày có bài, bài/tuần so với mục tiêu, tuần đạt, lượt xem, tương tác, bài gần nhất. Lọc nhanh: *Tất cả / Đạt mục tiêu / Chưa đạt / Không có bài*; bấm tiêu đề cột để sắp xếp.
 - **Tăng trưởng follower**: tổng và so sánh giữa các Page. Page không có số liệu đúng ngày dùng **giá trị gần nhất trước đó**; Page chưa từng nhập số liệu được ghi chú riêng và không làm sai tổng.
-- **Số bài theo tuần & từng Page**: biểu đồ số bài mỗi tuần so với mục tiêu, kèm bảng từng Page (số bài, số ngày có bài, bài/tuần so với mục tiêu, bài gần nhất). Bấm tên Page để mở chi tiết.
 - **Top bài**: các bài có nhiều **lượt xem** nhất (chỉ tính bài đã nhập lượt xem).
 - **Page → Khách & Tiền nạp**: xem mục bên dưới.
 - **Xếp hạng đóng góp**: chỉ hiện khi bạn có quyền xem xếp hạng.
@@ -191,7 +197,19 @@ Mở một Page → tab **Data khách hàng** (chỉ hiện khi bạn có quyề
 
 ## Xuất Excel
 
-Nút **Xuất Excel** (đầu trang) xuất file theo **bộ lọc đang áp dụng ở danh sách**:
+Nút **Xuất Excel** (đầu trang) mở hộp chọn:
+
+| Kiểu xuất | File gồm |
+|---|---|
+| **Danh sách** | Các sheet bảng như trước (Page, Bài đăng, Số liệu, Khách & Tiền nạp) |
+| **Thống kê** | Sheet **Thống kê**: tổng quan kỳ, số bài theo tuần, follower, theo thứ / nền tảng / người phụ trách, chi tiết từng Page, top bài — **kèm biểu đồ Excel** (sửa số trong bảng thì biểu đồ đổi theo) |
+| **Cả 2 (1 file)** | Sheet Thống kê đứng đầu, sau đó các sheet danh sách |
+
+- **Khoảng ngày**: mặc định là kỳ đang xem ở tab Thống kê, chọn lại được. Thống kê bắt buộc có kỳ (tối đa 366 ngày); Danh sách để trống = toàn bộ dữ liệu.
+- **Bộ lọc**: đúng bộ lọc đang áp dụng trên trang (hiện sẵn trong hộp để kiểm tra trước khi xuất).
+- Kiểu **Thống kê / Cả 2** cần quyền xem tab Thống kê.
+
+Sheet trong kiểu **Danh sách**:
 
 - Sheet **Page** và **Bài đăng** — luôn có.
 - Sheet **Số liệu** — khi bạn có quyền xem số liệu.

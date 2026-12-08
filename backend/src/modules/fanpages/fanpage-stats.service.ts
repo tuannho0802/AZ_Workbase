@@ -8,7 +8,8 @@ import { GrowthQueryDto, StatsRangeQueryDto, TopPostsQueryDto } from './dto/fanp
 import { FanpageAccessService, FanpageCaller } from './fanpage-access.service';
 import { FANPAGE_BATCH_SIZE } from './fanpage-insights.service';
 import { FanpageMetricsService } from './fanpage-metrics.service';
-import { FanpageScopedQuery, requireViewScope } from './fanpage-scoped-query';
+import { FanpageScopedQuery, FanpageSqlFilters, requireViewScope } from './fanpage-scoped-query';
+import { StatsSummary, SummaryDayInput, buildStatsSummary } from './helpers/fanpage-stats-summary.helper';
 import { isTrackedPage } from './helpers/fanpage-cadence.helper';
 import {
     FANPAGE_STATS_MAX_COMPARE,
@@ -34,6 +35,17 @@ const chunk = <T>(arr: T[], size: number): T[][] => {
     for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
     return out;
 };
+
+/** Bộ lọc Page dùng chung cho các khối thống kê (cùng nghĩa với danh sách Page). */
+export type StatsPageFilters = Pick<StatsRangeQueryDto, 'platformId' | 'ownerId' | 'healthStatusId' | 'teamId' | 'utmId' | 'search'>;
+
+export interface StatsSummaryResponse extends StatsSummary {
+    from: string;
+    to: string;
+    /** Kỳ trước cùng độ dài (so sánh số bài). */
+    prevFrom: string;
+    prevTo: string;
+}
 
 export interface GrowthResponse {
     from: string;
@@ -125,17 +137,30 @@ export class FanpageStatsService {
         return { from: r.from, to: r.to };
     }
 
-    private async scopedPages(user: FanpageCaller): Promise<Fanpage[]> {
+    /**
+     * Page trong phạm vi `fanpage_stats.view`, chưa lưu trữ, đã áp bộ lọc (nền tảng / người phụ trách / tình trạng / UTM / tìm kiếm ở SQL;
+     * Team = team của người phụ trách CHÍNH, lọc sau - giống danh sách Page; teamId = 0 -> Page chưa có team).
+     */
+    async scopedPages(user: FanpageCaller, f: StatsPageFilters = {}): Promise<Fanpage[]> {
         const scopes = await this.access.scopesForKey(user, 'fanpage_stats.view');
         requireViewScope(scopes);
-        return this.scoped.load(user, scopes, { archived: 'false' });
+        const sql: FanpageSqlFilters = { archived: 'false' };
+        if (f.platformId != null) sql.platformId = f.platformId;
+        if (f.ownerId != null) sql.ownerId = f.ownerId;
+        if (f.healthStatusId != null) sql.healthStatusId = f.healthStatusId;
+        if (f.utmId != null) sql.utmId = f.utmId;
+        if (f.search?.trim()) sql.search = f.search.trim();
+        const pages = await this.scoped.load(user, scopes, sql);
+        if (f.teamId == null) return pages;
+        const teamOf = this.teamsService ? await this.teamsService.teamByUser() : new Map<number, { id: number }>();
+        return pages.filter((p) => (p.ownerId != null ? (teamOf.get(p.ownerId)?.id ?? 0) : 0) === f.teamId);
     }
 
     /** `GET /fanpages/stats/growth` - chuỗi follower tổng (+ vài Page để so sánh) theo tuần/tháng, carry-forward (PLAN 3.6). */
     async growth(user: FanpageCaller, q: GrowthQueryDto): Promise<GrowthResponse> {
         const { from, to } = this.range(q);
         const groupBy = q.groupBy ?? pickGrowthGroupBy(from, to);
-        const pages = await this.scopedPages(user);
+        const pages = await this.scopedPages(user, q);
         const ids = pages.map((p) => p.id);
         const nameOf = new Map(pages.map((p) => [p.id, p.name]));
 
@@ -182,7 +207,7 @@ export class FanpageStatsService {
         const span = daysBetween(from, to) + 1;
         const prevTo = addDays(from, -1);
         const prevFrom = addDays(from, -span);
-        const pages = await this.scopedPages(user);
+        const pages = await this.scopedPages(user, q);
         const ids = pages.map((p) => p.id);
 
         const [series, cur, prev, teams] = await Promise.all([
@@ -241,10 +266,79 @@ export class FanpageStatsService {
         return out;
     }
 
+    /**
+     * `GET /fanpages/stats/summary` - tổng hợp kỳ: số bài (so kỳ trước), ngày có bài, tuần đạt mục tiêu, lượt xem / tương tác,
+     * phân bổ theo thứ trong tuần / nền tảng / người phụ trách và bảng chi tiết từng Page. Cùng phạm vi + bộ lọc với các khối khác.
+     */
+    async summary(user: FanpageCaller, q: StatsRangeQueryDto): Promise<StatsSummaryResponse> {
+        const { from, to } = this.range(q);
+        const span = daysBetween(from, to) + 1;
+        const prevTo = addDays(from, -1);
+        const prevFrom = addDays(from, -span);
+        const pages = await this.scopedPages(user, q);
+        const ids = pages.map((p) => p.id);
+        const [days, prev] = await Promise.all([this.dailyAgg(ids, from, to), this.postAgg(ids, prevFrom, prevTo)]);
+        const prevPosts = new Map([...prev].map(([id, v]) => [id, v.posts]));
+        const summary = buildStatsSummary({
+            from,
+            to,
+            days,
+            prevPosts,
+            pages: pages.map((p) => {
+                const primary = p.owner ?? (p.owners ?? [])[0] ?? null;
+                return {
+                    id: p.id,
+                    name: p.name,
+                    url: p.url,
+                    platform: p.platform ? { id: p.platform.id, name: p.platform.name, color: p.platform.color ?? null } : null,
+                    owner: primary ? { id: primary.id, name: primary.name } : null,
+                    targetPerWeek: p.targetPostsPerWeek ?? null,
+                    tracked: isTrackedPage({ archivedAt: p.archivedAt, healthIsBlocking: p.healthStatus?.isBlocking ?? null }),
+                };
+            }),
+        });
+        return { from, to, prevFrom, prevTo, ...summary };
+    }
+
+    /** Số bài / lượt xem / tương tác theo (Page, ngày đăng) trong [from, to]. */
+    private async dailyAgg(ids: number[], from: string, to: string): Promise<SummaryDayInput[]> {
+        const out: SummaryDayInput[] = [];
+        for (const batch of chunk(ids, FANPAGE_BATCH_SIZE)) {
+            const rows = await this.postRepo
+                .createQueryBuilder('p')
+                .select('p.fanpage_id', 'id')
+                .addSelect("DATE_FORMAT(p.posted_date, '%Y-%m-%d')", 'd')
+                .addSelect('COUNT(*)', 'posts')
+                .addSelect('COALESCE(SUM(p.views), 0)', 'views')
+                .addSelect('COUNT(p.views)', 'withViews')
+                .addSelect('COALESCE(SUM(p.likes), 0)', 'likes')
+                .addSelect('COALESCE(SUM(p.comments), 0)', 'comments')
+                .addSelect('COALESCE(SUM(p.shares), 0)', 'shares')
+                .where('p.fanpage_id IN (:...ids)', { ids: batch })
+                .andWhere('p.posted_date BETWEEN :from AND :to', { from, to })
+                .groupBy('p.fanpage_id')
+                .addGroupBy('p.posted_date')
+                .getRawMany<Record<'id' | 'd' | 'posts' | 'views' | 'withViews' | 'likes' | 'comments' | 'shares', string | number>>();
+            for (const r of rows) {
+                out.push({
+                    pageId: Number(r.id),
+                    date: String(r.d),
+                    posts: Number(r.posts),
+                    views: Number(r.views),
+                    postsWithViews: Number(r.withViews),
+                    likes: Number(r.likes),
+                    comments: Number(r.comments),
+                    shares: Number(r.shares),
+                });
+            }
+        }
+        return out;
+    }
+
     /** `GET /fanpages/stats/posts` - số bài theo tuần Thứ Hai-CN (bài không có ngày đăng KHÔNG tính - PLAN 3.3). */
     async posts(user: FanpageCaller, q: StatsRangeQueryDto): Promise<PostsStatsResponse> {
         const { from, to } = this.range(q);
-        const pages = await this.scopedPages(user);
+        const pages = await this.scopedPages(user, q);
         const counts = new Map<string, number>();
         const byPage = new Map<number, { posts: number; activeDays: number; last: string | null }>();
         for (const batch of chunk(pages.map((p) => p.id), FANPAGE_BATCH_SIZE)) {
@@ -294,7 +388,7 @@ export class FanpageStatsService {
     async topPosts(user: FanpageCaller, q: TopPostsQueryDto): Promise<TopPostsResponse> {
         const { from, to } = this.range(q);
         const limit = q.limit ?? 10;
-        const pages = await this.scopedPages(user);
+        const pages = await this.scopedPages(user, q);
         const nameOf = new Map(pages.map((p) => [p.id, p.name]));
 
         const merged: RawTopPost[] = [];

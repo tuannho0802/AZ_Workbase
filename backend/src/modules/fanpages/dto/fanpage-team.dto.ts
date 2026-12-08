@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { StatsRangeQueryDto } from './fanpage-metrics.dto';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -83,17 +84,8 @@ export class UpdateFanpageTeamDto {
   memberIds?: number[];
 }
 
-export class TeamStatsQueryDto {
-  @ApiPropertyOptional({ example: '2026-11-03' })
-  @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Ngày phải có dạng YYYY-MM-DD' })
-  from?: string;
-
-  @ApiPropertyOptional({ example: '2026-12-02' })
-  @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Ngày phải có dạng YYYY-MM-DD' })
-  to?: string;
-
+/** Kỳ + bộ lọc Page (kế thừa `StatsRangeQueryDto`) + gom tuần/tháng. */
+export class TeamStatsQueryDto extends StatsRangeQueryDto {
   @ApiPropertyOptional({ enum: ['week', 'month'] })
   @IsOptional()
   @IsIn(['week', 'month'])

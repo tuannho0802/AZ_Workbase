@@ -22,7 +22,7 @@ import {
     useFanpageKpiFill,
     useFanpages,
 } from '@/lib/hooks/useFanpages';
-import type { Fanpage, FanpageFilters } from '@/lib/api/fanpages.api';
+import type { Fanpage, FanpageFilters, StatsPageFilters } from '@/lib/api/fanpages.api';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
 import { PlatformTag } from '@/components/fanpage/PlatformTag';
 import { OwnerTag } from '@/components/fanpage/OwnerTag';
@@ -39,7 +39,8 @@ import { FanpagePlatformsModal } from '@/components/fanpage/FanpagePlatformsModa
 import { TeamTag } from '@/components/fanpage/TeamTag';
 import { FanpageTeamsModal } from '@/components/fanpage/FanpageTeamsModal';
 import { FanpageHealthModal } from '@/components/fanpage/FanpageHealthModal';
-import { fanpageExportApi } from '@/lib/api/fanpage-export.api';
+import { FanpageExportModal } from '@/components/fanpage/FanpageExportModal';
+import { isStatsPreset, presetRange, type StatsPreset } from '@/lib/utils/fanpageStatsRange';
 import { sortOwnersPrimaryFirst } from '@/lib/utils/fanpageColors';
 import { formatSinceLastPost, formatWeekProgress } from '@/lib/utils/fanpageCadence';
 import { toastApiError } from '@/lib/utils/error-message.util';
@@ -133,19 +134,30 @@ function FanpagePageContent() {
 
     const listEnabled = canView && (tab === 'list' || tab === 'archived');
 
-    // A4 - Xuất Excel theo ĐÚNG bộ lọc đang áp dụng (gate `fanpages.export` ở BE; scope Page do BE tự áp).
-    const handleExport = async () => {
-        setExporting(true);
-        try {
-            const filename = await fanpageExportApi.exportExcel(filters);
-            message.success(`Đã xuất ${filename}`);
-        } catch (err) {
-            toastApiError(message, err, 'Không thể xuất Excel');
-        } finally {
-            setExporting(false);
-        }
-    };
-    const { utms: utmOptions } = useUsableUtms(undefined, listEnabled, false);
+    // Kỳ của tab Thống kê trên URL (`sr` = mốc nhanh, mặc định 30 ngày; `sr=custom` + `from`/`to`) - cũng là kỳ mặc định khi xuất Excel.
+    const srParam = searchParams.get('sr');
+    const fromParam = searchParams.get('from');
+    const toParam = searchParams.get('to');
+    const statsPreset: StatsPreset = srParam === 'custom' && fromParam && toParam ? 'custom' : isStatsPreset(srParam) ? srParam : '30';
+    const statsRange = useMemo(
+        () => (statsPreset === 'custom' ? { from: fromParam as string, to: toParam as string } : presetRange(statsPreset)),
+        [statsPreset, fromParam, toParam],
+    );
+    const onStatsRangeChange = (preset: StatsPreset, r?: { from: string; to: string }) =>
+        setParams(preset === 'custom' && r ? { sr: 'custom', from: r.from, to: r.to } : { sr: preset === '30' ? undefined : preset, from: undefined, to: undefined });
+    // Bộ lọc Page của tab Thống kê = CÙNG bộ lọc (URL) với Danh sách (không gồm nhịp đăng / lưu trữ).
+    const statsFilters: StatsPageFilters = useMemo(
+        () => ({
+            ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
+            ...(platformId != null ? { platformId } : {}),
+            ...(ownerId != null ? { ownerId } : {}),
+            ...(healthStatusId != null ? { healthStatusId } : {}),
+            ...(utmId != null ? { utmId } : {}),
+            ...(teamId != null ? { teamId } : {}),
+        }),
+        [debouncedSearch, platformId, ownerId, healthStatusId, utmId, teamId],
+    );
+    const { utms: utmOptions } = useUsableUtms(undefined, listEnabled || tab === 'stats', false);
     const { fanpages, capabilities, isLoading, isFetching } = useFanpages(filters, listEnabled);
     const { overview, isLoading: overviewLoading } = useFanpageOverview(canView && tab !== 'archived');
     const { platforms } = useFanpagePlatforms(false, canView);
@@ -162,7 +174,7 @@ function FanpagePageContent() {
     const [platformsOpen, setPlatformsOpen] = useState(false);
     const [healthOpen, setHealthOpen] = useState(false);
     const [teamsOpen, setTeamsOpen] = useState(false);
-    const [exporting, setExporting] = useState(false);
+    const [exportOpen, setExportOpen] = useState(false);
 
     // Link từ thông báo nhắc việc: /fanpage?id=<id> -> mở Drawer. Đặt state ngay lúc render (derived, không qua effect),
     // rồi effect chỉ bỏ `id` khỏi URL để đóng Drawer + Back không mở lại.
@@ -380,6 +392,18 @@ function FanpagePageContent() {
         />
     );
 
+    // Nhãn bộ lọc đang áp dụng (hiện trong hộp xuất Excel để người dùng biết file sẽ lọc gì).
+    const exportFilterLabels = [
+        ...(debouncedSearch.trim() ? [`Tìm: "${debouncedSearch.trim()}"`] : []),
+        ...(platformId != null ? [`Nền tảng: ${platforms.find((p) => p.id === platformId)?.name ?? platformId}`] : []),
+        ...(ownerId != null ? [`Người phụ trách: ${owners.find((u) => u.id === ownerId)?.name ?? ownerId}`] : []),
+        ...(healthStatusId != null ? [`Tình trạng: ${healthStatuses.find((h) => h.id === healthStatusId)?.name ?? healthStatusId}`] : []),
+        ...(teamId != null ? [`Team: ${teamId === 0 ? 'Chưa có team' : (teams.find((t) => t.id === teamId)?.name ?? teamId)}`] : []),
+        ...(utmId != null ? [`UTM: ${utmOptions.find((u) => u.id === utmId)?.name ?? utmId}`] : []),
+        ...(tab !== 'stats' && kpi !== 'all' ? [kpi === 'silent' ? 'Im lặng' : kpi === 'at_risk' ? 'Nguy cơ trễ tuần' : 'Chưa có người phụ trách'] : []),
+        ...(tab === 'archived' ? ['Đã lưu trữ'] : []),
+    ];
+
     const filterBar = (
         <ListFilterBar
             searchValue={search}
@@ -458,7 +482,7 @@ function FanpagePageContent() {
                         </Button>
                     )}
                     {can('fanpages.export') && (
-                        <Button icon={<DownloadOutlined />} loading={exporting} onClick={handleExport}>
+                        <Button icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>
                             Xuất Excel
                         </Button>
                     )}
@@ -496,7 +520,17 @@ function FanpagePageContent() {
                             {
                                 key: 'stats',
                                 label: 'Thống kê',
-                                children: <FanpageStatsTab enabled={canView && tab === 'stats'} onOpenDetail={setDetailId} />,
+                                children: (
+                                    <FanpageStatsTab
+                                        enabled={canView && tab === 'stats'}
+                                        onOpenDetail={setDetailId}
+                                        range={statsRange}
+                                        preset={statsPreset}
+                                        onRangeChange={onStatsRangeChange}
+                                        filters={statsFilters}
+                                        filterBar={filterBar}
+                                    />
+                                ),
                             },
                         ]
                         : []),
@@ -526,6 +560,18 @@ function FanpagePageContent() {
             <FanpageDetailDrawer fanpageId={detailId} onClose={() => setDetailId(null)} onEdit={(page) => setFormState({ open: true, page })} />
             <FanpagePlatformsModal open={platformsOpen} onClose={() => setPlatformsOpen(false)} />
             <FanpageHealthModal open={healthOpen} onClose={() => setHealthOpen(false)} />
+            {exportOpen && (
+                <FanpageExportModal
+                    open={exportOpen}
+                    onClose={() => setExportOpen(false)}
+                    canStats={canStats}
+                    defaultMode={tab === 'stats' ? 'stats' : 'table'}
+                    defaultRange={statsRange}
+                    // Tab Thống kê: bỏ lọc nhịp đăng / lưu trữ (không áp cho thống kê); tab khác giữ ĐÚNG bộ lọc danh sách.
+                    filters={tab === 'stats' ? statsFilters : filters}
+                    filterLabels={exportFilterLabels}
+                />
+            )}
             <FanpageTeamsModal open={teamsOpen} onClose={() => setTeamsOpen(false)} />
         </div>
     );

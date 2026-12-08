@@ -50,3 +50,42 @@ describe('FanpageStatsService.growth', () => {
         expect(scoped.load).not.toHaveBeenCalled();
     });
 });
+describe('FanpageStatsService - bộ lọc Page + tổng hợp kỳ', () => {
+    /** QueryBuilder giả: trả lần lượt các kết quả getRawMany đã xếp. */
+    const qbReturning = (...results: unknown[][]) => {
+        const queue = [...results];
+        const qb: Record<string, jest.Mock> = {};
+        for (const m of ['select', 'addSelect', 'where', 'andWhere', 'groupBy', 'addGroupBy']) qb[m] = jest.fn(() => qb);
+        qb.getRawMany = jest.fn(() => Promise.resolve(queue.shift() ?? []));
+        return qb;
+    };
+
+    it('bộ lọc SQL truyền xuống scoped.load; Team lọc theo người phụ trách chính (0 = chưa có team)', async () => {
+        const pages = [page(1, { ownerId: 10 }), page(2, { ownerId: 11 }), page(3, { ownerId: null })];
+        const access = { scopesForKey: jest.fn().mockResolvedValue({ view: 'all', flagScopes: {}, managed: [] }) };
+        const scoped = { load: jest.fn().mockResolvedValue(pages) };
+        const teams = { teamByUser: jest.fn().mockResolvedValue(new Map([[10, { id: 5 }]])) };
+        const svc = new FanpageStatsService({} as never, access as never, scoped as never, {} as never, teams as never);
+        const inTeam = await svc.scopedPages(user, { platformId: 2, search: ' abc ', teamId: 5 });
+        expect(scoped.load).toHaveBeenCalledWith(user, expect.anything(), { archived: 'false', platformId: 2, search: 'abc' });
+        expect(inTeam.map((p) => p.id)).toEqual([1]);
+        const noTeam = await svc.scopedPages(user, { teamId: 0 });
+        expect(noTeam.map((p) => p.id)).toEqual([2, 3]);
+    });
+
+    it('summary: kỳ trước cùng độ dài, số bài + lượt xem theo Page/ngày', async () => {
+        const pages = [page(1, { targetPostsPerWeek: 1, platform: { id: 1, name: 'Facebook', color: '#1677ff' } }), page(2)];
+        const { svc, postRepo } = build(pages, new Map());
+        const daily = qbReturning([
+            { id: 1, d: '2026-11-10', posts: '2', views: '300', withViews: '2', likes: '1', comments: '0', shares: '0' },
+            { id: 2, d: '2026-11-11', posts: 1, views: 0, withViews: 0, likes: 0, comments: 0, shares: 0 },
+        ]);
+        const prev = qbReturning([{ id: 1, posts: '4', views: 0, likes: 0, comments: 0, shares: 0 }]);
+        postRepo.createQueryBuilder.mockReturnValueOnce(daily).mockReturnValueOnce(prev);
+        const r = await svc.summary(user, { from: '2026-11-06', to: '2026-11-12' });
+        expect(r).toMatchObject({ from: '2026-11-06', to: '2026-11-12', prevFrom: '2026-10-30', prevTo: '2026-11-05' });
+        expect(r.totals).toMatchObject({ posts: 3, postsPrev: 4, views: 300, avgViewsPerPost: 150 });
+        expect(r.perPage[0]).toMatchObject({ id: 1, posts: 2, platform: 'Facebook', weeksHit: 1 });
+        expect(prev.andWhere).toHaveBeenCalledWith('p.posted_date BETWEEN :from AND :to', { from: '2026-10-30', to: '2026-11-05' });
+    });
+});

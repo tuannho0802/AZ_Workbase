@@ -1,4 +1,4 @@
-import { ArrayMaxSize, IsArray, IsInt, IsOptional, Matches, Max, Min, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsInt, IsOptional, IsString, Length, Matches, Max, Min, ValidateIf } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { FANPAGE_HEATMAP_MAX_WEEKS, FANPAGE_STATS_MAX_COMPARE, METRIC_MAX_VALUE } from '../helpers/fanpage-metrics.helper';
@@ -54,6 +54,45 @@ export class StatsRangeQueryDto {
     @IsOptional()
     @Matches(DATE_RE, { message: DATE_MSG })
     to?: string;
+
+    // ── Bộ lọc Page (cùng nghĩa với danh sách Page). Áp cho tăng trưởng / số bài / top bài / team / tổng hợp. ──
+
+    @ApiPropertyOptional({ description: 'Lọc theo nền tảng' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    platformId?: number;
+
+    @ApiPropertyOptional({ description: 'Lọc theo người phụ trách' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    ownerId?: number;
+
+    @ApiPropertyOptional({ description: 'Lọc theo Tình trạng Page' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    healthStatusId?: number;
+
+    @ApiPropertyOptional({ description: 'Lọc theo Team của người phụ trách chính (0 = Page chưa có team)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    teamId?: number;
+
+    @ApiPropertyOptional({ description: 'Chỉ Page đang gắn UTM này' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    utmId?: number;
+
+    @ApiPropertyOptional({ description: 'Tìm theo tên hoặc link Page' })
+    @IsOptional()
+    @IsString()
+    @Length(0, 100)
+    search?: string;
 }
 
 export class GrowthQueryDto extends StatsRangeQueryDto {

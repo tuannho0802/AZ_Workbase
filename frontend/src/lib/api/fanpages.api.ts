@@ -533,6 +533,85 @@ export interface StatsRange {
     to?: string;
 }
 
+/** Bộ lọc Page cho các khối thống kê (cùng nghĩa với danh sách Page). Chỉ gửi cho growth / posts / top-posts / teams / summary. */
+export interface StatsPageFilters {
+    platformId?: number;
+    ownerId?: number;
+    healthStatusId?: number;
+    /** 0 = Page chưa có team. */
+    teamId?: number;
+    utmId?: number;
+    search?: string;
+}
+
+export type StatsQuery = StatsRange & StatsPageFilters;
+
+export interface StatsGroupRow {
+    id: number | null;
+    name: string;
+    color?: string | null;
+    pages: number;
+    posts: number;
+    views: number;
+}
+
+export interface StatsSummaryPage {
+    id: number;
+    name: string;
+    url: string | null;
+    platform: string | null;
+    owner: string | null;
+    posts: number;
+    postsPrev: number;
+    activeDays: number;
+    views: number;
+    postsWithViews: number;
+    avgViews: number | null;
+    likes: number;
+    comments: number;
+    shares: number;
+    lastPostDate: string | null;
+    targetPerWeek: number | null;
+    weeksHit: number | null;
+    tracked: boolean;
+}
+
+/** `GET /fanpages/stats/summary` - tổng hợp kỳ (cùng nguồn với sheet "Thống kê" khi xuất Excel). */
+export interface StatsSummaryResponse {
+    from: string;
+    to: string;
+    prevFrom: string;
+    prevTo: string;
+    totals: {
+        pages: number;
+        trackedPages: number;
+        activeTrackedPages: number;
+        idleTrackedPages: number;
+        posts: number;
+        postsPrev: number;
+        postsChangePct: number | null;
+        activeDays: number;
+        days: number;
+        weeks: number;
+        avgPostsPerWeek: number;
+        weeklyTarget: number;
+        weeksHit: number | null;
+        pagesWithTarget: number;
+        pagesOnTarget: number;
+        views: number;
+        postsWithViews: number;
+        avgViewsPerPost: number | null;
+        likes: number;
+        comments: number;
+        shares: number;
+    };
+    weeks: Array<{ weekStart: string; weekEnd: string; count: number }>;
+    byWeekday: Array<{ label: string; posts: number }>;
+    byPlatform: StatsGroupRow[];
+    byOwner: StatsGroupRow[];
+    perPage: StatsSummaryPage[];
+}
+
 export interface GrowthResponse {
     from: string;
     to: string;
@@ -707,14 +786,17 @@ export const fanpagesApi = {
     heatmap: async (fanpageId: number, weeks = 12): Promise<HeatmapResponse> =>
         (await axiosInstance.get<HeatmapResponse>(`/fanpages/${fanpageId}/heatmap`, { params: { weeks } })).data,
 
-    statsGrowth: async (params: StatsRange & { groupBy?: 'week' | 'month'; pageIds?: number[] }): Promise<GrowthResponse> =>
+    statsGrowth: async (params: StatsQuery & { groupBy?: 'week' | 'month'; pageIds?: number[] }): Promise<GrowthResponse> =>
         (
             await axiosInstance.get<GrowthResponse>('/fanpages/stats/growth', {
                 params: { ...params, pageIds: params.pageIds?.length ? params.pageIds.join(',') : undefined },
             })
         ).data,
 
-    statsPosts: async (params: StatsRange): Promise<PostsStatsResponse> =>
+    statsSummary: async (params: StatsQuery): Promise<StatsSummaryResponse> =>
+        (await axiosInstance.get<StatsSummaryResponse>('/fanpages/stats/summary', { params })).data,
+
+    statsPosts: async (params: StatsQuery): Promise<PostsStatsResponse> =>
         (await axiosInstance.get<PostsStatsResponse>('/fanpages/stats/posts', { params })).data,
 
     setUtms: async (fanpageId: number, utmIds: number[]): Promise<FanpageUtmChip[]> =>
@@ -729,7 +811,7 @@ export const fanpagesApi = {
     statsOutcomeCustomers: async (params: OutcomeCustomersParams): Promise<OutcomeCustomersResponse> =>
         (await axiosInstance.get<OutcomeCustomersResponse>('/fanpages/stats/outcomes/customers', { params })).data,
 
-    statsTeams: async (params: StatsRange): Promise<TeamsStatsResponse> =>
+    statsTeams: async (params: StatsQuery): Promise<TeamsStatsResponse> =>
         (await axiosInstance.get<TeamsStatsResponse>('/fanpages/stats/teams', { params })).data,
 
     // ── Team nhân sự ──
@@ -751,6 +833,6 @@ export const fanpagesApi = {
     statsRankings: async (params: StatsRange): Promise<RankingsResponse> =>
         (await axiosInstance.get<RankingsResponse>('/fanpages/stats/rankings', { params })).data,
 
-    statsTopPosts: async (params: StatsRange & { limit?: number }): Promise<TopPostsResponse> =>
+    statsTopPosts: async (params: StatsQuery & { limit?: number }): Promise<TopPostsResponse> =>
         (await axiosInstance.get<TopPostsResponse>('/fanpages/stats/top-posts', { params })).data,
 };

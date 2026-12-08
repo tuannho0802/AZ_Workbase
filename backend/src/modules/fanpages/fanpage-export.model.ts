@@ -1,5 +1,5 @@
 import { guardFormula, safeSheetName } from '../leave-requests/leave-export.model';
-import type { ExportCell, ExportColumn, ExportTable } from '../leave-requests/leave-export.model';
+import type { ExportCell, ExportColumn, ExportSheet, ExportTable } from '../leave-requests/leave-export.model';
 import type { CadenceState } from './helpers/fanpage-cadence.helper';
 
 /**
@@ -102,11 +102,17 @@ export interface FanpageExportSheet {
     table: ExportTable;
 }
 
+/** Kiểu xuất: danh sách (các sheet bảng như trước) / thống kê (sheet "Thống kê" có biểu đồ) / cả hai trong 1 file. */
+export type FanpageExportMode = 'table' | 'stats' | 'both';
+
 export interface FanpageExportModel {
     title: string;
     period: { from: string | null; to: string | null };
     isEmpty: boolean;
+    /** Sheet bảng (Page / Bài đăng / Số liệu / Khách & Tiền nạp); rỗng khi chỉ xuất thống kê. */
     sheets: FanpageExportSheet[];
+    /** Sheet "Thống kê" (bảng + biểu đồ) - chỉ khi xuất `stats` / `both`. */
+    stats?: { from: string; to: string; sheet: ExportSheet };
 }
 
 const text = (v: string | null | undefined): string => guardFormula(v ?? '');

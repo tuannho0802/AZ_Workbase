@@ -1,6 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Matches } from 'class-validator';
-import { IsOptional } from 'class-validator';
+import { IsIn, IsOptional, Matches } from 'class-validator';
 import { FanpageQueryDto } from './fanpage.dto';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,4 +19,12 @@ export class FanpageExportQueryDto extends FanpageQueryDto {
     @IsOptional()
     @Matches(DATE_RE, { message: 'Đến ngày không hợp lệ (YYYY-MM-DD)' })
     to?: string;
+
+    @ApiPropertyOptional({
+        enum: ['table', 'stats', 'both'],
+        description: 'table (mặc định) = các sheet danh sách · stats = sheet "Thống kê" kèm biểu đồ (cần quyền xem Thống kê, kỳ ≤ 366 ngày) · both = cả hai trong 1 file',
+    })
+    @IsOptional()
+    @IsIn(['table', 'stats', 'both'], { message: 'Kiểu xuất không hợp lệ' })
+    mode?: 'table' | 'stats' | 'both';
 }
