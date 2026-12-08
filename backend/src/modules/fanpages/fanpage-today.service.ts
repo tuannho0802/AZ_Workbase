@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { Fanpage } from '../../database/entities/fanpage.entity';
 import { todayVnStr } from '../../common/utils/date-vn.util';
 import { FanpageAccessService, FanpageCaller } from './fanpage-access.service';
@@ -6,6 +8,7 @@ import { FanpageInsightsService, PageInsights } from './fanpage-insights.service
 import { FanpageScopedQuery, requireViewScope } from './fanpage-scoped-query';
 import { CadenceResult, daysLeftInWeek } from './helpers/fanpage-cadence.helper';
 import { groupToday, TodayGroups } from './helpers/fanpage-today.helper';
+import { addDays } from '../utms/helpers/utm-stats.helper';
 
 /** 1 dòng ở tab \"Hôm nay\" - CHỈ trường tab cần (không kéo cả `FanpageView`). */
 export interface FanpageTodayItem {
@@ -25,9 +28,13 @@ export interface FanpageTodayItem {
 export interface FanpageTodayResponse extends TodayGroups<FanpageTodayItem> {
     /** Hôm nay theo giờ VN (YYYY-MM-DD) - FE không tự lấy giờ máy. */
     today: string;
+    /** Hôm qua theo giờ VN (YYYY-MM-DD) - nhóm "Đã đăng hôm qua". */
+    yesterday: string;
+    /** Lần bot quét Facebook gần nhất (ISO) - số bài đăng đến từ bot. null = chưa dùng bot / không đọc được. */
+    lastBotScanAt: string | null;
     /** Số ngày còn lại của tuần tính cả hôm nay (Thứ Hai = 7, Chủ Nhật = 1). */
     daysLeftInWeek: number;
-    counts: { needAction: number; postedToday: number; ok: number };
+    counts: { needAction: number; postedYesterday: number; ok: number };
 }
 
 /**
@@ -41,7 +48,20 @@ export class FanpageTodayService {
         private readonly access: FanpageAccessService,
         private readonly scoped: FanpageScopedQuery,
         private readonly insights: FanpageInsightsService,
+        @Optional() @InjectDataSource() private readonly dataSource?: DataSource,
     ) { }
+
+    /** Lần bot quét gần nhất (bảng Báo cáo KPI Fanpage). Lỗi / chưa có bảng -> null. */
+    private async lastBotScanAt(): Promise<string | null> {
+        if (!this.dataSource) return null;
+        try {
+            const rows: Array<{ mx: Date | string | null }> = await this.dataSource.query('SELECT MAX(scanned_at) AS mx FROM fanpage_kpi_daily');
+            const v = rows?.[0]?.mx;
+            return v ? new Date(v).toISOString() : null;
+        } catch {
+            return null;
+        }
+    }
 
     private toItem(page: Fanpage, ins: PageInsights): FanpageTodayItem {
         const platform = page.platform;
@@ -72,9 +92,11 @@ export class FanpageTodayService {
         const g = groupToday(items);
         return {
             today,
+            yesterday: addDays(today, -1),
+            lastBotScanAt: await this.lastBotScanAt(),
             daysLeftInWeek: daysLeftInWeek(today),
             ...g,
-            counts: { needAction: g.needAction.length, postedToday: g.postedToday.length, ok: g.ok.length },
+            counts: { needAction: g.needAction.length, postedYesterday: g.postedYesterday.length, ok: g.ok.length },
         };
     }
 

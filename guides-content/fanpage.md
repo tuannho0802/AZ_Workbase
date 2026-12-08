@@ -62,7 +62,9 @@ Người chỉ có phạm vi **Của tôi** mở trang là vào thẳng tab **H�
 Danh sách việc cần làm của bạn: các Page còn hoạt động (không lưu trữ, không ở tình trạng chặn như *Tạm ngừng*) mà **chưa đăng hôm nay**.
 
 - **Cần đăng bài**: Page im lặng hoặc có nguy cơ trễ mục tiêu tuần, kèm số ngày còn lại trong tuần (tính cả hôm nay).
-- **Đã đăng hôm nay** và **Đang ổn**: thu gọn bên dưới.
+- **Đã đăng hôm qua (DD/MM/YY)**: Page có bài ngày hôm qua — bot quét và chốt số liệu của ngày hôm qua, nên đây là con số đã chắc chắn. Số liệu hôm nay chỉ là tạm tính (tag *Hôm nay có bài*).
+- **Đang ổn**: các Page còn lại.
+- Bấm vào 3 ô tóm tắt (hoặc thanh chuyển nhóm) để xem từng nhóm; góc phải ghi giờ **bot quét gần nhất**.
 - Chỉ cần **một** người phụ trách đăng là Page biến mất khỏi danh sách của **tất cả** người phụ trách Page đó.
 - Hết việc sẽ hiện *"Hôm nay không còn Page nào cần đăng gấp"*.
 - Mục **Fanpage** ở thanh bên có **số đỏ** = số Page đang cần hành động (cùng nguồn với tab này).
@@ -76,7 +78,7 @@ Phía trên là các **thẻ thống kê** — bấm vào thẻ để lọc bả
 | Tổng Page | Số Page (kèm số còn hoạt động) |
 | Im lặng | Lâu chưa có bài mới |
 | Nguy cơ trễ tuần | Phải đăng mỗi ngày còn lại mới kịp mục tiêu tuần |
-| Đã đăng hôm nay | Số Page đã có bài hôm nay |
+| Đã đăng hôm qua | Số Page có bài ngày hôm qua (số đã chốt); dòng phụ là số tạm tính hôm nay |
 | Bài tuần này | Số bài từ Thứ Hai đến nay (kèm số bài 30 ngày) |
 | Follower 30 ngày | Tăng giảm follower trong 30 ngày |
 | Chưa có người phụ trách | Người phụ trách đã nghỉ hoặc bị khoá |
@@ -109,8 +111,9 @@ Không còn tab nhập số liệu. **Follower**, **lượt xem**, và bài đă
 
 Chọn kỳ **30 ngày**, **90 ngày** hoặc **12 tháng** ở đầu tab. Mỗi khối tải riêng nên một khối lỗi không làm hỏng khối khác:
 
+- **Hàng tổng quan kỳ** (trên cùng): tổng bài, bài trung bình mỗi tuần, số tuần đạt mục tiêu, số Page có bài / đang theo dõi, follower tăng trong kỳ, số Page chưa có follower.
 - **Tăng trưởng follower**: tổng và so sánh giữa các Page. Page không có số liệu đúng ngày dùng **giá trị gần nhất trước đó**; Page chưa từng nhập số liệu được ghi chú riêng và không làm sai tổng.
-- **Số bài theo tuần**: số bài mỗi tuần so với mục tiêu.
+- **Số bài theo tuần & từng Page**: biểu đồ số bài mỗi tuần so với mục tiêu, kèm bảng từng Page (số bài, số ngày có bài, bài/tuần so với mục tiêu, bài gần nhất). Bấm tên Page để mở chi tiết.
 - **Top bài**: các bài có nhiều **lượt xem** nhất (chỉ tính bài đã nhập lượt xem).
 - **Page → Khách & Tiền nạp**: xem mục bên dưới.
 - **Xếp hạng đóng góp**: chỉ hiện khi bạn có quyền xem xếp hạng.

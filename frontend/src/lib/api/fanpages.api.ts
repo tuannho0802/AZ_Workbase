@@ -23,6 +23,8 @@ export interface FanpageCadence {
     /** Số ngày liên tiếp có bài (BE chặn trần 30). */
     streak: number;
     postedToday: boolean;
+    /** Có bài hôm qua (bot đã chốt). Backend cũ không có. */
+    postedYesterday?: boolean;
 }
 
 export interface FanpageHealthBrief {
@@ -191,6 +193,8 @@ export interface FanpageOverview {
     atRiskPages: number;
     silentPages: number;
     postedTodayPages: number;
+    /** Page đã có bài HÔM QUA (bot đã chốt). Backend cũ không có. */
+    postedYesterdayPages?: number;
     orphanPages: number;
     archivedPages: number;
     postsThisWeek: number;
@@ -218,11 +222,16 @@ export interface FanpageTodayItem {
 export interface FanpageTodayResponse {
     /** Hôm nay theo giờ VN (YYYY-MM-DD). */
     today: string;
+    /** Hôm qua theo giờ VN (YYYY-MM-DD). */
+    yesterday: string;
+    /** Lần bot quét Facebook gần nhất (ISO), null = chưa có. */
+    lastBotScanAt: string | null;
     daysLeftInWeek: number;
     needAction: FanpageTodayItem[];
-    postedToday: FanpageTodayItem[];
+    /** Page đã có bài HÔM QUA (bot đã chốt ngày hôm qua). */
+    postedYesterday: FanpageTodayItem[];
     ok: FanpageTodayItem[];
-    counts: { needAction: number; postedToday: number; ok: number };
+    counts: { needAction: number; postedYesterday: number; ok: number };
 }
 
 export type FanpageHistoryType = 'created' | 'owners' | 'health' | 'tracking' | 'archive';
@@ -543,6 +552,8 @@ export interface PostsStatsResponse {
     weeks: Array<{ weekStart: string; weekEnd: string; count: number }>;
     totalPosts: number;
     weeklyTarget: number;
+    /** Chi tiết từng Page trong kỳ. Backend cũ không có. */
+    perPage?: Array<{ id: number; name: string; posts: number; activeDays: number; lastPostDate: string | null; targetPerWeek: number | null; tracked: boolean }>;
 }
 
 export interface TopPostRow {

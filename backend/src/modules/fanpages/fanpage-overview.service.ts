@@ -19,6 +19,8 @@ export interface FanpageOverview {
     silentPages: number;
     /** Page `isTracked` đã có bài hôm nay. */
     postedTodayPages: number;
+    /** Page `isTracked` đã có bài HÔM QUA (bot đã chốt ngày hôm qua). */
+    postedYesterdayPages: number;
     /** Page "mồ côi" (không còn người phụ trách hoạt động) trong số Page không lưu trữ. */
     orphanPages: number;
     /** Số Page đã lưu trữ trong phạm vi (badge tab "Đã lưu trữ"). */
@@ -45,6 +47,7 @@ export function summarizeOverview(rows: ReadonlyArray<{ insights: PageInsights }
         atRiskPages: 0,
         silentPages: 0,
         postedTodayPages: 0,
+        postedYesterdayPages: 0,
         orphanPages: 0,
         postsThisWeek: 0,
         posts30d: 0,
@@ -59,6 +62,7 @@ export function summarizeOverview(rows: ReadonlyArray<{ insights: PageInsights }
         o.postsThisWeek += i.weekCount;
         o.posts30d += i.posts30d;
         if (i.cadence.postedToday) o.postedTodayPages++;
+        if (i.cadence.postedYesterday) o.postedYesterdayPages++;
         switch (i.cadence.state) {
             case 'new':
                 o.newPages++;

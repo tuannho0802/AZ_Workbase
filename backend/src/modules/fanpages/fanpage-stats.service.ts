@@ -70,6 +70,8 @@ export interface PostsStatsResponse {
     totalPosts: number;
     /** Tổng mục tiêu bài/tuần của các Page đang theo dõi trong phạm vi (đường ngang trên chart); 0 = chưa Page nào đặt mục tiêu. */
     weeklyTarget: number;
+    /** Chi tiết từng Page trong kỳ (số bài, số ngày có bài, bài gần nhất, mục tiêu/tuần) - sắp nhiều bài trước. */
+    perPage?: Array<{ id: number; name: string; posts: number; activeDays: number; lastPostDate: string | null; targetPerWeek: number | null; tracked: boolean }>;
 }
 
 export interface TopPostRow {
@@ -244,7 +246,19 @@ export class FanpageStatsService {
         const { from, to } = this.range(q);
         const pages = await this.scopedPages(user);
         const counts = new Map<string, number>();
+        const byPage = new Map<number, { posts: number; activeDays: number; last: string | null }>();
         for (const batch of chunk(pages.map((p) => p.id), FANPAGE_BATCH_SIZE)) {
+            const perPageRows = await this.postRepo
+                .createQueryBuilder('p')
+                .select('p.fanpage_id', 'id')
+                .addSelect('COUNT(*)', 'c')
+                .addSelect('COUNT(DISTINCT p.posted_date)', 'days')
+                .addSelect("DATE_FORMAT(MAX(p.posted_date), '%Y-%m-%d')", 'last')
+                .where('p.fanpage_id IN (:...ids)', { ids: batch })
+                .andWhere('p.posted_date BETWEEN :from AND :to', { from, to })
+                .groupBy('p.fanpage_id')
+                .getRawMany<{ id: number | string; c: string | number; days: string | number; last: string | null }>();
+            for (const r of perPageRows) byPage.set(Number(r.id), { posts: Number(r.c), activeDays: Number(r.days), last: r.last ?? null });
             const rows = await this.postRepo
                 .createQueryBuilder('p')
                 .select("DATE_FORMAT(p.posted_date, '%Y-%m-%d')", 'd')
@@ -259,7 +273,21 @@ export class FanpageStatsService {
         const weeklyTarget = pages
             .filter((p) => isTrackedPage({ archivedAt: p.archivedAt, healthIsBlocking: p.healthStatus?.isBlocking ?? null }))
             .reduce((sum, p) => sum + (p.targetPostsPerWeek ?? 0), 0);
-        return { from, to, weeks, totalPosts: weeks.reduce((s, w) => s + w.count, 0), weeklyTarget };
+        const perPage = pages
+            .map((p) => {
+                const b = byPage.get(p.id);
+                return {
+                    id: p.id,
+                    name: p.name,
+                    posts: b?.posts ?? 0,
+                    activeDays: b?.activeDays ?? 0,
+                    lastPostDate: b?.last ?? null,
+                    targetPerWeek: p.targetPostsPerWeek ?? null,
+                    tracked: isTrackedPage({ archivedAt: p.archivedAt, healthIsBlocking: p.healthStatus?.isBlocking ?? null }),
+                };
+            })
+            .sort((a, b) => b.posts - a.posts || a.name.localeCompare(b.name, 'vi'));
+        return { from, to, weeks, totalPosts: weeks.reduce((s, w) => s + w.count, 0), weeklyTarget, perPage };
     }
 
     /** `GET /fanpages/stats/top-posts` - xếp theo Lượt xem; chỉ bài ĐÃ nhập lượt xem (bỏ NULL). */

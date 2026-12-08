@@ -210,3 +210,11 @@ describe('computeCadence - giá trị phụ', () => {
         expect(r.daysSinceLastPost).toBe(1);
     });
 });
+describe('postedYesterday (bot chốt ngày hôm qua)', () => {
+    it('có bài hôm qua trong recentPostDates -> true; chỉ có bài hôm nay -> false', () => {
+        const today = input().today;
+        const y = new Date(Date.parse(`${today}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+        expect(computeCadence(input({ lastPostDate: today, recentPostDates: [today, y] })).postedYesterday).toBe(true);
+        expect(computeCadence(input({ lastPostDate: today, recentPostDates: [today] })).postedYesterday).toBe(false);
+    });
+});

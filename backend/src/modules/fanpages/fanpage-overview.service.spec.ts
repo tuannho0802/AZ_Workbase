@@ -16,7 +16,7 @@ describe('summarizeOverview', () => {
     it('danh sách rỗng -> toàn 0', () => {
         expect(summarizeOverview([])).toEqual({
             totalPages: 0, trackedPages: 0, pausedPages: 0, newPages: 0, okPages: 0, atRiskPages: 0, silentPages: 0,
-            postedTodayPages: 0, orphanPages: 0, postsThisWeek: 0, posts30d: 0,
+            postedTodayPages: 0, postedYesterdayPages: 0, orphanPages: 0, postsThisWeek: 0, posts30d: 0,
         });
     });
     it('đếm đúng từng trạng thái; tổng tracked = new + ok + at_risk + silent', () => {

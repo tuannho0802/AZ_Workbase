@@ -4,12 +4,12 @@ import { CadenceState } from './fanpage-cadence.helper';
  * Phân nhóm Page cho tab "Hôm nay" + badge sidebar - HÀM THUẦN (PLAN 8.4, X2/X16).
  * Cùng đọc `cadence.state` đã tính ở `fanpage-cadence.helper` (FE KHÔNG tự tính lại).
  *
- * - `needAction`  : Page theo dõi, CHƯA đăng hôm nay, state `silent` hoặc `at_risk`.
- * - `postedToday` : Page theo dõi ĐÃ có bài hôm nay (chỉ cần MỘT người phụ trách đăng là Page rời `needAction` của tất cả - PLAN 3.4).
- * - `ok`          : Page theo dõi còn lại (`ok`, `new`) - hiện thu gọn.
+ * - `needAction`      : Page theo dõi, CHƯA đăng hôm nay, state `silent` hoặc `at_risk`.
+ * - `postedYesterday` : Page theo dõi ĐÃ có bài HÔM QUA (bot chốt ngày hôm qua vào sáng nay - số hôm nay còn tạm tính).
+ * - `ok`              : Page theo dõi còn lại (`ok`, `new`) - hiện thu gọn.
  * Page không theo dõi (`paused`) KHÔNG xuất hiện ở đâu cả.
  */
-export type TodayGroup = 'needAction' | 'postedToday' | 'ok';
+export type TodayGroup = 'needAction' | 'postedYesterday' | 'ok';
 
 export interface TodayClassifiable {
     isTracked: boolean;
@@ -19,13 +19,16 @@ export interface TodayClassifiable {
         weekCount: number;
         target: number | null;
         postedToday: boolean;
+        postedYesterday?: boolean;
     };
 }
 
 export function classifyToday(p: TodayClassifiable): TodayGroup | null {
     if (!p.isTracked || p.cadence.state === 'paused') return null;
-    if (p.cadence.postedToday) return 'postedToday';
-    if (p.cadence.state === 'silent' || p.cadence.state === 'at_risk') return 'needAction';
+    // Đã có bài hôm nay (bot quét lượt tối) -> không cần nhắc nữa.
+    if (!p.cadence.postedToday && (p.cadence.state === 'silent' || p.cadence.state === 'at_risk')) return 'needAction';
+    // Bot chốt số liệu NGÀY HÔM QUA vào sáng nay -> "Đã đăng hôm qua" là mốc chắc chắn (số hôm nay còn đang tạm tính).
+    if (p.cadence.postedYesterday) return 'postedYesterday';
     return 'ok';
 }
 
@@ -52,13 +55,13 @@ export function compareNeedAction(a: TodayClassifiable, b: TodayClassifiable): n
 
 export interface TodayGroups<T> {
     needAction: T[];
-    postedToday: T[];
+    postedYesterday: T[];
     ok: T[];
 }
 
 /** Chia danh sách thành 3 nhóm; `needAction` đã sắp theo mức khẩn. Không đổi mảng đầu vào. */
 export function groupToday<T extends TodayClassifiable>(items: ReadonlyArray<T>): TodayGroups<T> {
-    const out: TodayGroups<T> = { needAction: [], postedToday: [], ok: [] };
+    const out: TodayGroups<T> = { needAction: [], postedYesterday: [], ok: [] };
     for (const it of items) {
         const g = classifyToday(it);
         if (g) out[g].push(it);

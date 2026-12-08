@@ -111,6 +111,8 @@ export interface CadenceResult {
     target: number | null;
     streak: number;
     postedToday: boolean;
+    /** Có bài HÔM QUA (giờ VN) - bot chốt số liệu ngày hôm qua vào sáng nay nên đây là mốc "đã đăng" đáng tin nhất. */
+    postedYesterday: boolean;
 }
 
 /**
@@ -124,12 +126,15 @@ export function computeCadence(i: CadenceInput): CadenceResult {
     // Ngày đăng ở tương lai (nhập nhầm) không được cho ra "cách -1 ngày": kẹp về 0.
     const daysSince = lastPostDate == null ? null : Math.max(0, daysBetween(lastPostDate, today));
     const postedToday = lastPostDate === today;
+    const recent = [...(i.recentPostDates ?? (lastPostDate ? [lastPostDate] : []))];
+    const postedYesterday = recent.includes(addDays(today, -1));
     const base = {
         daysSinceLastPost: daysSince,
         weekCount: i.weekCount,
         target: i.target,
-        streak: computeStreak(today, i.recentPostDates ?? (lastPostDate ? [lastPostDate] : [])),
+        streak: computeStreak(today, recent),
         postedToday,
+        postedYesterday,
     };
 
     if (!i.isTracked) return { ...base, state: 'paused' };

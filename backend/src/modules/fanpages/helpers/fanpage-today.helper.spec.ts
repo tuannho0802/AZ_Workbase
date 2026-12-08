@@ -22,9 +22,10 @@ describe('classifyToday', () => {
         expect(classifyToday(page('silent', { daysSinceLastPost: 5 }))).toBe('needAction');
         expect(classifyToday(page('at_risk', { target: 5, weekCount: 1 }))).toBe('needAction');
     });
-    it('đã đăng hôm nay -> postedToday (kể cả khi vẫn at_risk)', () => {
-        expect(classifyToday(page('ok', { postedToday: true, daysSinceLastPost: 0 }))).toBe('postedToday');
-        expect(classifyToday(page('at_risk', { postedToday: true, daysSinceLastPost: 0 }))).toBe('postedToday');
+    it('đã đăng hôm qua (bot đã chốt) -> postedYesterday; đã đăng hôm nay -> không còn cần đăng', () => {
+        expect(classifyToday(page('ok', { postedYesterday: true }))).toBe('postedYesterday');
+        expect(classifyToday(page('at_risk', { postedToday: true, daysSinceLastPost: 0 }))).toBe('ok');
+        expect(classifyToday(page('at_risk', { postedToday: true, postedYesterday: true, daysSinceLastPost: 0 }))).toBe('postedYesterday');
     });
     it('ok và new chưa đăng hôm nay -> ok (thu gọn)', () => {
         expect(classifyToday(page('ok'))).toBe('ok');
@@ -70,14 +71,14 @@ describe('compareNeedAction / groupToday', () => {
     it('chia đúng 3 nhóm, bỏ Page không theo dõi, không đổi mảng đầu vào', () => {
         const input = [
             page('silent', { id: 1, daysSinceLastPost: 5 }),
-            page('ok', { id: 2, postedToday: true, daysSinceLastPost: 0 }),
+            page('ok', { id: 2, postedYesterday: true, daysSinceLastPost: 1 }),
             page('ok', { id: 3 }),
             page('paused', { id: 4 }),
         ];
         const snapshot = input.map((p) => p.id);
         const g = groupToday(input);
         expect(g.needAction.map((p) => p.id)).toEqual([1]);
-        expect(g.postedToday.map((p) => p.id)).toEqual([2]);
+        expect(g.postedYesterday.map((p) => p.id)).toEqual([2]);
         expect(g.ok.map((p) => p.id)).toEqual([3]);
         expect(input.map((p) => p.id)).toEqual(snapshot);
     });

@@ -20,7 +20,14 @@ export function FanpageKpiCards({ overview, loading, active, onPick }: Props) {
         { key: 'total', title: 'Tổng Page', value: o?.totalPages, filter: 'all', hint: `${o?.trackedPages ?? 0} đang theo dõi` },
         { key: 'silent', title: 'Im lặng', value: o?.silentPages, filter: 'silent', color: '#cf1322', hint: 'Lâu chưa có bài mới' },
         { key: 'at_risk', title: 'Nguy cơ trễ tuần', value: o?.atRiskPages, filter: 'at_risk', color: '#d46b08', hint: 'Phải đăng mỗi ngày còn lại mới kịp' },
-        { key: 'today', title: 'Đã đăng hôm nay', value: o?.postedTodayPages, color: '#389e0d' },
+        // Bot chốt số liệu ngày hôm qua vào sáng nay -> "Đã đăng hôm qua" là số chắc chắn (hôm nay còn tạm tính).
+        {
+            key: 'today',
+            title: 'Đã đăng hôm qua',
+            value: o?.postedYesterdayPages ?? o?.postedTodayPages,
+            color: '#389e0d',
+            hint: o?.postedYesterdayPages != null ? `Hôm nay (tạm tính): ${o.postedTodayPages}` : undefined,
+        },
         { key: 'week', title: 'Bài tuần này', value: o?.postsThisWeek, hint: `${o?.posts30d ?? 0} bài / 30 ngày` },
         {
             key: 'followers',

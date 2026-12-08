@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Alert, Card, Col, Empty, Row, Segmented, Select, Skeleton, Space, Statistic, Table, Typography } from 'antd';
+import { Alert, Card, Col, Empty, Row, Segmented, Select, Skeleton, Space, Statistic, Table, Tooltip, Typography } from 'antd';
+import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
@@ -84,6 +85,39 @@ export function FanpageStatsTab({ enabled, onOpenDetail }: Props) {
 
     const gainText = g ? (g.gain.pagesWithGain > 0 ? `${g.gain.total > 0 ? '+' : g.gain.total < 0 ? '−' : ''}${Math.abs(g.gain.total).toLocaleString('vi-VN')}` : '—') : '—';
 
+    // ===== Tổng quan kỳ: các con số chính ở 1 hàng =====
+    const pd = postsQ.data;
+    const weekCount = pd?.weeks.length ?? 0;
+    const avgPerWeek = pd && weekCount ? Math.round((pd.totalPosts / weekCount) * 10) / 10 : null;
+    const weeksHit = pd && pd.weeklyTarget > 0 ? pd.weeks.filter((w) => w.count >= pd.weeklyTarget).length : null;
+    const tracked = pd?.perPage?.filter((p) => p.tracked) ?? [];
+    const activePages = tracked.filter((p) => p.posts > 0).length;
+    const perPageCols: ColumnsType<NonNullable<typeof pd>['perPage'] extends Array<infer R> | undefined ? R : never> = [
+        { title: 'Page', dataIndex: 'name', render: (n: string, r) => <a onClick={() => onOpenDetail(r.id)}>{n}</a> },
+        { title: 'Số bài', dataIndex: 'posts', align: 'right', width: 90, sorter: (a, b) => a.posts - b.posts, defaultSortOrder: 'descend' },
+        { title: 'Ngày có bài', dataIndex: 'activeDays', align: 'right', width: 110, sorter: (a, b) => a.activeDays - b.activeDays },
+        {
+            title: 'Bài / tuần',
+            width: 150,
+            sorter: (a, b) => a.posts - b.posts,
+            render: (_, r) => {
+                const per = weekCount ? Math.round((r.posts / weekCount) * 10) / 10 : 0;
+                return (
+                    <Space size={4}>
+                        <Text>{per.toLocaleString('vi-VN')}</Text>
+                        {r.targetPerWeek ? (
+                            <Tag color={per >= r.targetPerWeek ? 'success' : 'warning'} style={{ marginInlineEnd: 0 }}>
+                                mục tiêu {r.targetPerWeek}
+                            </Tag>
+                        ) : null}
+                    </Space>
+                );
+            },
+        },
+        { title: 'Bài gần nhất', dataIndex: 'lastPostDate', width: 120, render: (d: string | null) => (d ? dayjs(d).format('DD/MM/YYYY') : <Text type="secondary">—</Text>) },
+        { title: '', dataIndex: 'tracked', width: 110, render: (t: boolean) => (t ? null : <Tag style={{ marginInlineEnd: 0 }}>Không theo dõi</Tag>) },
+    ];
+
     if (!enabled) return null;
     return (
         <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
@@ -91,6 +125,25 @@ export function FanpageStatsTab({ enabled, onOpenDetail }: Props) {
                 <Segmented value={range} onChange={(v) => setRange(v as RangeKey)} options={RANGES} />
                 <Text type="secondary">Số liệu follower do bot quét Facebook · tuần tính Thứ Hai–Chủ Nhật</Text>
             </Space>
+
+            <Row gutter={[8, 8]}>
+                <Col xs={12} md={8} lg={4}><Card size="small"><Statistic title="Tổng bài trong kỳ" value={pd?.totalPosts ?? '—'} /></Card></Col>
+                <Col xs={12} md={8} lg={4}><Card size="small"><Statistic title="Bài TB mỗi tuần" value={avgPerWeek ?? '—'} /></Card></Col>
+                <Col xs={12} md={8} lg={4}>
+                    <Card size="small">
+                        <Tooltip title={pd?.weeklyTarget ? `Tuần có tổng số bài ≥ tổng mục tiêu (${pd.weeklyTarget} bài/tuần)` : 'Chưa Page nào đặt mục tiêu bài/tuần'}>
+                            <Statistic title="Tuần đạt mục tiêu" value={weeksHit != null ? `${weeksHit}/${weekCount}` : '—'} />
+                        </Tooltip>
+                    </Card>
+                </Col>
+                <Col xs={12} md={8} lg={4}><Card size="small"><Statistic title="Page có bài / đang theo dõi" value={pd?.perPage ? `${activePages}/${tracked.length}` : '—'} /></Card></Col>
+                <Col xs={12} md={8} lg={4}>
+                    <Card size="small">
+                        <Statistic title="Follower tăng trong kỳ" value={gainText} styles={{ content: { color: g && g.gain.total > 0 ? '#389e0d' : g && g.gain.total < 0 ? '#cf1322' : undefined } }} />
+                    </Card>
+                </Col>
+                <Col xs={12} md={8} lg={4}><Card size="small"><Statistic title="Page chưa có follower" value={g?.pagesWithoutMetrics ?? '—'} /></Card></Col>
+            </Row>
 
             <Card size="small" title="Tăng trưởng follower">
                 {growthQ.isLoading || !g ? (
@@ -171,7 +224,7 @@ export function FanpageStatsTab({ enabled, onOpenDetail }: Props) {
 
             {canRankings && <FanpageRankingsCard params={params} enabled={enabled} />}
 
-            <Card size="small" title="Số bài theo tuần">
+            <Card size="small" title="Số bài theo tuần & từng Page">
                 {postsQ.isLoading || !postsQ.data ? (
                     <Skeleton active />
                 ) : postsData.length === 0 ? (
@@ -193,6 +246,17 @@ export function FanpageStatsTab({ enabled, onOpenDetail }: Props) {
                         <Text type="secondary" style={{ fontSize: 12 }}>
                             Tổng {postsQ.data.totalPosts} bài trong kỳ{postsQ.data.weeklyTarget > 0 ? ' · đường cam = tổng mục tiêu bài/tuần của các Page đang theo dõi' : ''}
                         </Text>
+                        {pd?.perPage && pd.perPage.length > 0 && (
+                            <Table
+                                size="small"
+                                rowKey="id"
+                                style={{ marginTop: 12 }}
+                                columns={perPageCols}
+                                dataSource={pd.perPage}
+                                pagination={{ pageSize: 10, hideOnSinglePage: true, size: 'small' }}
+                                scroll={{ x: 'max-content' }}
+                            />
+                        )}
                     </>
                 )}
             </Card>

@@ -39,7 +39,7 @@ describe('FanpageTodayService', () => {
             forPages: jest.fn().mockResolvedValue(
                 new Map<number, PageInsights>([
                     [1, insights('silent')],
-                    [2, insights('ok', { postedToday: true, daysSinceLastPost: 0 })],
+                    [2, insights('ok', { postedYesterday: true, daysSinceLastPost: 1 })],
                     [3, insights('ok')],
                     [4, insights('paused')],
                 ]),
@@ -51,9 +51,11 @@ describe('FanpageTodayService', () => {
     it('chia 3 nhóm, bỏ Page tạm ngừng, kèm counts', async () => {
         const out = await service.today(user);
         expect(out.needAction.map((p) => p.id)).toEqual([1]);
-        expect(out.postedToday.map((p) => p.id)).toEqual([2]);
+        expect(out.postedYesterday.map((p) => p.id)).toEqual([2]);
         expect(out.ok.map((p) => p.id)).toEqual([3]);
-        expect(out.counts).toEqual({ needAction: 1, postedToday: 1, ok: 1 });
+        expect(out.counts).toEqual({ needAction: 1, postedYesterday: 1, ok: 1 });
+        expect(out.yesterday).toBe(out.today.slice(0, 8) + out.yesterday.slice(8)); // cùng định dạng YYYY-MM-DD
+        expect(out.lastBotScanAt).toBeNull(); // chưa có DataSource (test) -> null
     });
 
     it('chỉ lấy Page chưa lưu trữ và KHÔNG đếm ghi chú (1 SQL/lô)', async () => {
