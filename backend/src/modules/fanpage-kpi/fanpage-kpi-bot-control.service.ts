@@ -12,7 +12,8 @@ import { Setting } from '../../database/entities/setting.entity';
 import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
 import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
 import { FanpageKpiPageState } from '../../database/entities/fanpage-kpi-page-state.entity';
-import { nextPageStates } from './fanpage-kpi-page-states';
+import { EMPTY_LIST_RE, nextPageStates, resolveEmptyPages, toYmdStr } from './fanpage-kpi-page-states';
+import { FanpageKpiService } from './fanpage-kpi.service';
 import { User } from '../../database/entities/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PermissionsService } from '../permissions/permissions.service';
@@ -95,6 +96,7 @@ export class FanpageKpiBotControlService {
     @Optional() private readonly permissions?: PermissionsService,
     @Optional() @InjectRepository(User) private readonly userRepo?: Repository<User>,
     @Optional() private readonly reminders?: FanpageRemindersService,
+    @Optional() private readonly kpi?: FanpageKpiService,
   ) {}
 
   /**
@@ -404,6 +406,8 @@ export class FanpageKpiBotControlService {
       logs?: RunLogLine[];
     },
   ) {
+    // Page "không thấy video nào" khi phiên Facebook tốt = không có reel trong khoảng quét -> 0 clip / chưa có reel, không phải lỗi.
+    result = await this.resolveEmptyPages(id, result);
     const { pages, logs, ...summary } = result;
     const { ok, run, hb } = await this.mutate((s, now) => ({
       ok: finishRun(s, id, summary, now),
@@ -430,6 +434,59 @@ export class FanpageKpiBotControlService {
    * Ghi dấu từng Page từ kết quả bot báo (Page mới chưa có reel / ngày reel đầu tiên) - để bot không kéo bù vô nghĩa.
    * Phụ trợ: bảng chưa migrate / lỗi ghi chỉ cảnh báo.
    */
+  /** Page chưa từng có clip nào (trong các id). Lỗi đọc -> coi như đã có clip (an toàn: không đánh dấu chưa có reel). */
+  private async neverHadClips(ids: number[]): Promise<Set<number>> {
+    if (!ids.length) return new Set();
+    try {
+      const rows: Array<{ fid: number | string }> = await this.dataSource.query(
+        `SELECT DISTINCT fanpage_id AS fid FROM fanpage_kpi_daily WHERE clip_count > 0 AND fanpage_id IN (${ids.map(() => '?').join(',')})`,
+        ids,
+      );
+      const withClips = new Set(rows.map((r) => Number(r.fid)));
+      return new Set(ids.filter((id) => !withClips.has(id)));
+    } catch {
+      return new Set();
+    }
+  }
+
+  /**
+   * Xem `resolveEmptyPages`: Page bot không thấy video nào (phiên tốt) -> ghi 0 clip cho các ngày của lượt (ngày đang có clip
+   * vẫn được chặn ghi 0) hoặc đánh dấu chưa có reel; lượt chỉ "lỗi" vì các Page này thành thành công. Lỗi ghi -> giữ nguyên.
+   */
+  private async resolveEmptyPages<T extends Parameters<typeof resolveEmptyPages>[0] & { logs?: RunLogLine[] }>(runId: string, result: T): Promise<T> {
+    if (!result.pages?.length || !result.pages.some((p) => !p.ok && EMPTY_LIST_RE.test(p.error ?? ''))) return result;
+    try {
+      const ids = result.pages.filter((p) => !p.ok).map((p) => Number(p.fanpageId));
+      const r = resolveEmptyPages(result, await this.neverHadClips(ids));
+      const dates = (result.dates ?? []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+      const failedFill = new Set<number>();
+      if (this.kpi && r.zeroFill.length && dates.length) {
+        // Chỉ ghi ngày CHƯA có dòng số liệu (ngày đã có giữ nguyên hoàn toàn: clip, follower).
+        const have: Array<{ fid: number | string; d: string | Date }> = await this.dataSource.query(
+          `SELECT fanpage_id AS fid, report_date AS d FROM fanpage_kpi_daily WHERE fanpage_id IN (${r.zeroFill.map(() => '?').join(',')}) AND report_date IN (${dates.map(() => '?').join(',')})`,
+          [...r.zeroFill, ...dates],
+        );
+        const exists = new Set(have.map((x) => `${Number(x.fid)}:${toYmdStr(x.d)}`));
+        for (const fanpageId of r.zeroFill) {
+          for (const date of dates) {
+            if (exists.has(`${fanpageId}:${date}`)) continue;
+            try {
+              await this.kpi.ingest({ date, pages: [{ fanpageId, clips: [] }], runId } as never);
+            } catch (e) {
+              failedFill.add(fanpageId);
+              this.logger.warn(`Ghi 0 clip Page ${fanpageId} ngày ${date} lỗi: ${(e as Error).message}`);
+            }
+          }
+        }
+      }
+      if (!this.kpi || failedFill.size) return result; // không ghi được -> giữ nguyên kết quả bot báo
+      return { ...result, ...r.result };
+    } catch (e) {
+      this.logger.warn(`Xử lý Page không thấy video lỗi: ${(e as Error).message}`);
+      return result;
+    }
+  }
+
   private async savePageStates(pages: RunBotPage[]) {
     try {
       const repo = this.dataSource.getRepository(FanpageKpiPageState);
@@ -437,15 +494,7 @@ export class FanpageKpiBotControlService {
       if (!ids.length) return;
       const existing = new Map((await repo.find({ where: { fanpageId: In(ids) } })).map((r) => [Number(r.fanpageId), r]));
       // Page CHƯA TỪNG có clip nào: lỗi "không thấy video nào" = Page chưa có reel (bot nào cũng nhận ra được).
-      const withClips = new Set(
-        (
-          await this.dataSource.query(
-            `SELECT DISTINCT fanpage_id AS fid FROM fanpage_kpi_daily WHERE clip_count > 0 AND fanpage_id IN (${ids.map(() => '?').join(',')})`,
-            ids,
-          )
-        ).map((r: { fid: number | string }) => Number(r.fid)),
-      );
-      const neverHadClips = new Set(ids.filter((id) => !withClips.has(id)));
+      const neverHadClips = await this.neverHadClips(ids);
       const next = nextPageStates(existing, pages, new Date(), neverHadClips);
       if (next.length) await repo.save(next.map((x) => repo.create(x)));
     } catch (e) {

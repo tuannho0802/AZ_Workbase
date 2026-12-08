@@ -242,3 +242,32 @@ describe('FanpageKpiBotControlService: người nhận thông báo bot (chỉ đ
     expect(r.users).toHaveLength(3);
   });
 });
+
+describe('FanpageKpiBotControlService: Page 0 reel (phiên tốt) -> ghi 0 clip thay vì lỗi', () => {
+  it('ghi 0 clip cho ngày CHƯA có số liệu, lượt thành công, không báo sự cố', async () => {
+    const state: any = { heartbeat: { at: new Date().toISOString(), status: 'running' }, request: null, runs: [{ id: 'r', source: 'schedule', mode: 'newpages', startedAt: new Date().toISOString(), status: 'running' }] };
+    const dataSource = {
+      query: jest.fn(async (sql: string) => (sql.includes('clip_count > 0') ? [{ fid: 1 }] : [{ fid: 1, d: '2026-12-06' }])),
+      getRepository: () => {
+        throw new Error('no table');
+      },
+    };
+    const kpi = { ingest: jest.fn().mockResolvedValue({}) };
+    const runRepo = { save: jest.fn(), create: (x: unknown) => x };
+    const svc = new FanpageKpiBotControlService({} as never, {} as never, dataSource as never, runRepo as never, undefined, undefined, undefined, undefined, kpi as never);
+    jest.spyOn(svc as any, 'mutate').mockImplementation(async (fn: any) => fn(state, new Date()));
+    jest.spyOn(svc as any, 'saveBotReport').mockResolvedValue(undefined);
+    await svc.finishRun('r', {
+      status: 'failed',
+      message: 'bỏ qua (không thấy video, giữ số cũ): A',
+      dates: ['2026-12-06', '2026-12-07'],
+      pagesOk: 0,
+      pagesFailed: [],
+      pages: [{ fanpageId: 1, name: 'A', ok: false, error: 'Không thấy video nào ở tab Reels lẫn tab Video (phiên Facebook vẫn bình thường).' }],
+    });
+    expect(kpi.ingest).toHaveBeenCalledTimes(1);
+    expect(kpi.ingest).toHaveBeenCalledWith({ date: '2026-12-07', pages: [{ fanpageId: 1, clips: [] }], runId: 'r' });
+    expect(state.runs[0]).toMatchObject({ status: 'success', pagesOk: 1 });
+    expect(state.alerts?.runDigest).toBeUndefined();
+  });
+});

@@ -1,4 +1,4 @@
-import { classifyMissing, datesFromFirstReel, nextPageStates, PageStateLike } from './fanpage-kpi-page-states';
+import { classifyMissing, datesFromFirstReel, nextPageStates, PageStateLike, resolveEmptyPages } from './fanpage-kpi-page-states';
 
 const NOW = new Date('2026-12-08T11:00:00Z');
 const page = (over: Record<string, unknown>) => ({ fanpageId: 1, name: 'P', ok: true, ...over }) as never;
@@ -64,5 +64,39 @@ describe('classifyMissing (không báo nhiễu)', () => {
     const err = { lastError: 'Không thấy video', lastErrorAt: new Date('2026-12-08T05:00:00Z') };
     expect(classifyMissing({ haveDays: 3, missingDates: ['2026-12-06'] }, err, now)).toMatchObject({ status: 'stuck', reason: 'Không thấy video' });
     expect(classifyMissing({ haveDays: 3, missingDates: ['2026-12-06'] }, { ...err, lastErrorAt: new Date('2026-12-06T05:00:00Z') }, now).status).toBe('filling');
+  });
+});
+
+describe('resolveEmptyPages (0 reel trong khoảng quét khi phiên tốt = không phải lỗi)', () => {
+  const empty = 'Không thấy video nào ở tab Reels lẫn tab Video (phiên Facebook vẫn bình thường). KHÔNG gửi...';
+  const run = (pages: unknown[], over = {}) => ({
+    status: 'failed' as const,
+    message: 'Đã gửi (không có): 0/1 Page OK, bỏ qua (không thấy video, giữ số cũ): A',
+    dates: ['2026-12-06', '2026-12-07'],
+    pagesOk: 0,
+    pagesFailed: [],
+    pages: pages as never,
+    ...over,
+  });
+  it('Page đã có clip -> ghi 0 clip, Page OK, lượt thành công', () => {
+    const r = resolveEmptyPages(run([{ fanpageId: 1, name: 'A', ok: false, error: empty }]), new Set());
+    expect(r.zeroFill).toEqual([1]);
+    expect(r.result).toMatchObject({ status: 'success', pagesOk: 1, pagesFailed: [] });
+    expect(r.result.pages![0]).toMatchObject({ ok: true, clipsFound: 0 });
+    expect(r.result.message).toMatch(/1 Page không có reel trong khoảng quét/);
+  });
+  it('Page chưa từng có clip -> đánh dấu chưa có reel, không ghi 0', () => {
+    const r = resolveEmptyPages(run([{ fanpageId: 2, name: 'B', ok: false, error: empty }]), new Set([2]));
+    expect(r.zeroFill).toEqual([]);
+    expect(r.result.pages![0]).toMatchObject({ ok: false, noReels: true });
+    expect(r.result.status).toBe('success');
+  });
+  it('còn Page lỗi thật khác -> lượt vẫn lỗi', () => {
+    const r = resolveEmptyPages(
+      run([{ fanpageId: 1, name: 'A', ok: false, error: empty }, { fanpageId: 3, name: 'C', ok: false, error: 'timeout' }], { pagesFailed: ['C'] }),
+      new Set(),
+    );
+    expect(r.result.status).toBe('failed');
+    expect(r.result.pagesFailed).toEqual(['C']);
   });
 });

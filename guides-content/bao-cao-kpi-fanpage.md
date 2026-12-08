@@ -89,6 +89,8 @@ Tài khoản Facebook của bot hỏng thì có thông báo riêng (mục trên)
 
 Bot đồng bộ danh sách Page với web mỗi lần liên lạc (thẻ bot hiện **Page: bot X/Y**). Ngoài 2 lượt chính, bot còn tự kiểm tra Page nào **còn thiếu ngày đã chốt**, tính từ ngày cũ nhất có số liệu trong Workbase. Page mới thêm (hoặc Page lỡ quét) được bot bù **lần lượt từng Page**, đúng các ngày còn thiếu, để có số liệu cùng khung ngày với các Page cũ.
 
+Phiên Facebook của bot vẫn tốt mà Page **không có reel nào** trong khoảng quét (ví dụ Page nghỉ T7 / CN) thì những ngày đó được ghi **0 clip**, không tính là lỗi và không bị kéo bù lại.
+
 Bot không kéo bù những ngày **không thể có số liệu**:
 
 - **Page mới chưa có reel nào** (chưa đăng reel / video): bot đánh dấu **Page mới - chưa có reel**, không kéo bù và không quét ở lượt sáng; lượt tối vẫn kiểm tra lại, Page đăng reel đầu tiên là được quét bình thường. Báo cáo ghi "Page mới - chưa có reel" và không tính Page đó vào số "Page đạt KPI".

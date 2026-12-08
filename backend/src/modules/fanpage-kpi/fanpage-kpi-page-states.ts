@@ -108,3 +108,57 @@ export function classifyMissing(
     ...(allBefore ? { estimatedStart: firstClip! } : {}),
   };
 }
+
+export interface FinishRunInput {
+  status: 'success' | 'failed';
+  message?: string;
+  dates?: string[];
+  pagesOk?: number;
+  pagesFailed?: string[];
+  pages?: RunBotPage[];
+}
+
+/**
+ * Bot báo Page "không thấy video nào ở tab Reels lẫn tab Video" (phiên Facebook VẪN TỐT - bot đã kiểm tra) = trong khoảng quét
+ * Page không có reel nào (vd T7 / CN Page không đăng), KHÔNG phải lỗi:
+ *  - Page chưa từng có clip -> đánh dấu "chưa có reel" (`noReels`);
+ *  - Page đã có clip -> các ngày của lượt quét được ghi 0 clip (`zeroFill`). Ngày đang có clip vẫn được CHẶN GHI 0 giữ nguyên.
+ * Lượt chỉ "lỗi" vì những Page này -> thành công. Trả kết quả đã sửa + Page cần ghi 0 clip.
+ */
+export function resolveEmptyPages(result: FinishRunInput, neverHadClips: ReadonlySet<number>): { result: FinishRunInput; zeroFill: number[]; resolved: string[] } {
+  const pages = result.pages ?? [];
+  const empty = pages.filter((p) => !p.ok && !p.noReels && EMPTY_LIST_RE.test(p.error ?? ''));
+  if (!empty.length) return { result, zeroFill: [], resolved: [] };
+  const zeroFill: number[] = [];
+  const resolvedNames = new Set<string>();
+  const nextPages = pages.map((p) => {
+    if (!empty.includes(p)) return p;
+    resolvedNames.add(p.name);
+    if (neverHadClips.has(Number(p.fanpageId)))
+      return { ...p, noReels: true, error: 'Page chưa có reel / video nào - đánh dấu "chưa có reel", bỏ qua kéo bù.' };
+    zeroFill.push(Number(p.fanpageId));
+    return {
+      ...p,
+      ok: true,
+      error: undefined,
+      clipsFound: 0,
+      diag: `Không có reel nào trong khoảng quét (phiên Facebook bình thường) - ghi 0 clip cho các ngày còn thiếu.${p.diag ? ` ${p.diag}` : ''}`.slice(0, 500),
+    };
+  });
+  const realFailed = (result.pagesFailed ?? []).filter((n) => !resolvedNames.has(n));
+  const othersBad = nextPages.some((p) => !p.ok && !p.noReels);
+  const pagesOk = (result.pagesOk ?? 0) + zeroFill.length;
+  const note = `${zeroFill.length ? `${zeroFill.length} Page không có reel trong khoảng quét (ghi 0 clip)` : ''}${zeroFill.length && empty.length > zeroFill.length ? ', ' : ''}${empty.length > zeroFill.length ? `${empty.length - zeroFill.length} Page chưa có reel nào` : ''}`;
+  return {
+    result: {
+      ...result,
+      pages: nextPages,
+      pagesOk,
+      pagesFailed: realFailed,
+      status: result.status === 'failed' && !realFailed.length && !othersBad ? 'success' : result.status,
+      message: `${result.message ?? ''}${result.message ? ' · ' : ''}Web: ${note}.`.slice(0, 1000),
+    },
+    zeroFill,
+    resolved: [...resolvedNames],
+  };
+}
