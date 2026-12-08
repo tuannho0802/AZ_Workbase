@@ -829,6 +829,19 @@ export const EVENT_CATALOG: Record<NotificationEventType, EventDefinition> = {
           }
           case 'stalled':
             return { title: `Bot KPI Fanpage${where}: lượt ${mode} bị dừng giữa chừng${why}` };
+          case 'runs_digest': {
+            const n = numParam(i.params.count) ?? 0;
+            const parts = [
+              numParam(i.params.failed) ? `${numParam(i.params.failed)} lượt lỗi` : '',
+              numParam(i.params.stalled) ? `${numParam(i.params.stalled)} lượt bị dừng giữa chừng` : '',
+              numParam(i.params.pagesFailed) ? `${numParam(i.params.pagesFailed)} lượt nhiều Page lỗi` : '',
+            ].filter(Boolean);
+            const pages = strParam(i.params.pages);
+            const min = numParam(i.params.minutes);
+            return {
+              title: `Bot KPI Fanpage${where}: ${n} lượt quét gặp sự cố${min ? ` trong ${min} phút qua` : ''}${parts.length ? ` (${parts.join(', ')})` : ''}${pages ? ` - Page: ${pages}` : ''}. Xem Lịch sử chạy ở Báo cáo KPI Fanpage.`,
+            };
+          }
           default:
             return { title: `Bot KPI Fanpage${where}: lượt ${mode} bị lỗi${why}` };
         }
@@ -923,6 +936,8 @@ const PARAM_ALLOWLIST = new Set([
   'failed',
   'ok',
   'pages',
+  'stalled',
+  'pagesFailed',
 ]);
 
 export function sanitizeParams(

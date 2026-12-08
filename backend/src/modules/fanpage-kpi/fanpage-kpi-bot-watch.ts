@@ -12,13 +12,17 @@
 import { BotHeartbeat, BotRun, BotState } from './fanpage-kpi-bot-state';
 
 export const BOT_OFFLINE_ALERT_MS = 30 * 60 * 1000;
+/** Khung gom sự cố lượt quét thành 1 thông báo. */
+export const BOT_ALERT_DIGEST_MS = 10 * 60 * 1000;
+/** Lời nhắn bot gửi khi lượt quét dừng bằng tay (bot v1.0.8 `STOPPED_MSG`). */
+export const STOPPED_BY_USER_PREFIX = 'Đã dừng bằng tay';
 export const BOT_SLOT_GRACE_MS = 30 * 60 * 1000;
 /** Lượt thành công nhưng có từ N Page lỗi trở lên -> báo (đổi bằng env FANPAGE_KPI_ALERT_FAILED_PAGES). */
 export const DEFAULT_ALERT_FAILED_PAGES = 3;
 const VN_OFFSET_MS = 7 * 3600 * 1000;
 const BAD_FB = new Set(['logged_out', 'checkpoint', 'missing']);
 
-export type BotAlertKind = 'offline' | 'online' | 'missed_slot' | 'run_failed' | 'pages_failed' | 'stalled';
+export type BotAlertKind = 'offline' | 'online' | 'missed_slot' | 'run_failed' | 'pages_failed' | 'stalled' | 'runs_digest';
 export interface BotAlert {
   kind: BotAlertKind;
   /** Khoá chống trùng (dedupeSuffix của thông báo). */
@@ -80,12 +84,21 @@ export function missedSlotAlerts(state: BotState, now: Date, online: boolean): B
 }
 
 /** Bot gửi kết quả 1 lượt: lỗi -> run_failed; thành công mà >= N Page lỗi -> pages_failed. Lỗi do tài khoản Facebook hỏng: đã có báo riêng. */
-export function runResultAlert(run: BotRun, hb: BotHeartbeat | null, failedPagesThreshold = DEFAULT_ALERT_FAILED_PAGES): BotAlert | null {
+export function runResultAlert(
+  run: BotRun,
+  hb: BotHeartbeat | null,
+  failedPagesThreshold = DEFAULT_ALERT_FAILED_PAGES,
+  /** Tên các Page lỗi / bị bỏ qua lấy từ "Chi tiết" bot gửi (để thông báo gộp nêu đúng Page). */
+  problemPages: string[] = [],
+): BotAlert | null {
+  // Người dùng bấm "Dừng quét" trên máy bot (v1.0.8, vd để cập nhật) -> không phải sự cố.
+  if (run.message?.startsWith(STOPPED_BY_USER_PREFIX)) return null;
   const failedPages = run.pagesFailed?.length ?? 0;
   const base = { mode: run.mode, ...(run.message ? { message: run.message.slice(0, 200) } : {}), ...hostParam(hb) };
   if (run.status === 'failed') {
     if (BAD_FB.has(hb?.facebook?.status ?? '')) return null;
-    return { kind: 'run_failed', key: `run:${run.id}`, params: base };
+    const names = problemPages.length ? problemPages : (run.pagesFailed ?? []);
+    return { kind: 'run_failed', key: `run:${run.id}`, params: { ...base, ...(names.length ? { pages: names.slice(0, 5).join(', ').slice(0, 200) } : {}) } };
   }
   if (run.status === 'success' && failedPages >= Math.max(1, failedPagesThreshold)) {
     return {
@@ -118,3 +131,54 @@ export function rememberAlerts(state: BotState, alerts: BotAlert[]): void {
   }
   state.alerts = mem;
 }
+
+const RUN_KINDS = new Set<BotAlertKind>(['run_failed', 'pages_failed', 'stalled']);
+export const isRunAlert = (a: BotAlert) => RUN_KINDS.has(a.kind);
+
+/** Đưa sự cố lượt quét vào khung gom (mở khung mới nếu chưa có). Giữ tối đa 20 mục chi tiết, `count` vẫn đếm đủ. */
+export function addRunAlerts(state: BotState, alerts: BotAlert[], now: Date): void {
+  const run = alerts.filter(isRunAlert);
+  if (!run.length) return;
+  const mem = (state.alerts = { ...(state.alerts ?? {}) });
+  const d = mem.runDigest ?? { since: now.toISOString(), count: 0, items: [] };
+  d.count += run.length;
+  d.items = [...d.items, ...run.map((a) => ({ kind: a.kind, key: a.key, params: a.params }))].slice(-20);
+  mem.runDigest = d;
+}
+
+/**
+ * Khung gom đã đủ 10 phút -> 1 thông báo: 1 sự cố thì giữ nguyên nội dung; nhiều sự cố thì gộp "N lượt quét gặp sự cố"
+ * (kèm số lượt lỗi / dừng giữa chừng / nhiều Page lỗi, các Page liên quan, lý do gần nhất). Trả null khi chưa tới hạn.
+ */
+export function flushRunDigest(state: BotState, now: Date): BotAlert | null {
+  const d = state.alerts?.runDigest;
+  if (!d || now.getTime() - new Date(d.since).getTime() < BOT_ALERT_DIGEST_MS) return null;
+  delete state.alerts!.runDigest;
+  if (d.count === 1 && d.items[0]) return d.items[0] as BotAlert;
+  const by = (k: string) => d.items.filter((i) => i.kind === k).length;
+  const pages = [
+    ...new Set(
+      d.items.flatMap((i) => (typeof i.params.pages === 'string' && i.params.pages ? i.params.pages.split(', ') : [])),
+    ),
+  ];
+  const last = [...d.items].reverse().find((i) => typeof i.params.message === 'string');
+  const host = d.items.find((i) => i.params.host)?.params.host;
+  return {
+    kind: 'runs_digest',
+    key: `digest:${d.since}`,
+    params: {
+      count: d.count,
+      failed: by('run_failed'),
+      stalled: by('stalled'),
+      pagesFailed: by('pages_failed'),
+      minutes: Math.round((now.getTime() - new Date(d.since).getTime()) / 60000),
+      ...(pages.length ? { pages: pages.slice(0, 6).join(', ').slice(0, 200) } : {}),
+      ...(last ? { message: String(last.params.message).slice(0, 200) } : {}),
+      ...(host ? { host } : {}),
+    },
+  };
+}
+
+/** Còn khung gom chưa gửi mà đã tới hạn. */
+export const runDigestDue = (state: BotState, now: Date) =>
+  !!state.alerts?.runDigest && now.getTime() - new Date(state.alerts.runDigest.since).getTime() >= BOT_ALERT_DIGEST_MS;

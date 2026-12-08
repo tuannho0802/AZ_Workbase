@@ -163,3 +163,10 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
   - Bot cuộn hết danh sách video mà không có video nào cũ hơn khung cần quét -> video cũ nhất là **reel đầu tiên** (`firstReelDate`): các ngày trước đó không gửi, không tính thiếu, không kéo bù; báo cáo ghi "Chưa có reel ngày này" và không tính vào số Page.
   - Cần chạy `npm run migration:run`. Chưa chạy migration thì mọi thứ vẫn chạy như cũ (chỉ không có dấu).
 - **Web**: thanh tiến độ X/Y Page + thời gian còn lại khi bot đang quét; dưới tên Page ở báo cáo ghi giờ quét (đã chốt / tạm tính), Page chưa quét làm mờ; huy hiệu **Đang kéo bù / Kẹt / Chưa có reel** ở thẻ bot và cột Bot quét trang Fanpage; **Xuất Excel** báo cáo KPI `GET /fanpage-kpi/report/export?from&to` (quyền `fanpage_kpi.view`, tối đa 31 ngày, sheet Theo ngày + Theo Page).
+
+## 11. Bot v1.0.8: nút Dừng quét, gom thông báo, chỉ định người nhận
+
+- **Bot**: nút **Dừng quét** (ô Quét ngay, hiện khi đang quét): dừng trước Page kế tiếp (Page đã gửi số liệu được giữ), báo web "Đã dừng bằng tay", rồi tạm KHÔNG tự quét theo lịch / kéo bù 15 phút để cập nhật bản mới (nút **Cho tự quét lại** bỏ tạm dừng). Bản VPS tự cài bản mới ngay khi rảnh.
+- **Gom thông báo**: sự cố lượt quét (lỗi / nhiều Page lỗi / dừng giữa chừng) dồn trong 10 phút thành 1 thông báo `runs_digest` (1 sự cố thì giữ nội dung cũ). Lượt dừng bằng tay không báo. Bot mất liên lạc / lỡ lịch / liên lạc lại vẫn báo ngay.
+- **Người nhận**: Báo cáo KPI Fanpage > thẻ Bot > **Người nhận thông báo** (`GET/PUT /fanpage-kpi/bot/alert-recipients`, quyền `fanpage_kpi.manage`, lưu ở `settings.fanpage_kpi.alert_recipients`). Áp cho thông báo tài khoản Facebook của bot và sự cố bot. Chưa chọn ai = chỉ Admin gốc (trước đây gửi mọi người có quyền `fanpage_kpi.manage`).
+- Không cần migration mới.

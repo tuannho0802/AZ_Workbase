@@ -29,6 +29,7 @@ import {
   FanpageKpiTrendQueryDto,
   RequestBotScanDto,
   UpdateFanpageKpiSettingsDto,
+  UpdateAlertRecipientsDto,
   UpdateRunLogSettingsDto,
 } from './dto/fanpage-kpi.dto';
 
@@ -69,6 +70,20 @@ export class FanpageKpiController {
       'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
     });
     res.send(buffer);
+  }
+
+  @RequirePermission('fanpage_kpi.manage')
+  @Get('bot/alert-recipients')
+  @ApiOperation({ summary: 'Người nhận thông báo bot (tài khoản Facebook + sự cố bot) + danh sách người dùng để chọn.' })
+  alertRecipients() {
+    return this.botControl.getAlertRecipients();
+  }
+
+  @RequirePermission('fanpage_kpi.manage')
+  @Put('bot/alert-recipients')
+  @ApiOperation({ summary: 'Chỉ định người nhận thông báo bot. Trống = chỉ Admin gốc.' })
+  updateAlertRecipients(@Body() dto: UpdateAlertRecipientsDto) {
+    return this.botControl.setAlertRecipients(dto.userIds);
   }
 
   @RequirePermission('fanpage_kpi.view')

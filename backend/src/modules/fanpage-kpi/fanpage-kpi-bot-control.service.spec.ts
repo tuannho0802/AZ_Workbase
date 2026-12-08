@@ -83,7 +83,7 @@ describe('FanpageKpiBotControlService: báo NGAY tình trạng tài khoản Face
   };
   const flush = () => new Promise((r) => setImmediate(r));
 
-  it('ok -> bị bắt xác minh: báo root admin + người có quyền fanpage_kpi.manage (1 lần)', async () => {
+  it('ok -> bị bắt xác minh: chưa chỉ định người nhận -> chỉ báo Admin gốc (1 lần)', async () => {
     const { svc, notifications } = setup('ok');
     const fb = { status: 'checkpoint' as const, checkedAt: '2026-12-07T05:00:00.000Z' };
     await svc.heartbeat({ status: 'idle', host: 'Win165377', facebook: fb });
@@ -91,7 +91,7 @@ describe('FanpageKpiBotControlService: báo NGAY tình trạng tài khoản Face
     expect(notifications.emitNow).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'fanpage_kpi.bot_account',
-        recipients: { fanpageKpi: { managerIds: [1, 2] } },
+        recipients: { fanpageKpi: { managerIds: [1] } },
         params: { fbStatus: 'checkpoint', host: 'Win165377' },
         dedupeSuffix: 'checkpoint:2026-12-07T05:00:00.000Z',
       }),
@@ -128,12 +128,39 @@ describe('FanpageKpiBotControlService: báo sự cố bot + nhắc sau lượt t
   };
   const minAgo = (m: number) => new Date(Date.now() - m * 60000).toISOString();
 
-  it('heartbeat v1.0.7 không còn chạy lượt -> đóng lượt, ghi lịch sử, báo "stalled"', async () => {
-    const state = { heartbeat: null, request: null, runs: [{ id: 'r1', source: 'schedule', mode: 'today', startedAt: minAgo(5), status: 'running' }] };
+  it('heartbeat v1.0.7 không còn chạy lượt -> đóng lượt, ghi lịch sử; báo "stalled" khi khung gom 10 phút tới hạn', async () => {
+    const state: any = { heartbeat: null, request: null, runs: [{ id: 'r1', source: 'schedule', mode: 'today', startedAt: minAgo(5), status: 'running' }] };
     const { svc, runRepo, types } = setup(state);
     await svc.heartbeat({ status: 'idle', runTracking: true, activeRunId: null });
     expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1', status: 'failed' }));
+    expect(types()).toEqual([]);
+    expect(state.alerts.runDigest.count).toBe(1);
+    state.alerts.runDigest.since = minAgo(11);
+    await svc.watchdog();
     expect(types()).toEqual(['fanpage_kpi.bot_alert:stalled']);
+  });
+
+  it('nhiều lượt lỗi liên tiếp (bù từng Page mới) -> GOM thành 1 thông báo "runs_digest" nêu các Page', async () => {
+    const state: any = {
+      heartbeat: { at: minAgo(0), status: 'running', host: 'Win165377' },
+      request: null,
+      runs: ['a', 'b', 'c'].map((id) => ({ id, source: 'schedule', mode: 'newpages', startedAt: minAgo(3), status: 'running' })),
+    };
+    const { svc, notifications, types } = setup(state);
+    for (const [id, name] of [['a', 'Nhịp Đập Giá'], ['b', 'Tâm Điểm Thị'], ['c', 'GenZ Hiểu Vàng']])
+      await svc.finishRun(id, { status: 'failed', message: 'Đã gửi (không có): 0/1 Page OK', pages: [{ fanpageId: 1, name, ok: false, error: 'x' }] });
+    expect(types()).toEqual([]);
+    state.alerts.runDigest.since = minAgo(11);
+    await svc.heartbeat({ status: 'idle' });
+    expect(types()).toEqual(['fanpage_kpi.bot_alert:runs_digest']);
+    expect(notifications.emitNow.mock.calls[0][0].params).toMatchObject({ count: 3, failed: 3, pages: 'Nhịp Đập Giá, Tâm Điểm Thị, GenZ Hiểu Vàng' });
+  });
+
+  it('dừng bằng tay trên máy bot (v1.0.8) -> không báo sự cố', async () => {
+    const state: any = { heartbeat: { at: minAgo(0), status: 'running' }, request: null, runs: [{ id: 's', source: 'schedule', mode: 'today', startedAt: minAgo(3), status: 'running' }] };
+    const { svc } = setup(state);
+    await svc.finishRun('s', { status: 'failed', message: 'Đã dừng bằng tay (bấm "Dừng quét" trên máy bot) sau 2/40 Page.' });
+    expect(state.alerts?.runDigest).toBeUndefined();
   });
 
   it('đã báo offline -> heartbeat kế tiếp báo "online" 1 lần', async () => {
@@ -158,7 +185,7 @@ describe('FanpageKpiBotControlService: báo sự cố bot + nhắc sau lượt t
     expect(reminders.runDueReminders).toHaveBeenCalledTimes(1);
     await svc.finishRun('b', { status: 'failed', message: 'timeout' });
     expect(reminders.runDueReminders).toHaveBeenCalledTimes(1);
-    expect(types()).toEqual(['fanpage_kpi.bot_alert:run_failed']);
+    expect(state.alerts.runDigest.items[0]).toMatchObject({ kind: 'run_failed' });
   });
 
   it('watchdog: bot mất liên lạc 40 phút -> báo offline 1 lần', async () => {
@@ -185,5 +212,33 @@ describe('FanpageKpiBotControlService: báo sự cố bot + nhắc sau lượt t
     await b.svc.heartbeat({ status: 'idle', pollSeconds: 60, schedule });
     await b.svc.heartbeat({ status: 'idle', pollSeconds: 60, schedule });
     expect(b.types()).toEqual(['fanpage_kpi.bot_alert:missed_slot']);
+  });
+});
+
+describe('FanpageKpiBotControlService: người nhận thông báo bot (chỉ định)', () => {
+  const users = [
+    { id: 1, name: 'Root', isRootAdmin: true },
+    { id: 2, name: 'Lan', isRootAdmin: false },
+    { id: 3, name: 'Minh', isRootAdmin: false },
+  ];
+  const make = (stored: unknown) => {
+    const settingRepo = {
+      findOne: jest.fn().mockResolvedValue(stored == null ? null : { value: JSON.stringify(stored) }),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    const userRepo = { find: jest.fn().mockResolvedValue(users) };
+    const svc = new FanpageKpiBotControlService(settingRepo as never, {} as never, {} as never, {} as never, undefined, undefined, userRepo as never);
+    return { svc, settingRepo };
+  };
+  it('chỉ định 2, 3 -> chỉ gửi 2, 3 (không gửi Admin gốc); chưa chỉ định -> chỉ Admin gốc', async () => {
+    expect(await (make({ userIds: [2, 3, 99] }).svc as any).alertRecipientIds()).toEqual([2, 3]);
+    expect(await (make(null).svc as any).alertRecipientIds()).toEqual([1]);
+  });
+  it('lưu danh sách (bỏ trùng / số sai) và trả lại kèm danh sách người dùng để chọn', async () => {
+    const { svc, settingRepo } = make({ userIds: [2] });
+    const r = await svc.setAlertRecipients([3, 3, 0, -1]);
+    expect(settingRepo.save).toHaveBeenCalledWith(expect.objectContaining({ key: 'fanpage_kpi.alert_recipients', value: JSON.stringify({ userIds: [3] }) }));
+    expect(r.defaultUserIds).toEqual([1]);
+    expect(r.users).toHaveLength(3);
   });
 });

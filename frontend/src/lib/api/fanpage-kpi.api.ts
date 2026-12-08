@@ -170,6 +170,12 @@ export interface KpiPagesMissing {
   /** Page mới chưa có reel nào: không tính thiếu, bot không kéo bù (lượt tối kiểm tra lại). */
   noReels?: { id: number; name: string; since: string; checkedAt: string }[];
 }
+export interface KpiAlertRecipients {
+  userIds: number[];
+  /** Chưa chỉ định ai -> những người này nhận (Admin gốc). */
+  defaultUserIds: number[];
+  users: { id: number; name: string; email: string | null; isRootAdmin: boolean }[];
+}
 export interface BotUserRef { id: number; name: string }
 export interface BotScanRequest {
   id: string;
@@ -425,6 +431,15 @@ export const fanpageKpiApi = {
     const response = await axiosInstance.delete<{ deleted: number }>('/fanpage-kpi/bot/runs', {
       params: 'all' in params ? { all: 'true' } : params,
     });
+    return response.data;
+  },
+  /** Người nhận thông báo bot (chỉ định). Trống = chỉ Admin gốc. Quyền fanpage_kpi.manage. */
+  getAlertRecipients: async (): Promise<KpiAlertRecipients> => {
+    const response = await axiosInstance.get<KpiAlertRecipients>('/fanpage-kpi/bot/alert-recipients');
+    return response.data;
+  },
+  updateAlertRecipients: async (userIds: number[]): Promise<KpiAlertRecipients> => {
+    const response = await axiosInstance.put<KpiAlertRecipients>('/fanpage-kpi/bot/alert-recipients', { userIds });
     return response.data;
   },
   getRunLogSettings: async (): Promise<RunLogSettings> => {

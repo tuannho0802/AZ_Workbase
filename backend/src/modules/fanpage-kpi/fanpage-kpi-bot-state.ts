@@ -122,6 +122,15 @@ export interface BotAlertMemory {
   offlineHbAt?: string;
   /** Khoá lượt lịch đã báo lỡ ('YYYY-MM-DD:morning'). */
   missedSlots?: string[];
+  /**
+   * Gom sự cố lượt quét (lỗi / nhiều Page lỗi / dừng giữa chừng) trong 1 khung 10 phút thành 1 thông báo duy nhất
+   * (vd bot bù 10 Page mới, mỗi Page 1 lượt -> 1 thông báo thay vì 10). Xem fanpage-kpi-bot-watch.ts.
+   */
+  runDigest?: {
+    since: string;
+    count: number;
+    items: Array<{ kind: string; key: string; params: Record<string, string | number> }>;
+  };
 }
 
 export interface BotState {

@@ -42,6 +42,7 @@
   button { font: inherit; padding: 7px 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
   button:hover:not(:disabled) { border-color: var(--brand); }
   button.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+  button.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
   .seg label { padding: 6px 12px; cursor: pointer; border-right: 1px solid var(--line); }
@@ -122,6 +123,10 @@
       </div>
       <input type="date" id="scan-date" style="width:auto;display:none" title="Ngày KPI cần quét (khung 9:00 ngày đó -> 9:00 hôm sau)">
       <button class="primary" id="btn-scan">Quét ngay</button>
+      <button class="danger" id="btn-stop" style="display:none" title="Dừng lượt quét đang chạy (trước Page kế tiếp) - vd để cập nhật bản mới. Sau đó tạm không tự quét 15 phút.">Dừng quét</button>
+    </div>
+    <div id="pause-note" class="small" style="display:none;margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px">
+      <span id="pause-text"></span> <button id="btn-resume-auto" style="margin-left:8px">Cho tự quét lại</button>
     </div>
     <div style="margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px">
       <b>Quét theo ngày chọn</b> <span class="small muted">- bot quét NGAY trên máy này, không cần đợi web. Mỗi ngày KPI = 9:00 ngày đó -> 9:00 hôm sau.</span>
@@ -389,6 +394,11 @@ function render(s) {
   const r = s.lastResult;
   $('s-last').innerHTML = r ? `<span class="dot ${r.status === 'success' ? 'ok' : 'err'}"></span>${esc(vn(r.startedAt))} · ${esc(MODES[r.mode] || r.mode)} · ${esc(SRC[r.source] || r.source)}<div class="small muted">${esc(r.message || '')}</div>` : '—';
   $('btn-scan').disabled = s.busy || s.pendingLocal || !!s.missing.length || !fb.loggedIn;
+  $('btn-stop').style.display = s.busy || s.pendingLocal ? '' : 'none';
+  $('btn-stop').disabled = !!s.stopRequested;
+  $('btn-stop').textContent = s.stopRequested ? 'Đang dừng…' : 'Dừng quét';
+  $('pause-note').style.display = s.autoPausedUntil ? '' : 'none';
+  if (s.autoPausedUntil) $('pause-text').textContent = `Đã dừng quét bằng tay: tạm không tự quét (lịch + kéo bù Page mới) tới ${new Date(s.autoPausedUntil).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}. Có thể cập nhật bản mới ngay bây giờ.`;
   $('btn-login').disabled = fb.loginRunning || s.busy;
   $('login-hint').textContent = fb.canLoginHere ? '' : `Bot chạy nền bằng tài khoản hệ thống nên đăng nhập Facebook qua: ${fb.howTo}.`;
 
@@ -453,6 +463,7 @@ function renderUpdate(s) {
   $('u-checked').textContent = u.checkedAt ? vn(u.checkedAt) : 'chưa';
   $('u-next').textContent = s.config.autoUpdate ? (u.nextCheckAt ? vn(u.nextCheckAt) : '—') : 'Tắt tự kiểm tra';
   $('btn-u-apply').disabled = !u.newer || !u.canApply || u.applying || s.busy;
+  $('btn-u-apply').title = s.busy ? 'Bot đang quét - bấm "Dừng quét" (ô Quét ngay) rồi cập nhật.' : '';
   $('btn-u-apply').textContent = u.applying ? 'Đang cập nhật…' : u.newer && u.latest ? `Cập nhật lên v${u.latest.version}` : 'Cập nhật ngay';
   const m = $('u-msg');
   m.classList.toggle('hide', !u.message && !(u.newer && !u.canApply));
@@ -532,6 +543,13 @@ $('btn-pages-save').onclick = () => busy($('btn-pages-save'), async () => {
   await call('/api/config', { newPageBackfill: $('t-newpages').checked, backfillMaxDays: $('newpage-days').value === '' ? undefined : Number($('newpage-days').value) });
   toast('Đã lưu cài đặt Page mới'); refresh();
 });
+$('btn-stop').onclick = () => busy($('btn-stop'), async () => {
+  if (!confirm('Dừng lượt quét đang chạy? Bot dừng trước Page kế tiếp (Page đã gửi số liệu được giữ), sau đó tạm không tự quét 15 phút để bạn cập nhật.')) return;
+  await call('/api/stop', {});
+  toast('Đang dừng - bot dừng ngay sau Page đang quét dở.');
+  refresh();
+});
+$('btn-resume-auto').onclick = () => busy($('btn-resume-auto'), async () => { await call('/api/resume-auto', {}); toast('Đã cho tự quét lại'); refresh(); });
 $('btn-scan').onclick = () => busy($('btn-scan'), async () => {
   const mode = document.querySelector('input[name=sm]:checked').value;
   await call('/api/scan', { mode, date: $('scan-date').value }); toast('Đã bắt đầu quét'); refresh();

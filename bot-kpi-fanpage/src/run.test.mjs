@@ -280,3 +280,22 @@ test('v1.0.7: lượt sáng / quét bù ngày thiếu bỏ qua Page đã đánh 
   await runScan({ api, mode: 'morning', log: () => {}, deps: { ...fakeBrowser, scanPage } });
   assert.deepEqual(scanned, ['a']);
 });
+
+test('v1.0.8: bấm "Dừng quét" -> dừng trước Page kế tiếp, giữ Page đã gửi, trả stopped', async () => {
+  let stop = false;
+  const sent = [];
+  const api = {
+    listPages: async () => [1, 2, 3].map((id) => ({ id, name: `P${id}`, url: `https://www.facebook.com/p${id}` })),
+    ingest: async (payload) => {
+      sent.push(payload.pages[0].fanpageId);
+      stop = true; // người dùng bấm Dừng trong lúc Page 1 đang gửi
+      return { isFinal: true, pages: [{ fanpageId: payload.pages[0].fanpageId, clips: 0 }] };
+    },
+  };
+  const scanPage = async () => ({ clips: [], followers: null, diag: diag({ inWindow: 0 }) });
+  const r = await runScan({ api, mode: 'date', date: '2026-11-29', log: () => {}, shouldStop: () => stop, deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(sent, [1]);
+  assert.equal(r.stopped, true);
+  assert.equal(r.status, 'failed');
+  assert.match(r.message, /Đã dừng bằng tay.*sau 1\/3 Page/);
+});

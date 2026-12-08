@@ -57,6 +57,12 @@ let stickyError = '';
 let lastLoggedError = '';
 let holdingLock = false;
 let busy = false;
+/** v1.0.8: người dùng bấm "Dừng quét" -> lượt đang chạy dừng trước Page kế tiếp. */
+let stopRequested = false;
+/** Sau khi dừng bằng tay: tạm KHÔNG tự quét (lịch + kéo bù) tới mốc này để kịp cập nhật / xử lý. */
+let autoPausedUntil = 0;
+const AUTO_PAUSE_MS = 15 * 60_000;
+const autoPaused = () => Date.now() < autoPausedUntil;
 let pendingLocal = null; // lệnh "Quét ngay" bấm từ giao diện cục bộ
 let lastHeartbeat = { at: null, ok: null, error: '' };
 let lastResult = null;
@@ -264,6 +270,11 @@ const coverageDue = () => config.newPageBackfill && !missingConfig().length && (
 async function runFillItem(item, runId) {
   const r = await execute({ mode: 'newpages', dates: item.dates, pageIds: [item.id], pageName: item.name, source: item.source === 'auto' ? 'schedule' : 'manual', runId });
   const pr = (r.pages ?? []).find((p) => Number(p.fanpageId) === Number(item.id));
+  if (r.stopped) {
+    // Dừng bằng tay: giữ nguyên trong hàng đợi (không tính lỗi), bù tiếp khi hết tạm dừng.
+    saveQueue();
+    return r;
+  }
   if (pr && (pr.ok || pr.skipped || pr.noReels)) {
     fillQueue = fillQueue.filter((q) => q.id !== item.id);
     if (item.source === 'auto') writeState({ fillAttempted: { ...(readState().fillAttempted ?? {}), [item.id]: item.end } });
@@ -296,6 +307,10 @@ async function queueFromWeb(runId) {
 async function runSlot(slot) {
   const day = vnClock().date;
   const r = await execute({ mode: slot === 'morning' ? 'morning' : 'today', source: 'schedule' });
+  if (r.stopped) {
+    log(`Lượt ${slot === 'morning' ? 'sáng' : 'tối'} đã dừng bằng tay - chạy lại sau khi hết tạm dừng tự quét.`);
+    return r;
+  }
   const ok = slot === 'morning' ? r.status === 'success' && !planDates({ mode: 'catchup' }).finals.length : r.status === 'success';
   if (ok) {
     writeState({ slotDone: { ...(readState().slotDone ?? {}), [slot]: day } });
@@ -429,7 +444,8 @@ async function execute({ mode, date, dates, pageIds, pageName, source, runId }) 
     currentRunId = runId;
     if (config.pollMode !== 'off') void beat('running').catch(() => {}); // báo web ngay: đang chạy lượt nào, chu kỳ ngắn
     runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${HOST}, bot v${VERSION}`);
-    result = await runScan({ api, mode, date, dates, pageIds, runId, log: runLog, onProgress: (m) => (progress = m), report, onSession: setFbCheck });
+    stopRequested = false;
+    result = await runScan({ api, mode, date, dates, pageIds, runId, log: runLog, onProgress: (m) => (progress = m), report, onSession: setFbCheck, shouldStop: () => stopRequested || stopping });
     stickyError = '';
     if (runId) await api.finishRun(runId, { ...result, logs: runLogs }).catch((e) => log(`  ! Không báo được kết quả lên web: ${e.message}`));
   } catch (e) {
@@ -445,6 +461,7 @@ async function execute({ mode, date, dates, pageIds, pageName, source, runId }) 
     if (timer) clearInterval(timer);
     currentRunId = null;
     progress = '';
+    stopRequested = false;
     releaseLock();
     holdingLock = false;
     busy = false;
@@ -611,7 +628,7 @@ async function loop() {
     if (pageSyncDue()) await syncPagesFallback();
 
     // 2 LƯỢT CHÍNH theo lịch (sáng: chốt hôm qua, tối: tạm tính hôm nay). Đang mở trình duyệt xem -> chưa tự quét.
-    const slot = loggedIn && !viewerOpen() ? dueSlot(new Date(), schedCfg(), readState().slotDone ?? {}, slotFailAt, RETRY_AFTER_FAIL_MS) : null;
+    const slot = loggedIn && !viewerOpen() && !autoPaused() ? dueSlot(new Date(), schedCfg(), readState().slotDone ?? {}, slotFailAt, RETRY_AFTER_FAIL_MS) : null;
     if (slot) {
       await runSlot(slot);
       continue;
@@ -619,7 +636,7 @@ async function loop() {
 
     // POLL BỔ SUNG: Page mới thêm / còn thiếu ngày đã chốt -> bù LẦN LƯỢT TỪNG PAGE (mỗi vòng 1 Page).
     if (coverageDue()) await refreshCoverage();
-    const item = loggedIn && !viewerOpen() ? nextItem(fillQueue, { autoEnabled: config.newPageBackfill, retryMs: RETRY_AFTER_FAIL_MS }) : null;
+    const item = loggedIn && !viewerOpen() && !autoPaused() ? nextItem(fillQueue, { autoEnabled: config.newPageBackfill, retryMs: RETRY_AFTER_FAIL_MS }) : null;
     if (item) {
       await runFillItem(item);
       continue;
@@ -796,6 +813,8 @@ const routes = {
     missing: missingConfig(),
     heartbeat: lastHeartbeat,
     busy,
+    stopRequested,
+    autoPausedUntil: autoPaused() ? new Date(autoPausedUntil).toISOString() : null,
     progress,
     stickyError,
     pendingLocal: !!pendingLocal,
@@ -928,6 +947,25 @@ const routes = {
   },
 
   'POST /api/autostart': async (b) => ({ state: await setAutostart(!!b.enabled) }),
+
+  // v1.0.8: DỪNG lượt quét đang chạy (vd để cập nhật bản mới). Dừng trước Page kế tiếp; Page đã gửi số liệu thì giữ.
+  // Sau đó tạm không tự quét theo lịch / kéo bù 15 phút (bấm "Cho tự quét lại" để bỏ tạm dừng).
+  'POST /api/stop': async () => {
+    if (!busy && !pendingLocal) throw new UiError(409, 'Bot đang không quét.');
+    pendingLocal = null;
+    stopRequested = true;
+    autoPausedUntil = Date.now() + AUTO_PAUSE_MS;
+    progress = 'Đang dừng (chờ xong Page đang quét dở)…';
+    log('Đã bấm "Dừng quét": dừng trước Page kế tiếp, tạm không tự quét 15 phút.');
+    wake();
+    return { stopping: true, autoPausedUntil: new Date(autoPausedUntil).toISOString() };
+  },
+  'POST /api/resume-auto': async () => {
+    autoPausedUntil = 0;
+    log('Đã cho tự quét lại (bỏ tạm dừng).');
+    wake();
+    return { ok: true };
+  },
 
   // Chế độ liên lạc với web + các chu kỳ (giây).
   'POST /api/poll': async (b) => {

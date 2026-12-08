@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Badge, Button, Card, Popconfirm, Progress, Space, Tooltip, Typography } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
-import { CloudSyncOutlined, FacebookOutlined, HistoryOutlined, SaveOutlined, SyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { BellOutlined, CloudSyncOutlined, FacebookOutlined, HistoryOutlined, SaveOutlined, SyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { fanpageKpiApi, type BotFacebookStatus, type BotRun, type BotScanMode } from '@/lib/api/fanpage-kpi.api';
 import { hasGlobalErrorToast, getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { botRunTypeLabel, dmy, vnClock } from './kpi-format';
 import BotRunHistory from './BotRunHistory';
 import RunDetailModal from './RunDetailModal';
 import KpiBackupsModal from './KpiBackupsModal';
+import AlertRecipientsModal from './AlertRecipientsModal';
 
 const { Text } = Typography;
 
@@ -75,6 +76,7 @@ export default function BotPanel({
   const queryClient = useQueryClient();
   const [detailRun, setDetailRun] = useState<BotRun | null>(null);
   const [backupsOpen, setBackupsOpen] = useState(false);
+  const [recipientsOpen, setRecipientsOpen] = useState(false);
 
   const statusQuery = useQuery({
     queryKey: ['fanpage-kpi', 'bot'],
@@ -447,6 +449,11 @@ export default function BotPanel({
               </Button>
             </Tooltip>
           </Popconfirm>
+          <Tooltip title="Chỉ định ai nhận thông báo của bot (tài khoản Facebook, lượt lỗi, lỡ lịch, mất liên lạc). Chưa chọn = chỉ Admin gốc.">
+            <Button size="small" icon={<BellOutlined />} onClick={() => setRecipientsOpen(true)}>
+              Người nhận thông báo
+            </Button>
+          </Tooltip>
           <Tooltip title="Số liệu ngày đang xem được sao lưu tự động trước mỗi lần bot ghi đè - khôi phục nếu lượt quét lại đọc sai.">
             <Button size="small" icon={<SaveOutlined />} disabled={!selectedDate} onClick={() => setBackupsOpen(true)}>
               Bản sao lưu
@@ -486,6 +493,7 @@ export default function BotPanel({
 
       <RunDetailModal run={detailRun} onClose={() => setDetailRun(null)} />
       <KpiBackupsModal open={backupsOpen} date={selectedDate} canManage={canManage} onClose={() => setBackupsOpen(false)} />
+      {canManage && <AlertRecipientsModal open={recipientsOpen} onClose={() => setRecipientsOpen(false)} />}
     </Card>
   );
 }

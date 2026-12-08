@@ -76,9 +76,9 @@ Bài đăng của Page do bot quét gửi lên, nên hệ thống chỉ nhắc P
 
 ### Báo sự cố bot
 
-Người có quyền **Cài đặt KPI & ra lệnh bot** nhận thông báo (chuông thông báo, và thông báo đẩy nếu đã bật ở **Cài đặt → Thông báo đẩy**, mục Bot KPI Fanpage) khi:
+Chỉ **những người được chỉ định** mới nhận thông báo của bot: bấm **Người nhận thông báo** ở thanh nút của thẻ bot để chọn. Chưa chọn ai thì chỉ **Admin gốc** nhận. Người nhận thấy ở chuông thông báo, và thông báo đẩy nếu đã bật ở **Cài đặt → Thông báo đẩy** (mục Bot KPI Fanpage). Có thông báo khi:
 
-- Lượt quét **bị lỗi**, hoặc xong nhưng **từ 3 Page lỗi** trở lên.
+- Lượt quét **bị lỗi**, hoặc xong nhưng **từ 3 Page lỗi** trở lên. Các lượt lỗi trong cùng **10 phút** được **gom thành 1 thông báo** (ví dụ bot bù 10 Page mới, mỗi Page 1 lượt, thì chỉ nhận 1 thông báo "10 lượt quét gặp sự cố", kèm tên các Page). Lượt bị **dừng bằng tay** trên máy bot không tính là sự cố.
 - Lượt quét **bị dừng giữa chừng**: bot bị tắt / khởi động lại giữa lượt, hoặc mất liên lạc quá 10 phút. Lượt đó chuyển sang **Lỗi** ngay, không phải chờ 3 giờ như trước.
 - Đã quá giờ lượt sáng / tối **30 phút** mà bot chưa chạy lượt đó.
 - Bot **mất liên lạc quá 30 phút** (máy tắt, mất mạng, bot treo) hoặc bị tắt bằng nút nguồn; khi bot liên lạc lại cũng có thông báo.

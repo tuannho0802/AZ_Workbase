@@ -18,7 +18,15 @@ export function daysBack(date, now = new Date(), h = config.startHour) {
   return n;
 }
 
-const DEFAULT_DEPS = { openBrowser, scanPage, readVideo, checkSession: checkFacebookSession, sessions: fbSessions, pageDelay: sleep };
+/** Nghỉ `ms` nhưng thôi ngay khi được yêu cầu dừng (nút "Dừng quét" trên máy bot). */
+async function stoppableSleep(ms, shouldStop = () => false) {
+  const until = Date.now() + ms;
+  while (Date.now() < until && !shouldStop()) await sleep(Math.min(500, until - Date.now()));
+}
+const DEFAULT_DEPS = { openBrowser, scanPage, readVideo, checkSession: checkFacebookSession, sessions: fbSessions, pageDelay: stoppableSleep };
+
+/** Lời nhắn khi lượt quét dừng bằng tay (web nhận ra để KHÔNG báo sự cố). */
+export const STOPPED_MSG = 'Đã dừng bằng tay (bấm "Dừng quét" trên máy bot)';
 
 /**
  * Mở trình duyệt với phiên ĐANG DÙNG và KIỂM TRA THẬT phiên đó trước khi quét (v1.0.3): Facebook đăng xuất / bắt xác minh
@@ -126,11 +134,13 @@ export async function runScan({
   report = { pages: [] },
   /** Kết quả kiểm tra phiên Facebook (trước khi quét / khi nghi phiên hỏng) -> agent báo web. */
   onSession = () => {},
+  /** true = người dùng bấm "Dừng quét": dừng trước Page kế tiếp (Page đang quét dở vẫn quét xong, đã gửi thì giữ). */
+  shouldStop = () => false,
   // Cho test thay trình duyệt / hàm quét Facebook bằng bản giả.
   deps: depsIn = {},
 }) {
   const deps = { ...DEFAULT_DEPS, ...depsIn };
-  if (mode === 'backfill') return runBackfill({ api, date, runId, dryRun, log, onProgress, report, deps, onSession });
+  if (mode === 'backfill') return runBackfill({ api, date, runId, dryRun, log, onProgress, report, deps, onSession, shouldStop });
   const now = new Date();
   const { finals, provisional } = planDates({ mode, date, dates }, now);
   const allDates = [...finals, ...(provisional ? [provisional] : [])];
@@ -212,12 +222,21 @@ export async function runScan({
     browser = null;
     browser = await openVerifiedBrowser({ deps, log, onSession });
   };
+  let stoppedAt = null;
   try {
     for (const [i, p] of pages.entries()) {
+      if (shouldStop()) {
+        stoppedAt = i;
+        break;
+      }
       if (i > 0 && delayMs) {
         onProgress(`Nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp (${i + 1}/${pages.length})`);
         log(`  (nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp để Facebook không nghi ngờ)`);
-        await deps.pageDelay(delayMs);
+        await deps.pageDelay(delayMs, shouldStop);
+        if (shouldStop()) {
+          stoppedAt = i;
+          break;
+        }
       }
       log(`Quét "${p.name}"...`);
       onProgress(`Đang quét "${p.name}" (${i + 1}/${pages.length})`);
@@ -316,6 +335,11 @@ export async function runScan({
     if (browser) await browser.close();
   }
 
+  if (stoppedAt != null) {
+    const message = `${STOPPED_MSG} sau ${stoppedAt}/${pages.length} Page${sent.size ? ` - đã gửi ${[...sent].join(', ')} cho các Page đã quét` : ''}.`;
+    log(message);
+    return { status: 'failed', stopped: true, message, dates: allDates, pagesOk: Math.max(0, stoppedAt - failed.length - skipped.length - noReelPages.length), pagesFailed: failed, pages: report.pages };
+  }
   // Chỉ chế độ catchup / lượt sáng mới dời mốc "đã gửi tới ngày" (quét lại 1 ngày lẻ không làm mất ngày ở giữa); Page lỗi -> chưa dời.
   if ((mode === 'catchup' || mode === 'morning') && !dryRun && !failed.length) {
     const lastFinal = [...allDates].reverse().find((d) => sent.has(d) && finalByDate[d]);
@@ -349,7 +373,7 @@ export async function runScan({
  *    không đụng follower). Bài ngoài khung giờ -> chỉ cập nhật số liệu bài đăng (`post-metrics`).
  *  - Đọc không được 1 reel thì giữ nguyên số cũ của reel đó (không ghi 0).
  */
-export async function runBackfill({ api, date, runId, dryRun = false, log = console.log, onProgress = () => {}, report = { pages: [] }, deps: depsIn = {}, onSession = () => {} }) {
+export async function runBackfill({ api, date, runId, dryRun = false, log = console.log, onProgress = () => {}, report = { pages: [] }, deps: depsIn = {}, onSession = () => {}, shouldStop = () => false }) {
   const deps = { ...DEFAULT_DEPS, ...depsIn };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new Error(`Ngày không hợp lệ: ${date}`);
   const h = config.startHour;
@@ -371,11 +395,16 @@ export async function runBackfill({ api, date, runId, dryRun = false, log = cons
   const browser = await openVerifiedBrowser({ deps, log, onSession });
   const { page, close } = browser;
   const delayMs = Math.max(0, config.pageDelaySeconds) * 1000;
+  let stoppedAt = null;
   try {
     for (const [pi, p] of pages.entries()) {
       if (pi > 0 && delayMs) {
         log(`  (nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp)`);
-        await deps.pageDelay(delayMs);
+        await deps.pageDelay(delayMs, shouldStop);
+      }
+      if (shouldStop()) {
+        stoppedAt = pi;
+        break;
       }
       const t0 = Date.now();
       log(`Quét bù "${p.name}" (${p.items.length} mục)...`);
@@ -456,6 +485,11 @@ export async function runBackfill({ api, date, runId, dryRun = false, log = cons
     }
   } finally {
     await close();
+  }
+  if (stoppedAt != null) {
+    const message = `${STOPPED_MSG} sau ${stoppedAt}/${pages.length} Page (quét bù ngày ${date}, đã cập nhật ${updated} mục).`;
+    log(message);
+    return { status: 'failed', stopped: true, message, dates: [date], pagesOk: Math.max(0, stoppedAt - failed.length), pagesFailed: failed, pages: report.pages };
   }
   const pagesOk = pages.length - failed.length;
   const message = `${dryRun ? 'Quét thử (không gửi) bù' : 'Quét bù'} số liệu ngày ${date}: cập nhật ${updated}/${total} reel${unreadable ? `, ${unreadable} reel không đọc được` : ''}${failed.length ? `, lỗi: ${failed.join(', ')}` : ''}`;

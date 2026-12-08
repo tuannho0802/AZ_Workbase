@@ -17,12 +17,17 @@ import { User } from '../../database/entities/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import { FanpageRemindersService } from '../fanpages/fanpage-reminders.service';
+import { ALERT_RECIPIENTS_KEY, parseAlertRecipients } from './fanpage-kpi-alert-recipients';
 import {
   BotAlert,
   DEFAULT_ALERT_FAILED_PAGES,
   missedSlotAlerts,
   offlineAlert,
+  addRunAlerts,
+  flushRunDigest,
+  isRunAlert,
   rememberAlerts,
+  runDigestDue,
   runResultAlert,
   stalledAlert,
 } from './fanpage-kpi-bot-watch';
@@ -156,8 +161,20 @@ export class FanpageKpiBotControlService {
     return (
       state.runs.some((r) => runStopReason(r, state.heartbeat, now) != null) ||
       offlineAlert(state, now) != null ||
-      missedSlotAlerts(state, now, online).length > 0
+      missedSlotAlerts(state, now, online).length > 0 ||
+      runDigestDue(state, now)
     );
+  }
+
+  /**
+   * Trong `mutate`: sự cố lượt quét (lỗi / nhiều Page lỗi / dừng giữa chừng) KHÔNG báo ngay mà dồn vào khung gom 10 phút;
+   * khung tới hạn thì thành 1 thông báo. Sự cố khác (offline, lỡ lịch, liên lạc lại) báo ngay. Trả các thông báo cần gửi.
+   */
+  private routeAlerts(s: BotState, alerts: BotAlert[], now: Date): BotAlert[] {
+    addRunAlerts(s, alerts, now);
+    const out = alerts.filter((a) => !isRunAlert(a));
+    const digest = flushRunDigest(s, now);
+    return digest ? [...out, digest] : out;
   }
 
   /**
@@ -174,7 +191,7 @@ export class FanpageKpiBotControlService {
         ...missedSlotAlerts(s, now, online),
       ];
       rememberAlerts(s, alerts);
-      return { stopped: stopped.map((r) => ({ ...r })), alerts };
+      return { stopped: stopped.map((r) => ({ ...r })), alerts: this.routeAlerts(s, alerts, now) };
     });
     for (const r of stopped) await this.persistRun(r);
     await this.notifyBotAlerts(alerts);
@@ -185,8 +202,8 @@ export class FanpageKpiBotControlService {
   private async notifyBotAlerts(alerts: BotAlert[]) {
     if (!alerts.length) return;
     try {
-      if (!this.notifications?.isEnabled() || !this.userRepo || !this.permissions) return;
-      const managerIds = await this.kpiManagerIds();
+      if (!this.notifications?.isEnabled() || !this.userRepo) return;
+      const managerIds = await this.alertRecipientIds();
       if (!managerIds.length) return;
       for (const a of alerts) {
         await this.notifications.emitNow({
@@ -255,7 +272,7 @@ export class FanpageKpiBotControlService {
         run: r.job ? s.runs.find((x) => x.id === r.job!.id) : null,
         prevFb,
         stopped: r.stopped.map((x) => ({ ...x })),
-        alerts,
+        alerts: this.routeAlerts(s, alerts, now),
       };
     });
     if (run) await this.persistRun(run);
@@ -272,8 +289,8 @@ export class FanpageKpiBotControlService {
    */
   private async notifyBotAccount(status: string, hb: Omit<BotHeartbeat, 'at'>) {
     try {
-      if (!this.notifications?.isEnabled() || !this.userRepo || !this.permissions) return;
-      const managerIds = await this.kpiManagerIds();
+      if (!this.notifications?.isEnabled() || !this.userRepo) return;
+      const managerIds = await this.alertRecipientIds();
       if (!managerIds.length) return;
       await this.notifications.emitNow({
         type: 'fanpage_kpi.bot_account',
@@ -289,24 +306,52 @@ export class FanpageKpiBotControlService {
     }
   }
 
-  /** Người dùng đang hoạt động có quyền `fanpage_kpi.manage` (root admin luôn có). */
-  private async kpiManagerIds(): Promise<number[]> {
-    const users = await this.userRepo!.find({
-      where: { isActive: true },
-      select: ['id', 'role', 'departmentId', 'positionId', 'isRootAdmin'],
-    });
-    const cache = new Map<string, boolean>();
-    const out: number[] = [];
-    for (const u of users) {
-      if (u.isRootAdmin) {
-        out.push(u.id);
-        continue;
-      }
-      const k = `${u.role}|${u.departmentId ?? ''}|${u.positionId ?? ''}`;
-      if (!cache.has(k)) cache.set(k, (await this.permissions!.hasPermission(u.role, 'fanpage_kpi.manage', u.departmentId, u.positionId)).allowed);
-      if (cache.get(k)) out.push(u.id);
+  /**
+   * NGƯỜI NHẬN thông báo bot (tài khoản Facebook của bot + sự cố bot): CHỈ những người được chỉ định ở Báo cáo KPI Fanpage
+   * > "Người nhận thông báo bot" (`settings.fanpage_kpi.alert_recipients`), còn đang hoạt động. Chưa chỉ định ai -> chỉ
+   * Admin gốc (không gửi cho mọi người có quyền như trước).
+   */
+  private async alertRecipientIds(): Promise<number[]> {
+    const { userIds } = await this.readAlertRecipients();
+    const users = await this.userRepo!.find({ where: { isActive: true }, select: ['id', 'isRootAdmin'] });
+    if (userIds.length) {
+      const wanted = new Set(userIds);
+      return users.filter((u) => wanted.has(u.id)).map((u) => u.id);
     }
-    return out;
+    return users.filter((u) => u.isRootAdmin).map((u) => u.id);
+  }
+
+  private async readAlertRecipients(): Promise<{ userIds: number[] }> {
+    try {
+      const row = await this.settingRepo.findOne({ where: { key: ALERT_RECIPIENTS_KEY } });
+      return parseAlertRecipients(row?.value);
+    } catch {
+      return { userIds: [] };
+    }
+  }
+
+  /** Cài đặt người nhận + danh sách người dùng đang hoạt động để chọn (web, quyền fanpage_kpi.manage). */
+  async getAlertRecipients() {
+    const { userIds } = await this.readAlertRecipients();
+    const users = this.userRepo
+      ? await this.userRepo.find({ where: { isActive: true }, select: ['id', 'name', 'email', 'isRootAdmin'], order: { name: 'ASC' } })
+      : [];
+    return {
+      userIds,
+      /** Chưa chỉ định -> mặc định gửi Admin gốc. */
+      defaultUserIds: users.filter((u) => u.isRootAdmin).map((u) => u.id),
+      users: users.map((u) => ({ id: u.id, name: u.name, email: u.email ?? null, isRootAdmin: !!u.isRootAdmin })),
+    };
+  }
+
+  async setAlertRecipients(userIds: number[]) {
+    const clean = [...new Set(userIds.filter((n) => Number.isInteger(n) && n > 0))].slice(0, 50);
+    await this.settingRepo.save({
+      key: ALERT_RECIPIENTS_KEY,
+      value: JSON.stringify({ userIds: clean }),
+      description: 'Người nhận thông báo bot Báo cáo KPI Fanpage (tài khoản Facebook của bot, sự cố bot). Trống = chỉ Admin gốc.',
+    });
+    return this.getAlertRecipients();
   }
 
   /**
@@ -369,8 +414,13 @@ export class FanpageKpiBotControlService {
     await this.persistRun(run);
     if (pages || logs) await this.saveBotReport(id, { pages, logs });
     if (pages?.length) await this.savePageStates(pages);
-    const alert = run ? runResultAlert(run, hb, this.failedPagesThreshold()) : null;
-    if (alert) await this.notifyBotAlerts([alert]);
+    // Sự cố của lượt này: dồn vào khung gom 10 phút (bot bù 10 Page mới = 10 lượt -> 1 thông báo).
+    const problemPages = (pages ?? []).filter((p) => !p.ok && !p.noReels).map((p) => p.name);
+    const alert = run ? runResultAlert(run, hb, this.failedPagesThreshold(), problemPages) : null;
+    if (alert) {
+      const due = await this.mutate((s, now) => this.routeAlerts(s, [alert], now));
+      await this.notifyBotAlerts(due);
+    }
     // Lượt tạm tính hôm nay (lượt tối) xong -> số bài đăng hôm nay đã mới: gửi nhắc "chưa đăng bài" ngay (tự thoát nếu chưa tới 17:00).
     if (run?.mode === 'today' && run.status === 'success') await this.runPostReminders();
     return { ok };

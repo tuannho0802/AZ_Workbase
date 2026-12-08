@@ -60,6 +60,15 @@ export class FanpageKpiExportQueryDto {
   to: string;
 }
 
+export class UpdateAlertRecipientsDto {
+  @ApiProperty({ type: [Number], example: [1, 5], description: 'Id người nhận thông báo bot (trống = chỉ Admin gốc)' })
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  userIds: number[];
+}
+
 export class KpiThresholdDto {
   @ApiProperty({ example: 3 })
   @IsInt()
