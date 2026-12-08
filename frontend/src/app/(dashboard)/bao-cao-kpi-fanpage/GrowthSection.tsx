@@ -18,6 +18,8 @@ import {
 } from 'recharts';
 import { fanpageKpiApi, type TrendDay, type TrendPage } from '@/lib/api/fanpage-kpi.api';
 import { dmy, fmtNum } from './kpi-format';
+import { GroupTable, QualityCell, TopClips } from './GrowthInsights';
+import { KpiLegend } from '@/components/fanpage/kpi-status';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 
 const { Text } = Typography;
@@ -81,6 +83,7 @@ function DayStrip({ days }: { days: TrendDay[] }) {
 export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: string }) {
   const [days, setDays] = useState(14);
   const [pageId, setPageId] = useState<number | undefined>(undefined);
+  const [groupBy, setGroupBy] = useState<'page' | 'owner' | 'team'>('page');
   const to = currentKpiDate;
   const from = to ? addDays(to, -(days - 1)) : undefined;
 
@@ -164,6 +167,11 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
     { title: 'View TB/clip', align: 'right', width: 110, sorter: (a, b) => (a.summary.avgViewsPerClip ?? 0) - (b.summary.avgViewsPerClip ?? 0), render: (_, p) => fmtNum(p.summary.avgViewsPerClip) },
     { title: 'Thích', align: 'right', width: 80, render: (_, p) => fmtNum(p.summary.totalLikes) },
     { title: 'Bình luận', align: 'right', width: 90, render: (_, p) => fmtNum(p.summary.totalComments) },
+    {
+      title: 'Chất lượng',
+      width: 210,
+      render: (_, p) => <QualityCell q={data?.insights?.pages[String(p.fanpageId)]} />,
+    },
     {
       title: 'Ngày đạt KPI',
       width: 300,
@@ -258,20 +266,50 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
         </Col>
       </Row>
 
-      <Card size="small" title="Tăng trưởng từng Page" styles={{ body: { padding: 0 } }}>
-        <ResponsiveTable<TrendPage>
-          rowKey="fanpageId"
-          size="small"
-          loading={query.isLoading}
-          dataSource={data?.pages ?? []}
-          columns={columns}
-          pagination={false}
-          scroll={{ x: 1400 }}
-          locale={{ emptyText: <Empty description="Chưa có Page Facebook nào" /> }}
-        />
+      <TopClips clips={data?.insights?.topClips} loading={query.isLoading} />
+
+      <Card
+        size="small"
+        title={
+          <Space wrap>
+            <span>Tăng trưởng</span>
+            <Segmented
+              size="small"
+              value={groupBy}
+              onChange={(v) => setGroupBy(v as 'page' | 'owner' | 'team')}
+              options={[
+                { label: 'Theo Page', value: 'page' },
+                { label: 'Theo người phụ trách', value: 'owner' },
+                { label: 'Theo Team', value: 'team' },
+              ]}
+            />
+          </Space>
+        }
+        extra={<KpiLegend />}
+        styles={{ body: { padding: 0 } }}
+      >
+        {groupBy === 'page' ? (
+          <ResponsiveTable<TrendPage>
+            rowKey="fanpageId"
+            size="small"
+            loading={query.isLoading}
+            dataSource={data?.pages ?? []}
+            columns={columns}
+            pagination={false}
+            scroll={{ x: 1600 }}
+            locale={{ emptyText: <Empty description="Chưa có Page Facebook nào" /> }}
+          />
+        ) : (
+          <GroupTable
+            label={groupBy === 'owner' ? 'Người phụ trách' : 'Team'}
+            rows={(groupBy === 'owner' ? data?.insights?.owners : data?.insights?.teams) ?? []}
+            loading={query.isLoading}
+            previous={data?.insights?.previous}
+          />
+        )}
         <div style={{ padding: '8px 12px' }}>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            Follower tăng = số follower ngày cuối có dữ liệu trừ ngày đầu có dữ liệu trong kỳ. Ô ngày: xanh = Đạt, đỏ = Chưa đạt, xám = chưa tính, viền chấm = ngày nghỉ, mờ = tạm tính.
+            Ô ngày: xanh = Đạt, đỏ = Chưa đạt, xám = chưa tính, viền chấm = ngày nghỉ, mờ = tạm tính. ▲▼ so với kỳ trước cùng độ dài.
           </Text>
         </div>
       </Card>

@@ -79,6 +79,9 @@ export interface FanpageKpiReport {
     /** Page chưa có reel / ngày trước reel đầu tiên (không tính vào số Page). */
     notStartedPages?: number;
     exemptPages?: number;
+    finalPages?: number;
+    provisionalPages?: number;
+    unscannedPages?: number;
     /** Ngày đang xem là ngày nghỉ (không chấm KPI). */
     dayOff?: boolean;
     scannedPages: number;
@@ -366,6 +369,42 @@ export interface TrendTotalDay {
   followers: number | null;
   newFollowers: number | null;
 }
+export interface TrendPageQuality {
+  /** Lượt xem trung vị mỗi clip. */
+  medianViews: number | null;
+  /** (cảm xúc + bình luận + chia sẻ) / lượt xem, %. */
+  engagementRate: number | null;
+  /** Lượt xem TB/clip 7 ngày cuối so với trước đó trong kỳ, % (kỳ < 14 ngày = null). */
+  viewChangePct: number | null;
+  viewDrop: boolean;
+  followerDrop: boolean;
+}
+export interface TrendGroupRow {
+  id: number;
+  name: string;
+  pages: number;
+  kpiDays: number;
+  passedDays: number;
+  passRate: number | null;
+  /** Chênh lệch điểm % tỷ lệ đạt so với kỳ trước. */
+  passRateDiff: number | null;
+  clips: number;
+  views: number;
+  viewsDiffPct: number | null;
+  medianViews: number | null;
+}
+export interface TrendTopClip {
+  fanpageId: number;
+  pageName: string;
+  date: string;
+  externalId: string;
+  url: string;
+  title: string | null;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number | null;
+}
 export interface FanpageKpiTrend {
   from: string;
   to: string;
@@ -373,6 +412,14 @@ export interface FanpageKpiTrend {
   dates: string[];
   pages: TrendPage[];
   totals: TrendTotalDay[];
+  /** Thống kê nâng cao (backend cũ không có). */
+  insights?: {
+    pages: Record<string, TrendPageQuality>;
+    owners: TrendGroupRow[];
+    teams: TrendGroupRow[];
+    topClips: TrendTopClip[];
+    previous: { from: string; to: string };
+  };
 }
 
 // ===== Lịch sử lượt quét (phân trang) + dọn log =====

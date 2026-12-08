@@ -111,7 +111,7 @@ describe('BotPanel', () => {
     });
     it('ngày đang xem thiếu số tương tác -> cảnh báo + nút "Quét bù số liệu" gửi mode backfill', async () => {
         renderPanel({ canManage: true, selectedDate: '2026-12-01', currentKpiDate: '2026-12-02', missing: { clips: 24, posts: 2, pages: 13 } });
-        expect(await screen.findByText(/Ngày 01\/12 còn thiếu số liệu tương tác: 24 clip \+ 2 bài đăng ở 13 Page/)).toBeInTheDocument();
+        expect(await screen.findByText(/Ngày 01\/12: 26 mục ở 13 Page thiếu số cảm xúc/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Quét bù 26 mục/ })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Quét bù số liệu ngày 01\/12 \(26 thiếu\)/ })).toBeInTheDocument();
     });

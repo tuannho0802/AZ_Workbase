@@ -396,13 +396,19 @@ export default function BotPanel({
           }
         />
       )}
-      {missingCount > 0 && selectedDate && (
+      {missingCount > 0 && selectedDate && !scanning && (
         <Alert
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          title={`Ngày ${dmy(selectedDate)} còn thiếu số liệu tương tác: ${missing!.clips} clip${missing!.posts ? ` + ${missing!.posts} bài đăng` : ''} ở ${missing!.pages} Page chưa có số cảm xúc / bình luận / chia sẻ`}
-          description="Dữ liệu này được quét bằng bot bản cũ (chưa đọc số chia sẻ) hoặc là bài nhập tay chưa có số. Bấm Quét bù để bot mở lại từng reel và cập nhật (cần bot v1.1.0 trở lên)."
+          // Gọn 1 dòng; lý do ở tooltip.
+          title={
+            <Tooltip title="Reel quét bằng bot bản cũ (chưa đọc số chia sẻ) hoặc bài nhập tay chưa có số. Quét bù để bot mở lại từng reel và cập nhật.">
+              <span>
+                Ngày {dmy(selectedDate)}: {missing!.clips + (missing!.posts ?? 0)} mục ở {missing!.pages} Page thiếu số cảm xúc / bình luận / chia sẻ
+              </span>
+            </Tooltip>
+          }
           action={
             canManage && backfill ? (
               <Popconfirm

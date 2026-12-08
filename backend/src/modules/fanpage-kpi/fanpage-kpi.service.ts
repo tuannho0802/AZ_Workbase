@@ -9,6 +9,7 @@ import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-det
 import { buildFanpageExportBuffer } from '../fanpages/fanpage-export.excel';
 import { buildKpiExportModel, exportDays, KPI_EXPORT_MAX_DAYS, KpiExportDay, kpiExportFilename, vnDateTime } from './fanpage-kpi-export';
 import { FanpageKpiPageState } from '../../database/entities/fanpage-kpi-page-state.entity';
+import { groupRows, InsightClip, InsightPageInput, pageQuality, topClips } from './fanpage-kpi-insights';
 import { classifyMissing, datesFromFirstReel, KpiExempt, pageLifecycle, STARTING_DAYS, toYmdStr } from './fanpage-kpi-page-states';
 import { FanpageKpiBackup } from '../../database/entities/fanpage-kpi-backup.entity';
 import { FanpagePost } from '../../database/entities/fanpage-post.entity';
@@ -974,6 +975,10 @@ export class FanpageKpiService {
         pages: rows.filter((r) => !r.exempt).length,
         notStartedPages: rows.filter((r) => r.exempt).length,
         exemptPages: rows.filter((r) => r.exempt).length,
+        // Độ tin cậy số liệu của ngày: bao nhiêu Page đã chốt / còn tạm tính / chưa quét (trong các Page có chấm KPI).
+        finalPages: rows.filter((r) => r.scanned && r.isFinal).length,
+        provisionalPages: rows.filter((r) => r.scanned && !r.isFinal).length,
+        unscannedPages: rows.filter((r) => !r.scanned && !r.exempt).length,
         dayOff,
         scannedPages: scanned.length,
         passedPages: rows.filter((r) => r.passed).length,
@@ -1000,14 +1005,66 @@ export class FanpageKpiService {
     let from = query.from ?? addDaysStr(to, -13);
     if (from > to) [from, to] = [to, from];
     if (from < addDaysStr(to, -(TREND_MAX_DAYS - 1))) from = addDaysStr(to, -(TREND_MAX_DAYS - 1));
-    const dates = dateRange(from, to);
-
     const config = await this.getConfig();
+    const cur = await this.loadTrend(from, to, query.fanpageId, config);
+    const trend = cur.trend;
+
+    // ===== Thống kê nâng cao: chất lượng clip, theo người / team (so với kỳ trước cùng độ dài), top clip =====
+    let insights: Record<string, unknown> | undefined;
+    try {
+      const len = cur.trend.dates.length;
+      const prev = await this.loadTrend(addDaysStr(from, -len), addDaysStr(from, -1), query.fanpageId, config);
+      const clipsByPage = new Map<number, InsightClip[]>();
+      for (const c of cur.clips) clipsByPage.set(c.fanpageId, [...(clipsByPage.get(c.fanpageId) ?? []), c]);
+      const toInput = (rows: typeof trend.pages, owners: Map<number, Array<{ id: number; name: string }>>): InsightPageInput[] =>
+        rows.map((r) => ({ fanpageId: r.fanpageId, pageName: r.pageName, owners: owners.get(r.fanpageId) ?? [], summary: r.summary }));
+      const curIn = toInput(trend.pages, cur.owners);
+      const prevIn = toInput(prev.trend.pages, prev.owners);
+      const teamsOfUser = await this.teamsOfUsers([...new Set([...cur.owners.values()].flat().map((o) => o.id))]);
+      const teamsOf = (p: InsightPageInput) => {
+        const seen = new Map<number, { id: number; name: string }>();
+        for (const o of p.owners) for (const t of teamsOfUser.get(o.id) ?? []) seen.set(t.id, t);
+        return [...seen.values()];
+      };
+      insights = {
+        pages: Object.fromEntries(
+          trend.pages.map((r) => [r.fanpageId, pageQuality(trend.dates, clipsByPage.get(r.fanpageId) ?? [], r.summary.followersGrowthPct)]),
+        ),
+        owners: groupRows(curIn, clipsByPage, prevIn, (p) => p.owners),
+        teams: groupRows(curIn, clipsByPage, prevIn, teamsOf),
+        topClips: topClips(cur.clips, 5).map((c) => ({ ...c, pageName: trend.pages.find((p) => p.fanpageId === c.fanpageId)?.pageName ?? '' })),
+        previous: { from: addDaysStr(from, -len), to: addDaysStr(from, -1) },
+      };
+    } catch (e) {
+      this.logger.warn(`Thống kê nâng cao lỗi: ${(e as Error).message}`);
+    }
+    return { from, to, currentKpiDate: current, ...trend, ...(insights ? { insights } : {}) };
+  }
+
+  /** Team (Fanpage) của từng người dùng. Lỗi đọc -> rỗng. */
+  private async teamsOfUsers(userIds: number[]): Promise<Map<number, Array<{ id: number; name: string }>>> {
+    const out = new Map<number, Array<{ id: number; name: string }>>();
+    if (!userIds.length) return out;
+    try {
+      const rows: Array<{ uid: number | string; tid: number | string; tname: string }> = await this.dataSource.query(
+        `SELECT m.user_id AS uid, t.id AS tid, t.name AS tname FROM fanpage_team_members m JOIN fanpage_teams t ON t.id = m.team_id WHERE m.user_id IN (${userIds.map(() => '?').join(',')})`,
+        userIds,
+      );
+      for (const r of rows) out.set(Number(r.uid), [...(out.get(Number(r.uid)) ?? []), { id: Number(r.tid), name: r.tname }]);
+    } catch {
+      // bảng team chưa có -> bỏ qua
+    }
+    return out;
+  }
+
+  /** Đọc DB + dựng thống kê tăng trưởng cho [from, to] (dùng cho kỳ hiện tại và kỳ trước). */
+  private async loadTrend(from: string, to: string, fanpageId: number | undefined, config: FanpageKpiConfig) {
+    const dates = dateRange(from, to);
     const qb = this.facebookPagesQuery()
       .leftJoinAndSelect('f.owner', 'owner')
       .leftJoinAndSelect('f.owners', 'owners')
       .orderBy('f.name', 'ASC');
-    if (query.fanpageId) qb.andWhere('f.id = :fid', { fid: query.fanpageId });
+    if (fanpageId) qb.andWhere('f.id = :fid', { fid: fanpageId });
     const pages = await qb.getMany();
 
     const dailies = pages.length
@@ -1017,20 +1074,42 @@ export class FanpageKpiService {
           .andWhere('d.report_date BETWEEN :from AND :to', { from, to })
           .getMany()
       : [];
-    const clips = dailies.length
+    const clipRows = dailies.length
       ? await this.dataSource
           .getRepository(FanpageKpiClip)
           .createQueryBuilder('c')
-          .select(['c.dailyId', 'c.views'])
+          .select(['c.dailyId', 'c.views', 'c.externalId', 'c.url', 'c.title', 'c.publishedAt', 'c.likes', 'c.comments', 'c.shares'])
           .where('c.daily_id IN (:...ids)', { ids: dailies.map((d) => d.id) })
           .getMany()
       : [];
     const viewsByDaily = new Map<number, number[]>();
-    for (const c of clips) {
+    const dailyById = new Map(dailies.map((d) => [d.id, d]));
+    const clips: InsightClip[] = [];
+    for (const c of clipRows) {
       const arr = viewsByDaily.get(c.dailyId) ?? [];
       arr.push(c.views);
       viewsByDaily.set(c.dailyId, arr);
+      const d = dailyById.get(c.dailyId);
+      if (d)
+        clips.push({
+          fanpageId: d.fanpageId,
+          date: this.dateStr(d.reportDate),
+          externalId: c.externalId,
+          url: c.url ?? `https://www.facebook.com/reel/${c.externalId}/`,
+          title: c.title ?? null,
+          publishedAt: new Date(c.publishedAt).toISOString(),
+          views: c.views ?? 0,
+          likes: c.likes ?? 0,
+          comments: c.comments ?? 0,
+          shares: c.shares ?? null,
+        });
     }
+    const owners = new Map(
+      pages.map((p) => [
+        p.id,
+        p.owners?.length ? p.owners.map((o) => ({ id: o.id, name: o.name })) : p.owner ? [{ id: p.owner.id, name: p.owner.name }] : [],
+      ]),
+    );
 
     const trend = buildTrend(
       dates,
@@ -1038,7 +1117,7 @@ export class FanpageKpiService {
         fanpageId: p.id,
         pageName: p.name,
         url: p.url,
-        ownerNames: p.owners?.length ? p.owners.map((o) => o.name) : p.owner ? [p.owner.name] : [],
+        ownerNames: (owners.get(p.id) ?? []).map((o) => o.name),
         kpi: kpiForPage(config, p.id, p.ownerId),
       })),
       dailies.map((d) => ({
@@ -1055,7 +1134,7 @@ export class FanpageKpiService {
       })),
       (date) => !isKpiDay(config, date),
     );
-    return { from, to, currentKpiDate: current, ...trend };
+    return { trend, clips, owners };
   }
 
   /**

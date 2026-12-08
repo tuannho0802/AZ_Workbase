@@ -1,4 +1,4 @@
-import type { BotRun, BotRunMode } from '@/lib/api/fanpage-kpi.api';
+import type { BotRun, BotRunMode, FanpageKpiRow } from '@/lib/api/fanpage-kpi.api';
 
 /** Định dạng dùng chung cho trang Báo cáo KPI Fanpage (giờ VN = UTC+7, không có giờ mùa hè). */
 export const fmtNum = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('vi-VN'));
@@ -83,4 +83,27 @@ export function workDaysText(days?: number[]): string {
   const consecutive = order.every((v, i) => i === 0 || v === order[i - 1] + 1);
   if (consecutive && list.length > 2) return `${WEEKDAY_LABEL[list[0]]}–${WEEKDAY_LABEL[list[list.length - 1]]}`;
   return list.map((d) => WEEKDAY_LABEL[d]).join(', ');
+}
+
+export type RowFilter = 'all' | 'failed' | 'passed' | 'unscanned' | 'exempt';
+export const ROW_FILTERS: Array<{ value: RowFilter; label: string; match: (r: FanpageKpiRow) => boolean }> = [
+  { value: 'all', label: 'Tất cả', match: () => true },
+  { value: 'failed', label: 'Chưa đạt', match: (r) => r.scanned && !r.passed && !(r.exempt ?? r.notStarted) },
+  { value: 'passed', label: 'Đạt', match: (r) => r.passed },
+  { value: 'unscanned', label: 'Chưa tính', match: (r) => !r.scanned && !(r.exempt ?? r.notStarted) },
+  { value: 'exempt', label: 'Không chấm', match: (r) => !!(r.exempt ?? r.notStarted) },
+];
+/** Lọc bảng theo trạng thái KPI, người phụ trách, tên Page. */
+export function filterRows(rows: FanpageKpiRow[], status: RowFilter, owner?: string, search = ''): FanpageKpiRow[] {
+  const match = ROW_FILTERS.find((f) => f.value === status)?.match ?? (() => true);
+  const q = search.trim().toLowerCase();
+  return rows.filter((r) => match(r) && (!owner || r.ownerNames.includes(owner)) && (!q || r.pageName.toLowerCase().includes(q)));
+}
+/** "Đã chốt 35/37 Page · 2 chưa quét" - độ tin cậy số liệu ngày đang xem. */
+export function reliabilityText(sm: { pages: number; exemptPages?: number; finalPages?: number; provisionalPages?: number; unscannedPages?: number }): string {
+  const total = sm.pages + (sm.exemptPages ?? 0);
+  const parts = [`Đã chốt ${sm.finalPages ?? 0}/${total} Page`];
+  if (sm.provisionalPages) parts.push(`${sm.provisionalPages} tạm tính`);
+  if (sm.unscannedPages) parts.push(`${sm.unscannedPages} chưa quét`);
+  return parts.join(' · ');
 }

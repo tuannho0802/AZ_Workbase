@@ -27,7 +27,7 @@ Người không có quyền xem không thấy mục menu, gõ thẳng đường 
 1. Mở **Báo cáo KPI Fanpage** từ menu (hoặc Ctrl+K).
 2. Chọn ngày ở ô phía trên. Cạnh ô chọn ngày có nhãn trạng thái của ngày đó: **Đã chốt** (bot đã quét sau 9:00 sáng hôm sau), **Tạm tính** (mới có lượt quét tối, số còn tăng) hoặc **Chưa tính** (bot chưa quét lượt nào).
 3. Bấm vào một dòng để xem chi tiết từng clip.
-4. Bấm **Xuất Excel**, chọn khoảng ngày (tối đa 31 ngày) để tải file báo cáo: sheet **Theo ngày** (từng Page từng ngày: clip, lượt xem, tương tác, follower, Đạt / Chưa đạt, đã chốt / tạm tính, lúc bot quét) và sheet **Theo Page** (gộp cả kỳ: số ngày đạt KPI, tỷ lệ đạt, tổng clip / lượt xem, follower đầu → cuối kỳ).
+4. Bấm **Xuất Excel**, chọn khoảng ngày (tối đa 31 ngày) để tải file báo cáo: sheet **Theo ngày** (từng Page từng ngày), **Theo Page** (gộp cả kỳ: số ngày đạt / chấm KPI, tỷ lệ đạt, tổng clip / lượt xem, follower đầu → cuối kỳ) và **Theo người** (gộp theo người phụ trách).
 5. Chuyển sang tab **Thống kê tăng trưởng** để xem Page tăng follower, clip, lượt xem qua nhiều ngày.
 6. Bấm **Cài đặt KPI** để đổi mức KPI.
 
@@ -37,6 +37,8 @@ Người không có quyền xem không thấy mục menu, gõ thẳng đường 
 - **Số lượng clip**: số clip (reel/video) Page đăng trong khung giờ trên.
 - **Lượt xem**: Facebook làm tròn số view (ví dụ 1,8K) nên tổng là số gần đúng.
 - **Follower mới**: so với số follower của ngày KPI trước. Ngày đầu tiên sẽ hiện "—".
+- **Lọc nhanh**: phía trên bảng có bộ lọc Tất cả / Chưa đạt / Đạt / Chưa tính / Không chấm, lọc theo người phụ trách và ô tìm tên Page.
+- **Độ tin cậy số liệu**: dưới ô Trạng thái ghi "Đã chốt x/y Page · n tạm tính · m chưa quét" - xem nhanh số liệu ngày đó đã đủ chưa trước khi so sánh / xuất Excel.
 - **Lần quét**: dưới tên Page ghi giờ bot quét số liệu ngày đó và **đã chốt** / **tạm tính**. Page bot chưa quét ngày đó bị làm mờ.
 - **KPI**: Page **Đạt** khi có đủ số clip tối thiểu và mỗi clip được tính đạt mức view tối thiểu. Dòng chữ nhỏ bên dưới nói rõ lý do.
 
@@ -122,9 +124,11 @@ Lượt **đang chạy** chưa có Chi tiết: bot gửi nhật ký một lần 
 
 Tab **Thống kê tăng trưởng** xem nhiều ngày một lúc (7, 14, 30 hoặc 90 ngày, lọc 1 Page nếu cần):
 
-- Biểu đồ **Follower theo ngày** của từng Page.
-- Biểu đồ **Clip và lượt xem mỗi ngày**, kèm follower mới.
-- Bảng **Tăng trưởng từng Page**: follower đầu → cuối kỳ và mức tăng (%), tổng clip, clip trung bình mỗi ngày, tổng lượt xem, view trung bình mỗi clip, số ngày đạt KPI. Dải ô màu cho biết từng ngày: xanh = Đạt, đỏ = Chưa đạt, xám = chưa tính.
+- Biểu đồ **Follower theo ngày** và **Clip, lượt xem mỗi ngày**.
+- **Top 5 clip của kỳ** theo lượt xem (bấm mở clip / Page).
+- Bảng **Tăng trưởng** đổi được **Theo Page / Theo người phụ trách / Theo Team**:
+  - Theo Page: follower đầu → cuối kỳ, tổng clip, lượt xem, cột **Chất lượng** (lượt xem **trung vị** mỗi clip, tỷ lệ **tương tác** = (cảm xúc + bình luận + chia sẻ) / lượt xem, nhãn **View giảm mạnh** khi 7 ngày cuối kỳ giảm từ 50%, **Follower giảm** khi giảm từ 1%), số ngày đạt / ngày chấm KPI và dải ô màu từng ngày.
+  - Theo người phụ trách / Team: số Page, tỷ lệ đạt KPI, tổng clip, lượt xem, view trung vị; **▲▼ so với kỳ trước** cùng độ dài (Page nhiều người phụ trách tính cho mỗi người; Team lấy theo thành viên ở Fanpage → Team).
 
 ## Trạng thái Page & ngày không chấm KPI
 

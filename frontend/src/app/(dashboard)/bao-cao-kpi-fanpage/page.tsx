@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Empty, Row, Space, Statistic, Tabs, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Col, Empty, Input, Row, Segmented, Select, Space, Statistic, Tabs, Tooltip, Typography } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { DownloadOutlined, LineChartOutlined, ReloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
@@ -14,7 +14,7 @@ import { PostTitle } from '@/components/fanpage/PostTitle';
 import KpiSettingsModal from './KpiSettingsModal';
 import KpiExportModal from './KpiExportModal';
 import BotPanel from './BotPanel';
-import { reportStatusText, workDaysText } from './kpi-format';
+import { filterRows, reliabilityText, ROW_FILTERS, reportStatusText, workDaysText, type RowFilter } from './kpi-format';
 import GrowthSection from './GrowthSection';
 import KpiDateFilter from './KpiDateFilter';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
@@ -81,6 +81,10 @@ function FanpageKpiReportPageContent() {
   const [date, setDate] = useState<string | undefined>(dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  // Bộ lọc nhanh bảng theo Page (chỉ lọc phía trình duyệt).
+  const [statusFilter, setStatusFilter] = useState<RowFilter>('all');
+  const [ownerFilter, setOwnerFilter] = useState<string | undefined>(undefined);
+  const [search, setSearch] = useState('');
   const [expandedKeys, setExpandedKeys] = useState<number[]>(focusPageId ? [focusPageId] : []);
   const [tab, setTab] = useState<'daily' | 'growth'>('daily');
 
@@ -270,7 +274,18 @@ function FanpageKpiReportPageContent() {
         </Col>
         <Col xs={12} md={6}><Card size="small"><Statistic title="Tổng số clip" value={report?.summary.totalClips ?? '—'} /></Card></Col>
         <Col xs={12} md={6}><Card size="small"><Statistic title="Tổng lượt xem (≈)" value={report ? fmt(report.summary.totalViews) : '—'} /></Card></Col>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Trạng thái" value={reportStatusText(report)} /></Card></Col>
+        <Col xs={12} md={6}>
+          <Card size="small">
+            <Statistic title="Trạng thái" value={reportStatusText(report)} />
+            {report?.summary.finalPages != null && (
+              <Tooltip title="Độ tin cậy số liệu của ngày: số Page đã chốt / còn tạm tính / bot chưa quét (trong các Page có chấm KPI).">
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {reliabilityText(report.summary)}
+                </Text>
+              </Tooltip>
+            )}
+          </Card>
+        </Col>
       </Row>
 
       <Card title="Bảng thống kê theo Page" styles={{ body: { padding: 0 } }}>
@@ -279,11 +294,30 @@ function FanpageKpiReportPageContent() {
             <Text type="secondary">{ruleText}{workText}</Text>
             <KpiLegend />
           </Space>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+            <Segmented<RowFilter>
+              size="small"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={ROW_FILTERS.map((f) => ({ value: f.value, label: `${f.label} (${(report?.rows ?? []).filter(f.match).length})` }))}
+            />
+            <Select
+              size="small"
+              allowClear
+              showSearch
+              placeholder="Người phụ trách"
+              style={{ minWidth: 180 }}
+              value={ownerFilter}
+              onChange={setOwnerFilter}
+              options={[...new Set((report?.rows ?? []).flatMap((r) => r.ownerNames))].sort((a, b) => a.localeCompare(b, 'vi')).map((n) => ({ value: n, label: n }))}
+            />
+            <Input.Search size="small" allowClear placeholder="Tìm tên Page" style={{ width: 200 }} value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
         </div>
         <ResponsiveTable<FanpageKpiRow>
           rowKey="fanpageId"
           loading={reportQuery.isLoading}
-          dataSource={report?.rows ?? []}
+          dataSource={filterRows(report?.rows ?? [], statusFilter, ownerFilter, search)}
           columns={columns}
           pagination={false}
           scroll={{ x: 1180 }}

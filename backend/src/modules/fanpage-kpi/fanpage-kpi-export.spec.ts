@@ -36,7 +36,8 @@ describe('Xuất Excel Báo cáo KPI', () => {
       { date: '2026-12-01', rows: [row({ followers: 90 }), row({ fanpageId: 2, pageName: '=HYPERLINK("x")', scanned: false, passed: false, notStarted: 'no_reels' })] },
       { date: '2026-12-02', rows: [row({ passed: false, isFinal: false }), row({ fanpageId: 2, pageName: '=HYPERLINK("x")', scanned: false, passed: false })] },
     ]);
-    const [daily, pages] = m.sheets;
+    const [daily, pages, owners] = m.sheets;
+    expect(owners.table.rows[0]).toEqual(['Lan', 2, 2, 1, 50, 6, 6000]);
     expect(daily.name).toBe('Theo ngày');
     expect(daily.table.rows).toHaveLength(4);
     expect(daily.table.rows[0].slice(0, 6)).toEqual(['2026-12-01', 'A', 'Lan', 'Đạt', 'Đã chốt', 3]);
@@ -55,7 +56,7 @@ describe('Xuất Excel Báo cáo KPI', () => {
     const buf = await buildFanpageExportBuffer(buildKpiExportModel('2026-12-01', '2026-12-01', [{ date: '2026-12-01', rows: [row()] }]));
     const wb = new (loadExcelJS().Workbook)();
     await wb.xlsx.load(buf as never);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['Theo ngày', 'Theo Page']);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Theo ngày', 'Theo Page', 'Theo người']);
     expect(wb.getWorksheet('Theo ngày')!.getRow(5).getCell(2).value).toBe('A');
   });
 });

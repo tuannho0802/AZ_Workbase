@@ -218,6 +218,37 @@ function pageTable(days: KpiExportDay[]): ExportTable {
   return table('pages', 'Tổng hợp theo Page', columns, rows, aggs.length ? { totalsRow } : {});
 }
 
+/** Sheet "Theo người": gộp theo người phụ trách (Page nhiều người -> tính cho mỗi người). */
+function ownerTable(days: KpiExportDay[]): ExportTable {
+  const columns = [
+    col('owner', 'Người phụ trách', 'text', 24),
+    col('pages', 'Số Page', 'number', 9),
+    col('kpiDays', 'Ngày chấm KPI', 'number', 12),
+    col('passed', 'Ngày đạt KPI', 'number', 12),
+    col('rate', 'Tỷ lệ đạt (%)', 'number', 11),
+    col('clips', 'Tổng clip', 'number', 10),
+    col('views', 'Tổng lượt xem (≈)', 'number', 15),
+  ];
+  const by = new Map<string, { pages: Set<number>; kpiDays: number; passed: number; clips: number; views: number }>();
+  for (const d of days)
+    for (const r of d.rows)
+      for (const o of r.ownerNames.length ? r.ownerNames : ['(chưa có người phụ trách)']) {
+        const a = by.get(o) ?? { pages: new Set<number>(), kpiDays: 0, passed: 0, clips: 0, views: 0 };
+        a.pages.add(r.fanpageId);
+        if (r.scanned && !(r.exempt ?? r.notStarted)) a.kpiDays++;
+        if (r.passed) a.passed++;
+        if (r.scanned) {
+          a.clips += r.clipCount;
+          a.views += r.totalViews;
+        }
+        by.set(o, a);
+      }
+  const rows: ExportCell[][] = [...by.entries()]
+    .map(([name, a]) => [text(name), a.pages.size, a.kpiDays, a.passed, a.kpiDays ? Math.round((a.passed / a.kpiDays) * 1000) / 10 : null, a.clips, a.views] as ExportCell[])
+    .sort((x, y) => Number(y[4] ?? -1) - Number(x[4] ?? -1));
+  return table('owners', 'Tổng hợp theo người phụ trách', columns, rows);
+}
+
 export function buildKpiExportModel(from: string, to: string, days: KpiExportDay[]): FanpageExportModel {
   const used = new Set<string>();
   return {
@@ -227,6 +258,7 @@ export function buildKpiExportModel(from: string, to: string, days: KpiExportDay
     sheets: [
       { name: safeSheetName('Theo ngày', used), table: dailyTable(days) },
       { name: safeSheetName('Theo Page', used), table: pageTable(days) },
+      { name: safeSheetName('Theo người', used), table: ownerTable(days) },
     ],
   };
 }

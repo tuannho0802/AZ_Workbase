@@ -29,3 +29,28 @@ describe('groupRuns (gộp các lượt bù từng Page liền nhau)', () => {
     expect(groupSummary(g)).toMatch(/- Giải mã giá vàng, Kim Phú Quý Gold$/);
   });
 });
+
+import { filterRows, reliabilityText } from './kpi-format';
+
+describe('Bộ lọc nhanh bảng báo cáo + độ tin cậy số liệu', () => {
+  const r = (over: Record<string, unknown>) =>
+    ({ fanpageId: 1, pageName: 'Giá Vàng A', ownerNames: ['Lan'], scanned: true, passed: false, exempt: null, ...over }) as never;
+  const rows = [
+    r({}),
+    r({ fanpageId: 2, pageName: 'Kim B', passed: true, ownerNames: ['Minh'] }),
+    r({ fanpageId: 3, pageName: 'C', scanned: false }),
+    r({ fanpageId: 4, pageName: 'D', scanned: false, exempt: 'day_off' }),
+  ];
+  it('lọc theo trạng thái, người phụ trách, tên Page', () => {
+    const ids = (xs: Array<{ fanpageId: number }>) => xs.map((x) => x.fanpageId);
+    expect(ids(filterRows(rows, 'failed'))).toEqual([1]);
+    expect(ids(filterRows(rows, 'passed'))).toEqual([2]);
+    expect(ids(filterRows(rows, 'unscanned'))).toEqual([3]);
+    expect(ids(filterRows(rows, 'exempt'))).toEqual([4]);
+    expect(ids(filterRows(rows, 'all', 'Minh'))).toEqual([2]);
+    expect(ids(filterRows(rows, 'all', undefined, 'vàng'))).toEqual([1]);
+  });
+  it('độ tin cậy', () => {
+    expect(reliabilityText({ pages: 35, exemptPages: 2, finalPages: 30, provisionalPages: 3, unscannedPages: 2 })).toBe('Đã chốt 30/37 Page · 3 tạm tính · 2 chưa quét');
+  });
+});

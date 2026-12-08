@@ -178,3 +178,8 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 - **Ngày áp KPI** (`config.workDays`, mặc định T2–T6): ngày khác = Ngày nghỉ, không chấm KPI, không tính vào số Page đạt / tỷ lệ đạt (báo cáo, Thống kê tăng trưởng, Excel).
 - **Nghi bị ẩn** (migration `AddFanpageKpiPageSuspectHidden`: `empty_streak`, `suspect_hidden_at`): Page có clip trong 14 ngày mà bot không thấy video nào -> KHÔNG ghi 0; 2 lượt liền -> gắn nhãn, báo `page_hidden`, bỏ khỏi kéo bù (bot coi như chưa có reel: bỏ lượt sáng). Quét thấy clip -> tự bỏ nhãn.
 - **Vòng đời Page** (tính tự động): Hoạt động / Đang khởi động (< 7 ngày từ reel đầu tiên, chưa chấm KPI) / Im lặng (> 7 ngày không clip) / Chưa có reel / Nghi bị ẩn; gợi ý đổi Tình trạng sang "Ngưng hoạt động". Báo cáo: `rows[].exempt` (lý do không chấm KPI ngày đó) + `rows[].lifecycle`; `GET /fanpage-kpi/pages/last-scans` kèm `lifecycles`.
+
+## 13. Thống kê (phần B) + gọn giao diện (phần C)
+
+- `GET /fanpage-kpi/trend` thêm `insights`: chất lượng từng Page (lượt xem trung vị / clip, tỷ lệ tương tác, view giảm >= 50% 7 ngày cuối, follower giảm >= 1%), tổng hợp theo người phụ trách / Team (team = Fanpage Team của người phụ trách) so với kỳ trước cùng độ dài, top 5 clip. Báo cáo ngày thêm `summary.finalPages / provisionalPages / unscannedPages` (độ tin cậy số liệu). Excel thêm sheet "Theo người". Không cần migration.
+- Web: bộ lọc nhanh bảng báo cáo (trạng thái / người phụ trách / tìm tên), độ tin cậy số liệu dưới ô Trạng thái, cảnh báo thiếu số tương tác gọn 1 dòng (ẩn khi bot đang quét), Thống kê tăng trưởng đổi Theo Page / Theo người phụ trách / Theo Team + Top 5 clip.
