@@ -124,7 +124,8 @@ export default function RunDetailModal({ run, onClose }: { run: BotRun | null; o
     queryKey: ['fanpage-kpi', 'bot-run', run?.id],
     queryFn: () => fanpageKpiApi.getBotRunDetail(run!.id),
     enabled: !!run,
-    refetchInterval: run?.status === 'running' ? 10_000 : false,
+    // Lượt đang chạy: tự làm mới tới khi bot báo kết thúc (chi tiết chỉ được ghi lúc kết thúc).
+    refetchInterval: (q) => ((q.state.data?.run ?? run)?.status === 'running' ? 10_000 : false),
   });
   const r = query.data?.run ?? run;
   const details = query.data?.details ?? null;
@@ -154,6 +155,13 @@ export default function RunDetailModal({ run, onClose }: { run: BotRun | null; o
 
           {query.isLoading ? (
             <Skeleton active />
+          ) : !details && r.status === 'running' ? (
+            <Alert
+              type="info"
+              showIcon
+              title="Bot đang quét"
+              description="Chi tiết từng Page, số liệu trước → sau và nhật ký sẽ có khi lượt chạy kết thúc (bot gửi log một lần lúc xong). Cửa sổ này tự làm mới mỗi 10 giây."
+            />
           ) : !details ? (
             <Alert
               type="info"
