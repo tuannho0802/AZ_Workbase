@@ -11,6 +11,7 @@ import { invalidateUserLists } from '@/lib/hooks/useUsers';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { useRoleColorMap, useRoleColors } from '@/lib/hooks/useRoleColorMap';
 import { usePositions } from '@/lib/hooks/usePositions';
+import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
@@ -36,6 +37,9 @@ export const TrashTab = ({ onCountChange, onRestored }: Props) => {
   // "Vị trí" cho thùng rác nhân viên (cột bảng đã hiện `record.position`
   // sẵn - chỉ chưa có lọc theo Vị trí).
   const { positions } = usePositions();
+  // Xoá vĩnh viễn cần quyền RIÊNG `users.hard_delete` (tách khỏi `users.delete`) - ẩn nút nếu thiếu, không để bấm rồi 403.
+  const { can } = useMyPermissions();
+  const canHardDelete = can('users.hard_delete');
 
   const [restoring, setRestoring] = useState<TrashedUser | null>(null);
   const [restoreSubmitting, setRestoreSubmitting] = useState(false);
@@ -163,9 +167,11 @@ export const TrashTab = ({ onCountChange, onRestored }: Props) => {
           <Button icon={<UndoOutlined />} onClick={() => setRestoring(record)}>
             Khôi phục
           </Button>
-          <Button danger icon={<DeleteOutlined />} onClick={() => setHardDeleting(record)}>
-            Xoá vĩnh viễn
-          </Button>
+          {canHardDelete && (
+            <Button danger icon={<DeleteOutlined />} onClick={() => setHardDeleting(record)}>
+              Xoá vĩnh viễn
+            </Button>
+          )}
         </Space>
       ),
     },

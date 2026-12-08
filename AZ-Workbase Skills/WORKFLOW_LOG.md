@@ -8839,3 +8839,17 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
   (60 ngày, `missingDays` / `haveDays`); heartbeat `schedule` (BotScheduleDto).
 - FE: `reportStatusText` (Chưa tính / Tạm tính / Đã chốt (x/y Page)), KpiDateFilter "Chưa tính", hàng "Chưa tính" thay "Chưa quét"; BotPanel "Lịch: sáng · tối",
   cảnh báo Page thiếu ngày theo khung.
+
+## [2026-12-08 11:00] | Tách quyền xoá nhân viên: `users.delete` (xoá mềm/khôi phục) và `users.hard_delete` (xoá vĩnh viễn) | [Status: In-Progress (chờ chạy migration)]
+
+**Actor:** Agent
+**Files Changed:**
+- `backend/src/database/migrations/1786533000000-AddUsersHardDeletePermission.ts` — seed `users.hard_delete` (chỉ role admin), cập nhật mô tả `users.delete`
+- `backend/src/modules/users/users.controller.ts` — `DELETE /users/trash/:id/hard-delete` đổi sang `@RequirePermission('users.hard_delete')`
+- `frontend/src/app/(dashboard)/users/TrashTab.tsx` — nút "Xoá vĩnh viễn" gate bằng `can('users.hard_delete')`
+- `AZ-Workbase Skills/PERMISSIONS.md`, `guides-content/nhan-vien.md` — cập nhật tài liệu
+
+**Notes:**
+> Role khác đang có `users.delete` KHÔNG tự được cấp `users.hard_delete` (Admin cấp ở trang Phân quyền).
+
+---

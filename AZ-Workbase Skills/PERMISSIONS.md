@@ -133,7 +133,8 @@ dùng `@Roles()` enum tĩnh. Danh mục permission đầy đủ trong DB (sau 2 
 | `reports.view` | reports | Xem báo cáo doanh số |
 | `users.view` | users | Xem danh sách nhân viên |
 | `users.manage` | users | Tạo/sửa/duyệt nhân viên. Cũng gate `/security/ip-blocks`, `/security/ip-whitelist`, `/security/ip-blacklist` (chặn IP chủ động, P3.7), `/security/ip-geo`, `/security/ip-access` — các endpoint IP đòi thêm scope `all` (hoặc `role === admin`); **không có permission key mới** cho blacklist |
-| `users.delete` | users | Khoá/xoá nhân viên — chỉ Admin |
+| `users.delete` | users | Xoá mềm (vào thùng rác) + khôi phục nhân viên + thấy tab "Đã xoá" — mặc định chỉ Admin |
+| `users.hard_delete` | users | Xoá VĨNH VIỄN nhân viên trong thùng rác (không hoàn tác) — mặc định chỉ Admin; cần kèm `users.delete` để thấy thùng rác (migration `1786533000000`) |
 | `users.sessions` | users | Xem thiết bị đang đăng nhập của người khác + đăng xuất cưỡng bức — mặc định chỉ Admin (scope `all`; hỗ trợ `all`/`department` + override phòng ban); `canManageUser` vẫn chặn Manager đụng Admin. `sessionCount` trong `GET /users` chỉ trả khi có quyền này (migration `1786335000000`). Tab **Theo dõi IP** và `PUT/DELETE /security/ip-geo/:ip` dùng `users.manage` scope `all`. |
 | `departments.view` | departments | Xem phòng ban |
 | `departments.manage` | departments | Tạo/sửa phòng ban |

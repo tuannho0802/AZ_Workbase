@@ -261,7 +261,7 @@ export class UsersController {
   }
 
   // ==========================================================================
-  // XOÁ TÀI KHOẢN (mềm -> cứng) - `users.delete`, mặc định CHỈ Admin, tuỳ
+  // XOÁ TÀI KHOẢN: mềm/khôi phục = `users.delete`, cứng = `users.hard_delete`, mặc định CHỈ Admin, tuỳ
   // biến được qua trang "/phan-quyen" (xem UsersService.hardDeleteUser JSDoc
   // để biết cơ chế fallback gán lại dữ liệu liên quan).
   // ==========================================================================
@@ -280,8 +280,9 @@ export class UsersController {
     return this.usersService.restoreUser(+id, req.user.id);
   }
 
+  // Quyền RIÊNG `users.hard_delete` (tách khỏi `users.delete`) - xoá vĩnh viễn không hoàn tác, mặc định chỉ Admin.
   @Delete('trash/:id/hard-delete')
-  @RequirePermission('users.delete')
+  @RequirePermission('users.hard_delete')
   @ApiOperation({ summary: 'Xoá vĩnh viễn (bắt buộc đã xoá mềm trước) - auto fallback gán data liên quan cho người xoá' })
   async hardDelete(@Param('id') id: string, @Request() req: any) {
     return this.usersService.hardDeleteUser(+id, req.user.id);

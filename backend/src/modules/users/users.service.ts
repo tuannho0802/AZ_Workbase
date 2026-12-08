@@ -1475,7 +1475,7 @@ export class UsersService {
   }
 
   // ==========================================================================
-  // XOÁ TÀI KHOẢN (mềm -> cứng) - `users.delete`, mặc định CHỈ Admin, có thể
+  // XOÁ TÀI KHOẢN (mềm -> cứng) - mềm/khôi phục: `users.delete`, cứng: `users.hard_delete`, mặc định CHỈ Admin, có thể
   // mở rộng qua `/phan-quyen` (supports_scope=FALSE -> không giới hạn theo
   // phòng ban, ai có quyền này xoá được BẤT KỲ ai, đúng như thiết kế quyền
   // Xoá tuyệt đối ở PERMISSIONS.md mục 1).
