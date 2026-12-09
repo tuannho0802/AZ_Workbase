@@ -9062,3 +9062,20 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 
 **Notes:**
 > Không cần migration. Cần BE `50ae4f2` để có số liệu; BE cũ vẫn chạy (hiện "—"). tsc chỉ còn lỗi logo.png có sẵn; vitest thư mục bao-cao-kpi-fanpage pass.
+
+## [2026-12-10 01:10] | BE Fanpage: nhịp đăng (Im lặng / Nguy cơ / streak / đăng hôm nay) tính cả BÀI VIẾT KPI do bot quét | [Status: Success (BE); FE không cần đổi]
+
+**Actor:** Agent
+**Files Changed:**
+- `backend/src/modules/fanpages/fanpage-insights.service.ts` — `aggregate` thêm 2 truy vấn trên `fanpage_kpi_clips` (kind='post') và hàm thuần `mergeKpiPosts` cộng vào `postCount / lastPostDate / posts30d / weekCount / recentPostDates`
+- `backend/src/modules/fanpages/fanpages.module.ts` — đăng ký `FanpageKpiClip`
+- `backend/src/modules/fanpages/fanpage-insights.service.spec.ts` — +6 test
+
+**Root Cause:**
+> Nhịp đăng chỉ đọc `fanpage_posts` (reel). Bài viết bot v1.1.x lưu ở `fanpage_kpi_clips` (kind='post') và cố ý không sync sang `fanpage_posts`, nên Page chỉ đăng bài viết bị coi là Im lặng / "Chưa có bài".
+
+**Solution:**
+> Gộp bài viết KPI vào số liệu nhịp đăng ngay trong truy vấn gộp (không ghi thêm dữ liệu). Không migration.
+
+**Notes:**
+> Bài viết chỉ có sau khi bot quét. Thêm 2 SQL mỗi lô 500 Page. Màn Thống kê Fanpage (`fanpage-stats.service`) chưa gộp bài viết. tsc sạch.

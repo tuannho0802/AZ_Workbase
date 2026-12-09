@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Fanpage } from '../../database/entities/fanpage.entity';
 import { FanpagePlatform } from '../../database/entities/fanpage-platform.entity';
 import { FanpagePost } from '../../database/entities/fanpage-post.entity';
+import { FanpageKpiClip } from '../../database/entities/fanpage-kpi-clip.entity';
 import { FanpageNote } from '../../database/entities/fanpage-note.entity';
 import { FanpageHealthStatus } from '../../database/entities/fanpage-health-status.entity';
 import { FanpageMetricSnapshot } from '../../database/entities/fanpage-metric-snapshot.entity';
@@ -58,7 +59,7 @@ import {
 // PermissionsModule (@Global) và AuditModule cung cấp PermissionsService/AuditService như ở UtmsModule.
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Fanpage, FanpagePlatform, FanpagePost, FanpageNote, FanpageHealthStatus, FanpageTeam, FanpageTeamMember, FanpageMetricSnapshot, FanpageTarget, FanpageUtm, Customer, Deposit, MediaSource, Setting, AuditLog, User, FanpageActivityLog]),
+    TypeOrmModule.forFeature([Fanpage, FanpagePlatform, FanpagePost, FanpageKpiClip, FanpageNote, FanpageHealthStatus, FanpageTeam, FanpageTeamMember, FanpageMetricSnapshot, FanpageTarget, FanpageUtm, Customer, Deposit, MediaSource, Setting, AuditLog, User, FanpageActivityLog]),
     UtmsModule, // UtmsService.usabilityFor + UtmCustomersService (không vòng: UtmsService chỉ import HÀM thuần của fanpages/helpers)
     UiVisibilityModule,
     CustomersModule, // GĐ5b: tạo Lead qua CustomersService.create (không nhân đôi luật tạo khách)

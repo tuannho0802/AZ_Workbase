@@ -1,4 +1,4 @@
-import { buildInsights, EMPTY_AGGREGATE, FANPAGE_BATCH_SIZE, FanpageInsightsService, isOrphanPage, RawPostAggregate } from './fanpage-insights.service';
+import { buildInsights, EMPTY_AGGREGATE, FANPAGE_BATCH_SIZE, FanpageInsightsService, isOrphanPage, mergeKpiPosts, RawPostAggregate } from './fanpage-insights.service';
 
 // 2026-11-11 = Thứ Tư. Tuần Thứ Hai-CN: 2026-11-09 -> 2026-11-15. Cửa sổ 30 ngày: 2026-10-13 -> 2026-11-11.
 const TODAY = '2026-11-11';
@@ -71,7 +71,7 @@ describe('buildInsights', () => {
     });
 });
 
-function build(opts: { posts?: unknown[]; notes?: unknown[]; silent?: number } = {}) {
+function build(opts: { posts?: unknown[]; notes?: unknown[]; silent?: number; kpiRecent?: unknown[]; kpiTotals?: unknown[] } = {}) {
     const mkQb = (rows: unknown[]) => {
         const qb: Record<string, jest.Mock> = {};
         for (const m of ['select', 'addSelect', 'where', 'setParameters', 'groupBy']) qb[m] = jest.fn(() => qb);
@@ -80,11 +80,20 @@ function build(opts: { posts?: unknown[]; notes?: unknown[]; silent?: number } =
     };
     const postQb = mkQb(opts.posts ?? []);
     const noteQb = mkQb(opts.notes ?? []);
+    let kpiCall = 0;
+    const kpiRepo = {
+        createQueryBuilder: jest.fn(() => {
+            const qb: Record<string, jest.Mock> = {};
+            for (const m of ['innerJoin', 'select', 'addSelect', 'where', 'andWhere', 'groupBy']) qb[m] = jest.fn(() => qb);
+            qb.getRawMany = jest.fn().mockResolvedValue(kpiCall++ === 0 ? (opts.kpiRecent ?? []) : (opts.kpiTotals ?? []));
+            return qb;
+        }),
+    };
     const postRepo = { createQueryBuilder: jest.fn(() => postQb) };
     const noteRepo = { createQueryBuilder: jest.fn(() => noteQb) };
     const settings = { getSilentDays: jest.fn().mockResolvedValue(opts.silent ?? 3) };
-    const svc = new FanpageInsightsService(postRepo as never, noteRepo as never, settings as never);
-    return { svc, postRepo, noteRepo, postQb, noteQb, settings };
+    const svc = new FanpageInsightsService(postRepo as never, noteRepo as never, settings as never, kpiRepo as never);
+    return { svc, kpiRepo, postRepo, noteRepo, postQb, noteQb, settings };
 }
 
 describe('FanpageInsightsService', () => {
@@ -140,5 +149,58 @@ describe('FanpageInsightsService', () => {
         const { svc } = build({ silent: 1, posts: [{ fanpageId: 1, postCount: 1, lastPostDate: '2026-11-10', posts30d: 1, weekCount: 1, recentDates: '2026-11-10' }] });
         const r = (await svc.forPages([{ id: 1, ...page() }] as never, TODAY)).get(1)!;
         expect(r.cadence.state).toBe('silent');
+    });
+});
+
+describe('Bài viết KPI (bot quét) được tính vào nhịp đăng', () => {
+    const win = { today: TODAY, from30: '2026-10-13', weekStart: '2026-11-09', weekEnd: '2026-11-15' };
+
+    it('mergeKpiPosts: không có bài viết KPI -> giữ nguyên', () => {
+        const base = agg({ lastPostDate: '2026-11-01' });
+        expect(mergeKpiPosts(base, undefined, win)).toBe(base);
+        expect(mergeKpiPosts(base, { count: 0, lastAt: null, recentAt: [] }, win)).toBe(base);
+    });
+
+    it('mergeKpiPosts: cộng số bài, lấy ngày mới nhất (giờ VN), gộp ngày cho streak', () => {
+        // 03:00Z 10/11 = 10:00 VN 10/11 ; 18:00Z 09/11 = 01:00 VN 10/11 (cùng ngày VN)
+        const r = mergeKpiPosts(
+            agg({ postCount: 2, lastPostDate: '2026-11-08', posts30d: 2, weekCount: 0, recentPostDates: ['2026-11-08'] }),
+            { count: 5, lastAt: '2026-11-10T03:00:00.000Z', recentAt: ['2026-11-10T03:00:00.000Z', '2026-11-09T18:00:00.000Z', '2026-11-09T03:00:00.000Z'] },
+            win,
+        )!;
+        expect(r.postCount).toBe(7);
+        expect(r.lastPostDate).toBe('2026-11-10');
+        expect(r.posts30d).toBe(5);
+        expect(r.weekCount).toBe(3);
+        expect([...r.recentPostDates].sort()).toEqual(['2026-11-08', '2026-11-09', '2026-11-10']);
+    });
+
+    it('mergeKpiPosts: Page chưa có bài đăng nào ở fanpage_posts nhưng có bài viết KPI -> không còn "chưa từng đăng"', () => {
+        const r = mergeKpiPosts(undefined, { count: 2, lastAt: '2026-11-08T03:00:00.000Z', recentAt: ['2026-11-08T03:00:00.000Z'] }, win)!;
+        expect(r.lastPostDate).toBe('2026-11-08');
+        expect(r.postCount).toBe(2);
+    });
+
+    it('mergeKpiPosts: bài viết cuối đã cũ (ngoài cửa sổ) vẫn cho ra ngày đăng gần nhất', () => {
+        const r = mergeKpiPosts(undefined, { count: 1, lastAt: '2026-09-01T03:00:00.000Z', recentAt: [] }, win)!;
+        expect(r.lastPostDate).toBe('2026-09-01');
+        expect(r.posts30d).toBe(0);
+    });
+
+    it('mergeKpiPosts: bỏ ngày ở tương lai (đồng hồ lệch)', () => {
+        const r = mergeKpiPosts(agg({ lastPostDate: '2026-11-05' }), { count: 1, lastAt: '2026-11-20T03:00:00.000Z', recentAt: ['2026-11-20T03:00:00.000Z'] }, win)!;
+        expect(r.lastPostDate).toBe('2026-11-05');
+    });
+
+    it('forPages: Page chỉ đăng BÀI VIẾT (không reel) -> không còn im lặng', async () => {
+        const kpi = { kpiTotals: [{ fanpageId: 1, cnt: '2', lastAt: '2026-11-10T03:00:00.000Z' }], kpiRecent: [{ fanpageId: 1, publishedAt: '2026-11-10T03:00:00.000Z' }] };
+        const without = build();
+        expect((await without.svc.forPages([{ id: 1, ...page() }] as never, TODAY)).get(1)!.cadence.state).toBe('silent');
+        const { svc, kpiRepo } = build(kpi);
+        const r = (await svc.forPages([{ id: 1, ...page() }] as never, TODAY)).get(1)!;
+        expect(kpiRepo.createQueryBuilder).toHaveBeenCalledTimes(2);
+        expect(r.cadence.state).toBe('ok');
+        expect(r.lastPostDate).toBe('2026-11-10');
+        expect(r.cadence.postedToday).toBe(false);
     });
 });

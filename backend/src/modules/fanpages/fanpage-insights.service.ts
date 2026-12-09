@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Fanpage } from '../../database/entities/fanpage.entity';
 import { FanpagePost } from '../../database/entities/fanpage-post.entity';
 import { FanpageNote } from '../../database/entities/fanpage-note.entity';
+import { FanpageKpiClip } from '../../database/entities/fanpage-kpi-clip.entity';
 import { todayVnStr, toVnDateStr } from '../../common/utils/date-vn.util';
 import { FanpageSettingsService } from './fanpage-settings.service';
 import {
@@ -80,6 +81,42 @@ export function buildInsights(page: PageForInsights, agg: RawPostAggregate, ctx:
     return { ...pub, isTracked, isOrphan: isOrphanPage(page.owners), cadence };
 }
 
+/** Bài viết (kind = 'post') bot quét được của 1 Page - nằm ở `fanpage_kpi_clips`, KHÔNG nằm ở `fanpage_posts`. */
+export interface KpiPostStats {
+    /** Tổng số bài viết đã quét của Page (mọi ngày). */
+    count: number;
+    /** Giờ đăng của bài viết MỚI NHẤT (mọi ngày). */
+    lastAt: Date | string | null;
+    /** Giờ đăng các bài viết trong cửa sổ ~31 ngày gần nhất. */
+    recentAt: Array<Date | string>;
+}
+
+/**
+ * Gộp bài viết KPI vào số liệu bài đăng của Page để nhịp đăng (im lặng / nguy cơ / streak / đăng hôm nay) tính cả bài viết.
+ * Hai nguồn KHÔNG trùng nhau (reel -> fanpage_posts, bài viết -> fanpage_kpi_clips) nên cộng thẳng. Hàm thuần, có test.
+ */
+export function mergeKpiPosts(
+    base: RawPostAggregate | undefined,
+    kpi: KpiPostStats | undefined,
+    win: { today: string; from30: string; weekStart: string; weekEnd: string },
+): RawPostAggregate | undefined {
+    if (!kpi || kpi.count <= 0) return base;
+    const cur = base ?? { ...EMPTY_AGGREGATE };
+    const dates = kpi.recentAt.map((d) => toVnDateStr(new Date(d))).filter((d) => d <= win.today);
+    const lastFromMax = kpi.lastAt ? toVnDateStr(new Date(kpi.lastAt)) : null;
+    const candidates = [cur.lastPostDate, ...dates, lastFromMax && lastFromMax <= win.today ? lastFromMax : null].filter((d): d is string => !!d);
+    const recent = new Set(cur.recentPostDates);
+    for (const d of dates) if (d >= win.from30) recent.add(d);
+    return {
+        ...cur,
+        postCount: cur.postCount + kpi.count,
+        lastPostDate: candidates.length ? candidates.reduce((m, d) => (d > m ? d : m)) : null,
+        posts30d: cur.posts30d + dates.filter((d) => d >= win.from30).length,
+        weekCount: cur.weekCount + dates.filter((d) => d >= win.weekStart && d <= win.weekEnd).length,
+        recentPostDates: [...recent],
+    };
+}
+
 const chunk = <T>(arr: T[], size: number): T[][] => {
     const out: T[][] = [];
     for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
@@ -108,6 +145,8 @@ export class FanpageInsightsService {
         @InjectRepository(FanpageNote)
         private readonly noteRepo: Repository<FanpageNote>,
         private readonly settings: FanpageSettingsService,
+        @InjectRepository(FanpageKpiClip)
+        private readonly kpiClipRepo: Repository<FanpageKpiClip>,
     ) { }
 
     /** `withNotes=false` (tab Hôm nay, badge, nhắc việc không cần số ghi chú) -> mỗi lô chỉ 1 SQL thay vì 2. */
@@ -139,7 +178,7 @@ export class FanpageInsightsService {
         };
 
         for (const batch of chunk(ids, FANPAGE_BATCH_SIZE)) {
-            const [postRows, noteRows] = await Promise.all([
+            const [postRows, noteRows, kpiRecent, kpiTotals] = await Promise.all([
                 this.postRepo
                     .createQueryBuilder('p')
                     .select('p.fanpageId', 'fanpageId')
@@ -164,6 +203,27 @@ export class FanpageInsightsService {
                           .groupBy('n.fanpage_id')
                           .getRawMany<{ fanpageId: number | string; noteCount: string | number }>()
                     : Promise.resolve([] as Array<{ fanpageId: number | string; noteCount: string | number }>),
+                // Bài viết KPI (bot quét): giờ đăng trong ~31 ngày gần nhất (ngày KPI bắt đầu 9:00 nên lùi thêm 1 ngày) ...
+                this.kpiClipRepo
+                    .createQueryBuilder('c')
+                    .innerJoin('c.daily', 'd')
+                    .select('d.fanpageId', 'fanpageId')
+                    .addSelect('c.publishedAt', 'publishedAt')
+                    .where("c.kind = 'post'")
+                    .andWhere('d.fanpage_id IN (:...ids)', { ids: batch })
+                    .andWhere('d.report_date >= :kpiFrom', { kpiFrom: windowStartOf(today, FANPAGE_POSTS_WINDOW_DAYS + 1) })
+                    .getRawMany<{ fanpageId: number | string; publishedAt: Date | string }>(),
+                // ... và tổng số + bài mới nhất mọi thời điểm (để vẫn biết "cách N ngày" khi bài viết cuối đã cũ).
+                this.kpiClipRepo
+                    .createQueryBuilder('c')
+                    .innerJoin('c.daily', 'd')
+                    .select('d.fanpageId', 'fanpageId')
+                    .addSelect('COUNT(*)', 'cnt')
+                    .addSelect('MAX(c.published_at)', 'lastAt')
+                    .where("c.kind = 'post'")
+                    .andWhere('d.fanpage_id IN (:...ids)', { ids: batch })
+                    .groupBy('d.fanpage_id')
+                    .getRawMany<{ fanpageId: number | string; cnt: string | number; lastAt: Date | string | null }>(),
             ]);
 
             for (const r of postRows) {
@@ -181,6 +241,13 @@ export class FanpageInsightsService {
                 const cur = result.get(id) ?? { ...EMPTY_AGGREGATE };
                 cur.noteCount = Number(r.noteCount);
                 result.set(id, cur);
+            }
+            const kpiById = new Map<number, KpiPostStats>();
+            for (const r of kpiTotals) kpiById.set(Number(r.fanpageId), { count: Number(r.cnt), lastAt: r.lastAt ?? null, recentAt: [] });
+            for (const r of kpiRecent) kpiById.get(Number(r.fanpageId))?.recentAt.push(r.publishedAt);
+            for (const [id, kpi] of kpiById) {
+                const merged = mergeKpiPosts(result.get(id), kpi, { today, from30: params.from30, weekStart: params.weekStart, weekEnd: params.weekEnd });
+                if (merged) result.set(id, merged);
             }
         }
         return result;
