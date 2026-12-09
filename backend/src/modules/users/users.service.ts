@@ -1718,6 +1718,20 @@ export class UsersService {
       await manager.query('UPDATE customer_notes SET updated_by = ? WHERE updated_by = ?', [callerId, targetId]);
       await manager.query('UPDATE audit_logs SET user_id = ? WHERE user_id = ?', [callerId, targetId]);
 
+      // 3a'. Công việc định kỳ: GIỮ Task của người bị xoá (hiện tên + Tag "Đã xoá") thay vì chặn xoá bởi FK.
+      //  - Chụp TÊN người phụ trách chính vào `primary_assignee_name_snapshot` (FK primary_assignee_id đã bỏ ở migration
+      //    DropPrimaryAssigneeFkAddSnapshot, cột giữ id cũ). Gồm cả Task đã xoá mềm (thùng rác).
+      //  - `created_by_id` (NOT NULL, FK RESTRICT) và nhật ký `periodic_task_audit_logs.user_id` (NOT NULL) -> reassign cho
+      //    người xoá, cùng cách `audit_logs`/`customers.created_by` ở trên.
+      await manager.query(
+        `UPDATE periodic_tasks t JOIN users u ON u.id = t.primary_assignee_id
+            SET t.primary_assignee_name_snapshot = u.name
+          WHERE t.primary_assignee_id = ?`,
+        [targetId],
+      );
+      await manager.query('UPDATE periodic_tasks SET created_by_id = ? WHERE created_by_id = ?', [callerId, targetId]);
+      await manager.query('UPDATE periodic_task_audit_logs SET user_id = ? WHERE user_id = ?', [callerId, targetId]);
+
       // 3b. Audit trail NULL được -> set NULL (tránh gán nhầm lịch sử cho người xoá)
       await manager.query('UPDATE users SET approved_by_id = NULL WHERE approved_by_id = ?', [targetId]);
       await manager.query('UPDATE attendance_logs SET matched_user_id = NULL WHERE matched_user_id = ?', [targetId]);

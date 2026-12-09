@@ -44,6 +44,17 @@ describe('PeriodicTaskSheetTable', () => {
         expect([1, 2, 3].every((i) => screen.getByTestId(`act-${i}`))).toBe(true);
         expect(screen.getAllByText('26/11/2026')).toHaveLength(3);
     });
+    it('người phụ trách đã xoá -> ô TÊN vẫn hiện tên + Tag \"Đã xoá\"; người còn hoạt động thì không có Tag', () => {
+        render(
+            <PeriodicTaskSheetTable
+                {...props}
+                tasks={[mk(1, 113, 'Ngọc Anh', { primaryAssigneeDeleted: true }), mk(2, 2, 'Yến Thư')]}
+            />,
+        );
+        expect(screen.getByText('NGỌC ANH')).toBeInTheDocument();
+        expect(screen.queryByText('#113')).not.toBeInTheDocument();
+        expect(screen.getAllByText('Đã xoá')).toHaveLength(1);
+    });
     it('productLink: không có -> không hiện link; link không hợp lệ (javascript:) -> không render href', () => {
         render(<PeriodicTaskSheetTable {...props} tasks={[mk(1, 1, 'A'), mk(2, 1, 'A', { productLink: 'javascript:alert(1)' })]} />);
         expect(screen.queryAllByRole('link')).toHaveLength(0);

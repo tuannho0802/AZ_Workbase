@@ -38,6 +38,7 @@ import { PeriodicTaskAuditService, PeriodicTaskAuditAction } from './periodic-ta
 // secondary-assignees) build đúng shape khi gọi `emitTaskNotification()`.
 import { NotificationsService, EmitInput } from '../notifications/notifications.service';
 import { loadFeedbackSummaries } from './helpers/feedback.helper';
+import { markDeletedAssignees } from './helpers/deleted-assignee.helper';
 
 /** Chủ thể gọi request - đúng shape `GetUser()` decorator trả về (xem
  * `JwtStrategy.validate()`), mirror `RequestingUser` ở
@@ -639,8 +640,11 @@ export class PeriodicTasksService {
     //   .leftJoinAndSelect('task.primaryAssignee', 'primaryAssignee')
     //   .leftJoinAndSelect('task.createdBy', 'createdBy')
     //   .leftJoinAndSelect('task.updatedBy', 'updatedBy')
+    // `.withDeleted()` PHẢI gọi TRƯỚC các leftJoin (TypeORM đọc cờ lúc join): nếu không, User đã xoá mềm bị loại khỏi JOIN
+    // -> mất tên (FE rơi về `#id`). Task đã xoá mềm vẫn bị loại bởi `task.deletedAt IS NULL` ở dưới.
     const qb = this.taskRepo
       .createQueryBuilder('task')
+      .withDeleted()
       .leftJoinAndSelect('task.status', 'status')
       .leftJoin('task.primaryAssignee', 'primaryAssignee')
       .leftJoinAndSelect('task.department', 'department')
@@ -649,6 +653,7 @@ export class PeriodicTasksService {
       .addSelect([
         'primaryAssignee.id',
         'primaryAssignee.name',
+        'primaryAssignee.deletedAt',
         'createdBy.id',
         'createdBy.name',
         'updatedBy.id',
@@ -668,6 +673,7 @@ export class PeriodicTasksService {
     const timing = process.env.CPU_TIMING === 'true';
     const t0 = timing ? Date.now() : 0;
     const data = await qb.getMany();
+    markDeletedAssignees(data);
     await Promise.all([this.attachTimeLogSummary(data), this.attachFeedbackSummary(data)]);
     const t1 = timing ? Date.now() : 0;
     const offset = (page - 1) * limit;
@@ -708,6 +714,7 @@ export class PeriodicTasksService {
   async findOne(id: number, userId: number, userRole: string, scope?: string | null): Promise<PeriodicTask> {
     const qb = this.taskRepo
       .createQueryBuilder('task')
+      .withDeleted() // trước các join: giữ tên User đã xoá mềm (xem findAll); Task xoá mềm vẫn bị loại ở `where` dưới
       .leftJoinAndSelect('task.status', 'status')
       // [PERF 14B-2] User chỉ id/name (FE chỉ đọc name; đồng bộ với findAll). OLD CODE (rollback):
       // .leftJoinAndSelect('task.primaryAssignee', 'primaryAssignee')
@@ -717,7 +724,7 @@ export class PeriodicTasksService {
       .leftJoinAndSelect('task.department', 'department')
       .leftJoin('task.createdBy', 'createdBy')
       .leftJoin('task.updatedBy', 'updatedBy')
-      .addSelect(['primaryAssignee.id', 'primaryAssignee.name', 'createdBy.id', 'createdBy.name', 'updatedBy.id', 'updatedBy.name'])
+      .addSelect(['primaryAssignee.id', 'primaryAssignee.name', 'primaryAssignee.deletedAt', 'createdBy.id', 'createdBy.name', 'updatedBy.id', 'updatedBy.name'])
       .where('task.id = :id', { id })
       .andWhere('task.deletedAt IS NULL');
 

@@ -8,6 +8,7 @@ import { PeriodicTasksService, RequestingUser } from './periodic-tasks.service';
 import { PeriodicTaskAccessHelper } from './helpers/periodic-task-access.helper';
 import { CreatePeriodicTaskLinkDto } from './dto/create-periodic-task-link.dto';
 import { PeriodicTaskAuditService, PeriodicTaskAuditAction } from './periodic-task-audit.service';
+import { markDeletedAssignees } from './helpers/deleted-assignee.helper';
 
 /**
  * LinkedChildChecklistEntry - "dòng checklist ảo" ứng với 1 Task con TRỰC
@@ -240,18 +241,21 @@ export class PeriodicTaskLinksService {
     // [AGENT] OLD CODE (giữ lại để rollback): await this.tasksService.findOne(taskId, userId, userRole, scope);
     await this.tasksService.assertCanView(taskId, userId, userRole, scope);
 
-    return this.taskRepo
+    const rows = await this.taskRepo
       .createQueryBuilder('task')
+      .withDeleted() // trước các join: giữ tên User đã xoá mềm; Task xoá mềm vẫn bị loại ở `where`
       .leftJoinAndSelect('task.status', 'status')
       // [PERF 14B-4] primaryAssignee chỉ id/name (FE chỉ đọc name). OLD CODE: .leftJoinAndSelect('task.primaryAssignee', 'primaryAssignee')
       .leftJoin('task.primaryAssignee', 'primaryAssignee')
-      .addSelect(['primaryAssignee.id', 'primaryAssignee.name'])
+      .addSelect(['primaryAssignee.id', 'primaryAssignee.name', 'primaryAssignee.deletedAt'])
       .leftJoinAndSelect('task.department', 'department')
       .innerJoin('periodic_task_links', 'link', 'link.child_task_id = task.id')
       .where('link.parent_task_id = :taskId', { taskId })
       .andWhere('task.deletedAt IS NULL')
       .orderBy('task.periodStartDate', 'DESC')
       .getMany();
+    markDeletedAssignees(rows);
+    return rows;
   }
 
   /**
@@ -432,18 +436,21 @@ export class PeriodicTaskLinksService {
     // [AGENT] OLD CODE (giữ lại để rollback): await this.tasksService.findOne(taskId, userId, userRole, scope);
     await this.tasksService.assertCanView(taskId, userId, userRole, scope);
 
-    return this.taskRepo
+    const rows = await this.taskRepo
       .createQueryBuilder('task')
+      .withDeleted() // trước các join: giữ tên User đã xoá mềm; Task xoá mềm vẫn bị loại ở `where`
       .leftJoinAndSelect('task.status', 'status')
       // [PERF 14B-4] primaryAssignee chỉ id/name (FE chỉ đọc name). OLD CODE: .leftJoinAndSelect('task.primaryAssignee', 'primaryAssignee')
       .leftJoin('task.primaryAssignee', 'primaryAssignee')
-      .addSelect(['primaryAssignee.id', 'primaryAssignee.name'])
+      .addSelect(['primaryAssignee.id', 'primaryAssignee.name', 'primaryAssignee.deletedAt'])
       .leftJoinAndSelect('task.department', 'department')
       .innerJoin('periodic_task_links', 'link', 'link.parent_task_id = task.id')
       .where('link.child_task_id = :taskId', { taskId })
       .andWhere('task.deletedAt IS NULL')
       .orderBy('task.periodStartDate', 'DESC')
       .getMany();
+    markDeletedAssignees(rows);
+    return rows;
   }
 
   /**

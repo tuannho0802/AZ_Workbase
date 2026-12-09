@@ -87,9 +87,20 @@ export class PeriodicTask {
   @Column({ name: 'primary_assignee_id' })
   primaryAssigneeId: number;
 
-  @ManyToOne(() => User, { onDelete: 'RESTRICT' })
+  // [AGENT] OLD CODE (giữ để rollback): @ManyToOne(() => User, { onDelete: 'RESTRICT' })
+  // NEW: KHÔNG còn FK ở DB (migration DropPrimaryAssigneeFkAddSnapshot) để xoá CỨNG User vẫn giữ lại Task của họ
+  // (cột `primary_assignee_id` giữ nguyên id cũ, tên người đó lưu ở `primaryAssigneeNameSnapshot`). Xoá MỀM thì
+  // User còn nguyên dòng -> JOIN `.withDeleted()` lấy được tên. Quan hệ vẫn join được bình thường.
+  @ManyToOne(() => User, { createForeignKeyConstraints: false })
   @JoinColumn({ name: 'primary_assignee_id' })
   primaryAssignee: User;
+
+  /** Tên người phụ trách chính chụp lại LÚC User bị xoá cứng (null = User còn tồn tại / xoá mềm). */
+  @Column({ name: 'primary_assignee_name_snapshot', type: 'varchar', length: 100, nullable: true })
+  primaryAssigneeNameSnapshot: string | null;
+
+  /** KHÔNG lưu DB - do `markDeletedAssignees()` gắn khi trả API: người phụ trách chính đã bị xoá (mềm hoặc cứng). */
+  primaryAssigneeDeleted?: boolean;
 
   // Auto-fill từ phòng ban của primaryAssignee lúc tạo, SỬA TỰ DO sau đó
   // (đã chốt PLAN mục 2.10 - không khoá cứng theo người phụ trách chính).

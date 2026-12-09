@@ -30,6 +30,7 @@ export interface PeriodicTaskLinkNode {
   periodType: PeriodType;
   periodStartDate: string;
   primaryAssignee: { id: number; name: string } | null;
+  primaryAssigneeDeleted?: boolean;
 }
 
 export const periodicTaskLinksApi = {

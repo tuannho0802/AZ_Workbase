@@ -16,6 +16,7 @@ import { TaskFeedbackCell } from './TaskFeedbackCell';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { getTaskCardBackground, resolveEntityColor } from '@/lib/utils/entityColor';
 import { formatDoneAt, resolveTaskState } from '@/lib/utils/periodicTaskState';
+import { DeletedUserTag } from './DeletedUserTag';
 import { groupTasksByAssignee, linkLabel, safeHttpUrl, sheetNameColor } from '@/lib/utils/taskSheet';
 import { sortTasksByPeriodHierarchy, TaskChainInfo } from '@/lib/utils/taskLinkChains';
 import { themeBg } from '@/lib/user-settings/themed-colors';
@@ -108,6 +109,7 @@ export function PeriodicTaskMobileList({
                 {/* Hàng 1: người phụ trách (khi không gom nhóm) + tình trạng */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                     {showAssignee ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '70%' }}>
                         <span
                             style={{
                                 background: sheetNameColor(task.primaryAssigneeId),
@@ -123,6 +125,8 @@ export function PeriodicTaskMobileList({
                             }}
                         >
                             {(task.primaryAssignee?.name ?? `#${task.primaryAssigneeId}`).toUpperCase()}
+                        </span>
+                        {task.primaryAssigneeDeleted && <DeletedUserTag />}
                         </span>
                     ) : (
                         <span />
@@ -316,7 +320,9 @@ export function PeriodicTaskMobileList({
                                 gap: 8,
                             }}
                         >
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.assigneeName.toUpperCase()}</span>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {g.assigneeName.toUpperCase()} {g.assigneeDeleted && <DeletedUserTag />}
+                            </span>
                             <span>{g.tasks.filter((t) => t.status?.isDoneState).length}/{g.tasks.length}</span>
                         </div>
                         {g.tasks.map((t) => renderCard(t, false))}

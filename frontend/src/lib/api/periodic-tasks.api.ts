@@ -74,6 +74,8 @@ export interface PeriodicTask {
   };
   primaryAssigneeId: number;
   primaryAssignee: RefUser;
+  /** BE gắn khi người phụ trách chính đã bị xoá (mềm/cứng) - FE hiện Tag "Đã xoá". */
+  primaryAssigneeDeleted?: boolean;
   departmentId: number | null;
   department: RefDepartment | null;
   createdById: number;

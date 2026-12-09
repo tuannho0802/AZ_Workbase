@@ -1,6 +1,7 @@
 'use client';
 
 import { Tooltip } from 'antd';
+import { DeletedUserTag } from './DeletedUserTag';
 import { Tag } from '@/components/common/ThemedTag';
 import type { PeriodicTask } from '@/lib/api/periodic-tasks.api';
 import { UserMiniCard } from '@/app/(dashboard)/attendance-device/UserMiniCard';
@@ -8,7 +9,7 @@ import { useRoleColorMap } from '@/lib/hooks/useRoleColorMap';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 
 interface ViewProps {
-    task: Pick<PeriodicTask, 'primaryAssignee' | 'secondaryAssignees'>;
+    task: Pick<PeriodicTask, 'primaryAssignee' | 'secondaryAssignees' | 'primaryAssigneeDeleted'>;
     /**
      * `card` (mặc định): `UserMiniCard` chữ nhỏ, không Tag Vai trò - dùng ở Bảng/Ngày/Kanban.
      * `text`: chữ thuần "Chính · +Phụ A, Phụ B" - dùng ở chỗ hẹp/nền tối (Tooltip của Lịch).
@@ -54,6 +55,7 @@ export function TaskAssigneesView({ task, variant = 'card', getRoleColor = defau
         return (
             <>
                 {primaryName}
+                {task.primaryAssigneeDeleted && ' (Đã xoá)'}
                 {hasSecondary && (
                     <Tooltip title={`Phụ trách phụ: ${secondary.map((u) => u.name).join(', ')}`}>
                         <span style={{ opacity: 0.85 }}>
@@ -85,10 +87,15 @@ export function TaskAssigneesView({ task, variant = 'card', getRoleColor = defau
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, minWidth: 0 }}>
             {card(
                 primaryName,
-                hasSecondary ? (
-                    <Tag color="blue" style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px', margin: 0 }}>
-                        Phụ trách chính
-                    </Tag>
+                hasSecondary || task.primaryAssigneeDeleted ? (
+                    <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                        {hasSecondary && (
+                            <Tag color="blue" style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px', margin: 0 }}>
+                                Phụ trách chính
+                            </Tag>
+                        )}
+                        {task.primaryAssigneeDeleted && <DeletedUserTag />}
+                    </span>
                 ) : undefined,
             )}
             {shown.map((u) => (

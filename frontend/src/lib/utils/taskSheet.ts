@@ -8,6 +8,8 @@ export const sheetNameColor = (userId: number): string => SHEET_NAME_COLORS[Math
 export interface SheetGroup {
     assigneeId: number;
     assigneeName: string;
+    /** Người phụ trách chính đã bị xoá (mềm/cứng) -> hiện Tag "Đã xoá". */
+    assigneeDeleted: boolean;
     tasks: PeriodicTask[];
 }
 
@@ -17,7 +19,7 @@ export function groupTasksByAssignee(tasks: PeriodicTask[]): SheetGroup[] {
     for (const t of tasks) {
         const g = map.get(t.primaryAssigneeId);
         if (g) g.tasks.push(t);
-        else map.set(t.primaryAssigneeId, { assigneeId: t.primaryAssigneeId, assigneeName: t.primaryAssignee?.name ?? `#${t.primaryAssigneeId}`, tasks: [t] });
+        else map.set(t.primaryAssigneeId, { assigneeId: t.primaryAssigneeId, assigneeName: t.primaryAssignee?.name ?? `#${t.primaryAssigneeId}`, assigneeDeleted: !!t.primaryAssigneeDeleted, tasks: [t] });
     }
     return Array.from(map.values()).sort((a, b) => a.assigneeName.localeCompare(b.assigneeName, 'vi'));
 }

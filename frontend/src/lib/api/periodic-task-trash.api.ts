@@ -11,6 +11,7 @@ export interface TrashedPeriodicTask {
   color: string | null;
   status: { id: number; name: string; color: string } | null;
   primaryAssignee: { id: number; name: string } | null;
+  primaryAssigneeDeleted?: boolean;
   department: { id: number; name: string; color?: string } | null;
   createdBy: { id: number; name: string } | null;
   deletedAt: string;

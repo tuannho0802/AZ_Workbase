@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { PeriodicTaskAuditAction, PeriodicTaskAuditService } from './periodic-task-audit.service';
 import { PeriodicTaskTrashFiltersDto } from './dto/periodic-task-trash.dto';
 import { PeriodicTaskBulkNotifyService } from './periodic-task-bulk-notify.service';
+import { markDeletedAssignees } from './helpers/deleted-assignee.helper';
 
 /**
  * Thùng rác Công việc định kỳ - CHỈ 3 việc, gate bằng 1 permission duy nhất
@@ -50,7 +51,7 @@ export class PeriodicTaskTrashService {
       .leftJoin('task.primaryAssignee', 'primaryAssignee')
       .leftJoinAndSelect('task.department', 'department')
       .leftJoin('task.createdBy', 'createdBy')
-      .addSelect(['primaryAssignee.id', 'primaryAssignee.name', 'createdBy.id', 'createdBy.name'])
+      .addSelect(['primaryAssignee.id', 'primaryAssignee.name', 'primaryAssignee.deletedAt', 'createdBy.id', 'createdBy.name'])
       .where('task.deletedAt IS NOT NULL');
 
     if (dto.search?.trim()) {
@@ -63,6 +64,7 @@ export class PeriodicTaskTrashService {
       .limit(limit);
 
     const [tasks, total] = await qb.getManyAndCount();
+    markDeletedAssignees(tasks);
 
     // Bảng `periodic_tasks` không có cột deleted_by - lấy người xoá từ log
     // `deleted` của chính Task (còn nguyên vì mới xoá mềm).

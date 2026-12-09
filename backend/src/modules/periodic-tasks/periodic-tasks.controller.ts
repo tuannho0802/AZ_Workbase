@@ -33,6 +33,7 @@ import { RequirePermission } from '../../common/decorators/require-permission.de
 import { GetUser } from '../../common/decorators/get-user.decorator';
 import { Role } from '../../common/enums/role.enum';
 import { GetPermissionScope } from '../../common/decorators/get-permission-scope.decorator';
+import { markDeletedAssignees } from './helpers/deleted-assignee.helper';
 
 /**
  * PeriodicTasksController - Phase 1 + 2 + 3 + 4 + 5 + 6 (PLAN mục 5 + mục 6).
@@ -269,6 +270,8 @@ export class PeriodicTasksController {
     @GetPermissionScope() scope: string | null | undefined,
   ) {
     const task = await this.periodicTasksService.findOne(id, user.id, user.role, scope);
+    // Người phụ trách chính đã xoá (mềm/cứng) -> gắn cờ + tên cho FE (không làm ở service.findOne vì update/audit dùng chung).
+    markDeletedAssignees(task);
     // Phase 3 (PLAN mục 2.4 bước 3+4): xoá hẳn key `linkedCustomers` nếu
     // người xem không có `customers.view` - xem JSDoc `attachLinkedCustomers()`.
     const withCustomers = await this.periodicTaskCustomersService.attachLinkedCustomers(task, user);

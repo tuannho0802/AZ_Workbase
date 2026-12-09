@@ -9,6 +9,7 @@ describe('PeriodicTasksService.findOne (14B-2)', () => {
   const build = (task: any) => {
     const calls = { full: [] as string[], light: [] as string[], selects: [] as string[][] };
     const qb: any = {
+      withDeleted: jest.fn(() => qb),
       leftJoinAndSelect: jest.fn((rel: string) => (calls.full.push(rel), qb)),
       leftJoin: jest.fn((rel: string) => (calls.light.push(rel), qb)),
       addSelect: jest.fn((c: string[]) => (calls.selects.push(c), qb)),
@@ -28,7 +29,7 @@ describe('PeriodicTasksService.findOne (14B-2)', () => {
     expect(calls.full).toEqual(['task.status', 'task.department']);
     expect(calls.light).toEqual(['task.primaryAssignee', 'task.createdBy', 'task.updatedBy']);
     expect(calls.selects.flat()).toEqual([
-      'primaryAssignee.id', 'primaryAssignee.name', 'createdBy.id', 'createdBy.name', 'updatedBy.id', 'updatedBy.name',
+      'primaryAssignee.id', 'primaryAssignee.name', 'primaryAssignee.deletedAt', 'createdBy.id', 'createdBy.name', 'updatedBy.id', 'updatedBy.name',
     ]);
   });
 

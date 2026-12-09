@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { DeletedUserTag } from './DeletedUserTag';
 import { Alert, App, Button, Input, Modal, Space, Table, Typography } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
@@ -124,7 +125,12 @@ export function TaskTrashTab() {
       title: 'Phụ trách chính',
       key: 'primaryAssignee',
       width: 160,
-      render: (_, r) => r.primaryAssignee?.name ?? '—',
+      render: (_, r) => (
+        <Space size={4} wrap>
+          {r.primaryAssignee?.name ?? '—'}
+          {r.primaryAssigneeDeleted && <DeletedUserTag />}
+        </Space>
+      ),
     },
     {
       title: 'Phòng ban',

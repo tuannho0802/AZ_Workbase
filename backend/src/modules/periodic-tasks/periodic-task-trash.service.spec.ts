@@ -60,7 +60,7 @@ describe('PeriodicTaskTrashService', () => {
       // [Plan CPU 14B-4] User chỉ id,name; status/department (bảng nhỏ) vẫn leftJoinAndSelect.
       expect(listQb.leftJoin).toHaveBeenCalledWith('task.primaryAssignee', 'primaryAssignee');
       expect(listQb.leftJoin).toHaveBeenCalledWith('task.createdBy', 'createdBy');
-      expect(listQb.addSelect).toHaveBeenCalledWith(['primaryAssignee.id', 'primaryAssignee.name', 'createdBy.id', 'createdBy.name']);
+      expect(listQb.addSelect).toHaveBeenCalledWith(['primaryAssignee.id', 'primaryAssignee.name', 'primaryAssignee.deletedAt', 'createdBy.id', 'createdBy.name']);
       expect(listQb.leftJoinAndSelect).not.toHaveBeenCalledWith('task.primaryAssignee', 'primaryAssignee');
       expect(listQb.leftJoinAndSelect).not.toHaveBeenCalledWith('task.createdBy', 'createdBy');
       // Log người xoá: chỉ id/taskId/createdAt + user{id,name}, không lấy oldData/newData.

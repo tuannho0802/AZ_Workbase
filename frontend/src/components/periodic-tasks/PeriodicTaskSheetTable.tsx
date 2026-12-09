@@ -9,6 +9,7 @@ import 'dayjs/locale/vi';
 import type { PeriodicTask, PeriodType, UpdatePeriodicTaskPayload } from '@/lib/api/periodic-tasks.api';
 import type { PeriodicTaskStatus } from '@/lib/api/periodic-task-statuses.api';
 import type { InlineTaskSave } from '@/lib/hooks/useInlineTaskSave';
+import { DeletedUserTag } from './DeletedUserTag';
 import { InlineDateCell, InlineStatusSelect, InlineTextCell, InlineTimeCell, validateProductLink } from './TaskInlineEdit';
 import { TaskActionsBar, TaskActionsBarProps } from './TaskActionsBar';
 import { TaskChainBadge } from './TaskTitlePill';
@@ -186,6 +187,11 @@ export function PeriodicTaskSheetTable({ tasks, iconActions = true, dayColumn = 
                                         {idx === 0 && (
                                             <td rowSpan={g.tasks.length} style={{ ...td, background: sheetNameColor(g.assigneeId), color: '#fff', fontWeight: 700, textAlign: 'center', minWidth: 90, fontSize: 12 }}>
                                                 {g.assigneeName.toUpperCase()}
+                                                {g.assigneeDeleted && (
+                                                    <div style={{ marginTop: 4 }}>
+                                                        <DeletedUserTag />
+                                                    </div>
+                                                )}
                                             </td>
                                         )}
                                         <td style={{ ...td, background: themeBg(getTaskCardBackground(task.color)), minWidth: 200 }}>

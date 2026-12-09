@@ -248,7 +248,7 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                                         </span>
                                     </div>
                                     <div style={{ fontSize: 12, color: themeText('rgba(0,0,0,0.45)'), marginTop: 2 }}>
-                                        {task.primaryAssignee?.name ?? `#${task.primaryAssigneeId}`} · {PERIOD_TYPE_LABELS[task.periodType]} · {dayjs(task.periodStartDate).format('DD/MM')} → {dayjs(task.periodEndDate).format('DD/MM')}
+                                        {task.primaryAssignee?.name ?? `#${task.primaryAssigneeId}`}{task.primaryAssigneeDeleted ? ' (Đã xoá)' : ''} · {PERIOD_TYPE_LABELS[task.periodType]} · {dayjs(task.periodStartDate).format('DD/MM')} → {dayjs(task.periodEndDate).format('DD/MM')}
                                     </div>
                                 </div>
                             );

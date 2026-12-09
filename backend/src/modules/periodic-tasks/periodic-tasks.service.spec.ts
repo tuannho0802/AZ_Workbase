@@ -19,6 +19,7 @@ import { PeriodType } from '../../common/enums/period-type.enum';
 
 function makeFakeQueryBuilder(overrides: { getOne?: any; getManyAndCount?: any; getMany?: any; getCount?: any; getRawOne?: any } = {}) {
   const qb: any = {
+    withDeleted: jest.fn().mockReturnThis(),
     leftJoinAndSelect: jest.fn().mockReturnThis(),
     leftJoin: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
@@ -381,7 +382,7 @@ describe('PeriodicTasksService', () => {
       expect(joinedAndSelected).toEqual(['status', 'department']);
       expect(qb.leftJoin.mock.calls.map((c: any[]) => c[1])).toEqual(['primaryAssignee', 'createdBy', 'updatedBy']);
       expect(qb.addSelect).toHaveBeenCalledWith([
-        'primaryAssignee.id', 'primaryAssignee.name',
+        'primaryAssignee.id', 'primaryAssignee.name', 'primaryAssignee.deletedAt',
         'createdBy.id', 'createdBy.name',
         'updatedBy.id', 'updatedBy.name',
       ]);
