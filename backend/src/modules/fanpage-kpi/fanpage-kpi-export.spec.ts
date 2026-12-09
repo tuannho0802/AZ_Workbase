@@ -37,15 +37,31 @@ describe('Xuất Excel Báo cáo KPI', () => {
       { date: '2026-12-02', rows: [row({ passed: false, isFinal: false }), row({ fanpageId: 2, pageName: '=HYPERLINK("x")', scanned: false, passed: false })] },
     ]);
     const [daily, pages, owners] = m.sheets;
-    expect(owners.table.rows[0]).toEqual(['Lan', 2, 2, 1, 50, 6, 6000]);
+    expect(owners.table.rows[0]).toEqual(['Lan', 2, 2, 1, 50, 6, 0, 6000]);
     expect(daily.name).toBe('Theo ngày');
     expect(daily.table.rows).toHaveLength(4);
     expect(daily.table.rows[0].slice(0, 6)).toEqual(['2026-12-01', 'A', 'Lan', 'Đạt', 'Đã chốt', 3]);
     expect(daily.table.rows[1].slice(1, 6)).toEqual([`'=HYPERLINK("x")`, 'Lan', 'Chưa có reel', '', null]);
     expect(daily.table.rows[2].slice(3, 5)).toEqual(['Chưa đạt', 'Tạm tính']);
-    expect(pages.table.rows[0]).toEqual(['A', 'Lan', 2, 1, 50, 6, 6000, 1000, 20, 4, 2, 90, 100, 10]);
+    expect(pages.table.rows[0]).toEqual(['A', 'Lan', 2, 1, 50, 6, 0, 6000, 1000, 20, 4, 2, 90, 100, 10]);
     expect(pages.table.totalsRow?.slice(0, 5)).toEqual(['Tổng 2 Page', '', 2, 1, 50]);
     expect(m.isEmpty).toBe(false);
+  });
+
+  it('có cột Số bài viết (không tính reel): Theo ngày / Theo Page / Theo người', () => {
+    const m = buildKpiExportModel('2026-12-01', '2026-12-02', [
+      { date: '2026-12-01', rows: [row({ postCount: 2 }), row({ fanpageId: 2, pageName: 'B', ownerNames: ['Minh'], scanned: false, postCount: 9 })] },
+      { date: '2026-12-02', rows: [row({ postCount: 3 })] },
+    ]);
+    const [daily, pages, owners] = m.sheets;
+    const idx = (cols: { key: string }[], k: string) => cols.findIndex((c) => c.key === k);
+    // Ngày: số clip KHÔNG gồm bài viết; Page chưa quét -> để trống như các số khác.
+    expect(daily.table.rows[0][idx(daily.table.columns, 'clips')]).toBe(3);
+    expect(daily.table.rows[0][idx(daily.table.columns, 'posts')]).toBe(2);
+    expect(daily.table.rows[1][idx(daily.table.columns, 'posts')]).toBeNull();
+    expect(pages.table.rows[0][idx(pages.table.columns, 'posts')]).toBe(5);
+    expect(pages.table.totalsRow?.[idx(pages.table.columns, 'posts')]).toBe(5);
+    expect(owners.table.rows.find((r) => r[0] === 'Lan')?.[idx(owners.table.columns, 'posts')]).toBe(5);
   });
 
   it('giờ VN', () => {

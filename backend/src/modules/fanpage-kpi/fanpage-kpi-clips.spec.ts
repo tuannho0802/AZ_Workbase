@@ -1,5 +1,6 @@
 import {
   clipTotals,
+  diffItemsByKind,
   isClipMissingEngagement,
   kindOf,
   KpiClipRow,
@@ -120,5 +121,46 @@ describe('fanpage-kpi-clips: bài viết (post) tách khỏi clip', () => {
     expect(isClipMissingEngagement({ kind: 'clip', shares: null })).toBe(true);
     expect(isClipMissingEngagement({ shares: null })).toBe(true);
     expect(isClipMissingEngagement({ kind: 'clip', shares: 0 })).toBe(false);
+  });
+});
+
+describe('kindOf - link bài viết (Page profile.php giao diện mới)', () => {
+  it.each([
+    'https://www.facebook.com/PageA/posts/pfbid02abc',
+    'https://www.facebook.com/permalink.php?story_fbid=pfbid02abc&id=61500000',
+    'https://www.facebook.com/profile.php?id=61500000&story_fbid=pfbid02abc',
+    'https://www.facebook.com/story.php?story_fbid=123&id=456',
+    'https://www.facebook.com/photo/?fbid=789&set=pcb.123',
+    'https://www.facebook.com/photo.php?fbid=789',
+    'https://www.facebook.com/PageA/photos/a.1/789/',
+  ])('%s -> post', (url) => {
+    expect(kindOf({ url })).toBe('post');
+  });
+
+  it.each([
+    'https://www.facebook.com/reel/1712374920486450/',
+    'https://www.facebook.com/PageA/videos/1712374920486450/',
+    'https://www.facebook.com/watch/?v=1712374920486450',
+    null,
+  ])('%s -> clip', (url) => {
+    expect(kindOf({ url })).toBe('clip');
+  });
+
+  it('kind bot gửi luôn thắng suy từ link', () => {
+    expect(kindOf({ kind: 'clip', url: 'https://www.facebook.com/photo/?fbid=1' })).toBe('clip');
+    expect(kindOf({ kind: 'post', url: 'https://www.facebook.com/reel/1/' })).toBe('post');
+  });
+});
+
+describe('diffItemsByKind - bài viết không lẫn vào clip mới / mất', () => {
+  it('tách clip và bài viết', () => {
+    const before = [row('c1'), row('c2'), row('p1', { kind: 'post', url: 'https://www.facebook.com/A/posts/p1' })];
+    const after = [row('c1'), row('c3'), row('p2', { kind: 'post', url: 'https://www.facebook.com/A/posts/p2' }), row('p3', { kind: 'post', url: 'https://www.facebook.com/A/posts/p3' })];
+    expect(diffItemsByKind(before, after)).toEqual({ clipsAdded: 1, clipsRemoved: 1, postsAdded: 2, postsRemoved: 1 });
+  });
+
+  it('clipTotals: postCount riêng, clipCount / totalViews chỉ tính clip', () => {
+    const t = clipTotals([row('c1', { views: 500 }), row('p1', { kind: 'post', views: 0, likes: 7 })]);
+    expect([t.clipCount, t.postCount, t.totalViews, t.totalLikes]).toEqual([1, 1, 500, 8]);
   });
 });

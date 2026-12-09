@@ -9028,3 +9028,24 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Không đụng BE/FE, không migration. 86/86 test bot pass. Bài chỉ có link ảnh dùng id ảnh làm mã -> có thể đổi mã giữa các lượt quét nếu lần sau có dữ liệu trang (BE coi là 2 bài).
 
 ---
+
+## [2026-12-09 23:50] | BE KPI Fanpage: đếm BÀI VIẾT (không tính reel) ở Excel xuất, xu hướng, chi tiết lượt quét + nhận diện link bài của Page profile.php | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `backend/src/modules/fanpage-kpi/fanpage-kpi-clips.ts` — `kindOf` nhận thêm link `story.php`, `story_fbid=` (pfbid), `/photo/?fbid=`, `/photo.php`, `/photos/`; thêm `diffItemsByKind` (clip / bài viết mới-mất tách riêng)
+- `backend/src/modules/fanpage-kpi/fanpage-kpi-run-details.ts`, `fanpage-kpi.service.ts` — chi tiết lượt quét có `postCount`, `postsAdded`, `postsRemoved`; `clipsAdded/Removed` chỉ còn tính clip
+- `backend/src/modules/fanpage-kpi/fanpage-kpi-export.ts` — cột "Số bài viết" (Theo ngày), "Tổng bài viết" (Theo Page, Theo người) + ghi chú
+- `backend/src/modules/fanpage-kpi/fanpage-kpi-trend.ts` — `postCount` mỗi ngày / tổng ngày, `summary.totalPosts`
+- spec: clips, export, trend (+16 test)
+
+**Root Cause:**
+> Báo cáo ngày đã có `postCount` (v1.1.1) nhưng Excel xuất, xu hướng, chi tiết lượt quét chưa có; link bài của bot v1.1.3 (pfbid / ảnh) bot cũ không gửi `kind` thì BE suy thành clip.
+
+**Solution:**
+> Thêm số bài viết ở các chỗ trên, vẫn không tính vào clip / KPI / lượt xem.
+
+**Notes:**
+> Không migration, không đổi API cũ (field mới đều thêm). tsc sạch, jest fanpage-kpi + fanpages 613/613. Bot v1.1.3 vẫn gửi bài lẫn trong `clipsFound` / `perDate.clips` (nhật ký bot) nên "Chi tiết lượt quét" phần bot còn đếm gộp. FE chưa đụng.
+
+---

@@ -10,6 +10,8 @@ export const RUN_LOGS_MAX = 400;
 
 export interface RunPageSnapshot {
   clipCount: number;
+  /** Số bài viết (không tính reel / KPI). Lượt quét cũ không có. */
+  postCount?: number;
   totalViews: number;
   totalLikes: number;
   totalComments: number;
@@ -28,6 +30,9 @@ export interface RunIngestPage {
   /** Clip có trong lượt này mà lần quét trước chưa có / lần trước có mà lượt này không thấy. */
   clipsAdded: number;
   clipsRemoved: number;
+  /** Bài viết mới / mất so với lần quét trước (lượt quét cũ không có). */
+  postsAdded?: number;
+  postsRemoved?: number;
   /** Clip bot gửi nhưng nằm ngoài khung giờ của ngày KPI (bị bỏ). */
   skippedOutsideWindow: number;
   sync: KpiSyncResult;

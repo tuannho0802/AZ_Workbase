@@ -32,6 +32,8 @@ export interface TrendDailyInput {
   reportDate: string;
   isFinal: boolean;
   clipCount: number;
+  /** Số bài viết (không tính reel / KPI). */
+  postCount?: number;
   totalViews: number;
   totalLikes: number;
   totalComments: number;
@@ -53,6 +55,7 @@ export interface TrendDay {
   scanned: boolean;
   isFinal: boolean;
   clipCount: number;
+  postCount: number;
   totalViews: number;
   totalLikes: number;
   totalComments: number;
@@ -69,6 +72,7 @@ export interface TrendPageSummary {
   kpiDays: number;
   passedDays: number;
   totalClips: number;
+  totalPosts: number;
   totalViews: number;
   totalLikes: number;
   totalComments: number;
@@ -85,6 +89,7 @@ export interface TrendTotalDay {
   scannedPages: number;
   passedPages: number;
   clipCount: number;
+  postCount: number;
   totalViews: number;
   totalLikes: number;
   totalComments: number;
@@ -115,6 +120,7 @@ export function buildTrend(
           scanned: false,
           isFinal: false,
           clipCount: 0,
+          postCount: 0,
           totalViews: 0,
           totalLikes: 0,
           totalComments: 0,
@@ -127,6 +133,7 @@ export function buildTrend(
         scanned: true,
         isFinal: d.isFinal,
         clipCount: d.clipCount,
+        postCount: d.postCount ?? 0,
         totalViews: d.totalViews,
         totalLikes: d.totalLikes,
         totalComments: d.totalComments,
@@ -146,7 +153,7 @@ export function buildTrend(
         ? followersEnd - followersStart
         : null;
     const sum = (
-      k: 'clipCount' | 'totalViews' | 'totalLikes' | 'totalComments',
+      k: 'clipCount' | 'postCount' | 'totalViews' | 'totalLikes' | 'totalComments',
     ) => scanned.reduce((a, x) => a + x[k], 0);
     const totalClips = sum('clipCount');
     const totalViews = sum('totalViews');
@@ -155,6 +162,7 @@ export function buildTrend(
       kpiDays: scanned.filter((x) => !x.dayOff).length,
       passedDays: scanned.filter((x) => x.passed).length,
       totalClips,
+      totalPosts: sum('postCount'),
       totalViews,
       totalLikes: sum('totalLikes'),
       totalComments: sum('totalComments'),
@@ -182,6 +190,7 @@ export function buildTrend(
       scannedPages: ds.length,
       passedPages: ds.filter((x) => x.passed).length,
       clipCount: ds.reduce((a, x) => a + x.clipCount, 0),
+      postCount: ds.reduce((a, x) => a + x.postCount, 0),
       totalViews: ds.reduce((a, x) => a + x.totalViews, 0),
       totalLikes: ds.reduce((a, x) => a + x.totalLikes, 0),
       totalComments: ds.reduce((a, x) => a + x.totalComments, 0),

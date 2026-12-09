@@ -39,7 +39,7 @@ import { planCorrections, recomputeNewFollowers, resolvedWatch, VERIFY_WINDOW_DA
 import { vnDateOf } from './fanpage-kpi-sync.plan';
 import { FanpageFollowerWatch } from '../../database/entities/fanpage-follower-watch.entity';
 import { applyKpiSync, KpiSyncResult, planPostMetrics, videoIdOf } from './fanpage-kpi-sync';
-import { clipTotals, isClipMissingEngagement, KpiClipRow, mergeKpiClips } from './fanpage-kpi-clips';
+import { clipTotals, diffItemsByKind, isClipMissingEngagement, KpiClipRow, mergeKpiClips } from './fanpage-kpi-clips';
 import { backupRetentionDays, dailyToBackup, kpiDataChanged, parseBackupClips } from './fanpage-kpi-backups';
 
 /** Ngày MySQL (chuỗi 'YYYY-MM-DD' hoặc Date theo cấu hình driver) -> 'YYYY-MM-DD'. */
@@ -68,7 +68,6 @@ export interface CoveragePage {
 const EMPTY_SYNC: KpiSyncResult = { postsCreated: 0, postsUpdated: 0, postsSkipped: 0, followers: 'none' };
 import {
   addIngest,
-  diffClipIds,
   parseRunDetails,
   RunIngestPage,
   RunPageSnapshot,
@@ -499,6 +498,7 @@ export class FanpageKpiService {
         // Chụp số liệu TRƯỚC lượt này (cho "Chi tiết" lượt quét): tổng + danh sách clip cũ để biết clip mới/mất.
         const snap = (x: FanpageKpiDaily): RunPageSnapshot => ({
           clipCount: x.clipCount,
+          postCount: x.postCount ?? 0,
           totalViews: x.totalViews,
           totalLikes: x.totalLikes,
           totalComments: x.totalComments,
@@ -525,6 +525,8 @@ export class FanpageKpiService {
             newFollowers: daily.newFollowers ?? null,
             clipsAdded: 0,
             clipsRemoved: 0,
+            postsAdded: 0,
+            postsRemoved: 0,
             skippedOutsideWindow: page.clips.length,
             sync: EMPTY_SYNC,
             keptExisting: true,
@@ -594,18 +596,17 @@ export class FanpageKpiService {
           skippedOutsideWindow: page.clips.length - clips.length,
           sync,
         });
-        const diff = diffClipIds(
-          beforeClips.map((c) => c.externalId),
-          merged.clips.map((c) => c.externalId),
-        );
+        const diff = diffItemsByKind(beforeClips, merged.clips);
         logPages.push({
           fanpageId: page.fanpageId,
           pageName: nameById.get(page.fanpageId) ?? `Page ${page.fanpageId}`,
           before,
           after: snap(daily),
           newFollowers,
-          clipsAdded: diff.added,
-          clipsRemoved: diff.removed,
+          clipsAdded: diff.clipsAdded,
+          clipsRemoved: diff.clipsRemoved,
+          postsAdded: diff.postsAdded,
+          postsRemoved: diff.postsRemoved,
           skippedOutsideWindow: page.clips.length - clips.length,
           sync,
         });
@@ -1326,6 +1327,7 @@ export class FanpageKpiService {
         reportDate: this.dateStr(d.reportDate),
         isFinal: d.isFinal,
         clipCount: d.clipCount,
+        postCount: d.postCount ?? 0,
         totalViews: d.totalViews,
         totalLikes: d.totalLikes,
         totalComments: d.totalComments,

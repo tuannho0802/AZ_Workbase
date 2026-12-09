@@ -13,8 +13,14 @@ export type KpiItemKind = 'clip' | 'post';
  */
 export function kindOf(c: { kind?: string | null; url?: string | null }): KpiItemKind {
   if (c.kind === 'post' || c.kind === 'clip') return c.kind;
-  return c.url && /\/posts\/|permalink\.php/i.test(c.url) ? 'post' : 'clip';
+  return c.url && POST_URL_RE.test(c.url) ? 'post' : 'clip';
 }
+
+/**
+ * Link bài viết: /posts/<id>, permalink.php, story.php, `story_fbid=` (kể cả pfbid - Page `profile.php?id=` giao diện mới),
+ * và link ẢNH của bài (/photo/?fbid=, /photo.php, /<Page>/photos/...). Reel / video (/reel/, /videos/, /watch/) KHÔNG khớp.
+ */
+const POST_URL_RE = /\/posts\/|permalink\.php|story\.php|story_fbid=|\/photo[/.?]|\/photos\//i;
 
 export interface KpiClipRow {
   kind: KpiItemKind;
@@ -97,3 +103,19 @@ export function clipTotals(clips: KpiClipRow[]) {
 /** Clip thiếu số liệu tương tác (chưa có số chia sẻ = quét bằng bot cũ / reel đọc lỗi) -> cần "Quét bù". */
 export const isClipMissingEngagement = (c: { shares: number | null; kind?: string | null }) =>
   c.kind !== 'post' && c.shares == null; // bài viết: không có "Quét bù" (bot quét bù chỉ mở reel) -> không tính thiếu
+
+/** Mục mới / mất giữa 2 lần quét cùng (Page, ngày), TÁCH clip và bài viết (bài viết không lẫn vào số clip mới / mất). */
+export function diffItemsByKind(
+  before: Array<{ externalId: string; kind?: string | null; url?: string | null }>,
+  after: Array<{ externalId: string; kind?: string | null; url?: string | null }>,
+) {
+  const ids = (rows: typeof before, k: KpiItemKind) => rows.filter((c) => kindOf(c) === k).map((c) => c.externalId);
+  const diff = (k: KpiItemKind) => {
+    const b = new Set(ids(before, k));
+    const a = new Set(ids(after, k));
+    return { added: [...a].filter((id) => !b.has(id)).length, removed: [...b].filter((id) => !a.has(id)).length };
+  };
+  const clip = diff('clip');
+  const post = diff('post');
+  return { clipsAdded: clip.added, clipsRemoved: clip.removed, postsAdded: post.added, postsRemoved: post.removed };
+}

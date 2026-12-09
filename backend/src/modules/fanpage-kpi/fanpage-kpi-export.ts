@@ -19,6 +19,8 @@ export interface KpiExportRow {
   isFinal: boolean;
   scannedAt: Date | string | null;
   clipCount: number;
+  /** Số bài viết (không tính reel / KPI). */
+  postCount?: number;
   qualifiedClips: number;
   totalViews: number;
   totalLikes: number;
@@ -84,6 +86,7 @@ function dailyTable(days: KpiExportDay[]): ExportTable {
     col('kpi', 'KPI', 'text', 14),
     col('state', 'Số liệu', 'text', 10),
     col('clips', 'Số clip', 'number', 9),
+    col('posts', 'Số bài viết', 'number', 10),
     col('qualified', 'Clip đủ view', 'number', 10),
     col('views', 'Lượt xem (≈)', 'number', 13),
     col('likes', 'Cảm xúc', 'number', 10),
@@ -107,6 +110,7 @@ function dailyTable(days: KpiExportDay[]): ExportTable {
         kpiText(r),
         !r.scanned ? '' : r.isFinal ? 'Đã chốt' : 'Tạm tính',
         n(r.clipCount),
+        n(r.postCount ?? 0),
         n(r.qualifiedClips),
         n(r.totalViews),
         n(r.totalLikes),
@@ -122,7 +126,7 @@ function dailyTable(days: KpiExportDay[]): ExportTable {
     }
   }
   return table('daily', 'Báo cáo KPI theo ngày', columns, rows, {
-    note: 'Ngày KPI: 9:00 ngày đó -> 9:00 hôm sau (giờ VN). "Tạm tính" = ngày chưa kết thúc / chưa có lượt quét chốt. Lượt xem Facebook là số làm tròn.',
+    note: 'Ngày KPI: 9:00 ngày đó -> 9:00 hôm sau (giờ VN). "Tạm tính" = ngày chưa kết thúc / chưa có lượt quét chốt. Lượt xem Facebook là số làm tròn. "Số bài viết" (ảnh / chữ / link, không tính reel) không tính vào KPI clip và không có lượt xem; cảm xúc / bình luận / chia sẻ đã gồm bài viết.',
   });
 }
 
@@ -132,6 +136,7 @@ interface PageAgg {
   scanned: number;
   passed: number;
   clips: number;
+  posts: number;
   views: number;
   likes: number;
   comments: number;
@@ -148,6 +153,7 @@ function pageTable(days: KpiExportDay[]): ExportTable {
     col('passedDays', 'Ngày đạt KPI', 'number', 11),
     col('rate', 'Tỷ lệ đạt (%)', 'number', 11),
     col('clips', 'Tổng clip', 'number', 10),
+    col('posts', 'Tổng bài viết', 'number', 12),
     col('views', 'Tổng lượt xem (≈)', 'number', 15),
     col('avgViews', 'View TB / clip', 'number', 12),
     col('likes', 'Cảm xúc', 'number', 10),
@@ -162,7 +168,7 @@ function pageTable(days: KpiExportDay[]): ExportTable {
     for (const r of d.rows) {
       let a = byPage.get(r.fanpageId);
       if (!a) {
-        a = { name: r.pageName, owners: r.ownerNames.join(', '), scanned: 0, passed: 0, clips: 0, views: 0, likes: 0, comments: 0, shares: 0, f0: null, f1: null };
+        a = { name: r.pageName, owners: r.ownerNames.join(', '), scanned: 0, passed: 0, clips: 0, posts: 0, views: 0, likes: 0, comments: 0, shares: 0, f0: null, f1: null };
         byPage.set(r.fanpageId, a);
       }
       if (!r.scanned) continue;
@@ -170,6 +176,7 @@ function pageTable(days: KpiExportDay[]): ExportTable {
       if (!(r.exempt ?? r.notStarted)) a.scanned++;
       if (r.passed) a.passed++;
       a.clips += r.clipCount;
+      a.posts += r.postCount ?? 0;
       a.views += r.totalViews;
       a.likes += r.totalLikes;
       a.comments += r.totalComments;
@@ -189,6 +196,7 @@ function pageTable(days: KpiExportDay[]): ExportTable {
     a.passed,
     rate(a.passed, a.scanned),
     a.clips,
+    a.posts,
     a.views,
     a.clips ? Math.round(a.views / a.clips) : null,
     a.likes,
@@ -206,6 +214,7 @@ function pageTable(days: KpiExportDay[]): ExportTable {
     sum('passed'),
     rate(sum('passed'), sum('scanned')),
     sum('clips'),
+    sum('posts'),
     sum('views'),
     sum('clips') ? Math.round(sum('views') / sum('clips')) : null,
     sum('likes'),
@@ -227,24 +236,26 @@ function ownerTable(days: KpiExportDay[]): ExportTable {
     col('passed', 'Ngày đạt KPI', 'number', 12),
     col('rate', 'Tỷ lệ đạt (%)', 'number', 11),
     col('clips', 'Tổng clip', 'number', 10),
+    col('posts', 'Tổng bài viết', 'number', 12),
     col('views', 'Tổng lượt xem (≈)', 'number', 15),
   ];
-  const by = new Map<string, { pages: Set<number>; kpiDays: number; passed: number; clips: number; views: number }>();
+  const by = new Map<string, { pages: Set<number>; kpiDays: number; passed: number; clips: number; posts: number; views: number }>();
   for (const d of days)
     for (const r of d.rows)
       for (const o of r.ownerNames.length ? r.ownerNames : ['(chưa có người phụ trách)']) {
-        const a = by.get(o) ?? { pages: new Set<number>(), kpiDays: 0, passed: 0, clips: 0, views: 0 };
+        const a = by.get(o) ?? { pages: new Set<number>(), kpiDays: 0, passed: 0, clips: 0, posts: 0, views: 0 };
         a.pages.add(r.fanpageId);
         if (r.scanned && !(r.exempt ?? r.notStarted)) a.kpiDays++;
         if (r.passed) a.passed++;
         if (r.scanned) {
           a.clips += r.clipCount;
+          a.posts += r.postCount ?? 0;
           a.views += r.totalViews;
         }
         by.set(o, a);
       }
   const rows: ExportCell[][] = [...by.entries()]
-    .map(([name, a]) => [text(name), a.pages.size, a.kpiDays, a.passed, a.kpiDays ? Math.round((a.passed / a.kpiDays) * 1000) / 10 : null, a.clips, a.views] as ExportCell[])
+    .map(([name, a]) => [text(name), a.pages.size, a.kpiDays, a.passed, a.kpiDays ? Math.round((a.passed / a.kpiDays) * 1000) / 10 : null, a.clips, a.posts, a.views] as ExportCell[])
     .sort((x, y) => Number(y[4] ?? -1) - Number(x[4] ?? -1));
   return table('owners', 'Tổng hợp theo người phụ trách', columns, rows);
 }

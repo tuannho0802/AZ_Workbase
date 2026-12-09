@@ -25,6 +25,7 @@ const daily = (
   isFinal: true,
   clipCount: views.length,
   totalViews: views.reduce((a, b) => a + b, 0),
+  postCount: 0,
   totalLikes: 1,
   totalComments: 1,
   followers,
@@ -79,5 +80,16 @@ describe('fanpage-kpi-trend', () => {
       newFollowers: 10,
     });
     expect(t.totals[1]).toMatchObject({ scannedPages: 0, followers: null });
+  });
+
+  it('đếm bài viết riêng (không cộng vào clip / KPI)', () => {
+    const dates = ['2026-12-01', '2026-12-02'];
+    const withPosts = (date: string, views: number[], postCount: number) => ({ ...daily(1, date, views, null), postCount });
+    const r = buildTrend(dates, [page(1)], [withPosts('2026-12-01', [1500, 1200], 3), withPosts('2026-12-02', [], 4)]);
+    expect(r.pages[0].days.map((d) => [d.clipCount, d.postCount])).toEqual([[2, 3], [0, 4]]);
+    expect(r.pages[0].summary.totalClips).toBe(2);
+    expect(r.pages[0].summary.totalPosts).toBe(7);
+    expect(r.pages[0].days[0].passed).toBe(true);
+    expect(r.totals.map((x) => x.postCount)).toEqual([3, 4]);
   });
 });
