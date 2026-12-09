@@ -7,6 +7,8 @@ import { PeriodicTask } from '@/lib/api/periodic-tasks.api';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { TaskChainInfo } from '@/lib/utils/taskLinkChains';
 import dayjs from 'dayjs';
+import { PERIOD_TYPE_LABELS } from '@/lib/api/periodic-tasks.api';
+import { getChainRunFlags } from '@/lib/utils/taskLinkChains';
 
 export interface TaskTitlePillProps {
     title: string;
@@ -69,7 +71,7 @@ export function TaskTitlePill({ title, color, style, maxLength }: TaskTitlePillP
 }
 
 /** Thành viên chuỗi đã tra được: tiêu đề/ngày + (nếu có) Phụ trách chính/phụ. */
-export type ChainTaskRef = Pick<PeriodicTask, 'title' | 'periodStartDate'> & Partial<Pick<PeriodicTask, 'primaryAssignee' | 'secondaryAssignees'>>;
+export type ChainTaskRef = Pick<PeriodicTask, 'title' | 'periodStartDate'> & Partial<Pick<PeriodicTask, 'primaryAssignee' | 'secondaryAssignees' | 'periodType'>>;
 
 /** "Chính: A · Phụ: B, C" - chữ thuần cho Tooltip nền tối (Chuỗi liên kết ở mọi view). Trả null khi chưa biết người phụ trách. */
 export function ChainAssigneeText({ task }: { task: Partial<Pick<PeriodicTask, 'primaryAssignee' | 'secondaryAssignees'>> }) {
@@ -100,15 +102,73 @@ export interface TaskChainBadgeProps {
  * (Phase 8) - dùng cho những nơi không tiện vẽ đường nối liên tục (Calendar,
  * hoặc khi các thành viên KHÔNG nằm cùng 1 khối hiển thị liền kề - vd khác
  * ngày ở Agenda, khác cột Trạng thái ở Kanban). */
-/** Danh sách thành viên chuỗi - DÙNG CHUNG cho Tooltip của TaskChainBadge và Calendar.
- * Chuỗi có thể rất dài (20+ Task) - trước đây liệt kê hết không giới hạn nên Tooltip cao hơn cả màn hình,
- * chữ tràn ra ngoài. Nay: rộng cố định, cuộn NỘI BỘ (maxHeight), mỗi Task 1 mục gọn (tên tối đa 2 dòng +
- * dòng phụ ngày/người phụ trách tối đa 2 dòng, đủ chữ nằm ở `title` native), Task đang xem được tô nền và tự cuộn vào giữa. */
+/** Danh sách thành viên chuỗi dạng CÂY CHA/CON - DÙNG CHUNG cho Tooltip của TaskChainBadge và Calendar.
+ * - Thụt lề + đường kẻ nối theo cấp thật (tái dùng `getChainRunFlags` - cùng thuật toán với Bảng/Agenda nên đồng nhất).
+ * - Nhãn quan hệ TÍNH THEO Task đang xem: Cha / Tổ tiên (cha gián tiếp) / Con / Cháu (con gián tiếp) / Đang xem.
+ * - Chuỗi dài (20+ Task): rộng cố định, cuộn NỘI BỘ, Task đang xem được tô nền và tự cuộn vào giữa.
+ * - Không có `chain.edges` (chuỗi dựng tay) -> rơi về danh sách phẳng, không đường kẻ. */
+const CHAIN_STEP = 14; // bước thụt lề mỗi cấp
+const CHAIN_TRUNK = 6; // vị trí trục dọc so với mép trái của cấp đó
+const CHAIN_LINE = 'rgba(255,255,255,0.45)';
+const REL_STYLE: Record<'self' | 'parent' | 'ancestor' | 'child' | 'descendant', { label: string; bg: string; fg: string }> = {
+    self: { label: 'Đang xem', bg: '#1677ff', fg: '#fff' },
+    parent: { label: 'Cha', bg: 'rgba(250,173,20,0.28)', fg: '#ffd666' },
+    ancestor: { label: 'Tổ tiên', bg: 'rgba(250,173,20,0.16)', fg: '#ffd666' },
+    child: { label: 'Con', bg: 'rgba(82,196,26,0.28)', fg: '#95de64' },
+    descendant: { label: 'Cháu', bg: 'rgba(82,196,26,0.16)', fg: '#95de64' },
+};
+
 export function ChainMembersList({ chain, currentTaskId, resolveTask }: Pick<TaskChainBadgeProps, 'chain' | 'currentTaskId' | 'resolveTask'>) {
     const clamp2: React.CSSProperties = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' };
+    const edges = chain.edges ?? [];
+    const hasTree = edges.length > 0;
+
+    // Quan hệ với Task đang xem + cờ vẽ cây.
+    const parentsOf = new Map<number, number[]>();
+    const childrenOf = new Map<number, number[]>();
+    for (const e of edges) {
+        parentsOf.set(e.childTaskId, [...(parentsOf.get(e.childTaskId) ?? []), e.parentTaskId]);
+        childrenOf.set(e.parentTaskId, [...(childrenOf.get(e.parentTaskId) ?? []), e.childTaskId]);
+    }
+    const walk = (start: number, next: Map<number, number[]>) => {
+        const seen = new Set<number>();
+        const stack = [...(next.get(start) ?? [])];
+        while (stack.length) {
+            const id = stack.pop() as number;
+            if (seen.has(id)) continue;
+            seen.add(id);
+            stack.push(...(next.get(id) ?? []));
+        }
+        return seen;
+    };
+    const ancestors = walk(currentTaskId, parentsOf);
+    const descendants = walk(currentTaskId, childrenOf);
+    const directParents = new Set(parentsOf.get(currentTaskId) ?? []);
+    const directChildren = new Set(childrenOf.get(currentTaskId) ?? []);
+    const relationOf = (id: number): keyof typeof REL_STYLE | null => {
+        if (id === currentTaskId) return 'self';
+        if (directParents.has(id)) return 'parent';
+        if (ancestors.has(id)) return 'ancestor';
+        if (directChildren.has(id)) return 'child';
+        if (descendants.has(id)) return 'descendant';
+        return null;
+    };
+    const flags = hasTree
+        ? getChainRunFlags(
+              chain.memberIds.map((id) => ({ id }) as PeriodicTask),
+              new Map(chain.memberIds.map((id) => [id, chain])),
+              edges,
+          )
+        : new Map();
+
     return (
         <div style={{ width: 'min(340px, 70vw)' }}>
-            <div style={{ fontWeight: 500, marginBottom: 4 }}>Chuỗi liên kết ({chain.memberIds.length} Công việc):</div>
+            <div style={{ fontWeight: 500 }}>Chuỗi liên kết ({chain.memberIds.length} Công việc)</div>
+            {hasTree && (
+                <div style={{ fontSize: 11, opacity: 0.8, margin: '2px 0 6px' }}>
+                    Theo Task đang xem: {ancestors.size} cha/tổ tiên · {descendants.size} con/cháu
+                </div>
+            )}
             <div
                 ref={(el) => {
                     // Cuộn Task đang xem vào giữa vùng cuộn (chỉ chỉnh scrollTop của chính vùng này, không kéo cuộn cả trang).
@@ -121,21 +181,61 @@ export function ChainMembersList({ chain, currentTaskId, resolveTask }: Pick<Tas
                     const t = resolveTask(id);
                     const isCurrent = id === currentTaskId;
                     const titleText = t ? t.title : `Công việc #${id}`;
+                    const flag = flags.get(id);
+                    const depth = flag?.depth ?? 0;
+                    const rel = relationOf(id);
+                    const otherParents = (parentsOf.get(id) ?? []).length - (flag && !flag.isRoot ? 1 : 0);
+                    const trunkX = (d: number) => d * CHAIN_STEP + CHAIN_TRUNK;
                     return (
                         <div
                             key={id}
                             data-current={isCurrent ? 'true' : undefined}
-                            style={{ display: 'flex', gap: 6, padding: '3px 6px', borderRadius: 4, background: isCurrent ? 'rgba(255,255,255,0.16)' : undefined, opacity: isCurrent ? 1 : 0.9 }}
+                            style={{
+                                position: 'relative',
+                                padding: '3px 6px 3px 6px',
+                                paddingLeft: hasTree ? depth * CHAIN_STEP + CHAIN_TRUNK + 12 : 6, // chấm nút nằm đúng trục cấp `depth`, chữ cách chấm 12px
+                                borderRadius: 4,
+                                background: isCurrent ? 'rgba(22,119,255,0.28)' : undefined,
+                                opacity: isCurrent ? 1 : 0.92,
+                            }}
                         >
-                            <span style={{ flex: '0 0 12px' }}>{isCurrent ? '➤' : '•'}</span>
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                                <div title={titleText} style={{ ...clamp2, fontWeight: isCurrent ? 600 : 500 }}>{titleText}</div>
-                                {t && (
-                                    <div style={{ ...clamp2, fontSize: 11, opacity: 0.75 }}>
-                                        {dayjs(t.periodStartDate).format('DD/MM')}
-                                        <ChainAssigneeText task={t} />
-                                        {isCurrent && ' · đang xem'}
-                                    </div>
+                            {flag && (
+                                <>
+                                    {/* Trục của tổ tiên còn nhánh phía dưới - kẻ xuyên suốt dòng */}
+                                    {(flag.passThroughDepths as number[]).map((d) => (
+                                        <span key={d} style={{ position: 'absolute', left: trunkX(d), top: 0, bottom: 0, borderLeft: `1px solid ${CHAIN_LINE}` }} />
+                                    ))}
+                                    {/* Nhánh bẻ góc từ trục cha tới dòng này (con cuối: dừng ở giữa dòng, còn lại: chạy hết) */}
+                                    {!flag.isRoot && (
+                                        <>
+                                            <span style={{ position: 'absolute', left: trunkX(depth - 1), top: 0, height: flag.isLastChild ? '50%' : '100%', borderLeft: `1px solid ${CHAIN_LINE}` }} />
+                                            <span style={{ position: 'absolute', left: trunkX(depth - 1), top: '50%', width: CHAIN_STEP, borderTop: `1px solid ${CHAIN_LINE}` }} />
+                                        </>
+                                    )}
+                                    {/* Trục của chính dòng này đi xuống các con */}
+                                    {flag.hasVisibleChildren && (
+                                        <span style={{ position: 'absolute', left: trunkX(depth), top: '50%', bottom: 0, borderLeft: `1px solid ${CHAIN_LINE}` }} />
+                                    )}
+                                    {/* Chấm nút */}
+                                    <span style={{ position: 'absolute', left: trunkX(depth) - 3, top: '50%', width: 7, height: 7, marginTop: -3, borderRadius: '50%', background: isCurrent ? '#69b1ff' : CHAIN_LINE }} />
+                                </>
+                            )}
+                            <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                    <div title={titleText} style={{ ...clamp2, fontWeight: isCurrent ? 600 : 500 }}>{titleText}</div>
+                                    {t && (
+                                        <div style={{ ...clamp2, fontSize: 11, opacity: 0.75 }}>
+                                            {t.periodType ? `${PERIOD_TYPE_LABELS[t.periodType]} · ` : ''}
+                                            {dayjs(t.periodStartDate).format('DD/MM')}
+                                            <ChainAssigneeText task={t} />
+                                            {otherParents > 0 && ` · +${otherParents} cha khác`}
+                                        </div>
+                                    )}
+                                </div>
+                                {rel && (
+                                    <span style={{ flex: '0 0 auto', fontSize: 10, lineHeight: '16px', padding: '0 6px', borderRadius: 8, fontWeight: 600, background: REL_STYLE[rel].bg, color: REL_STYLE[rel].fg }}>
+                                        {REL_STYLE[rel].label}
+                                    </span>
                                 )}
                             </div>
                         </div>

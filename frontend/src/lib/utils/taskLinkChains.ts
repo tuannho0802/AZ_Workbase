@@ -19,6 +19,9 @@ export interface TaskChainInfo {
   memberIds: number[];
   /** Vị trí (0-based) của chính Task này trong `memberIds`. */
   index: number;
+  /** Cạnh cha-con NỘI BỘ của nhóm (cả 2 đầu đều thuộc `memberIds`) - dùng dựng cây cha/con trong Tooltip chuỗi
+   * (`ChainMembersList`). Optional để code/test cũ tự dựng `TaskChainInfo` không phải khai báo. */
+  edges?: TaskLinkEdge[];
   /** true nếu ĐANG là điểm nối với thành viên NGAY TRƯỚC trong danh sách
    * đang hiển thị hiện tại (2 dòng/card liền kề CÙNG 1 nhóm) - dùng vẽ đoạn
    * nối phía TRÊN. Tính riêng theo từng view (`connectPrev`/`connectNext`
@@ -132,8 +135,9 @@ export function buildTaskLinkChains(edges: TaskLinkEdge[]): Map<number, TaskChai
       if (!visited.has(m)) ordered.push(m);
     }
 
+    const groupEdges = edges.filter((e) => memberSet.has(e.parentTaskId) && memberSet.has(e.childTaskId));
     ordered.forEach((taskId, index) => {
-      result.set(taskId, { chainId, color, memberIds: ordered, index });
+      result.set(taskId, { chainId, color, memberIds: ordered, index, edges: groupEdges });
     });
   }
 

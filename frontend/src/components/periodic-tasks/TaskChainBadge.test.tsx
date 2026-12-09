@@ -18,4 +18,34 @@ describe('TaskChainBadge - Chuỗi liên kết hiện Phụ trách chính/phụ'
         expect(screen.getByText(/Chính: Lư Ngọc$/)).toBeInTheDocument(); // Task con không có phụ trách phụ -> không có "Phụ:"
         expect(screen.getByText(/Công việc #3/).textContent).not.toMatch(/Chính:/);
     });
+
+    it('chuỗi có cạnh -> dựng cây: nhãn Cha/Tổ tiên/Con/Cháu/Đang xem tính theo Task đang xem, con của cha khác không bị gắn nhãn', async () => {
+        const user = userEvent.setup();
+        // 1 -> 2 -> 4 ; 1 -> 3   (đang xem Task 2: cha=1, con=4, 3 là anh em -> không nhãn)
+        const treeChain = {
+            chainId: 1,
+            color: '#9254de',
+            memberIds: [1, 2, 4, 3],
+            index: 1,
+            edges: [
+                { parentTaskId: 1, childTaskId: 2 },
+                { parentTaskId: 2, childTaskId: 4 },
+                { parentTaskId: 1, childTaskId: 3 },
+            ],
+        };
+        const t: Record<number, never> = {
+            1: { title: 'Tuần A', periodStartDate: '2026-11-30', periodType: 'weekly' } as never,
+            2: { title: 'Ngày B', periodStartDate: '2026-12-01', periodType: 'daily' } as never,
+            3: { title: 'Ngày C', periodStartDate: '2026-12-02', periodType: 'daily' } as never,
+            4: { title: 'Giờ D', periodStartDate: '2026-12-01', periodType: 'daily' } as never,
+        };
+        render(<TaskChainBadge chain={treeChain} currentTaskId={2} resolveTask={(id) => t[id]} />);
+        await user.hover(screen.getByText('3'));
+        expect(await screen.findByText('Đang xem')).toBeInTheDocument();
+        expect(screen.getByText('Cha')).toBeInTheDocument();
+        expect(screen.getByText('Con')).toBeInTheDocument();
+        expect(screen.queryByText('Tổ tiên')).toBeNull();
+        expect(screen.queryByText('Cháu')).toBeNull();
+        expect(screen.getByText(/1 cha\/tổ tiên · 1 con\/cháu/)).toBeInTheDocument();
+    });
 });
