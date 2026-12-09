@@ -87,7 +87,7 @@ Phía trên là các **thẻ thống kê** — bấm vào thẻ để lọc bả
 
 **Cột trong bảng**:
 
-- **Nhịp đăng**: thanh `số bài tuần này / mục tiêu`, kèm "đăng gần nhất" và trạng thái. Di chuột để xem ngày đăng cuối, chuỗi ngày liên tiếp, tổng bài và số bài 30 ngày.
+- **Nhịp đăng**: thanh `số bài tuần này / mục tiêu`, kèm "đăng gần nhất" và trạng thái. Di chuột để xem ngày đăng cuối, chuỗi ngày liên tiếp, tổng bài và số bài 30 ngày. Nhịp đăng tính cả **reel** lẫn **bài viết** (ảnh / chữ / link) mà bot quét được; bài mới đăng chỉ được tính sau lượt quét của bot, nên Page chỉ đăng bài viết vẫn không bị coi là *Im lặng*.
 - **Tình trạng**: tình trạng thực của Page ngoài đời (ví dụ Bình thường, Bị hạn chế, Bị khoá...).
 - **Người phụ trách**: người đầu tiên là người phụ trách chính.
 

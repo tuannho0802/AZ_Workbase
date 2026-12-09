@@ -412,7 +412,7 @@ function FanpagePageContent() {
         { title: 'Follower', key: 'followers', width: COL_W.follower, render: (_: unknown, p) => <FanpageFollowerCell fanpage={p} watch={followerWatches.get(p.id)} /> },
         {
             title: (
-                <Tooltip title="Đếm MỌI bài đăng (bài viết, ảnh, reel) theo ngày lịch. Báo cáo KPI chỉ đếm reel / video trong khung 9:00 → 9:00 hôm sau, nên 2 số có thể khác nhau.">
+                <Tooltip title="Đếm MỌI bài đăng (bài viết, ảnh, reel) theo ngày lịch, gồm cả bài viết bot đã quét. Bài mới đăng chỉ được tính sau lượt quét của bot. Báo cáo KPI chỉ đếm reel / video trong khung 9:00 → 9:00 hôm sau, nên 2 số có thể khác nhau.">
                     <span>Nhịp đăng</span>
                 </Tooltip>
             ),

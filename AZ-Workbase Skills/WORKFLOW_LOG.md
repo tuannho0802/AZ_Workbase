@@ -9079,3 +9079,16 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 
 **Notes:**
 > Bài viết chỉ có sau khi bot quét. Thêm 2 SQL mỗi lô 500 Page. Màn Thống kê Fanpage (`fanpage-stats.service`) chưa gộp bài viết. tsc sạch.
+
+## [2026-12-09 17:30] | FE Fanpage: đồng bộ diễn giải nhịp đăng sau khi BE gộp bài viết KPI | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `frontend/src/app/(dashboard)/fanpage/page.tsx` — tooltip cột "Nhịp đăng": ghi rõ gồm cả bài viết bot quét, bài mới chỉ tính sau lượt quét
+- `frontend/src/components/fanpage/FanpagePostsTab.tsx` — empty-state tab Bài đăng: chỉ dẫn bài viết bot quét xem ở Báo cáo KPI Fanpage
+- `guides-content/fanpage.md` — mục "Nhịp đăng" cập nhật định nghĩa (reel + bài viết)
+
+**Notes:**
+> FE không tính lại `state` nên badge tự đúng theo BE. Còn lệch phía BE (chưa sửa): heatmap 12 tuần, tab Bài đăng, Thống kê, export, rankings vẫn chỉ đọc `fanpage_posts`. tsc chỉ còn lỗi logo.png có sẵn; vitest `components/fanpage` 61/61 pass.
+
+---

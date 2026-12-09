@@ -227,7 +227,21 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
                 columns={columns}
                 dataSource={posts}
                 pagination={{ pageSize: 10, hideOnSinglePage: true }}
-                locale={{ emptyText: <Empty description={dateFilter ? 'Không có bài nào ngày này' : 'Chưa có bài đăng nào'} /> }}
+                locale={{
+                    emptyText: (
+                        <Empty
+                            description={
+                                <>
+                                    {dateFilter ? 'Không có bài nào ngày này' : 'Chưa có bài đăng nào'}
+                                    <br />
+                                    <Text type="secondary" style={{ fontSize: 12 }}>
+                                        Bài viết (ảnh / chữ / link) do bot quét được xem ở Báo cáo KPI Fanpage.
+                                    </Text>
+                                </>
+                            }
+                        />
+                    ),
+                }}
                 scroll={{ x: 'max-content' }}
             />
         </Space>
