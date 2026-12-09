@@ -1,6 +1,6 @@
 'use client';
 
-import { Tooltip } from 'antd';
+import { Tooltip, theme } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { LinkOutlined } from '@ant-design/icons';
 import { PeriodicTask } from '@/lib/api/periodic-tasks.api';
@@ -147,6 +147,7 @@ export function ChainMembersList({ chain, currentTaskId, resolveTask }: Pick<Tas
 }
 
 export function TaskChainBadge({ chain, currentTaskId, resolveTask }: TaskChainBadgeProps) {
+    const { token } = theme.useToken();
     const others = chain.memberIds.filter((id) => id !== currentTaskId);
     return (
         <Tooltip
@@ -157,13 +158,29 @@ export function TaskChainBadge({ chain, currentTaskId, resolveTask }: TaskChainB
             trigger={['hover', 'click']}
             title={<ChainMembersList chain={chain} currentTaskId={currentTaskId} resolveTask={resolveTask} />}
         >
-            <Tag
-                icon={<LinkOutlined />}
-                color={chain.color}
-                style={{ margin: 0, cursor: 'default', fontSize: 11, lineHeight: '16px', padding: '0 6px' }}
+            {/* BUG UI (2026-12-09, chủ dự án báo): trước đây `<Tag color={chain.color}>` - chain.color lấy từ bảng màu PASTEL, antd 6
+                tô nền nhạt + chữ CÙNG tông, cỡ 11px -> số liên kết gần như chìm vào nền, không thấy. Nay: chữ/nền theo token
+                (luôn đọc được ở cả Sáng/Tối), màu chuỗi chỉ ở viền + icon để vẫn nhận ra cùng 1 chuỗi. */}
+            <span
+                style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    flexShrink: 0,
+                    cursor: 'default',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    lineHeight: '18px',
+                    padding: '0 6px',
+                    borderRadius: 10,
+                    color: token.colorText,
+                    background: token.colorBgContainer,
+                    border: `1.5px solid ${chain.color}`,
+                }}
             >
+                <LinkOutlined style={{ color: chain.color, fontSize: 12 }} />
                 {others.length}
-            </Tag>
+            </span>
         </Tooltip>
     );
 }
