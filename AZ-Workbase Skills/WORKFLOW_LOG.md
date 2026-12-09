@@ -8950,3 +8950,24 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Đơn nghỉ đã duyệt phủ hôm nay vẫn hiện P/KL/X/2/1-2K (ghi đè CT). Không cần migration. tsc BE sạch, FE chỉ nhiễu logo.png có sẵn; jest attendance-export 10 test pass, vitest attendance 10 test pass.
 
 ---
+
+## [2026-12-09 20:00] | Bot KPI Fanpage v1.1.1: quét thêm BÀI VIẾT (Post) | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `bot-kpi-fanpage/src/kpi-time.mjs` — `pageFeedUrl`, `postIdFromUrl`, `postUrl`
+- `bot-kpi-fanpage/src/fb-data.mjs` — `harvestPosts` / `harvestPostTexts` (id số + pfbid cùng 1 bài, đọc cảm xúc / bình luận / chia sẻ, bỏ bài có video và bài lồng)
+- `bot-kpi-fanpage/src/facebook.mjs` — `scanPostsFeed` (cuộn dòng thời gian Page), `scanPage` quét bài viết sau Reels/Video, `readVideo` nhận `url` + `lenient` cho permalink bài viết, `describeDiag` thêm dòng bài viết
+- `bot-kpi-fanpage/src/run.mjs`, `api.mjs`, `common.mjs` — gửi bài viết dạng clip `views = 0`; quét bài viết lỗi -> ingest `mode: merge`; bỏ field `kind` trước khi gửi; cấu hình `SCAN_POSTS` (mặc định bật)
+- `bot-kpi-fanpage/src/posts.test.mjs` (mới), `package.json`/`package-lock.json` (1.1.1), `README.md`, `installer/bot.env.example`
+
+**Root Cause:**
+> Bot v1.1.0 chỉ đọc tab Reels / Video nên không có bài viết (ảnh, chữ, link). Bài viết không có lượt xem, chỉ có cảm xúc / bình luận / chia sẻ.
+
+**Solution:**
+> Quét thêm dòng thời gian Page; bài gửi lên qua `/fanpage-kpi-bot/ingest` như clip (views 0, url `/posts/<id>`), không đổi BE/FE.
+
+**Notes:**
+> Chưa kiểm chứng trên Facebook thật (sandbox không có phiên FB) - cần chạy thử 1 Page (`npm run scan-page`). Backend chưa phân biệt bài viết với clip nên có thể cộng vào "số clip" của KPI. 82/82 test bot pass.
+
+---

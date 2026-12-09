@@ -97,3 +97,28 @@ export function aboutTabUrl(pageUrl) {
 
 /** Dòng chỉ có con số lượt xem trên ô Reels ("1,2K", "806", "3,4 Tr") - ô Reels thường không ghi chữ "lượt xem". */
 export const BARE_COUNT_RE = /^[\d.,]+\s*(K|N|Tr|M)?$/i;
+
+/** Trang chủ (dòng thời gian bài viết) của Page: profile.php?id=X -> giữ nguyên, còn lại -> /<slug>/ */
+export function pageFeedUrl(pageUrl) {
+  const b = pageBase(pageUrl);
+  return b.id ? `https://www.facebook.com/profile.php?id=${b.id}` : `https://www.facebook.com${b.path}/`;
+}
+
+/** Id bài viết: số (>= 6 chữ số) hoặc pfbid... */
+const POST_ID = '(\\d{6,}|pfbid[A-Za-z0-9]{10,})';
+
+/**
+ * Lấy id BÀI VIẾT (không phải video) từ link: /<page>/posts/<id>, /permalink.php?story_fbid=<id>, /groups/.../posts/<id>.
+ * Link /reel/, /videos/, /watch trả null (đã đọc ở tab Reels / Video).
+ */
+export function postIdFromUrl(href) {
+  if (!href || /\/(reel|reels|videos|watch)\b/.test(href)) return null;
+  const m = href.match(new RegExp('/posts/' + POST_ID)) || href.match(new RegExp('[?&]story_fbid=' + POST_ID));
+  return m ? m[1] : null;
+}
+
+/** Link gốc của 1 bài viết để mở đọc số liệu. */
+export function postUrl(pageUrl, id) {
+  const b = pageBase(pageUrl);
+  return b.id ? `https://www.facebook.com/permalink.php?story_fbid=${id}&id=${b.id}` : `https://www.facebook.com${b.path}/posts/${id}`;
+}

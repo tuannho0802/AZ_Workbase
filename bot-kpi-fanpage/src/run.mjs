@@ -200,9 +200,10 @@ export async function runScan({
    * Fanpage trong lúc bot còn quét các Page khác; lượt bị lỗi giữa chừng cũng không mất số liệu các Page đã xong.
    * Server ghi đè theo (Page, ngày) nên gửi riêng từng Page không ảnh hưởng Page khác.
    */
-  async function sendPage(p, entries) {
+  async function sendPage(p, entries, { merge = false } = {}) {
     for (const { date: d, entry } of entries) {
-      const payload = { date: d, pages: [entry], ...(runId ? { runId } : {}) };
+      // merge (v1.1.1): quét bài viết lỗi -> KHÔNG ghi đè cả ngày (replace sẽ xoá các bài viết đã có), chỉ cập nhật / thêm clip gửi lên.
+      const payload = { date: d, pages: [entry], ...(merge ? { mode: 'merge' } : {}), ...(runId ? { runId } : {}) };
       if (dryRun) {
         log(`  [dry-run] Ngày ${d}: ${JSON.stringify(payload)}`);
         continue;
@@ -355,7 +356,9 @@ export async function runScan({
         perDate.push({ date: d, clips: dayClips.length, views: dayClips.reduce((a, c) => a + (c.views || 0), 0) });
       }
       const diagText = describeDiag(diag);
-      log(`  -> ${clips.length} clip trong khoảng cần quét (${perDate.map((x) => `${x.date}: ${x.clips}`).join(', ')}), follower: ${followers ?? 'không đọc được'}`);
+      const postCount = clips.filter((c) => c.kind === 'post').length;
+      log(`  -> ${clips.length} clip${postCount ? ` (gồm ${postCount} bài viết)` : ''} trong khoảng cần quét (${perDate.map((x) => `${x.date}: ${x.clips}`).join(', ')}), follower: ${followers ?? 'không đọc được'}`);
+      if (diag?.posts?.error) log(`  ! Quét bài viết lỗi -> gửi chế độ merge, giữ nguyên bài viết đã có (${diag.posts.error})`);
       log(`     Chẩn đoán: ${diagText}`);
       if (!clips.length) log(`     (0 clip: ${zeroClipHint(diag)})`);
       const pageReport = {
@@ -371,7 +374,7 @@ export async function runScan({
       };
       report.pages.push(pageReport);
       try {
-        await sendPage(p, entries);
+        await sendPage(p, entries, { merge: !!diag?.posts?.error });
       } catch (e) {
         const error = `Quét xong nhưng gửi số liệu lỗi: ${String(e.message).split('\n')[0]}`;
         Object.assign(pageReport, { ok: false, error: error.slice(0, 500) });

@@ -10,8 +10,8 @@
 //    Chỉ ĐỌC (lắng nghe trình duyệt), không gửi request riêng, không bấm gì. Không dùng class CSS (bị mã hoá, đổi liên tục):
 //    DOM chỉ dựa vào link /reel/<id>, /videos/<id>, aria-label và chữ hiển thị.
 import { config } from './common.mjs';
-import { FIELD_KEYS, harvestTexts, mayHaveVideoData, nearestEngagement } from './fb-data.mjs';
-import { aboutTabUrl, BARE_COUNT_RE, parseCount, reelsTabUrl, videoIdFromUrl, videosTabUrl } from './kpi-time.mjs';
+import { FIELD_KEYS, harvestPostTexts, harvestTexts, mayHavePostData, mayHaveVideoData, nearestEngagement } from './fb-data.mjs';
+import { aboutTabUrl, BARE_COUNT_RE, pageFeedUrl, parseCount, postIdFromUrl, postUrl, reelsTabUrl, videoIdFromUrl, videosTabUrl } from './kpi-time.mjs';
 import { pickFollowers } from './followers.mjs';
 import { createdDateIn } from './page-age.mjs';
 import { HOW_TO_LOGIN } from './paths.mjs';
@@ -87,6 +87,8 @@ export async function checkFacebookSession(page) {
  */
 export function attachDataCollector(page) {
   const map = new Map();
+  /** v1.1.1: số liệu BÀI VIẾT (id số + pfbid cùng trỏ về 1 object). */
+  const postMap = new Map();
   const stats = {};
   let responses = 0;
   let matched = 0;
@@ -102,6 +104,7 @@ export function attachDataCollector(page) {
           matched++;
           harvestTexts([t], map, stats);
         }
+        if (mayHavePostData(t)) harvestPostTexts([t], postMap, stats);
       })
       .catch(() => {})
       .finally(() => pending.delete(p));
@@ -110,10 +113,11 @@ export function attachDataCollector(page) {
   page.on('response', onResponse);
   return {
     map,
+    postMap,
     stats,
-    info: () => ({ responses, matched, videos: map.size }),
+    info: () => ({ responses, matched, videos: map.size, posts: new Set(postMap.values()).size }),
     async readHydration() {
-      const keys = [...FIELD_KEYS.time, ...FIELD_KEYS.views];
+      const keys = [...FIELD_KEYS.time, ...FIELD_KEYS.views, 'post_id'];
       const texts = await page
         .evaluate(
           (ks) =>
@@ -125,6 +129,7 @@ export function attachDataCollector(page) {
         .catch(() => []);
       matched += texts.length;
       harvestTexts(texts, map, stats);
+      harvestPostTexts(texts, postMap, stats);
     },
     async flush() {
       await Promise.allSettled([...pending]);
@@ -270,12 +275,15 @@ async function blockHeavyResources(page) {
  * (Thích / Bình luận / Chia sẻ) -> chữ hiển thị cạnh nút trên thanh tương tác của reel. Không dựa class CSS.
  * Trả thêm `likes/comments/shares` dạng số (null = không đọc được) và `loaded` = trang reel đã tải đúng (có giờ đăng / số).
  */
-export async function readVideo(page, id) {
-  await page.goto(`https://www.facebook.com/reel/${id}/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+export async function readVideo(page, id, { url = null, lenient = false } = {}) {
+  await page.goto(url || `https://www.facebook.com/reel/${id}/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await sleep(3000);
   await assertLoggedIn(page);
-  const raw = await page.evaluate((vid) => {
-    const scripts = [...document.scripts].map((s) => s.textContent || '').filter((t) => t.includes(vid));
+  const raw = await page.evaluate(({ vid, lenient }) => {
+    const allScripts = [...document.scripts].map((s) => s.textContent || '');
+    let scripts = allScripts.filter((t) => t.includes(vid));
+    // Bài viết mở bằng link pfbid...: script trang thường chỉ ghi id số -> lấy script có post_id / creation_time.
+    if (!scripts.length && lenient) scripts = allScripts.filter((t) => t.includes('"post_id"') || t.includes('creation_time'));
     const src = scripts.join('\n');
     const idPos = [...src.matchAll(new RegExp(vid, 'g'))].map((m) => m.index);
     let best = null;
@@ -329,9 +337,13 @@ export async function readVideo(page, id) {
         fromText(new RegExp(COUNT + '\\s*(?:lượt chia sẻ|shares?)\\b', 'i')),
       viewsText: viewsM ? viewsM[1] : null,
     };
-  }, id);
-  const fromJson = nearestEngagement(raw.scripts.join('\n'), id);
-  const harvested = harvestTexts(raw.scripts.filter((t) => t.trim().startsWith('{'))).get(id) ?? {};
+  }, { vid: id, lenient });
+  const joined = raw.scripts.join('\n');
+  // Mở bằng pfbid: neo vào post_id số đầu tiên trong script (bài đang mở nằm ở đầu trang).
+  const anchor = lenient && !joined.includes(id) ? (joined.match(/"post_id":"(\d{6,})"/)?.[1] ?? id) : id;
+  const fromJson = nearestEngagement(joined, anchor);
+  const jsonScripts = raw.scripts.filter((t) => t.trim().startsWith('{'));
+  const harvested = (lenient ? harvestPostTexts(jsonScripts) : harvestTexts(jsonScripts)).get(anchor) ?? {};
   const publishTime = raw.publishTime ?? fromJson.publishTime ?? harvested.publishTime ?? null;
   const pick = (json, text, h) => json ?? parseCount(text) ?? h ?? null;
   const likes = pick(fromJson.likes, raw.likesText, harvested.likes);
@@ -355,6 +367,137 @@ export async function readVideo(page, id) {
   };
 }
 
+/** Link bài viết (không phải reel / video) đang có trên trang, theo thứ tự xuất hiện. Không dựa class CSS. */
+const domPostHrefs = (page) =>
+  page.evaluate(() => {
+    const out = [];
+    for (const a of document.querySelectorAll('a[href*="/posts/"], a[href*="story_fbid="]')) {
+      if (/[?&]comment_id=|[?&]reply_comment_id=/.test(a.href)) continue; // link tới bình luận, không phải bài
+      const art = a.closest('[role="article"]');
+      // Bài có video / reel đã đọc ở tab Reels / Video -> bỏ.
+      if (art && art.querySelector('a[href*="/reel/"], a[href*="/videos/"]')) continue;
+      out.push(a.href);
+    }
+    return out;
+  });
+
+/**
+ * v1.1.1 - BÀI VIẾT (Post): mở dòng thời gian của Page, cuộn như người xem, gom bài (không có video) + giờ đăng + cảm xúc /
+ * bình luận / chia sẻ. Bài viết KHÔNG có lượt xem -> views luôn 0. Trả { clips, stats } (clips có `kind: 'post'`).
+ * Chỉ đếm bài thật sự nằm trên trang (link /posts/<id>) - số liệu JSON của bài lồng bên trong (bài chia sẻ lại...) bị bỏ.
+ */
+export async function scanPostsFeed(page, pageUrl, from, to, { collector, scrollRounds = 12, stopAfterOlder = 3, log = console.log, openForEngagement = true } = {}) {
+  const stats = { listed: 0, fromData: 0, opened: 0, inWindow: 0, older: 0, newer: 0, noTime: 0, readErrors: 0 };
+  const feedUrl = pageFeedUrl(pageUrl);
+  await page.goto(feedUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await sleep(3000);
+  await assertLoggedIn(page);
+  await collector.readHydration();
+  /** id (số / pfbid) -> bài (gộp theo object dữ liệu). Facebook ảo hoá dòng thời gian (gỡ bài cũ khỏi DOM) -> gom DẦN mỗi lượt cuộn. */
+  const order = [];
+  const byKey = new Map();
+  const collect = async () => {
+    for (const href of await domPostHrefs(page).catch(() => [])) {
+      const id = postIdFromUrl(href);
+      if (!id) continue;
+      const facts = collector.postMap.get(id) ?? null;
+      const key = facts ? facts.id : id;
+      if (byKey.has(key)) continue;
+      const item = { key, ids: facts ? [...new Set([...facts.ids, id])] : [id], facts, href: href.split('?')[0] };
+      byKey.set(key, item);
+      order.push(item);
+    }
+  };
+  let still = 0;
+  let last = -1;
+  for (let i = 0; i < scrollRounds; i++) {
+    await collector.flush();
+    await collector.readHydration();
+    await collect();
+    // Bài tìm thấy sau khi dữ liệu về: gắn lại facts.
+    for (const it of order) if (!it.facts) it.facts = it.ids.map((x) => collector.postMap.get(x)).find(Boolean) ?? null;
+    const times = order.map((it) => it.facts?.publishTime).filter(Boolean);
+    if (times.filter((t) => t * 1000 < from.getTime()).length >= 2) break;
+    if (order.length === last && ++still >= 2) break;
+    if (order.length !== last) still = 0;
+    last = order.length;
+    await page.mouse.wheel(0, 2500);
+    await sleep(1200 + Math.random() * 800);
+  }
+  await collector.flush();
+  await collect();
+  stats.listed = order.length;
+  log(`  Bài viết: thấy ${order.length} bài trên dòng thời gian (không tính bài video / reel).`);
+  const clips = [];
+  let olderStreak = 0;
+  for (const it of order) {
+    // Dữ liệu cập nhật sau lượt cuộn cuối.
+    it.facts ??= it.ids.map((x) => collector.postMap.get(x)).find(Boolean) ?? null;
+    const pfbid = it.ids.find((x) => x.startsWith('pfbid'));
+    const openId = pfbid ?? it.ids[0];
+    const link = postUrl(pageUrl, openId);
+    let info = it.facts?.publishTime ? { publishTime: it.facts.publishTime } : null;
+    if (info) stats.fromData++;
+    else {
+      await humanPause();
+      try {
+        info = await readVideo(page, openId, { url: link, lenient: true });
+        stats.opened++;
+      } catch (e) {
+        if (e instanceof NotLoggedInError) throw e;
+        stats.readErrors++;
+        log(`  ! Không đọc được bài viết ${openId}: ${String(e.message).split('\n')[0]}`);
+        continue;
+      }
+    }
+    if (!info.publishTime) {
+      stats.noTime++;
+      log(`  ! Bài viết ${openId}: không thấy giờ đăng, bỏ qua`);
+      continue;
+    }
+    const at = new Date(info.publishTime * 1000);
+    if (at < from) {
+      stats.older++;
+      if (++olderStreak >= stopAfterOlder) break;
+      continue;
+    }
+    olderStreak = 0;
+    if (at >= to) {
+      stats.newer++;
+      continue;
+    }
+    stats.inWindow++;
+    const d = it.facts ?? {};
+    // Bài trong khung giờ mà dữ liệu trang thiếu cảm xúc / bình luận / chia sẻ -> mở bài đọc cho đủ (ít bài / ngày).
+    if (openForEngagement && info.likes == null && (d.likes == null || d.comments == null || d.shares == null)) {
+      await humanPause();
+      try {
+        const more = await readVideo(page, openId, { url: link, lenient: true });
+        stats.opened++;
+        info = { ...more, publishTime: info.publishTime };
+      } catch (e) {
+        if (e instanceof NotLoggedInError) throw e;
+        stats.readErrors++;
+      }
+    }
+    const shares = info.shares ?? d.shares ?? null;
+    const title = d.title ?? info.title ?? null;
+    clips.push({
+      kind: 'post',
+      // Ưu tiên id số (ổn định giữa các lượt quét), không có thì pfbid.
+      externalId: String(it.ids.find((x) => /^\d+$/.test(x)) ?? pfbid ?? it.key).slice(0, 64),
+      url: link,
+      ...(title ? { title: String(title).slice(0, 500) } : {}),
+      publishedAt: at.toISOString(),
+      views: 0, // Bài viết không có lượt xem
+      likes: info.likes ?? d.likes ?? 0,
+      comments: info.comments ?? d.comments ?? 0,
+      ...(shares != null ? { shares } : {}),
+    });
+  }
+  return { clips, stats };
+}
+
 /**
  * Quét 1 Page cho khoảng thời gian [from, to). Đọc lần lượt tab Reels rồi tab Video (gộp theo id, mỗi video mở 1 lần).
  * Trong mỗi tab: mở từng video theo thứ tự trên trang, dừng tab đó khi gặp liên tiếp `stopAfterOlder` video cũ hơn
@@ -367,7 +510,7 @@ export async function scanPage(
   pageUrl,
   from,
   to,
-  { scrollRounds = 4, stopAfterOlder = 3, log = console.log, mode = config.scanMode, blockMedia = config.scanBlockMedia, openForEngagement = config.scanOpenForEngagement } = {},
+  { scrollRounds = 4, stopAfterOlder = 3, log = console.log, mode = config.scanMode, blockMedia = config.scanBlockMedia, openForEngagement = config.scanOpenForEngagement, scanPosts = config.scanPosts } = {},
 ) {
   const fast = mode !== 'full';
   const tabs = [
@@ -380,6 +523,8 @@ export async function scanPage(
   let followers = null;
   let anyTabOk = false;
   const collector = fast ? attachDataCollector(page) : null;
+  // Bài viết luôn đọc bằng dữ liệu trang (cả ở chế độ full) -> cần bộ thu riêng khi không có.
+  const postCollector = scanPosts ? (collector ?? attachDataCollector(page)) : null;
   const unblock = blockMedia ? await blockHeavyResources(page).catch(() => null) : null;
   // Cách nhanh cuộn thông minh nên cho phép nhiều lượt hơn (thường dừng sớm khi đã qua mốc thời gian).
   const maxRounds = fast ? Math.max(scrollRounds * 2, 12) : scrollRounds;
@@ -475,17 +620,34 @@ export async function scanPage(
         });
       }
     }
+    // v1.1.1: BÀI VIẾT (Post) - quét sau Reels / Video. Lỗi đọc bài (không phải đăng xuất) KHÔNG làm hỏng số liệu video.
+    if (scanPosts && anyTabOk) {
+      diag.posts = { enabled: true, listed: 0, fromData: 0, opened: 0, inWindow: 0, older: 0, newer: 0, noTime: 0, readErrors: 0 };
+      try {
+        await humanPause();
+        const r = await scanPostsFeed(page, pageUrl, from, to, { collector: postCollector, scrollRounds: maxRounds, stopAfterOlder, log, openForEngagement });
+        Object.assign(diag.posts, r.stats);
+        for (const c of r.clips) if (!done.has(c.externalId)) clips.push(c);
+        log(`  Bài viết: ${r.stats.inWindow} bài trong khung giờ.`);
+      } catch (e) {
+        if (e instanceof NotLoggedInError) throw e;
+        diag.posts.error = String(e.message).split('\n')[0].slice(0, 200);
+        log(`  ! Không quét được bài viết: ${diag.posts.error}`);
+      }
+    }
   } finally {
-    if (collector) {
-      diag.dataResponses = collector.info().matched;
-      collector.detach();
+    const dc = collector ?? postCollector;
+    if (dc) {
+      diag.dataResponses = dc.info().matched;
+      dc.detach();
     }
     if (unblock) await unblock();
   }
   if (!anyTabOk) throw new Error('Không mở được tab Reels lẫn tab Video của Page (link Page sai, Page bị ẩn hoặc Facebook chặn).');
   // Cả 2 tab không liệt kê nổi 1 video: gần như luôn là Facebook không cho xem (phiên hỏng / bị chặn / đổi giao diện),
   // KHÔNG phải "Page có 0 clip" -> người gọi phải kiểm tra phiên và KHÔNG gửi số 0 đè số liệu cũ.
-  diag.emptyList = diag.tabs.every((t) => !t.listed);
+  // Có bài viết trên dòng thời gian thì Facebook vẫn cho xem Page -> không phải "danh sách trống do bị chặn".
+  diag.emptyList = diag.tabs.every((t) => !t.listed) && !(diag.posts?.listed > 0);
   // Đã cuộn hết danh sách mọi tab, mọi video đọc được giờ đăng và không video nào cũ hơn khung cần quét -> video cũ nhất
   // thấy được chính là REEL ĐẦU TIÊN của Page: các ngày trước đó không thể có số liệu (web không kéo bù những ngày đó).
   const firstReelAt =
@@ -507,6 +669,10 @@ export function describeDiag(d) {
   if (d.newer) parts.push(`${d.newer} mới hơn`);
   if (d.noPublishTime) parts.push(`${d.noPublishTime} không đọc được giờ đăng`);
   if (d.readErrors) parts.push(`${d.readErrors} lỗi mở video`);
+  if (d.posts?.enabled) {
+    const p = d.posts;
+    parts.push(p.error ? `bài viết: lỗi (${p.error})` : `bài viết: thấy ${p.listed}, ${p.inWindow} trong khung giờ${p.noTime ? `, ${p.noTime} không có giờ đăng` : ''}${p.readErrors ? `, ${p.readErrors} lỗi mở bài` : ''}`);
+  }
   return parts.join(' · ');
 }
 

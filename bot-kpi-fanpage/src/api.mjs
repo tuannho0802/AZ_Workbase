@@ -185,6 +185,8 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
       return call(`/fanpage-kpi-bot/coverage${q.toString() ? `?${q}` : ''}`);
     },
     ingest: async (payload) => {
+      // `kind` (post / reel) chỉ dùng trong bot - backend whitelist DTO nên KHÔNG được gửi trường lạ (v1.1.1).
+      payload = { ...payload, pages: payload.pages.map((p) => ({ ...p, clips: p.clips.map(({ kind, ...c }) => c) })) };
       try {
         return await postCompat('/fanpage-kpi-bot/ingest', payload, ['runId']);
       } catch (e) {

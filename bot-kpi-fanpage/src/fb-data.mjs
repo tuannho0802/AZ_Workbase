@@ -9,7 +9,7 @@
 // để xem trường nào đang có dữ liệu.
 //
 // File này THUẦN (không Playwright) để test dễ; phần gắn vào trình duyệt ở facebook.mjs.
-import { parseCount } from './kpi-time.mjs';
+import { parseCount, postIdFromUrl } from './kpi-time.mjs';
 
 /** Tên trường Facebook hay dùng cho từng loại số liệu (thứ tự = ưu tiên). Sửa ở đây khi Facebook đổi tên. */
 export const FIELD_KEYS = {
@@ -118,10 +118,10 @@ function looksLikeVideo(o) {
 }
 
 /** Lấy số liệu nằm ngay trong object hoặc object con 1-2 tầng (feedback, video, ufi...). */
-function factsOf(o) {
+function factsOf(o, maxDepth = 2) {
   const f = {};
   const scan = (node, depth) => {
-    if (!isObj(node) || depth > 2) return;
+    if (!isObj(node) || depth > maxDepth) return;
     for (const k of FIELD_KEYS.time) if (f.publishTime == null && k in node) f.publishTime = unixSec(node[k]);
     for (const k of FIELD_KEYS.views) if (f.views == null && k in node) f.views = countOf(node[k]);
     for (const k of FIELD_KEYS.viewsText) if (f.viewsText == null && typeof node[k] === 'string') f.viewsText = node[k];
@@ -135,6 +135,8 @@ function factsOf(o) {
       // Không đi sâu vào node video KHÁC (tránh lấy nhầm số liệu của video bên cạnh).
       const otherId = v.id ?? v.video_id;
       if (depth > 0 && otherId && NUM_ID.test(String(otherId)) && k !== 'video') continue;
+      // Bài viết (maxDepth lớn): không đi vào story / bài khác lồng bên trong (bài được chia sẻ lại...).
+      if (depth > 0 && maxDepth > 2 && NUM_ID.test(String(v.post_id ?? ''))) continue;
       scan(v, depth + 1);
     }
   };
@@ -231,3 +233,75 @@ export function nearestEngagement(text, vid) {
   }
   return out;
 }
+
+// ===== BÀI VIẾT (Post) - v1.1.1 =====
+// Bài viết KHÔNG có lượt xem: chỉ có cảm xúc (reaction), bình luận, chia sẻ + giờ đăng. Dữ liệu nằm trong node "story"
+// của dòng thời gian Page (`post_id`, `creation_time`, `feedback` {reaction_count, comment_count, share_count}...),
+// sâu hơn node video nên đọc rộng hơn (POST_FACT_DEPTH tầng).
+const POST_FACT_DEPTH = 6;
+const POST_ID_RE = /^\d{6,}$/;
+
+/** Có video / reel gắn trong bài không (bài video đã đọc ở tab Reels / Video -> không tính lại thành bài viết). */
+function hasVideo(node, depth = 0, seen = new Set()) {
+  if (!isObj(node) || depth > POST_FACT_DEPTH || seen.has(node)) return false;
+  seen.add(node);
+  if (!Array.isArray(node)) {
+    if (node.__typename === 'Video' || node.__typename === 'ShortFormVideo' || node.__isVideo || 'playable_url' in node || 'playable_duration_in_ms' in node) return true;
+  }
+  for (const v of Object.values(node)) if (isObj(v) && hasVideo(v, depth + 1, seen)) return true;
+  return false;
+}
+
+/** Link bài viết nằm trong node (url / wwwURL / permalink) -> id kiểu pfbid hoặc số. */
+function postUrlIdOf(o) {
+  for (const k of ['wwwURL', 'url', 'permalink_url', 'story_url']) if (typeof o[k] === 'string') {
+    const id = postIdFromUrl(o[k]);
+    if (id) return id;
+  }
+  return null;
+}
+
+/**
+ * Duyệt cây JSON, gom số liệu BÀI VIẾT vào `into` (Map id -> facts). Mỗi bài có thể có 2 id (số `post_id` và pfbid trong link)
+ * -> cả 2 id trỏ về CÙNG 1 object (`facts.ids` liệt kê). Bỏ bài có video (đã đọc ở tab Reels / Video).
+ */
+export function harvestPosts(root, into = new Map(), stats = null) {
+  const seen = new Set();
+  const walk = (node, depth) => {
+    if (!isObj(node) || depth > 60 || seen.has(node)) return;
+    seen.add(node);
+    if (Array.isArray(node)) {
+      for (const x of node) walk(x, depth + 1);
+      return;
+    }
+    const numeric = typeof node.post_id === 'string' && POST_ID_RE.test(node.post_id) ? node.post_id : null;
+    const fromUrl = postUrlIdOf(node);
+    const ids = [...new Set([numeric, fromUrl].filter(Boolean))];
+    if (ids.length) {
+      const facts = factsOf(node, POST_FACT_DEPTH);
+      delete facts.views;
+      delete facts.viewsText;
+      const video = hasVideo(node);
+      if (!video && Object.keys(facts).length) {
+        const cur = ids.map((i) => into.get(i)).find(Boolean) ?? { id: ids[0], ids: [] };
+        for (const [k, v] of Object.entries(facts)) if (cur[k] == null) cur[k] = v;
+        for (const i of ids) {
+          if (!cur.ids.includes(i)) cur.ids.push(i);
+          into.set(i, cur);
+        }
+        if (stats) for (const k of Object.keys(facts)) stats['post_' + k] = (stats['post_' + k] ?? 0) + 1;
+      }
+    }
+    for (const v of Object.values(node)) if (isObj(v)) walk(v, depth + 1);
+  };
+  walk(root, 0);
+  return into;
+}
+
+export function harvestPostTexts(texts, into = new Map(), stats = null) {
+  for (const t of texts) for (const obj of parseFbPayload(t)) harvestPosts(obj, into, stats);
+  return into;
+}
+
+/** Chuỗi có khả năng chứa dữ liệu bài viết. */
+export const mayHavePostData = (text) => typeof text === 'string' && (text.includes('"post_id"') || text.includes('/posts/'));

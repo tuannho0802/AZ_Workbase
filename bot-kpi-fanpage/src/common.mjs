@@ -71,6 +71,8 @@ function buildConfig(env) {
     scanBlockMedia: env.SCAN_BLOCK_MEDIA !== 'false',
     /** Clip trong khung giờ mà dữ liệu trang thiếu like / bình luận -> mở reel đó để đọc (false = để 0, nhanh hơn). */
     scanOpenForEngagement: env.SCAN_OPEN_FOR_ENGAGEMENT !== 'false',
+    /** v1.1.1: quét thêm BÀI VIẾT (Post) trên dòng thời gian Page (cảm xúc / bình luận / chia sẻ, không có lượt xem). false = chỉ Reels / Video như v1.1.0. */
+    scanPosts: env.SCAN_POSTS !== 'false',
     autoUpdate: env.AUTO_UPDATE !== 'false',
     updateCheckHours: clamp(num(env.UPDATE_CHECK_HOURS, 6), POLL_LIMITS.updateCheckHours),
     updateRepo: /^[\w.-]+\/[\w.-]+$/.test((env.UPDATE_REPO || '').trim()) ? env.UPDATE_REPO.trim() : DEFAULT_UPDATE_REPO,
