@@ -72,6 +72,8 @@ export class PeriodicTaskAutoOverdueService {
       // [AGENT] OLD: chỉ loại theo code in_review/done -> Task status `completed` (is_done_state=1) bị đánh dấu quá hạn nhầm.
       .andWhere('(status.code IS NULL OR status.code NOT IN (:...doneCodes))', { doneCodes: [...COMPLETED_STATUS_CODES] })
       .andWhere('(status.isDoneState IS NULL OR status.isDoneState = :notDone)', { notDone: 0 })
+      // Chỉ trạng thái được bật toggle "Tính là hết hạn nếu quá Deadline" (mặc định in_progress, not_started).
+      .andWhere('status.isOverdueTracked = :overdueTracked', { overdueTracked: 1 })
       .andWhere('(task.overdueMarkedAt IS NULL OR (task.isLocked = :notLocked AND task.periodEndDate < :cutoff))', {
         notLocked: 0,
         cutoff: cutoffPeriodEnd,
@@ -122,6 +124,7 @@ export class PeriodicTaskAutoOverdueService {
           .andWhere('task.overdueMarkedAt IS NULL')
           .andWhere('(status.code IS NULL OR status.code NOT IN (:...doneCodes))', { doneCodes: [...COMPLETED_STATUS_CODES] })
           .andWhere('(status.isDoneState IS NULL OR status.isDoneState = :notDone)', { notDone: 0 })
+          .andWhere('status.isOverdueTracked = :overdueTracked', { overdueTracked: 1 })
           .getMany();
         const marking = new Set(toMark);
         deadlinePassedNotified = await this.bulkNotify.notifyDeadlinePassed(

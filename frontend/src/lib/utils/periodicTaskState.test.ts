@@ -26,4 +26,31 @@ describe('resolveTaskState - cột Tình trạng theo cấu hình trạng thái'
         expect(resolveTaskState({ ...base, periodEndDate: future, status: st({}) } as never)).toMatchObject({ label: 'Trong hạn', configured: false });
         expect(resolveTaskState({ ...base, periodEndDate: past, status: st({ isDoneState: true }) } as never).label).toBe('Đã xong');
     });
+    it('BẬT isOverdueTracked + quá deadline -> bỏ nhãn cấu hình, hiện Quá hạn N ngày (vd Đang làm "Đã nhận Task")', () => {
+        const r = resolveTaskState({ ...base, periodEndDate: past, status: st({ code: 'in_progress', stateLabel: 'Đã nhận Task', stateColor: '#1677ff', isOverdueTracked: true }) } as never);
+        expect(r).toMatchObject({ color: 'error', configured: false });
+        expect(r.label).toMatch(/^Quá hạn \d+ ngày$/);
+    });
+    it('BẬT isOverdueTracked nhưng CHƯA quá deadline -> vẫn hiện nhãn cấu hình "Đã nhận Task"', () => {
+        const r = resolveTaskState({ ...base, periodEndDate: future, status: st({ stateLabel: 'Đã nhận Task', isOverdueTracked: true }) } as never);
+        expect(r).toMatchObject({ label: 'Đã nhận Task', configured: true });
+    });
+    it('đúng ngày cuối kỳ (chưa qua deadline) -> chưa hết hạn, giữ nhãn cấu hình', () => {
+        const today = dayjs().format('YYYY-MM-DD');
+        const r = resolveTaskState({ ...base, periodEndDate: today, status: st({ stateLabel: 'Đã nhận Task', isOverdueTracked: true }) } as never);
+        expect(r.label).toBe('Đã nhận Task');
+    });
+    it('quá 1-2 ngày (chưa đủ mốc Quá hạn) -> "Quá deadline"', () => {
+        const yesterday = dayjs().subtract(1, 'day').format('YYYY-MM-DD');
+        const r = resolveTaskState({ ...base, periodEndDate: yesterday, status: st({ stateLabel: 'Đã nhận Task', isOverdueTracked: true }) } as never);
+        expect(r).toMatchObject({ label: 'Quá deadline', color: 'warning' });
+    });
+    it('TẮT isOverdueTracked + quá deadline -> giữ nhãn cấu hình (vd Xem xét)', () => {
+        const r = resolveTaskState({ ...base, periodEndDate: past, status: st({ code: 'in_review', stateLabel: 'Đang xem xét', isOverdueTracked: false }) } as never);
+        expect(r).toMatchObject({ label: 'Đang xem xét', configured: true });
+    });
+    it('trạng thái hoàn thành KHÔNG bao giờ hết hạn dù bật isOverdueTracked', () => {
+        const r = resolveTaskState({ ...base, periodEndDate: past, status: st({ isDoneState: true, stateLabel: 'Đã xong', isOverdueTracked: true }) } as never);
+        expect(r.label).toBe('Đã xong');
+    });
 });

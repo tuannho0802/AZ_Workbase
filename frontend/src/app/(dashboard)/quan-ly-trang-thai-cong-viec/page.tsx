@@ -99,7 +99,7 @@ export default function PeriodicTaskStatusesPage() {
     const openCreateModal = () => {
         setEditingStatus(null);
         form.resetFields();
-        form.setFieldsValue({ color: '#1890ff', sortOrder: 0, isDoneState: false, isExcludedFromRollup: false, isTimeTracked: false, stateAuto: false, stateLabel: undefined, stateColor: null });
+        form.setFieldsValue({ color: '#1890ff', sortOrder: 0, isDoneState: false, isExcludedFromRollup: false, isTimeTracked: false, isOverdueTracked: false, stateAuto: false, stateLabel: undefined, stateColor: null });
         setModalOpen(true);
     };
 
@@ -114,6 +114,7 @@ export default function PeriodicTaskStatusesPage() {
             isDoneState: status.isDoneState,
             isExcludedFromRollup: status.isExcludedFromRollup,
             isTimeTracked: status.isTimeTracked,
+            isOverdueTracked: status.isOverdueTracked,
             stateAuto: !status.stateLabel,
             stateLabel: status.stateLabel ?? undefined,
             stateColor: status.stateColor ?? null,
@@ -286,6 +287,20 @@ export default function PeriodicTaskStatusesPage() {
                 ),
         },
         {
+            title: (
+                <Space size={4}>
+                    Quá Deadline = hết hạn
+                    <Tooltip title="Bật = Task ở trạng thái này mà quá Deadline thì cột Tình trạng tự hiện 'Quá deadline / Quá hạn N ngày' (đè lên Tình trạng cấu hình), hệ thống tự đánh dấu quá hạn và bộ lọc 'Chỉ Task quá hạn' có tính.">
+                        <InfoCircleOutlined style={{ color: '#8c8c8c' }} />
+                    </Tooltip>
+                </Space>
+            ),
+            dataIndex: 'isOverdueTracked',
+            key: 'isOverdueTracked',
+            width: 150,
+            render: (v: boolean) => (v ? <Tag color="volcano">Có tính</Tag> : <Text type="secondary">Không</Text>),
+        },
+        {
             title: 'Ghi log giờ',
             dataIndex: 'isTimeTracked',
             key: 'isTimeTracked',
@@ -416,6 +431,7 @@ export default function PeriodicTaskStatusesPage() {
                                 )}
                                 {field('Tính % hoàn thành', record.isDoneState ? <Tag color="success" style={{ marginInlineEnd: 0 }}>Hoàn thành</Tag> : <Tag style={{ marginInlineEnd: 0 }}>Chưa tính</Tag>)}
                                 {field('Tình trạng', record.stateLabel ? <Tag color={record.stateColor || record.color} style={{ marginRight: 0 }}>{record.stateLabel}</Tag> : <Tag style={{ marginRight: 0 }}>{record.isDoneState ? 'Tự động: Đã xong' : 'Tự động theo deadline'}</Tag>)}
+                                {field('Quá Deadline = hết hạn', record.isOverdueTracked ? <Tag color="volcano" style={{ marginRight: 0 }}>Có tính</Tag> : <Text type="secondary">Không</Text>)}
                                 {field('Ghi log giờ', record.isTimeTracked ? <Tag color="geekblue" style={{ marginRight: 0 }}>Bật</Tag> : record.isDoneState ? <Tag color="geekblue" style={{ marginRight: 0 }}>Tự động</Tag> : <Text type="secondary">Tắt</Text>)}
                                 {field('Đang dùng', record.inUseCount > 0 ? <Tag color="blue" style={{ marginInlineEnd: 0 }}>{record.inUseCount} Task</Tag> : <Text type="secondary">0</Text>)}
                                 {field('Thứ tự hiển thị', record.sortOrder)}
@@ -576,6 +592,14 @@ export default function PeriodicTaskStatusesPage() {
                         label="Ghi log thời gian (giờ/phút)"
                         valuePropName="checked"
                         tooltip="Bật = mỗi lần Task chuyển SANG trạng thái này, hệ thống ghi lại ngày + giờ + phút + người đổi (vd trạng thái 'Đang làm' = lúc User nhận và bắt đầu làm). Trạng thái 'Tính là hoàn thành' LUÔN được ghi giờ, kể cả khi tắt"
+                    >
+                        <Switch />
+                    </Form.Item>
+                    <Form.Item
+                        name="isOverdueTracked"
+                        label="Tính là hết hạn nếu quá Deadline"
+                        valuePropName="checked"
+                        tooltip="Bật = Task đang ở trạng thái này mà qua Deadline thì cột TÌNH TRẠNG tự đổi sang 'Quá deadline / Quá hạn N ngày' (đè lên Tình trạng hiển thị bên trên), hệ thống tự đánh dấu quá hạn và bộ lọc 'Chỉ Task quá hạn' có tính. Mặc định bật cho 'Đang làm' (in_progress) và 'Chưa hoàn thành' (not_started). Trạng thái 'Tính là hoàn thành' không bao giờ hết hạn."
                     >
                         <Switch />
                     </Form.Item>

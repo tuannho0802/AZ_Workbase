@@ -15,6 +15,8 @@ export interface TaskStateView {
 
 /**
  * Ô "Tình trạng" của Task - NGUỒN DUY NHẤT cho bảng sheet + thẻ mobile.
+ * 0. Trạng thái bật `isOverdueTracked` + chưa xong + đã qua deadline -> LUÔN hiện tự động (Quá deadline / Quá hạn N ngày),
+ *    kể cả khi trạng thái có `stateLabel` (vd "Đang làm" quá hạn không còn hiện "Đã nhận Task").
  * 1. Trạng thái có cấu hình `stateLabel` (trang Quản lý trạng thái) -> dùng đúng nhãn + màu đó
  *    (vd "Xem xét" -> "Đang xem xét" thay vì "Quá deadline"). Đổi nhãn/màu không cần sửa giao diện.
  * 2. `stateLabel` trống = tình trạng TỰ ĐỘNG: trạng thái hoàn thành -> "Đã xong"; còn lại theo deadline
@@ -31,8 +33,12 @@ export function resolveTaskState(
         const d = raw ? dayjs(raw) : null;
         if (d?.isValid()) doneAt = d;
     }
+    // Trạng thái BẬT "Tính là hết hạn nếu quá Deadline" (mặc định in_progress/not_started) mà đã QUÁ deadline kỳ
+    // -> BỎ QUA nhãn cấu hình (vd "Đã nhận Task"), hiện tình trạng tự động Quá deadline / Quá hạn N ngày bên dưới.
+    // `=== true` (tường minh): status thiếu cột thì giữ nhãn cấu hình như cũ.
+    const expired = st?.isOverdueTracked === true && !st?.isDoneState && isPastPeriodEnd(task);
     const label = st?.stateLabel?.trim();
-    if (label) return { label, color: st?.stateColor || st?.color || 'default', configured: true, doneAt };
+    if (label && !expired) return { label, color: st?.stateColor || st?.color || 'default', configured: true, doneAt };
     if (st?.isDoneState) return { label: 'Đã xong', color: 'success', configured: false, doneAt };
     if (isTaskOverdue(task) || isManualOverdueActive(task)) {
         return { label: `Quá hạn ${getOverdueDays(task)} ngày`, color: 'error', configured: false };

@@ -73,6 +73,12 @@ export class PeriodicTaskStatus {
   @Column({ name: 'state_color', type: 'varchar', length: 20, nullable: true })
   stateColor: string | null;
 
+  // Bật = Task đang ở trạng thái này mà QUÁ DEADLINE thì bị coi là hết hạn: cột Tình trạng tự đổi sang
+  // "Quá deadline / Quá hạn N ngày" (đè lên `stateLabel` cấu hình), cron tự đánh dấu quá hạn, lọc "Chỉ Task quá hạn"
+  // có tính Task này. Mặc định false; migration bật sẵn cho `in_progress`, `not_started`.
+  @Column({ name: 'is_overdue_tracked', default: false })
+  isOverdueTracked: boolean;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

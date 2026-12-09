@@ -16,6 +16,10 @@ export const todayVnYmd = (): string => dayjs(getNowVn()).format('YYYY-MM-DD');
 const isCompleted = (task: Pick<PeriodicTask, 'status'>): boolean =>
   task.status?.isDoneState === true || COMPLETED_STATUS_CODES.includes(task.status?.code ?? '');
 
+/** Trạng thái có BẬT toggle "Tính là hết hạn nếu quá Deadline" không. Chỉ `false` tường minh mới tắt
+ * (status thiếu cột, vd cache cũ = giữ hành vi cũ) - khớp `status.isOverdueTracked` ở BE. */
+export const isOverdueTrackedStatus = (task: Pick<PeriodicTask, 'status'>): boolean => task.status?.isOverdueTracked !== false;
+
 const endYmd = (task: Pick<PeriodicTask, 'periodEndDate'>): string => String(task.periodEndDate).slice(0, 10);
 
 /** Task đã QUA hạn kỳ (deadline = `periodEndDate`). Đúng ngày cuối kỳ thì CHƯA quá hạn. */
@@ -31,7 +35,7 @@ export const canMarkOverdue = (
   task: Pick<PeriodicTask, 'periodEndDate' | 'status' | 'overdueMarkedAt'>,
   today = todayVnYmd(),
 ): boolean => {
-  return !task.overdueMarkedAt && !isCompleted(task) && isPastPeriodEnd(task, today);
+  return !task.overdueMarkedAt && !isCompleted(task) && isOverdueTrackedStatus(task) && isPastPeriodEnd(task, today);
 };
 
 /** Task có hiện cờ "Quá hạn" không: đủ OVERDUE_AFTER_DAYS ngày (tự động) hoặc có dấu quá hạn còn hiệu lực. */
@@ -44,7 +48,7 @@ export const isOverdueFlagged = (
 export const isManualOverdueActive = (
   task: Pick<PeriodicTask, 'periodEndDate' | 'status' | 'overdueMarkedAt'>,
   today = todayVnYmd(),
-): boolean => !!task.overdueMarkedAt && !isCompleted(task) && isPastPeriodEnd(task, today);
+): boolean => !!task.overdueMarkedAt && !isCompleted(task) && isOverdueTrackedStatus(task) && isPastPeriodEnd(task, today);
 
 /** Cho phép "Gỡ quá hạn" khi Task đang mang dấu (kể cả khi dấu đã hết hiệu lực vì kéo dài kỳ - để dọn dữ liệu). */
 export const canUnmarkOverdue = (task: Pick<PeriodicTask, 'overdueMarkedAt'>): boolean => !!task.overdueMarkedAt;
@@ -54,7 +58,7 @@ export const canUnmarkOverdue = (task: Pick<PeriodicTask, 'overdueMarkedAt'>): b
 export const isTaskOverdue = (
   task: Pick<PeriodicTask, 'periodEndDate' | 'status'>,
   today = todayVnYmd(),
-): boolean => !isCompleted(task) && today >= dayjs(endYmd(task)).add(OVERDUE_AFTER_DAYS, 'day').format('YYYY-MM-DD');
+): boolean => !isCompleted(task) && isOverdueTrackedStatus(task) && today >= dayjs(endYmd(task)).add(OVERDUE_AFTER_DAYS, 'day').format('YYYY-MM-DD');
 
 /** Số ngày tính từ deadline kỳ (>= OVERDUE_AFTER_DAYS khi `isTaskOverdue`), 0 nếu chưa qua deadline. */
 export const getOverdueDays = (task: Pick<PeriodicTask, 'periodEndDate'>, today = todayVnYmd()): number =>

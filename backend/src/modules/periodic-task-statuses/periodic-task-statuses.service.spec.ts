@@ -118,10 +118,21 @@ describe('PeriodicTaskStatusesService', () => {
         isDoneState: false,
         isExcludedFromRollup: false,
         isTimeTracked: false,
+        isOverdueTracked: false,
         stateLabel: null,
         stateColor: null,
       });
       expect(result).toEqual({ id: 4, code: 'in_review', name: 'Đang xem xét' });
+    });
+
+    it('isOverdueTracked mặc định false, bật được khi tạo', async () => {
+      mockStatusRepo.findOne.mockResolvedValue(null);
+      mockStatusRepo.create.mockImplementation((v) => v);
+      mockStatusRepo.save.mockImplementation((v) => Promise.resolve({ id: 9, ...v }));
+
+      const r = await service.create({ code: 'doing', name: 'Đang làm', isOverdueTracked: true });
+
+      expect(r.isOverdueTracked).toBe(true);
     });
 
     it('ném ConflictException nếu code đã tồn tại', async () => {
@@ -133,6 +144,16 @@ describe('PeriodicTaskStatusesService', () => {
   });
 
   describe('update', () => {
+    it('bật/tắt toggle isOverdueTracked (Tính là hết hạn nếu quá Deadline)', async () => {
+      const status = { id: 2, code: 'in_progress', name: 'Đang làm', isOverdueTracked: true, isTimeTracked: false, isDoneState: false };
+      mockStatusRepo.findOne.mockResolvedValue(status);
+      mockStatusRepo.save.mockImplementation((s) => Promise.resolve(s));
+
+      await expect(service.update(2, { isOverdueTracked: false })).resolves.toMatchObject({ isOverdueTracked: false });
+      // Không gửi trường -> giữ nguyên
+      await expect(service.update(2, { name: 'Đang thực hiện' })).resolves.toMatchObject({ isOverdueTracked: false });
+    });
+
     it('ném NotFoundException nếu trạng thái không tồn tại', async () => {
       mockStatusRepo.findOne.mockResolvedValue(null);
 

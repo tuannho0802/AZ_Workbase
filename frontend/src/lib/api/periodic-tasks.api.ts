@@ -69,6 +69,8 @@ export interface PeriodicTask {
     stateLabel?: string | null;
     /** Màu Tag tình trạng (hex). null = dùng `color`. */
     stateColor?: string | null;
+    /** Bật = quá Deadline thì tính là hết hạn (Quá deadline/Quá hạn N ngày, đè lên `stateLabel`). */
+    isOverdueTracked?: boolean;
   };
   primaryAssigneeId: number;
   primaryAssignee: RefUser;

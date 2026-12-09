@@ -26,6 +26,8 @@ export interface PeriodicTaskStatus {
   stateLabel: string | null;
   /** Màu Tag tình trạng (hex). null = dùng `color` của trạng thái. */
   stateColor: string | null;
+  /** Bật = Task ở trạng thái này quá Deadline thì tính là hết hạn (mặc định in_progress, not_started). */
+  isOverdueTracked: boolean;
   /** Số Công việc định kỳ đang dùng trạng thái này - tính động ở BE (GROUP
    * BY periodic_tasks.status_id), dùng để quyết định có bắt buộc chọn
    * fallback trước khi xoá hay không. */
@@ -43,6 +45,7 @@ export interface CreatePeriodicTaskStatusPayload {
   isDoneState?: boolean;
   isExcludedFromRollup?: boolean;
   isTimeTracked?: boolean;
+  isOverdueTracked?: boolean;
   stateLabel?: string | null;
   stateColor?: string | null;
 }

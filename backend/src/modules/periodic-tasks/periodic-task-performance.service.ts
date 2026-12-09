@@ -895,6 +895,7 @@ export class PeriodicTaskPerformanceService {
           perfCompletedCodes: [...COMPLETED_STATUS_CODES],
         });
         qb.andWhere('(status.isDoneState IS NULL OR status.isDoneState = :perfNotDone)', { perfNotDone: 0 });
+        qb.andWhere('status.isOverdueTracked = :perfOverdueTracked', { perfOverdueTracked: 1 });
       }
       this.applyDepartmentOnlyScopeFilter(qb, user, scope);
       return (

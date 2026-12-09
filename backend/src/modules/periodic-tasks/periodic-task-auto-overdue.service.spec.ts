@@ -52,6 +52,9 @@ describe('PeriodicTaskAutoOverdueService', () => {
     expect(statusCall?.[1]).toEqual({ doneCodes: ['in_review', 'done', 'completed'] });
     const doneStateCall = (selectQb.andWhere.mock.calls as any[][]).find((c) => String(c[0]).includes('status.isDoneState'));
     expect(doneStateCall?.[1]).toEqual({ notDone: 0 });
+    // Chỉ quét trạng thái bật toggle "Tính là hết hạn nếu quá Deadline" (status.is_overdue_tracked).
+    const trackedCall = (selectQb.andWhere.mock.calls as any[][]).find((c) => String(c[0]).includes('status.isOverdueTracked'));
+    expect(trackedCall?.[1]).toEqual({ overdueTracked: 1 });
   });
 
   it('chưa đánh dấu -> đánh dấu; chỉ khoá khi quá ân hạn; Task còn trong ân hạn chỉ được đánh dấu', async () => {

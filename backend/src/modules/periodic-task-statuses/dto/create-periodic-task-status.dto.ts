@@ -66,6 +66,16 @@ export class CreatePeriodicTaskStatusDto {
   isTimeTracked?: boolean;
 
   @ApiPropertyOptional({
+    example: false,
+    description:
+      'Bật = Task ở trạng thái này mà QUÁ DEADLINE thì tính là hết hạn (cột Tình trạng tự hiện Quá deadline/Quá hạn N ngày, ' +
+      'cron tự đánh dấu quá hạn, lọc "Chỉ Task quá hạn"). Mặc định false; migration bật sẵn cho in_progress, not_started',
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'isOverdueTracked phải là boolean' })
+  isOverdueTracked?: boolean;
+
+  @ApiPropertyOptional({
     example: 'Đang xem xét',
     description: 'Tình trạng hiển thị kèm trạng thái (cột Tình trạng). null/rỗng = tự động theo deadline',
     nullable: true,

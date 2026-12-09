@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canMarkOverdue, isManualOverdueActive, canUnmarkOverdue, isTaskOverdue, getOverdueDays, isOverdueFlagged } from './periodicTaskOverdue';
+import { canMarkOverdue, isManualOverdueActive, canUnmarkOverdue, isTaskOverdue, getOverdueDays, isOverdueFlagged, isOverdueTrackedStatus } from './periodicTaskOverdue';
 
 const t = (over: Record<string, unknown> = {}) =>
   ({ periodEndDate: '2026-09-10', status: { code: 'in_progress' }, overdueMarkedAt: null, ...over }) as never;
@@ -72,3 +72,26 @@ describe('isOverdueFlagged (cờ Quá hạn ở mọi view)', () => {
     expect(isOverdueFlagged(t({ status: { code: 'completed' }, overdueMarkedAt: '2026-09-11T00:00:00Z' }), '2026-09-30')).toBe(false);
   });
 });
+
+describe('isOverdueTracked (toggle "Tính là hết hạn nếu quá Deadline")', () => {
+  const off = t({ status: { code: 'in_review', isOverdueTracked: false }, overdueMarkedAt: new Date() });
+  const on = t({ status: { code: 'in_progress', isOverdueTracked: true } });
+  it('isOverdueTrackedStatus: chỉ false tường minh mới tắt; thiếu cột = giữ hành vi cũ', () => {
+    expect(isOverdueTrackedStatus(on)).toBe(true);
+    expect(isOverdueTrackedStatus(off)).toBe(false);
+    expect(isOverdueTrackedStatus(t())).toBe(true);
+  });
+  it('TẮT toggle -> không cờ quá hạn, không dấu thủ công, không nút Đánh dấu quá hạn dù quá deadline', () => {
+    const task = t({ status: { code: 'custom', isOverdueTracked: false } });
+    expect(isTaskOverdue(task, '2026-09-30')).toBe(false);
+    expect(canMarkOverdue(task, '2026-09-30')).toBe(false);
+    expect(isManualOverdueActive(off, '2026-09-30')).toBe(false);
+    expect(isOverdueFlagged(off, '2026-09-30')).toBe(false);
+  });
+  it('BẬT toggle -> hành vi như cũ (>= 3 ngày là quá hạn, nút hiện từ ngày thứ 1)', () => {
+    expect(isTaskOverdue(on, '2026-09-13')).toBe(true);
+    expect(isTaskOverdue(on, '2026-09-12')).toBe(false);
+    expect(canMarkOverdue(on, '2026-09-11')).toBe(true);
+  });
+});
+

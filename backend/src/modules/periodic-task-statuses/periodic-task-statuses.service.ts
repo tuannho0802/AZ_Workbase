@@ -75,6 +75,7 @@ export class PeriodicTaskStatusesService {
       isDoneState: dto.isDoneState ?? false,
       isExcludedFromRollup: dto.isExcludedFromRollup ?? false,
       isTimeTracked: dto.isTimeTracked ?? false,
+      isOverdueTracked: dto.isOverdueTracked ?? false,
       stateLabel: normalizeStateLabel(dto.stateLabel),
       stateColor: dto.stateColor || null,
     });
@@ -101,6 +102,7 @@ export class PeriodicTaskStatusesService {
     if (dto.isDoneState !== undefined) status.isDoneState = dto.isDoneState;
     if (dto.isExcludedFromRollup !== undefined) status.isExcludedFromRollup = dto.isExcludedFromRollup;
     if (dto.isTimeTracked !== undefined) status.isTimeTracked = dto.isTimeTracked;
+    if (dto.isOverdueTracked !== undefined) status.isOverdueTracked = dto.isOverdueTracked;
     if (dto.stateLabel !== undefined) status.stateLabel = normalizeStateLabel(dto.stateLabel);
     if (dto.stateColor !== undefined) status.stateColor = dto.stateColor || null;
 

@@ -8894,3 +8894,27 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Không cần migration. Backend: tsc sạch, 30/30 test spec links pass. Frontend: vitest pass, tsc chỉ còn lỗi thiếu type logo.png (do chưa build Next, có sẵn).
 
 ---
+
+## [2026-12-09 16:00] | Toggle "Tính là hết hạn nếu quá Deadline" cho Trạng thái công việc định kỳ | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `backend/src/database/migrations/1786538000000-AddIsOverdueTrackedToPeriodicTaskStatuses.ts` — cột `periodic_task_statuses.is_overdue_tracked` (TINYINT(1) DEFAULT 0), backfill = 1 cho `in_progress`, `not_started`
+- `backend/src/database/entities/periodic-task-status.entity.ts`, `dto/create-periodic-task-status.dto.ts`, `periodic-task-statuses.service.ts` — thêm field `isOverdueTracked` (create/update)
+- `backend/src/modules/periodic-tasks/periodic-task-auto-overdue.service.ts` — cron chỉ đánh dấu quá hạn/khoá/báo hết hạn Task thuộc trạng thái bật toggle
+- `backend/src/modules/periodic-tasks/periodic-tasks.service.ts` (`overdueOnly` + `markOverdue`), `periodic-task-performance.service.ts` (`overdueOnly`) — chỉ tính trạng thái bật toggle
+- `frontend/src/lib/utils/periodicTaskState.ts` — trạng thái bật toggle + quá deadline -> BỎ QUA `stateLabel`, hiện "Quá deadline / Quá hạn N ngày"
+- `frontend/src/lib/utils/periodicTaskOverdue.ts` — `isOverdueTrackedStatus` gate cho `isTaskOverdue`/`isManualOverdueActive`/`canMarkOverdue`
+- `frontend/src/app/(dashboard)/quan-ly-trang-thai-cong-viec/page.tsx`, `lib/api/periodic-task-statuses.api.ts`, `lib/api/periodic-tasks.api.ts` — Switch + cột + thẻ mobile
+- Tests: `periodic-task-statuses.service.spec.ts`, `periodic-task-auto-overdue.service.spec.ts`, `periodicTaskState.test.ts`, `periodicTaskOverdue.test.ts`
+
+**Root Cause:**
+> `resolveTaskState` ưu tiên `stateLabel` cấu hình (vd "Đã nhận Task" của in_progress) nên Task đang làm quá deadline vẫn hiện "Đã nhận Task"; không có cách cấu hình trạng thái nào được tính hết hạn.
+
+**Solution:**
+> Thêm toggle theo từng trạng thái; BE (cron + filter) và FE (nhãn + cờ) cùng đọc `isOverdueTracked`.
+
+**Notes:**
+> Cần chạy migration. Backend: tsc sạch, jest periodic-tasks + periodic-task-statuses 26 suites/376 test pass. Frontend: vitest 29 file/599 test pass, tsc sạch (trừ nhiễu logo.png/CountBadge có sẵn).
+
+---

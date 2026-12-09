@@ -608,6 +608,8 @@ export class PeriodicTasksService {
       );
       qb.andWhere('(status.code IS NULL OR status.code NOT IN (:...overdueDoneCodes))', { overdueDoneCodes: [...COMPLETED_STATUS_CODES] });
       qb.andWhere('(status.isDoneState IS NULL OR status.isDoneState = :overdueNotDone)', { overdueNotDone: 0 });
+      // Chỉ trạng thái bật toggle "Tính là hết hạn nếu quá Deadline" (khớp cờ Quá hạn ở FE `isOverdueTracked`).
+      qb.andWhere('status.isOverdueTracked = :overdueTracked', { overdueTracked: 1 });
     }
   }
 
@@ -1264,6 +1266,10 @@ export class PeriodicTasksService {
     }
     if (isCompletedTask(task.status)) {
       throw new BadRequestException('Task đã hoàn thành/đang xem xét, không thể đánh dấu quá hạn.');
+    }
+    // `=== false` (không phải falsy): chỉ chặn khi Admin đã TẮT toggle cho trạng thái này (status thiếu cột = giữ hành vi cũ).
+    if (task.status?.isOverdueTracked === false) {
+      throw new BadRequestException(`Trạng thái "${task.status.name}" không được tính là quá hạn khi qua Deadline.`);
     }
 
     // Đã có dấu (thủ công hoặc do hệ thống tự đánh dấu) -> giữ nguyên, không ghi đè người/thời điểm và không ghi audit lặp.
