@@ -292,6 +292,7 @@ export class AttendanceExportService {
       P: 'FF08979C',
       KL: 'FFCF1322',
       '-': 'FF8C8C8C',
+      CT: 'FF722ED1',
     };
 
     // ── Dữ liệu ──

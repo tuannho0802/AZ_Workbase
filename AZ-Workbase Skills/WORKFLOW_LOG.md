@@ -8935,3 +8935,18 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Không cần migration. Chưa tải xong danh sách đã map thì coi mọi người là đã map (không nháy ô trống). Export Excel dùng đúng `rows` của FE nên khớp hiển thị.
 
 ---
+
+## [2026-12-09 14:20] | Bảng chấm công tháng: hôm nay = "Chưa tính" (CT, 0 công) thay vì KL | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `frontend/src/app/(dashboard)/attendance-device/AttendanceMonthlyTab.tsx` — thêm ký hiệu `CT` (Chưa tính, 0 công, màu tím + chú thích); hôm nay không suy luận từ log (X/-/1/2K) và không suy luận vắng KL; vòng KL chỉ quét tới HÔM QUA; sửa `lastDayToCheck` cho tháng quá khứ / hiện tại / tương lai
+- `frontend/src/lib/api/attendance-export.api.ts`, `backend/src/modules/attendance-export/dto/export-monthly-attendance.dto.ts`, `attendance-export.service.ts` — chấp nhận + tô màu mark `CT` khi xuất Excel
+
+**Root Cause:**
+> Máy chấm công chỉ pull theo đợt nên ngày hôm nay chưa có log, nhưng vòng suy luận KL quét tới cả `today.date()` -> mọi nhân viên bị KL đỏ ở ngày hôm nay. Ngoài ra `today.isBefore(monthEnd)` khiến tháng TƯƠNG LAI cũng bị suy luận KL tới ngày = today.date().
+
+**Notes:**
+> Đơn nghỉ đã duyệt phủ hôm nay vẫn hiện P/KL/X/2/1-2K (ghi đè CT). Không cần migration. tsc BE sạch, FE chỉ nhiễu logo.png có sẵn; jest attendance-export 10 test pass, vitest attendance 10 test pass.
+
+---

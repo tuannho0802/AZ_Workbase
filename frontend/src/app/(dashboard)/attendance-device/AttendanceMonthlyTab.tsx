@@ -26,7 +26,7 @@ const { Text } = Typography;
 const WEEKDAY_VN = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
 // Các ký hiệu đánh dấu trong ô lịch, cùng màu hiển thị tương ứng
-type DayMark = 'X' | 'X/2' | '1/2K' | 'P' | 'KL' | '-';
+type DayMark = 'X' | 'X/2' | '1/2K' | 'P' | 'KL' | '-' | 'CT';
 const MARK_LABEL: Record<DayMark, string> = {
   X: 'Đi làm',
   'X/2': 'Nghỉ nửa ngày (hưởng lương)',
@@ -34,6 +34,7 @@ const MARK_LABEL: Record<DayMark, string> = {
   P: 'Nghỉ phép (hưởng lương)',
   KL: 'Nghỉ không lương (cả ngày)',
   '-': 'Chỉ chấm công 1 lần (thiếu chấm vào/ra)',
+  CT: 'Chưa tính công (hôm nay - máy chấm công đồng bộ theo đợt)',
 };
 const MARK_COLOR: Record<DayMark, string> = {
   X: '#1677ff',
@@ -42,6 +43,7 @@ const MARK_COLOR: Record<DayMark, string> = {
   P: '#08979c',
   KL: '#cf1322',
   '-': '#8c8c8c',
+  CT: '#722ed1',
 };
 
 const LEAVE_DURATION_LABEL: Record<string, string> = {
@@ -220,6 +222,13 @@ export default function AttendanceMonthlyTab() {
     // WORK_CREDIT ở cuối, sau khi đã áp nghỉ phép đè lên). Đồng thời gom lại
     // từng lần đi trễ/về sớm trong tháng cho cột "Ghi chú" (theo đúng mẫu
     // bảng chấm công - liệt kê ngày/giờ + số phút trễ/sớm).
+    // Máy chấm công chỉ được pull theo đợt (không sync liên tục) nên NGÀY HÔM NAY
+    // chưa đủ dữ liệu để kết luận: phải sang ngày hôm sau mới xác định được công
+    // của ngày trước đó -> hôm nay hiển thị 'CT' (Chưa tính, 0 công), không suy luận KL/X/1-2K.
+    const today = dayjs();
+    const isViewingCurrentMonth = monthStart.isSame(today, 'month');
+    const todayDay = isViewingCurrentMonth ? today.date() : -1;
+
     for (const r of attendanceData?.data || []) {
       // Công ty chỉ làm T2-T6: log chấm công rơi vào T7/CN KHÔNG tính (không X, không trễ/sớm, không tạo dòng chưa map).
       if (!isAttendanceWorkday(dayjs(r.date).day())) continue;
@@ -264,7 +273,13 @@ export default function AttendanceMonthlyTab() {
       }
 
       const day = dayjs(r.date).date();
-      if (!row.days[day]) {
+      if (!row.days[day] && day === todayDay) {
+        // Hôm nay: không suy luận từ log (log có thể chưa đủ vào/ra) -> Chưa tính.
+        row.days[day] = 'CT';
+        row.dayReasons[day] = r.checkIn
+          ? `Hôm nay (${dayjs(r.checkIn).format('HH:mm')} đã có log) - chưa tính công, sang ngày hôm sau mới xác định.`
+          : 'Hôm nay - chưa tính công, sang ngày hôm sau mới xác định.';
+      } else if (!row.days[day]) {
         // Suy luận "nghỉ nửa ngày KHÔNG LƯƠNG" (1/2K) TỪ CHÍNH dữ liệu chấm
         // công thật, không cần đơn nghỉ - áp dụng khi: (a) có giờ vào nhưng
         // CHƯA có giờ ra (status='missing_checkout' - không rõ có làm đủ
@@ -375,8 +390,13 @@ export default function AttendanceMonthlyTab() {
     // công, không đơn nghỉ nào che phủ) -> mặc định là vắng không lý do,
     // tính không lương. CHỈ áp cho user ĐÃ map (unmappedMap không có khái
     // niệm "phải đi làm" vì chưa xác định là nhân viên hệ thống nào).
-    const today = dayjs();
-    const lastDayToCheck = today.isBefore(monthEnd) ? today.date() : daysInMonth;
+    // Chỉ suy luận KL cho các ngày ĐÃ QUA HẲN (trước hôm nay): tháng quá khứ = cả tháng,
+    // tháng hiện tại = tới hôm qua, tháng tương lai = không ngày nào.
+    const lastDayToCheck = isViewingCurrentMonth
+      ? today.date() - 1
+      : monthStart.isBefore(today, 'month')
+        ? daysInMonth
+        : 0;
     for (const row of map.values()) {
       // Chưa map máy chấm công -> không có dữ liệu chấm công để suy luận vắng: để TRỐNG (đơn nghỉ đã duyệt vẫn hiện ở trên).
       if (!row.hasDeviceMapping) continue;
@@ -386,6 +406,15 @@ export default function AttendanceMonthlyTab() {
         row.days[d] = 'KL';
         row.dayReasons[d] = 'Không có dữ liệu chấm công và không có đơn nghỉ nào được duyệt - vắng không phép.';
         row.unpaidLeaveDays += 1;
+      }
+      // Hôm nay chưa có dấu nào (không log, không đơn nghỉ) -> 'Chưa tính', KHÔNG phải KL.
+      if (
+        todayDay > 0 &&
+        !row.days[todayDay] &&
+        isAttendanceWorkday(monthStart.date(todayDay).day())
+      ) {
+        row.days[todayDay] = 'CT';
+        row.dayReasons[todayDay] = 'Hôm nay - chưa tính công, sang ngày hôm sau mới xác định.';
       }
     }
 
@@ -413,6 +442,7 @@ export default function AttendanceMonthlyTab() {
       '1/2K': 0,
       KL: 0,
       '-': 0,
+      CT: 0,
     };
     for (const row of allRows) {
       row.actualWorkDays = Object.values(row.days).reduce(
