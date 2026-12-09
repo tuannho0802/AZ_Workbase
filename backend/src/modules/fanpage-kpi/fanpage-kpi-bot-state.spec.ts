@@ -10,6 +10,7 @@ import {
   parseBotState,
   queueScan,
   startRun,
+  supportsVerifyScan,
   viewBotState,
   RUN_LOST_MSG,
   RUN_STOPPED_MSG,
@@ -157,5 +158,39 @@ describe('Phát hiện lượt quét bị treo (bot v1.0.7 gửi activeRunId)', 
     finishRun(s, 'r1', { status: 'success', pagesOk: 3 }, T);
     expect(s.runs[0]).toMatchObject({ status: 'success', pagesOk: 3 });
     expect(s.runs[0].message).toBeUndefined();
+  });
+});
+
+describe('queueScan verify (xác minh cờ Nghi ngờ, bot v1.1.0+)', () => {
+  const hbWith = (version: string) => ({ status: 'idle' as const, version });
+  const withBot = (version: string) => {
+    const s = emptyBotState();
+    s.heartbeat = { ...hbWith(version), at: T0.toISOString() } as never;
+    return s;
+  };
+
+  it('supportsVerifyScan: từ 1.1.0', () => {
+    expect(supportsVerifyScan('1.0.9')).toBe(false);
+    expect(supportsVerifyScan('1.1.0')).toBe(true);
+    expect(supportsVerifyScan('1.2.0')).toBe(true);
+    expect(supportsVerifyScan('2.0.0')).toBe(true);
+    expect(supportsVerifyScan(undefined)).toBe(false);
+  });
+
+  it('bot đủ mới: yêu cầu quét Page mang cờ verify', () => {
+    const s = withBot('1.1.0');
+    const req = queueScan(s, { mode: 'page', fanpageId: 5, pageName: 'A', verify: true, requestedBy: admin }, T0);
+    expect(req).toMatchObject({ mode: 'page', fanpageId: 5, verify: true });
+  });
+
+  it('không verify -> không có cờ verify', () => {
+    const s = withBot('1.1.0');
+    expect(queueScan(s, { mode: 'page', fanpageId: 5, pageName: 'A', requestedBy: admin }, T0).verify).toBeUndefined();
+  });
+
+  it('bot cũ (1.0.9) -> từ chối, không giao việc (tránh quét thường mà cờ vẫn treo)', () => {
+    const s = withBot('1.0.9');
+    expect(() => queueScan(s, { mode: 'page', fanpageId: 5, pageName: 'A', verify: true, requestedBy: admin }, T0)).toThrow(BotRequestConflictError);
+    expect(s.request).toBeFalsy();
   });
 });

@@ -1,7 +1,7 @@
 import { onlyActiveHealth } from './fanpage-kpi-pages';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { Brackets, DataSource, EntityManager, In, IsNull, LessThan, Repository } from 'typeorm';
+import { Brackets, DataSource, EntityManager, In, IsNull, LessThan, MoreThanOrEqual, Not, Repository } from 'typeorm';
 import { Fanpage } from '../../database/entities/fanpage.entity';
 import { FanpageKpiDaily } from '../../database/entities/fanpage-kpi-daily.entity';
 import { FanpageKpiClip } from '../../database/entities/fanpage-kpi-clip.entity';
@@ -9,6 +9,7 @@ import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-det
 import { buildFanpageExportBuffer } from '../fanpages/fanpage-export.excel';
 import { buildKpiExportModel, exportDays, KPI_EXPORT_MAX_DAYS, KpiExportDay, kpiExportFilename, vnDateTime } from './fanpage-kpi-export';
 import { FanpageKpiPageState } from '../../database/entities/fanpage-kpi-page-state.entity';
+import { FanpageMetricSnapshot } from '../../database/entities/fanpage-metric-snapshot.entity';
 import { groupRows, InsightClip, InsightPageInput, pageQuality, topClips } from './fanpage-kpi-insights';
 import { classifyMissing, datesFromFirstReel, KpiExempt, pageLifecycle, STARTING_DAYS, toYmdStr } from './fanpage-kpi-page-states';
 import { FanpageKpiBackup } from '../../database/entities/fanpage-kpi-backup.entity';
@@ -34,6 +35,8 @@ import { kpiDateOf, kpiWindow, previousDate } from './fanpage-kpi-window';
 import { addDaysStr, buildTrend, dateRange, TREND_MAX_DAYS } from './fanpage-kpi-trend';
 import { FollowerReview, recordHeldFollowers, reviewFollowers, saveFollowers } from './fanpage-kpi-followers';
 import { emptyWatch, flagFromHistory, nextWatch, pageAgeDays, recheckReason, WatchRow } from './fanpage-kpi-follower-watch';
+import { planCorrections, recomputeNewFollowers, resolvedWatch, VERIFY_WINDOW_DAYS } from './fanpage-kpi-follower-verify';
+import { vnDateOf } from './fanpage-kpi-sync.plan';
 import { FanpageFollowerWatch } from '../../database/entities/fanpage-follower-watch.entity';
 import { applyKpiSync, KpiSyncResult, planPostMetrics, videoIdOf } from './fanpage-kpi-sync';
 import { clipTotals, isClipMissingEngagement, KpiClipRow, mergeKpiClips } from './fanpage-kpi-clips';
@@ -404,9 +407,12 @@ export class FanpageKpiService {
     const lastDates = await this.lastDatesOf(pages.map((p) => p.id)).catch(() => null);
     // Dấu Page (bot v1.0.7): chưa có reel -> lượt sáng / kéo bù bỏ qua; ngày reel đầu tiên -> không gửi ngày trước đó.
     const states = await this.pageStates(pages.map((p) => p.id));
+    // Cờ Nghi ngờ follower (bot v1.1.0 hiện thẻ "Nghi ngờ" + quét Page đó = xác minh & ghi đè). Lỗi -> không kèm cờ.
+    const watches = await this.followerWatches(pages.map((p) => p.id)).catch(() => new Map<number, WatchRow>());
     return {
       pages: pages.map((p) => {
         const st = states.get(p.id);
+        const w = watches.get(p.id);
         const first = toYmdStr(st?.firstReelDate ?? null);
         return {
           id: p.id,
@@ -416,6 +422,7 @@ export class FanpageKpiService {
           // Chưa có reel / nghi bị ẩn: bot bỏ qua lượt sáng + kéo bù (lượt tối kiểm tra lại).
           ...(st?.noReelsAt || st?.suspectHiddenAt ? { noReels: true } : {}),
           ...(first ? { firstReelDate: first } : {}),
+          ...(w?.flag ? { flag: w.flag, flagFrom: w.flagFrom, flagTo: w.flagTo } : {}),
         };
       }),
     };
@@ -714,7 +721,10 @@ export class FanpageKpiService {
     const page = await this.fanpageRepo.findOne({ where: { id: dto.fanpageId, archivedAt: IsNull() }, select: ['id'] });
     if (!page) throw new BadRequestException(`Không tìm thấy Page id: ${dto.fanpageId}`);
     const now = new Date();
+    // Xác minh (bot v1.1.0): lấy trạng thái cờ TRƯỚC (kể cả cờ suy ra từ lịch sử) để biết số bị nghi cần sửa.
+    const before = dto.verify ? ((await this.followerWatches([dto.fanpageId])).get(dto.fanpageId) ?? null) : null;
     return this.dataSource.transaction(async (em) => {
+      if (dto.verify) return this.applyVerifiedFollowers(em, dto, before, now);
       const reading = dto.followers ?? null;
       const review = reading != null ? await reviewFollowers(em, dto.fanpageId, reading, now) : null;
       let followers: 'none' | 'held' | 'saved' | 'skipped_manual' = 'none';
@@ -725,6 +735,69 @@ export class FanpageKpiService {
       const w = await this.trackFollowers(em, dto.fanpageId, now, { reading, review, pageCreatedDate: dto.pageCreatedDate, checked: dto.recheck });
       return { followers, flagged: !!w?.flag };
     });
+  }
+
+  /**
+   * XÁC MINH + QUÉT ĐÈ (bot v1.1.0, người quản lý bấm "Xác minh & quét đè"): số follower bot đọc 2 lần được coi là ĐÚNG ->
+   *  - ghi đè mốc hôm nay (Số liệu Page + ngày KPI hôm nay);
+   *  - số bị nghi (`flagTo`) KHÁC số đã xác minh = đọc nhầm -> sửa các mốc gần đây (14 ngày, do bot ghi) còn mang số đó;
+   *  - gỡ cờ Nghi ngờ, nhớ số đã xác minh; ghi Nhật ký cập nhật (kèm số cũ để khôi phục).
+   * Bot không đọc được follower -> không đổi gì, cờ giữ nguyên.
+   */
+  private async applyVerifiedFollowers(em: EntityManager, dto: BotFollowersDto, before: WatchRow | null, now: Date) {
+    const id = dto.fanpageId;
+    const watchRepo = em.getRepository(FanpageFollowerWatch);
+    const old = await watchRepo.findOne({ where: { fanpageId: id } });
+    const base: WatchRow = before ?? { ...emptyWatch(id), ...(old ?? {}) };
+    const reading = dto.followers ?? null;
+    if (reading == null) {
+      await watchRepo.save({ ...base, ...(dto.pageCreatedDate ? { pageCreatedDate: dto.pageCreatedDate } : {}), checkedAt: now });
+      return { followers: 'none' as const, flagged: !!base.flag, verified: false, cleared: false, corrected: 0 };
+    }
+    const bad = base.flag ? base.flagTo : null;
+    const saved = await saveFollowers(em, id, reading, now);
+
+    // Mốc Số liệu Page (chỉ số do bot ghi) mang số bị nghi.
+    const snapRepo = em.getRepository(FanpageMetricSnapshot);
+    const since = addDaysStr(vnDateOf(now), -VERIFY_WINDOW_DAYS);
+    const snaps = await snapRepo.find({ where: { fanpageId: id, source: 'bot', followers: Not(IsNull()), snapshotDate: MoreThanOrEqual(since) }, order: { snapshotDate: 'ASC' } });
+    const snapFix = planCorrections(snaps.map((x) => ({ date: toYmdStr(x.snapshotDate)!, followers: x.followers })), bad, reading, vnDateOf(now));
+    const undo: { snapshots: Array<{ date: string; old: number | null }>; daily: Array<{ date: string; old: number | null }> } = { snapshots: [], daily: [] };
+    for (const x of snaps) {
+      const date = toYmdStr(x.snapshotDate)!;
+      if (!snapFix.includes(date)) continue;
+      undo.snapshots.push({ date, old: x.followers });
+      await snapRepo.update(x.id, { followers: reading });
+    }
+
+    // Ngày KPI (Báo cáo KPI Fanpage): cùng quy tắc; tính lại "follower mới" của ngày sửa + ngày liền sau.
+    const dailyRepo = em.getRepository(FanpageKpiDaily);
+    const kpiToday = kpiDateOf(now);
+    const dailies = await dailyRepo.find({ where: { fanpageId: id, reportDate: MoreThanOrEqual(addDaysStr(kpiToday, -VERIFY_WINDOW_DAYS - 1)) }, order: { reportDate: 'ASC' } });
+    const dayFix = planCorrections(dailies.filter((d) => toYmdStr(d.reportDate)! >= since).map((d) => ({ date: toYmdStr(d.reportDate)!, followers: d.followers })), bad, reading, kpiToday);
+    if (dayFix.length) {
+      const after = new Map<string, number | null>(dailies.map((d) => [toYmdStr(d.reportDate)!, dayFix.includes(toYmdStr(d.reportDate)!) ? reading : d.followers]));
+      const newF = recomputeNewFollowers(after, dayFix);
+      for (const d of dailies) {
+        const date = toYmdStr(d.reportDate)!;
+        const fixed = dayFix.includes(date);
+        if (fixed) undo.daily.push({ date, old: d.followers });
+        if (fixed || newF.has(date)) await dailyRepo.update(d.id, { ...(fixed ? { followers: reading } : {}), ...(newF.has(date) ? { newFollowers: newF.get(date) ?? null } : {}) });
+      }
+    }
+
+    await watchRepo.save(resolvedWatch(base, reading, dto.pageCreatedDate, now));
+    const n = (v: number | null) => (v ?? 0).toLocaleString('vi-VN');
+    const corrected = undo.snapshots.length + undo.daily.length;
+    await em.getRepository(FanpageActivityLog).save({
+      fanpageId: id,
+      source: 'bot',
+      action: 'BOT_FOLLOWERS_VERIFIED',
+      userId: null,
+      summary: `Bot xác minh follower = ${n(reading)}${base.flag ? ` (cờ Nghi ngờ ${n(base.flagFrom)} → ${n(base.flagTo)} đã gỡ)` : ''}${corrected ? `, sửa ${corrected} mốc` : ''}.`,
+      data: { followers: reading, bad, hadFlag: !!base.flag, ...undo },
+    });
+    return { followers: saved.result, flagged: false, verified: true, cleared: !!base.flag, corrected };
   }
 
   /** Cập nhật theo dõi follower (ngày tạo Page, cờ Nghi ngờ). Phụ trợ: lỗi / chưa migrate bảng -> bỏ qua. */
@@ -779,14 +852,14 @@ export class FanpageKpiService {
     const watches = await this.followerWatches(pages.map((p) => p.id));
     const now = new Date();
     const repo = this.dataSource.getRepository(FanpageFollowerWatch);
-    const items: Array<{ id: number; name: string; url: string; reason: 'flag' | 'age' }> = [];
+    const items: Array<{ id: number; name: string; url: string; reason: 'flag' | 'age'; flag?: 'spike' | 'young'; from?: number | null; to?: number | null }> = [];
     for (const p of pages) {
       const w = watches.get(p.id);
       const reason = w ? recheckReason(w, now) : null;
       if (!w || !reason) continue;
       // Cờ suy ra từ lịch sử: lưu lại để không mất khi có mốc mới.
       if (w.flag) await repo.save(w);
-      items.push({ id: p.id, name: p.name, url: p.url, reason });
+      items.push({ id: p.id, name: p.name, url: p.url, reason, ...(w.flag ? { flag: w.flag, from: w.flagFrom, to: w.flagTo } : {}) });
     }
     return { items: items.sort((a, b) => Number(b.reason === 'flag') - Number(a.reason === 'flag')).slice(0, 10) };
   }

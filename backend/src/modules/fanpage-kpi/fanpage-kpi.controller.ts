@@ -251,9 +251,10 @@ export class FanpageKpiController {
     if (needsDate && !dto.date)
       throw new BadRequestException(dto.mode === 'backfill' ? 'Chọn ngày KPI cần quét bù số liệu' : 'Chọn ngày KPI cần quét lại');
     if (dto.mode === 'page' && !dto.fanpageId) throw new BadRequestException('Chọn Page cần quét');
+    if (dto.verify && dto.mode !== 'page') throw new BadRequestException('Xác minh chỉ dùng khi quét riêng 1 Page');
     const page = dto.mode === 'page' ? await this.service.botPage(dto.fanpageId!) : null;
     return this.botControl.requestScan(
-      { mode: dto.mode, ...(page ? { fanpageId: page.id, pageName: page.name } : {}), ...(needsDate ? { date: dto.date } : {}) },
+      { mode: dto.mode, ...(page ? { fanpageId: page.id, pageName: page.name, ...(dto.verify ? { verify: true } : {}) } : {}), ...(needsDate ? { date: dto.date } : {}) },
       user ? { id: user.id, name: user.name ?? '' } : null,
     );
   }

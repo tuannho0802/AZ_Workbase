@@ -8853,3 +8853,24 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Role khác đang có `users.delete` KHÔNG tự được cấp `users.hard_delete` (Admin cấp ở trang Phân quyền).
 
 ---
+
+## [2026-12-09 10:30] | Bot KPI Fanpage v1.1.0: "Xác minh & quét đè" cờ Nghi ngờ follower - đồng bộ state nghi ngờ web <-> bot | [Status: Success (BE jest fanpage-kpi 150 + nest build, FE vitest fanpage 87, bot node --test 74; chưa chạy bot với Facebook thật)]
+
+**Actor:** Agent
+**Files Changed:**
+- `backend/.../fanpage-kpi-follower-verify.ts` (+spec) — hàm thuần: `resolvedWatch`, `planCorrections` (mốc cần ghi đè), `recomputeNewFollowers`
+- `backend/.../fanpage-kpi.service.ts` — `applyFollowers` nhánh `verify` -> `applyVerifiedFollowers` (ghi đè mốc hôm nay + các mốc 14 ngày còn mang số bị nghi, sửa `new_followers`, gỡ cờ, ghi Nhật ký `BOT_FOLLOWERS_VERIFIED` kèm số cũ); `/pages` + `/follower-watch` của bot kèm `flag/flagFrom/flagTo`
+- `backend/.../dto/fanpage-kpi.dto.ts`, `fanpage-kpi-bot-state.ts` (+spec), `fanpage-kpi-bot-control.service.ts`, `fanpage-kpi.controller.ts` — `verify` trên `POST /fanpage-kpi/bot/scan` (mode page) và `POST /fanpage-kpi-bot/followers`; từ chối nếu bot < 1.1.0
+- `bot-kpi-fanpage/src/verify-flag.mjs` (+test), `run.mjs` (+test), `agent.mjs`, `ui/index.html`, `README.md`, `package.json`/lock -> 1.1.0
+- `frontend/.../fanpage/page.tsx`, `FollowerFlagTag.tsx`, `lib/api/fanpage-kpi.api.ts` — menu ⋮ "Xác minh & quét đè (bot)"
+
+**Root Cause:**
+> Cờ "Nghi ngờ" chỉ có "Bỏ cờ" (người phải tự đoán) hoặc bot kiểm tra lại nhưng KHÔNG sửa số đã lỡ ghi -> Follower/delta (vd "0 / 1 ngày", "~1.594 / 2 ngày") vẫn sai.
+
+**Solution:**
+> Web yêu cầu bot quét lại Page (`verify`); bot đọc follower 2 lần (tải lại trang), gửi số đã xác minh; web ghi đè + gỡ cờ. Không đọc ổn định -> không đổi gì, cờ giữ nguyên. Giao diện bot: Page có cờ hiện ⚑ Nghi ngờ + nút "Xác minh & quét đè".
+
+**Notes:**
+> Không có migration mới (dùng cột sẵn có). Deploy backend TRƯỚC, rồi phát hành bot v1.1.0; web chặn yêu cầu verify khi bot < 1.1.0.
+
+---

@@ -203,6 +203,9 @@ export interface BotScanRequest {
   id: string;
   mode: BotScanMode;
   date?: string;
+  fanpageId?: number;
+  /** mode page: xác minh cờ Nghi ngờ + quét đè (bot v1.1.0+). */
+  verify?: boolean;
   requestedAt: string;
   requestedBy: BotUserRef | null;
 }
@@ -509,7 +512,8 @@ export const fanpageKpiApi = {
     const response = await axiosInstance.get<FanpageKpiBotStatus>('/fanpage-kpi/bot');
     return response.data;
   },
-  requestBotScan: async (payload: { mode: BotScanMode; date?: string; fanpageId?: number }): Promise<{ request: BotScanRequest }> => {
+  /** `verify` (chỉ mode page, bot v1.1.0+): quét lại + xác minh follower, ghi đè số liệu đúng, gỡ cờ Nghi ngờ. */
+  requestBotScan: async (payload: { mode: BotScanMode; date?: string; fanpageId?: number; verify?: boolean }): Promise<{ request: BotScanRequest }> => {
     const response = await axiosInstance.post<{ request: BotScanRequest }>('/fanpage-kpi/bot/scan', payload);
     return response.data;
   },

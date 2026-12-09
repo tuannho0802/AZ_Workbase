@@ -50,6 +50,8 @@ export interface BotScanRequest {
   /** mode = page: Page cần quét riêng (bot v1.0.9+). */
   fanpageId?: number;
   pageName?: string;
+  /** mode = page: quét lại + XÁC MINH follower, ghi đè số đúng, gỡ cờ Nghi ngờ (bot v1.1.0+). */
+  verify?: boolean;
   requestedAt: string;
   requestedBy: BotUserRef | null;
 }
@@ -303,15 +305,24 @@ export function supportsPageScan(version: string | undefined): boolean {
   return [a, b, c].every(Number.isInteger) && (a > 1 || (a === 1 && (b > 0 || c >= 9)));
 }
 
+/** Bot v1.1.0+ xác minh được cờ Nghi ngờ (quét lại + ghi đè). */
+export function supportsVerifyScan(version: string | undefined): boolean {
+  const [a, b] = (version ?? '').split('.').map(Number);
+  return [a, b].every(Number.isInteger) && (a > 1 || (a === 1 && b >= 1));
+}
+
 export function queueScan(
   state: BotState,
-  input: { mode: BotScanMode; date?: string; fanpageId?: number; pageName?: string; requestedBy: BotUserRef | null },
+  input: { mode: BotScanMode; date?: string; fanpageId?: number; pageName?: string; verify?: boolean; requestedBy: BotUserRef | null },
   now: Date,
 ): BotScanRequest {
   expireRequest(state, now);
   // Bot cũ không hiểu "quét 1 Page" (sẽ hiểu nhầm thành quét tất cả) -> không giao việc.
   if (input.mode === 'page' && !supportsPageScan(state.heartbeat?.version))
     throw new BotRequestConflictError('Cần bot v1.0.9 trở lên để quét riêng 1 Page. Cập nhật bot rồi thử lại.');
+  // Bot cũ (< 1.1.0) bỏ qua `verify` -> chỉ quét thường, cờ không được giải quyết: báo rõ thay vì làm im lặng.
+  if (input.mode === 'page' && input.verify && !supportsVerifyScan(state.heartbeat?.version))
+    throw new BotRequestConflictError('Cần bot v1.1.0 trở lên để xác minh cờ Nghi ngờ và quét đè số liệu. Cập nhật bot rồi thử lại.');
   if (state.request)
     throw new BotRequestConflictError(
       'Đã có 1 yêu cầu quét đang chờ bot nhận. Huỷ yêu cầu đó trước nếu muốn đổi.',
@@ -320,7 +331,7 @@ export function queueScan(
     id: newId(),
     mode: input.mode,
     ...((input.mode === 'date' || input.mode === 'backfill') && input.date ? { date: input.date } : {}),
-    ...(input.mode === 'page' ? { fanpageId: input.fanpageId, pageName: input.pageName } : {}),
+    ...(input.mode === 'page' ? { fanpageId: input.fanpageId, pageName: input.pageName, ...(input.verify ? { verify: true } : {}) } : {}),
     requestedAt: now.toISOString(),
     requestedBy: input.requestedBy,
   };

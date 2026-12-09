@@ -15,7 +15,7 @@ export function FollowerFlagTag({ watch }: { watch?: FanpageFollowerWatch }) {
     const what = watch.flag === 'spike' ? `Follower đột biến: ${fmtNum(watch.from)} → ${fmtNum(watch.to)}.` : `Page còn mới mà đã có ${fmtNum(watch.to)} follower.`;
     const state = watch.flag !== 'spike' ? '' : watch.confirmedAt ? 'Bot đã kiểm tra lại, số vẫn như vậy.' : 'Bot sẽ tự kiểm tra lại khi rảnh.';
     return (
-        <Tooltip title={[what, `${pageAgeText(watch)}.`, state].filter(Boolean).join(' ')}>
+        <Tooltip title={[what, `${pageAgeText(watch)}.`, state, 'Menu ⋮ > “Xác minh & quét đè”: bot đọc lại, sửa số liệu và gỡ cờ.'].filter(Boolean).join(' ')}>
             <Tag color="error" icon={<FlagOutlined />} style={{ marginInlineEnd: 0 }}>
                 Nghi ngờ
             </Tag>

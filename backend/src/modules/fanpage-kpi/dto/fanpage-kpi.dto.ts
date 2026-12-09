@@ -300,6 +300,14 @@ export class RequestBotScanDto {
   @IsOptional()
   @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
   date?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Chỉ dùng với mode = page (bot v1.1.0+): quét lại Page + XÁC MINH follower rồi ghi đè số liệu đúng, gỡ cờ Nghi ngờ.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  verify?: boolean;
 }
 
 export class BotFacebookStatusDto {
@@ -731,6 +739,14 @@ export class BotFollowersDto {
   @IsOptional()
   @IsBoolean()
   recheck?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Bot v1.1.0: true = số follower đã XÁC MINH (đọc 2 lần, theo yêu cầu "Xác minh & quét đè") -> ghi đè số đang hiển thị, gỡ cờ Nghi ngờ.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  verify?: boolean;
 }
 
 export class BotPostMetricsDto {

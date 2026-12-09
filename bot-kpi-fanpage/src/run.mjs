@@ -2,6 +2,7 @@
 // Dùng chung cho `npm start/now/dry-run` (index.mjs) và agent (agent.mjs, khi Admin bấm "Quét ngay" hoặc tới lịch).
 import { openBrowser } from './browser.mjs';
 import { config, readState, writeState } from './common.mjs';
+import { readVerifiedInfo, sendVerified } from './verify-flag.mjs';
 import { checkFacebookSession, describeDiag, NotLoggedInError, readPageInfo, readVideo, scanPage } from './facebook.mjs';
 import * as fbSessions from './fb-sessions.mjs';
 import { addDays, finalDatesToSend, kpiDateOf, kpiWindow, parseCount } from './kpi-time.mjs';
@@ -129,6 +130,8 @@ export async function runScan({
   dates,
   /** Chỉ quét các Page này (mode newpages: Page mới thêm / còn thiếu số liệu). */
   pageIds,
+  /** mode page (v1.1.0): XÁC MINH cờ Nghi ngờ - đọc follower 2 lần, gửi web ghi đè số liệu đúng + gỡ cờ. */
+  verify = false,
   runId,
   dryRun = false,
   log = console.log,
@@ -293,16 +296,33 @@ export async function runScan({
       }
       if (!scanned) continue;
       // Quét riêng 1 Page: đọc luôn ngày tạo Page (tuổi Page) cho web đánh giá follower đột biến. Phụ trợ, lỗi thì bỏ qua.
-      if (mode === 'page' && !dryRun) {
+      let verified = null;
+      if (mode === 'page' && !dryRun && verify) {
+        // XÁC MINH: đọc follower 2 lần (tải lại trang) -> web ghi đè số liệu bằng số này + gỡ cờ Nghi ngờ.
+        log(`  Xác minh follower \"${p.name}\" (đọc 2 lần)...`);
+        const info = await readVerifiedInfo(deps.readPageInfo, browser.page, p.url, { log }).catch((e) => {
+          log(`  ! Không đọc được thông tin Page để xác minh: ${String(e.message).split('\n')[0]}`);
+          return null;
+        });
+        if (info) {
+          if (info.createdDate) log(`  Page tạo ngày ${info.createdDate}.`);
+          const r = await sendVerified(api, { fanpageId: p.id, followers: info.followers, createdDate: info.createdDate });
+          log(`  => Xác minh follower ${info.followers ?? 'không đọc được'}: ${r.note}.`);
+          if (r.ok) verified = info.followers;
+          else if (info.createdDate) await api.sendFollowers({ fanpageId: p.id, pageCreatedDate: info.createdDate }).catch(() => {});
+        }
+      } else if (mode === 'page' && !dryRun) {
         const info = await deps.readPageInfo(browser.page, p.url).catch(() => null);
         if (info?.createdDate) {
           log(`  Page tạo ngày ${info.createdDate}.`);
           await api.sendFollowers({ fanpageId: p.id, pageCreatedDate: info.createdDate }).catch((e) => log(`  ! Không gửi được ngày tạo Page: ${String(e.message).split('\n')[0]}`));
         }
       }
-      const { clips, followers, diag } = scanned;
+      const { clips, diag } = scanned;
+      // Đã xác minh -> dùng số đã xác minh (đọc 2 lần) cho số liệu lượt này, không dùng số đọc 1 lần lúc cuộn video.
+      const followers = verified ?? scanned.followers;
       // Page không có reel: không gửi clip (tránh ghi 0), nhưng follower vẫn phải cập nhật - nếu không số cũ / sai bị giữ mãi.
-      if (diag?.emptyList && sessionOk && followers != null) await sendFollowers(p, followers);
+      if (diag?.emptyList && sessionOk && followers != null && verified == null) await sendFollowers(p, followers);
       if (diag?.emptyList && (p.noReels || p.lastDate === null)) {
         const error = 'Page mới - chưa có reel / video nào. Đánh dấu "chưa có reel": bỏ qua kéo bù, lượt quét tối kiểm tra lại.';
         report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, noReels: true, error, durationMs: Date.now() - t0, diag: describeDiag(diag).slice(0, 500) });

@@ -20,6 +20,7 @@
   .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--soft); color: var(--brand); }
   .badge.prod { background: #dcfce7; color: #15803d; } .badge.local { background: #fef3c7; color: #b45309; }
   .muted { color: var(--muted); } .small { font-size: 12px; }
+  .flag { color: #cf1322; font-weight: 600; white-space: nowrap; cursor: help; }
   main { max-width: 1180px; margin: 0 auto; padding: 18px 24px 40px; display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
@@ -445,13 +446,15 @@ async function refresh() {
 // ===== Danh sách Page + quét riêng 1 Page =====
 let plPages = [], plSeen = null;
 const noAccent = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+const fmtN = (n) => (n == null ? '?' : Number(n).toLocaleString('vi-VN'));
+const flagTip = (p) => (p.flag === 'spike' ? `Follower đột biến: ${fmtN(p.flagFrom)} → ${fmtN(p.flagTo)}. ` : `Page còn mới mà đã có ${fmtN(p.flagTo)} follower. `) + 'Bấm "Xác minh & quét đè" để bot đọc lại và sửa số liệu.';
 function renderPages() {
   const q = noAccent($('pl-search').value.trim());
   const list = plPages.filter((p) => !q || noAccent(`${p.name} ${p.url}`).includes(q));
   const off = !S || S.busy || S.pendingLocal || !S.facebook.loggedIn ? 'disabled' : '';
   $('pl-body').innerHTML = list.map((p) => `<tr><td><b>${esc(p.name)}</b>${/^https?:\/\//i.test(p.url) ? ` <a class="small" href="${esc(p.url)}" target="_blank" rel="noopener">mở</a>` : ''}</td>` +
-    `<td class="small">${p.lastDate ? esc(p.lastDate) : '<span class="muted">chưa có</span>'}${p.noReels ? ' <span class="muted">· chưa có reel</span>' : ''}</td>` +
-    `<td style="text-align:right"><button data-scan="${Number(p.id)}" ${off}>Quét</button></td></tr>`).join('') ||
+    `<td class="small">${p.lastDate ? esc(p.lastDate) : '<span class="muted">chưa có</span>'}${p.noReels ? ' <span class="muted">· chưa có reel</span>' : ''}${p.flag ? ` <span class="flag" title="${esc(flagTip(p))}">⚑ Nghi ngờ</span>` : ''}</td>` +
+    `<td style="text-align:right">${p.flag ? `<button class="primary" data-scan="${Number(p.id)}" data-verify="1" ${off} title="Quét lại Page, đọc follower 2 lần rồi ghi đè số liệu đúng + gỡ cờ Nghi ngờ trên web">Xác minh &amp; quét đè</button>` : `<button data-scan="${Number(p.id)}" ${off}>Quét</button>`}</td></tr>`).join('') ||
     `<tr><td colspan="3" class="muted">${plPages.length ? 'Không có Page khớp' : 'Chưa có Page nào - bấm Đồng bộ ngay'}</td></tr>`;
 }
 async function loadPages(sync) {
@@ -462,7 +465,7 @@ $('pl-search').oninput = renderPages;
 $('pl-sync').onclick = () => busy($('pl-sync'), async () => { await loadPages(true); toast(`Đã đồng bộ ${plPages.length} Page`); refresh(); });
 $('pl-body').onclick = (e) => {
   const b = e.target.closest('button[data-scan]'); if (!b) return;
-  busy(b, async () => { const r = await call('/api/pages/scan', { id: Number(b.dataset.scan), from: $('pl-from').value, to: $('pl-to').value }); toast(`Đã bắt đầu quét "${r.name}"`); refresh(); });
+  busy(b, async () => { const r = await call('/api/pages/scan', { id: Number(b.dataset.scan), from: $('pl-from').value, to: $('pl-to').value, ...(b.dataset.verify ? { verify: true } : {}) }); toast(`Đã bắt đầu ${r.verify ? 'xác minh + quét đè' : 'quét'} "${r.name}"`); refresh(); });
 };
 
 let pollLoaded = false, updLoaded = false;

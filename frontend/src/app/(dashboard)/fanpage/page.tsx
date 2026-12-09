@@ -181,6 +181,15 @@ function FanpagePageContent() {
         },
         onError: (err) => toastApiError(message, err, 'Không gửi được yêu cầu quét'),
     });
+    // Xác minh cờ Nghi ngờ: bot quét lại Page, đọc follower 2 lần rồi ghi đè số liệu đúng + gỡ cờ (bot v1.1.0+).
+    const verifyFlag = useMutation({
+        mutationFn: (p: Fanpage) => fanpageKpiApi.requestBotScan({ mode: 'page', fanpageId: p.id, verify: true }),
+        onSuccess: (_r, p) => {
+            message.success(`Đã gửi yêu cầu xác minh \"${p.name}\". Bot quét lại, ghi đè số liệu đúng và gỡ cờ khi rảnh.`);
+            void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi'] });
+        },
+        onError: (err) => toastApiError(message, err, 'Không gửi được yêu cầu xác minh'),
+    });
     const dismissFlag = useMutation({
         mutationFn: (p: Fanpage) => fanpageKpiApi.dismissFollowerFlag(p.id),
         onSuccess: () => {
@@ -253,6 +262,7 @@ function FanpagePageContent() {
         if (canKpiManage && !p.archivedAt && /facebook\.com|fb\.com/i.test(p.url)) {
             items.push({ key: 'rescan', icon: <RobotOutlined />, label: 'Quét lại Page này', disabled: scanPage.isPending, onClick: () => scanPage.mutate(p) });
             if (followerWatches.get(p.id)?.flag) {
+                items.push({ key: 'verify-flag', icon: <RobotOutlined />, label: 'Xác minh & quét đè (bot)', disabled: verifyFlag.isPending, onClick: () => verifyFlag.mutate(p) });
                 items.push({ key: 'dismiss-flag', icon: <FlagOutlined />, label: 'Bỏ cờ nghi ngờ', disabled: dismissFlag.isPending, onClick: () => dismissFlag.mutate(p) });
             }
         }

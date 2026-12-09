@@ -464,7 +464,7 @@ async function beat(status) {
 
 const SOURCE_LABEL = { web: 'Admin bấm "Quét ngay" trên web', schedule: 'theo lịch', manual: 'bấm "Quét ngay" ở giao diện trên máy bot' };
 
-async function execute({ mode, date, dates, pageIds, pageName, source, runId }) {
+async function execute({ mode, date, dates, pageIds, pageName, verify = false, source, runId }) {
   if (!(holdingLock = acquireLock())) {
     const message = 'Bot đang bận (đang có 1 lượt quét khác chạy trên máy này).';
     log(message);
@@ -476,7 +476,7 @@ async function execute({ mode, date, dates, pageIds, pageName, source, runId }) 
   const pageNames = pageName ? ` "${pageName}"` : pageIds?.length ? ` cho ${pageIds.length} Page` : '';
   const label =
     mode === 'page'
-      ? `quét riêng Page${pageNames}${dates?.length ? ` (${describeDates(dates)})` : ' (hôm qua + hôm nay)'}`
+      ? `${verify ? 'xác minh nghi ngờ + quét đè' : 'quét riêng'} Page${pageNames}${dates?.length ? ` (${describeDates(dates)})` : ' (hôm qua + hôm nay)'}`
       : mode === 'morning'
       ? `quét sáng: chốt ngày ${addDays(kpiDateOf(new Date(), config.startHour), -1)} (+ ngày đã chốt còn thiếu)`
       : mode === 'newpages'
@@ -510,7 +510,7 @@ async function execute({ mode, date, dates, pageIds, pageName, source, runId }) 
     if (config.pollMode !== 'off') void beat('running').catch(() => {}); // báo web ngay: đang chạy lượt nào, chu kỳ ngắn
     runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${HOST}, bot v${VERSION}`);
     stopRequested = false;
-    result = await runScan({ api, mode, date, dates, pageIds, runId, log: runLog, onProgress: (m) => (progress = m), report, onSession: setFbCheck, shouldStop: () => stopRequested || stopping });
+    result = await runScan({ api, mode, date, dates, pageIds, verify, runId, log: runLog, onProgress: (m) => (progress = m), report, onSession: setFbCheck, shouldStop: () => stopRequested || stopping });
     stickyError = '';
     if (runId) await api.finishRun(runId, { ...result, logs: runLogs }).catch((e) => log(`  ! Không báo được kết quả lên web: ${e.message}`));
   } catch (e) {
@@ -676,7 +676,7 @@ async function loop() {
         lastLoggedError = '';
         if (job) {
           if (job.mode === 'newpages') await queueFromWeb(job.id);
-          else if (job.mode === 'page') await execute({ mode: 'page', pageIds: [job.fanpageId], pageName: job.pageName, source: 'web', runId: job.id });
+          else if (job.mode === 'page') await execute({ mode: 'page', pageIds: [job.fanpageId], pageName: job.pageName, verify: job.verify === true, source: 'web', runId: job.id });
           else await execute({ mode: job.mode, date: job.date, source: 'web', runId: job.id });
           continue;
         }
@@ -1003,9 +1003,9 @@ const routes = {
       if (dates[0] !== from) throw new UiError(400, 'Tối đa 31 ngày mỗi lượt');
     }
     if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét, chờ lượt này xong');
-    pendingLocal = { mode: 'page', pageIds: [id], pageName: target.name, ...(dates ? { dates } : {}) };
+    pendingLocal = { mode: 'page', pageIds: [id], pageName: target.name, ...(b.verify === true ? { verify: true } : {}), ...(dates ? { dates } : {}) };
     wake();
-    return { queued: true, name: target.name };
+    return { queued: true, name: target.name, verify: b.verify === true };
   },
 
   'POST /api/scan': async (b) => {

@@ -343,3 +343,51 @@ test('v1.0.9: quét 1 Page bất kỳ -> chỉ Page đó, hôm qua + hôm nay, k
   assert.deepEqual(created, [{ fanpageId: 2, pageCreatedDate: '2026-12-04' }]);
   await assert.rejects(runScan({ api, mode: 'page', log: () => {}, deps }), /Chưa chọn Page/);
 });
+
+test('v1.1.0: quét 1 Page + XÁC MINH -> đọc 2 lần, gửi verify, số đã xác minh thay số đọc lúc cuộn trong ingest', async () => {
+  const sentF = [];
+  const ingested = [];
+  const infoOpts = [];
+  const api = {
+    listPages: async () => [{ id: 2, name: 'P2', url: 'https://www.facebook.com/p2', noReels: true, flag: 'spike', flagFrom: 0, flagTo: 1594 }],
+    ingest: async (p) => (ingested.push(p.pages[0].followers), { isFinal: false, pages: [{ fanpageId: 2, clips: 0 }] }),
+    sendFollowers: async (b) => (sentF.push(b), { followers: 'saved', verified: true, cleared: true, corrected: 2 }),
+  };
+  const scanPage = async () => ({ clips: [], followers: 1594, diag: diag({ inWindow: 0 }) });
+  const readPageInfo = async (_p, _u, o) => (infoOpts.push(o), { followers: 0, createdDate: '2026-12-04' });
+  await runScan({ api, mode: 'page', pageIds: [2], verify: true, log: () => {}, deps: { ...fakeBrowser, scanPage, readPageInfo } });
+  assert.deepEqual(infoOpts, [{ confirm: true }]);
+  assert.deepEqual(sentF, [{ fanpageId: 2, recheck: true, verify: true, followers: 0, pageCreatedDate: '2026-12-04' }]);
+  assert.ok(ingested.length > 0 && ingested.every((f) => f === 0 || f === undefined), `ingest không được gửi lại số 1594: ${ingested}`);
+  assert.ok(ingested.includes(0), 'ngày mới nhất mang số đã xác minh');
+});
+
+test('v1.1.0: xác minh KHÔNG đọc được số (hoặc web từ chối) -> quét như thường, dùng số đọc lúc cuộn; không ném lỗi', async () => {
+  for (const [info, apiRes] of [
+    [{ followers: null, createdDate: null }, { verified: false }],
+    [{ followers: 0, createdDate: null }, { followers: 'saved' }],
+  ]) {
+    const ingested = [];
+    const api = {
+      listPages: async () => [{ id: 2, name: 'P2', url: 'https://www.facebook.com/p2', noReels: true }],
+      ingest: async (p) => (ingested.push(p.pages[0].followers), { isFinal: false, pages: [{ fanpageId: 2, clips: 0 }] }),
+      sendFollowers: async () => apiRes,
+    };
+    const scanPage = async () => ({ clips: [], followers: 7, diag: diag({ inWindow: 0 }) });
+    const r = await runScan({ api, mode: 'page', pageIds: [2], verify: true, log: () => {}, deps: { ...fakeBrowser, scanPage, readPageInfo: async () => info } });
+    assert.equal(r.status, 'success');
+    assert.ok(ingested.includes(7));
+  }
+});
+
+test('v1.1.0: không bật verify -> không gửi verify, vẫn như v1.0.9', async () => {
+  const sentF = [];
+  const api = {
+    listPages: async () => [{ id: 2, name: 'P2', url: 'https://www.facebook.com/p2', noReels: true }],
+    ingest: async () => ({ isFinal: false, pages: [{ fanpageId: 2, clips: 0 }] }),
+    sendFollowers: async (b) => sentF.push(b),
+  };
+  const scanPage = async () => ({ clips: [], followers: 7, diag: diag({ inWindow: 0 }) });
+  await runScan({ api, mode: 'page', pageIds: [2], log: () => {}, deps: { ...fakeBrowser, scanPage, readPageInfo: async () => ({ followers: 7, createdDate: '2026-12-04' }) } });
+  assert.ok(sentF.every((b) => !('verify' in b)));
+});
