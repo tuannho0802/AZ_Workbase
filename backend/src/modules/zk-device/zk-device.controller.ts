@@ -78,6 +78,17 @@ export class ZkDeviceController {
     }
   }
 
+  @Get('mapped-user-ids')
+  @RequirePermission('attendance.view')
+  @ApiOperation({
+    summary:
+      'ID các nhân viên ĐÃ map với máy chấm công (users.zk_device_user_id khác NULL) - đọc DB, không chạm máy chấm công. FE dùng để ' +
+      'biết ai "chưa map" (không có dữ liệu chấm công) ở Bảng chấm công tháng',
+  })
+  async getMappedUserIds(): Promise<{ userIds: number[] }> {
+    return this.zkDeviceService.getMappedUserIds();
+  }
+
   @Post('map-user')
   @RequirePermission('attendance.manage')
   @ApiOperation({ summary: 'Map 1 nhân viên trong hệ thống với mã user trên máy chấm công' })

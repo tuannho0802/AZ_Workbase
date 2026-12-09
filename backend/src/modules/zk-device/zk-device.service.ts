@@ -223,6 +223,15 @@ export class ZkDeviceService {
   }
 
   /**
+   * ID nhân viên đã map với máy chấm công (`users.zk_device_user_id IS NOT NULL`). Chỉ đọc DB (KHÔNG kết nối máy) -
+   * nhân viên chưa map thì không bao giờ có log chấm công nên Bảng chấm công tháng cần phân biệt "vắng" với "chưa map".
+   */
+  async getMappedUserIds(): Promise<{ userIds: number[] }> {
+    const users = await this.userRepo.find({ where: { zkDeviceUserId: Not(IsNull()) }, select: ['id'] });
+    return { userIds: users.map((u) => u.id) };
+  }
+
+  /**
    * Lấy danh sách user đăng ký trên máy, kèm cờ đã map hay chưa với
    * nhân viên trong hệ thống (users.zk_device_user_id).
    */

@@ -8918,3 +8918,20 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Cần chạy migration. Backend: tsc sạch, jest periodic-tasks + periodic-task-statuses 26 suites/376 test pass. Frontend: vitest 29 file/599 test pass, tsc sạch (trừ nhiễu logo.png/CountBadge có sẵn).
 
 ---
+
+## [2026-12-09 17:00] | Bảng chấm công tháng: user chưa map để trống + bỏ T7 khỏi ngày công | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `backend/src/modules/zk-device/zk-device.controller.ts`, `zk-device.service.ts`, `zk-device.service.spec.ts` — `GET /zk-device/mapped-user-ids` (`attendance.view`, chỉ đọc DB) trả ID nhân viên đã map máy chấm công
+- `frontend/src/lib/api/zk-device.api.ts`, `lib/hooks/useZkDevice.ts` — `useMappedUserIds` (invalidate khi map/unmap/sync)
+- `frontend/src/lib/utils/attendanceWorkdays.ts` (+ test) — ngày công chuẩn chỉ T2-T6
+- `frontend/src/app/(dashboard)/attendance-device/AttendanceMonthlyTab.tsx` — user chưa map: không suy luận vắng KL (ô trống, vẫn hiện P/KL/X/2/1-2K từ đơn nghỉ đã duyệt) + Tag cam "Chưa map chấm công" (click = giải thích); T7/CN bỏ qua log chấm công, đơn nghỉ, suy luận vắng; Ngày công chuẩn = số ngày T2-T6
+
+**Root Cause:**
+> Vòng "suy luận vắng không phép -> KL" áp cho MỌI nhân viên hệ thống, kể cả người chưa map máy (không bao giờ có log) -> cả hàng KL đỏ. Lịch tính 6 ngày/tuần nên T7 cũng bị KL/tính công chuẩn.
+
+**Notes:**
+> Không cần migration. Chưa tải xong danh sách đã map thì coi mọi người là đã map (không nháy ô trống). Export Excel dùng đúng `rows` của FE nên khớp hiển thị.
+
+---

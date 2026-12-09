@@ -1,13 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Table, DatePicker, Select, Space, Typography, Tooltip, Button, App, Avatar } from 'antd';
+import { Table, DatePicker, Select, Space, Typography, Tooltip, Button, App, Avatar, Popover } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { FileExcelOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnsType } from 'antd/es/table';
-import { useAttendanceSummary, useExportMonthlyAttendance } from '@/lib/hooks/useZkDevice';
+import { useAttendanceSummary, useExportMonthlyAttendance, useMappedUserIds } from '@/lib/hooks/useZkDevice';
+import { isAttendanceWorkday, countAttendanceWorkdays } from '@/lib/utils/attendanceWorkdays';
 import { useUsersList } from '@/lib/hooks/useUsers';
 import { leaveRequestsApi } from '@/lib/api/leave-requests.api';
 import { useLeaveTypes } from '@/lib/hooks/useLeaveTypes';
@@ -75,6 +76,10 @@ interface EmployeeMonthRow {
   // tên (vd log rất cũ, user đã bị xoá khỏi máy từ trước khi cache ra đời).
   deviceUserName: string | null;
   isMapped: boolean;
+  // false = nhân viên hệ thống CHƯA map máy chấm công (users.zk_device_user_id rỗng) -> không bao giờ có log chấm công:
+  // để TRỐNG các ô (không suy luận vắng KL), chỉ hiện dấu từ đơn nghỉ đã duyệt (P, KL, X/2, 1/2K). Dòng chưa map từ
+  // máy (unmappedMap) luôn true vì chính nó có log.
+  hasDeviceMapping: boolean;
   userName: string;
   departmentName: string;
   // ⚠️ MỚI - trước đây cột "Họ và tên" không hiện Tag Vai trò/Vị trí (chỉ có
@@ -132,16 +137,13 @@ export default function AttendanceMonthlyTab() {
   const fromStr = monthStart.format('YYYY-MM-DD');
   const toStr = monthEnd.format('YYYY-MM-DD');
 
-  // Ngày công chuẩn: quy ước tuần làm 6 ngày (Thứ 2 - Thứ 7), nghỉ Chủ nhật.
-  // Hiển thị 1 số chung cho cả bảng, giống hệt bảng mẫu (không tách theo
-  // từng nhân viên) - nếu công ty có lịch làm khác, đây là nơi cần chỉnh.
-  const standardWorkDays = useMemo(() => {
-    let count = 0;
-    for (let d = 1; d <= daysInMonth; d++) {
-      if (monthStart.date(d).day() !== 0) count++;
-    }
-    return count;
-  }, [monthStart, daysInMonth]);
+  // Ngày công chuẩn: công ty chỉ làm Thứ 2 - Thứ 6 (T7, CN nghỉ - không tính chấm công/vắng).
+  // Hiển thị 1 số chung cho cả bảng, giống hệt bảng mẫu (không tách theo từng nhân viên).
+  // [AGENT] OLD: tuần làm 6 ngày (T2-T7), chỉ loại Chủ nhật.
+  const standardWorkDays = useMemo(
+    () => countAttendanceWorkdays(monthStart.day(), daysInMonth),
+    [monthStart, daysInMonth],
+  );
 
   // Lấy toàn bộ log chấm công đã tổng hợp theo ngày trong tháng đang xem,
   // limit đặt cao (đủ cho ~30 ngày x toàn bộ nhân viên) vì cần dựng ma
@@ -170,6 +172,10 @@ export default function AttendanceMonthlyTab() {
     ...(pastMonthStale !== undefined ? { staleTime: pastMonthStale } : {}),
   });
 
+  // Nhân viên đã map máy chấm công (chỉ đọc DB). undefined khi đang tải/lỗi -> coi mọi người là đã map (hành vi cũ).
+  const { data: mappedData } = useMappedUserIds();
+  const mappedUserIds = useMemo(() => (mappedData ? new Set(mappedData.userIds) : undefined), [mappedData]);
+
   const rows: EmployeeMonthRow[] = useMemo(() => {
     const employeeList = (users || []).filter((u: any) => !userId || u.id === userId);
 
@@ -181,6 +187,8 @@ export default function AttendanceMonthlyTab() {
         deviceUserId: null,
         deviceUserName: null,
         isMapped: true,
+        // Chưa tải xong danh sách đã map (mappedUserIds undefined) -> coi là đã map để KHÔNG nháy ô trống rồi mới hiện KL.
+        hasDeviceMapping: mappedUserIds ? mappedUserIds.has(u.id) : true,
         userName: u.name,
         departmentName: u.department?.name || '—',
         role: u.role,
@@ -213,6 +221,8 @@ export default function AttendanceMonthlyTab() {
     // từng lần đi trễ/về sớm trong tháng cho cột "Ghi chú" (theo đúng mẫu
     // bảng chấm công - liệt kê ngày/giờ + số phút trễ/sớm).
     for (const r of attendanceData?.data || []) {
+      // Công ty chỉ làm T2-T6: log chấm công rơi vào T7/CN KHÔNG tính (không X, không trễ/sớm, không tạo dòng chưa map).
+      if (!isAttendanceWorkday(dayjs(r.date).day())) continue;
       let row: EmployeeMonthRow | undefined;
 
       if (r.isMapped && r.userId != null) {
@@ -237,6 +247,7 @@ export default function AttendanceMonthlyTab() {
             deviceUserId: r.deviceUserId,
             deviceUserName: r.deviceUserName,
             isMapped: false,
+            hasDeviceMapping: true,
             userName: r.userName,
             departmentName: 'Chưa map với nhân viên',
             annualLeaveBalance: null,
@@ -345,6 +356,11 @@ export default function AttendanceMonthlyTab() {
       let cursor = rangeStart;
       while (!cursor.isAfter(rangeEnd, 'day')) {
         const day = cursor.date();
+        // T7/CN không phải ngày công -> đơn nghỉ trải qua cuối tuần không tính ngày nghỉ/dấu ở cột T7, CN.
+        if (!isAttendanceWorkday(cursor.day())) {
+          cursor = cursor.add(1, 'day');
+          continue;
+        }
         row.days[day] = mark;
         row.dayReasons[day] = leaveReason; // đè lên lý do suy luận từ chấm công (nếu có) - đơn nghỉ là nguồn xác thực cao hơn
         if (isUnpaid) row.unpaidLeaveDays += fraction;
@@ -362,10 +378,11 @@ export default function AttendanceMonthlyTab() {
     const today = dayjs();
     const lastDayToCheck = today.isBefore(monthEnd) ? today.date() : daysInMonth;
     for (const row of map.values()) {
+      // Chưa map máy chấm công -> không có dữ liệu chấm công để suy luận vắng: để TRỐNG (đơn nghỉ đã duyệt vẫn hiện ở trên).
+      if (!row.hasDeviceMapping) continue;
       for (let d = 1; d <= lastDayToCheck; d++) {
         if (row.days[d]) continue; // đã có dấu (X, nghỉ phép, hoặc suy luận 1/2K ở trên)
-        const isSunday = monthStart.date(d).day() === 0;
-        if (isSunday) continue; // Chủ nhật không phải ngày công chuẩn - không tính vắng
+        if (!isAttendanceWorkday(monthStart.date(d).day())) continue; // T7, CN không phải ngày công chuẩn - không tính vắng
         row.days[d] = 'KL';
         row.dayReasons[d] = 'Không có dữ liệu chấm công và không có đơn nghỉ nào được duyệt - vắng không phép.';
         row.unpaidLeaveDays += 1;
@@ -416,7 +433,7 @@ export default function AttendanceMonthlyTab() {
       ...Array.from(map.values()).sort((a, b) => a.userName.localeCompare(b.userName)),
       ...Array.from(unmappedMap.values()).sort((a, b) => a.userName.localeCompare(b.userName)),
     ];
-  }, [users, userId, attendanceData, leaveData, standardWorkDays, monthStart, monthEnd, leaveTypeInfoMap]);
+  }, [users, userId, attendanceData, leaveData, standardWorkDays, monthStart, monthEnd, leaveTypeInfoMap, mappedUserIds]);
 
   // Chuyển `rows` (state UI - `days`/`dayReasons` là 2 map riêng, tiện cho
   // việc render từng ô) sang đúng shape DTO backend cần (`days` là 1 mảng
@@ -447,11 +464,12 @@ export default function AttendanceMonthlyTab() {
     for (let d = 1; d <= daysInMonth; d++) {
       const dow = monthStart.date(d).day();
       const isSunday = dow === 0;
+      const isOffDay = !isAttendanceWorkday(dow); // T7 + CN: ngày nghỉ, không tính chấm công
       cols.push({
         title: (
           <div style={{ lineHeight: 1.3 }}>
             <div>{d}</div>
-            <div style={{ fontSize: 11, fontWeight: 400, color: isSunday ? '#cf1322' : '#8c8c8c' }}>
+            <div style={{ fontSize: 11, fontWeight: 400, color: isSunday ? '#cf1322' : isOffDay ? '#bfbfbf' : '#8c8c8c' }}>
               {WEEKDAY_VN[dow]}
             </div>
           </div>
@@ -537,6 +555,39 @@ export default function AttendanceMonthlyTab() {
           </div>
         ) : null;
 
+        // Nhân viên hệ thống CHƯA map máy chấm công: các ô để trống (không có dữ liệu chấm công) - Tag này giải thích vì sao.
+        const noMapTag =
+          record.isMapped && !record.hasDeviceMapping ? (
+            <div style={{ marginTop: 2 }}>
+              <Popover
+                trigger="click"
+                title="Chưa map máy chấm công"
+                content={
+                  <div style={{ maxWidth: 280 }}>
+                    Nhân viên này chưa được map với user trên máy chấm công nên <b>không có dữ liệu chấm công</b>. Các ô ngày
+                    được để trống (không tính là vắng). Ngày nghỉ phép/nghỉ không lương đã được duyệt vẫn hiển thị bình thường.
+                    <div style={{ marginTop: 6, color: '#8c8c8c' }}>
+                      Map tại trang Máy chấm công, tab &quot;Mapping nhân viên&quot; (cần quyền quản lý chấm công) để bắt đầu tính công.
+                    </div>
+                  </div>
+                }
+              >
+                <Tag
+                  color="orange"
+                  style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px', margin: 0, cursor: 'pointer' }}
+                >
+                  Chưa map chấm công
+                </Tag>
+              </Popover>
+            </div>
+          ) : null;
+        const extraTags = (
+          <>
+            {roleTags}
+            {noMapTag}
+          </>
+        );
+
         if (!record.isMapped) {
           return (
             <span title={`Chưa map - mã máy: ${record.deviceUserId}`}>
@@ -557,14 +608,14 @@ export default function AttendanceMonthlyTab() {
               <div style={{ fontSize: 12, color: '#bfbfbf', fontWeight: 400 }}>
                 ({record.deviceUserName})
               </div>
-              {roleTags}
+              {extraTags}
             </span>
           );
         }
         return (
           <span>
             <div>{record.userName}</div>
-            {roleTags}
+            {extraTags}
           </span>
         );
       },

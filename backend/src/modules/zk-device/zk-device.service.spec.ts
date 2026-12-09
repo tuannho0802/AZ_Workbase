@@ -80,6 +80,16 @@ describe('ZkDeviceService', () => {
     jest.spyOn(service as any, 'rematchUnmatchedLogs').mockResolvedValue(0);
   });
 
+  describe('getMappedUserIds', () => {
+    it('trả ID các nhân viên đã map (zk_device_user_id khác NULL), chỉ select id, không chạm máy chấm công', async () => {
+      mockUserRepo.find.mockResolvedValueOnce([{ id: 2 }, { id: 5 }]);
+      await expect(service.getMappedUserIds()).resolves.toEqual({ userIds: [2, 5] });
+      const arg = mockUserRepo.find.mock.calls[0][0];
+      expect(arg.select).toEqual(['id']);
+      expect(arg.where.zkDeviceUserId).toBeDefined();
+    });
+  });
+
   describe('mapUser', () => {
     it('custom role + PermissionScope.DEPARTMENT -> quan ly duoc nhan vien cung phong', async () => {
       mockUserRepo.findOneByOrFail.mockResolvedValue({ id: 2, departmentId: 5 });

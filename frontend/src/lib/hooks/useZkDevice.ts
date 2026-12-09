@@ -33,6 +33,15 @@ export const useDeviceUsers = () => {
   });
 };
 
+/** ID nhân viên ĐÃ map máy chấm công - Bảng chấm công tháng dùng để ẩn dấu vắng (KL) của người chưa map. */
+export const useMappedUserIds = () => {
+  return useQuery({
+    queryKey: ['zk-mapped-user-ids'],
+    queryFn: zkDeviceApi.getMappedUserIds,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
 export const useMapDeviceUser = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -40,6 +49,7 @@ export const useMapDeviceUser = () => {
       zkDeviceApi.mapUser(userId, deviceUserId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['zk-device-users'] });
+      queryClient.invalidateQueries({ queryKey: ['zk-mapped-user-ids'] });
     },
   });
 };
@@ -50,6 +60,7 @@ export const useUnmapDeviceUser = () => {
     mutationFn: (userId: number) => zkDeviceApi.unmapUser(userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['zk-device-users'] });
+      queryClient.invalidateQueries({ queryKey: ['zk-mapped-user-ids'] });
     },
   });
 };
@@ -67,6 +78,7 @@ export const useSyncDeviceNow = () => {
       queryClient.invalidateQueries({ queryKey: ['zk-attendance-logs'] });
       queryClient.invalidateQueries({ queryKey: ['zk-attendance-summary'] });
       queryClient.invalidateQueries({ queryKey: ['zk-device-users'] });
+      queryClient.invalidateQueries({ queryKey: ['zk-mapped-user-ids'] });
     },
   });
 };
@@ -101,6 +113,7 @@ export const useSyncDeviceLocal = () => {
       queryClient.invalidateQueries({ queryKey: ['zk-attendance-logs'] });
       queryClient.invalidateQueries({ queryKey: ['zk-attendance-summary'] });
       queryClient.invalidateQueries({ queryKey: ['zk-device-users'] });
+      queryClient.invalidateQueries({ queryKey: ['zk-mapped-user-ids'] });
       bumpDomainNonce('attendance'); // đổi khoá cache HTTP `?v=` để F5 không dính bản cũ (giống các mutation sync khác)
     },
   });

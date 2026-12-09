@@ -21,6 +21,12 @@ export const zkDeviceApi = {
     return response.data;
   },
 
+  /** ID nhân viên đã map máy chấm công (chỉ đọc DB, không chạm máy). */
+  getMappedUserIds: async (): Promise<{ userIds: number[] }> => {
+    const response = await axiosInstance.get('/zk-device/mapped-user-ids');
+    return response.data;
+  },
+
   mapUser: async (userId: number, deviceUserId: string) => {
     const response = await axiosInstance.post('/zk-device/map-user', {
       userId,
