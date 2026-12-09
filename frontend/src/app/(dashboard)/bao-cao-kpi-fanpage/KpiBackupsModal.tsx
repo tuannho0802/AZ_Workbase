@@ -20,7 +20,7 @@ const REASON: Record<string, { label: string; color: string }> = {
 const Totals = ({ t }: { t: KpiBackupTotals | null }) =>
   t ? (
     <span>
-      <Text strong>{fmtNum(t.clipCount)}</Text> clip · {fmtNum(t.totalViews)} xem · {fmtNum(t.totalLikes)} cảm xúc · {fmtNum(t.totalComments)} bình luận
+      <Text strong>{fmtNum(t.clipCount)}</Text> clip{t.postCount ? ` + ${fmtNum(t.postCount)} bài viết` : ''} · {fmtNum(t.totalViews)} xem · {fmtNum(t.totalLikes)} cảm xúc · {fmtNum(t.totalComments)} bình luận
     </span>
   ) : (
     <Text type="secondary">chưa có số liệu</Text>
@@ -42,7 +42,7 @@ export default function KpiBackupsModal({ open, date, canManage, onClose }: { op
   const restore = useMutation({
     mutationFn: (id: number) => fanpageKpiApi.restoreBackup(id),
     onSuccess: (r) => {
-      message.success(`Đã khôi phục: ${fmtNum(r.clipCount)} clip, ${fmtNum(r.totalViews)} lượt xem`);
+      message.success(`Đã khôi phục: ${fmtNum(r.clipCount)} clip${r.postCount ? `, ${fmtNum(r.postCount)} bài viết` : ''}, ${fmtNum(r.totalViews)} lượt xem`);
       void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi'] });
     },
     onError: (e) => {

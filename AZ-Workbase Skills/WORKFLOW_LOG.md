@@ -8993,3 +8993,17 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Cần chạy migration. Không xoá bài `source='bot'` đã sinh ra ở module Fanpage từ bot v1.1.1 (nếu có). tsc sạch, jest fanpage-kpi + fanpages 597 test pass.
 
 ---
+
+## [2026-12-09 22:30] | FE Báo cáo KPI Fanpage: hiển thị BÀI VIẾT (post) tách khỏi clip | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `frontend/src/lib/api/fanpage-kpi.api.ts` — thêm `kind`, `postCount`, `summary.totalPosts`, `KpiBackupTotals.postCount` (đều optional, tương thích BE cũ)
+- `frontend/src/app/(dashboard)/bao-cao-kpi-fanpage/page.tsx` — cột "Loại" (Reel/Video | Bài viết), lượt xem bài viết hiện "—", "So với KPI" = "Không tính KPI", số bài viết dưới số clip + thẻ Tổng số clip, ghi chú cuối bảng
+- `frontend/src/app/(dashboard)/bao-cao-kpi-fanpage/KpiBackupsModal.tsx` — hiện số bài viết trong bản sao lưu / khôi phục
+- `frontend/src/app/(dashboard)/bao-cao-kpi-fanpage/kpi-format.ts` (+ `kpi-format.test.ts` mới) — `isPostItem`, `postsSuffix`
+
+**Notes:**
+> Không cần migration. Chưa đụng Excel xuất / Chi tiết lượt quét. tsc chỉ còn nhiễu logo.png có sẵn; vitest 19 file / 89 test pass.
+
+---

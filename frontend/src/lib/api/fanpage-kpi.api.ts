@@ -21,6 +21,8 @@ export interface FanpageKpiConfig {
 }
 
 export interface FanpageKpiClip {
+  /** 'post' = bài viết (ảnh/chữ/link, không có lượt xem, không tính KPI clip). Backend cũ không có -> coi là clip. */
+  kind?: 'clip' | 'post';
   externalId: string;
   url: string | null;
   title: string | null;
@@ -46,6 +48,8 @@ export interface FanpageKpiRow {
   isFinal: boolean;
   scannedAt: string | null;
   clipCount: number;
+  /** Số bài viết (ảnh/chữ/link) bot quét được - không tính vào clipCount / KPI. Backend cũ không có. */
+  postCount?: number;
   totalViews: number;
   totalLikes: number;
   totalComments: number;
@@ -87,6 +91,8 @@ export interface FanpageKpiReport {
     scannedPages: number;
     passedPages: number;
     totalClips: number;
+    /** Tổng số bài viết của ngày (backend mới). */
+    totalPosts?: number;
     totalViews: number;
     totalShares?: number;
     /** Phát hiện thiếu số liệu tương tác (cảm xúc / bình luận / chia sẻ) của ngày. Backend cũ không có. */
@@ -138,6 +144,7 @@ export interface BotFacebookStatus {
 }
 export interface KpiBackupTotals {
   clipCount: number;
+  postCount?: number;
   totalViews: number;
   totalLikes: number;
   totalComments: number;
@@ -497,7 +504,7 @@ export const fanpageKpiApi = {
     const response = await axiosInstance.get<KpiBackupList>('/fanpage-kpi/backups', { params: { date } });
     return response.data;
   },
-  restoreBackup: async (id: number): Promise<{ restored: boolean; fanpageId: number; date: string; clipCount: number; totalViews: number }> => {
+  restoreBackup: async (id: number): Promise<{ restored: boolean; fanpageId: number; date: string; clipCount: number; postCount?: number; totalViews: number }> => {
     const response = await axiosInstance.post(`/fanpage-kpi/backups/${id}/restore`);
     return response.data;
   },

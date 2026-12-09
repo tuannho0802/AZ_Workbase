@@ -108,3 +108,9 @@ export function reliabilityText(sm: { pages: number; exemptPages?: number; final
   if (sm.unscannedPages) parts.push(`${sm.unscannedPages} chưa quét`);
   return parts.join(' · ');
 }
+
+/** Mục clip hay bài viết? Backend cũ không có `kind` -> clip. */
+export const isPostItem = (c: { kind?: 'clip' | 'post' | null }) => c.kind === 'post';
+
+/** "+3 bài viết" (ẩn khi 0 / backend cũ không có số bài viết). */
+export const postsSuffix = (n: number | null | undefined) => (n && n > 0 ? `+${n.toLocaleString('vi-VN')} bài viết` : '');

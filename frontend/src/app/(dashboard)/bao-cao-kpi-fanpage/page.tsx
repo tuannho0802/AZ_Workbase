@@ -14,7 +14,7 @@ import { PostTitle } from '@/components/fanpage/PostTitle';
 import KpiSettingsModal from './KpiSettingsModal';
 import KpiExportModal from './KpiExportModal';
 import BotPanel from './BotPanel';
-import { filterRows, reliabilityText, ROW_FILTERS, reportStatusText, workDaysText, type RowFilter } from './kpi-format';
+import { filterRows, isPostItem, postsSuffix, reliabilityText, ROW_FILTERS, reportStatusText, workDaysText, type RowFilter } from './kpi-format';
 import GrowthSection from './GrowthSection';
 import KpiDateFilter from './KpiDateFilter';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
@@ -35,13 +35,14 @@ const dmy = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
 const clipColumns: ColumnsType<FanpageKpiClip> = [
   { title: '#', width: 44, render: (_, __, i) => i + 1 },
   { title: 'Giờ đăng', dataIndex: 'publishedAt', width: 120, render: (v: string) => vnTime(v, true) },
+  { title: 'Loại', dataIndex: 'kind', width: 84, render: (_: unknown, c) => (isPostItem(c) ? <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>Bài viết</Tag> : <Tag style={{ marginInlineEnd: 0 }}>Reel/Video</Tag>) },
   {
-    title: 'Tiêu đề clip',
+    title: 'Tiêu đề',
     dataIndex: 'title',
     // Cắt ~50 ký tự + "…", rê chuột xem đầy đủ, hashtag được tô màu (dùng chung với trang Fanpage).
     render: (t: string | null, c) => <PostTitle text={t} href={c.url} fallback={c.externalId} />,
   },
-  { title: 'Lượt xem', dataIndex: 'views', align: 'right', width: 100, render: (v: number, c) => c.viewsText ?? fmt(v) },
+  { title: 'Lượt xem', dataIndex: 'views', align: 'right', width: 100, render: (v: number, c) => (isPostItem(c) ? <Tooltip title="Bài viết không có lượt xem trên Facebook"><Text type="secondary">—</Text></Tooltip> : (c.viewsText ?? fmt(v))) },
   { title: 'Cảm xúc', dataIndex: 'likes', align: 'right', width: 80, render: (v: number, c) => (c.missingEngagement ? <Text type="secondary">{fmt(v)}</Text> : fmt(v)) },
   { title: 'Bình luận', dataIndex: 'comments', align: 'right', width: 90, render: (v: number, c) => (c.missingEngagement ? <Text type="secondary">{fmt(v)}</Text> : fmt(v)) },
   {
@@ -62,7 +63,16 @@ const clipColumns: ColumnsType<FanpageKpiClip> = [
     title: 'So với KPI',
     dataIndex: 'meetsViews',
     width: 120,
-    render: (ok: boolean) => (ok ? <Text type="success">✓ Đủ view</Text> : <Text type="danger">✗ Thiếu view</Text>),
+    render: (ok: boolean, c) =>
+      isPostItem(c) ? (
+        <Tooltip title="KPI chỉ tính clip (reel / video). Bài viết chỉ thống kê cảm xúc, bình luận, chia sẻ.">
+          <Text type="secondary">Không tính KPI</Text>
+        </Tooltip>
+      ) : ok ? (
+        <Text type="success">✓ Đủ view</Text>
+      ) : (
+        <Text type="danger">✗ Thiếu view</Text>
+      ),
   },
 ];
 
@@ -154,7 +164,19 @@ function FanpageKpiReportPageContent() {
       dataIndex: 'clipCount',
       align: 'right',
       width: 96,
-      render: fmt,
+      // Bài viết (ảnh/chữ/link) không tính vào số clip / KPI -> hiện riêng dưới số clip.
+      render: (v: number, r) => (
+        <span>
+          {fmt(v)}
+          {(r.postCount ?? 0) > 0 && (
+            <div>
+              <Tooltip title="Bài viết (ảnh / chữ / link) bot quét thêm - không tính vào số clip và KPI.">
+                <Text type="secondary" style={{ fontSize: 11 }}>{postsSuffix(r.postCount)}</Text>
+              </Tooltip>
+            </div>
+          )}
+        </span>
+      ),
     },
     { title: 'Lượt xem', dataIndex: 'totalViews', align: 'right', width: 96, render: fmt },
     { title: 'Cảm xúc', dataIndex: 'totalLikes', align: 'right', width: 96, render: fmt },
@@ -272,7 +294,12 @@ function FanpageKpiReportPageContent() {
             />
           </Card>
         </Col>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Tổng số clip" value={report?.summary.totalClips ?? '—'} /></Card></Col>
+        <Col xs={12} md={6}>
+          <Card size="small">
+            <Statistic title="Tổng số clip" value={report?.summary.totalClips ?? '—'} />
+            {(report?.summary.totalPosts ?? 0) > 0 && <Text type="secondary" style={{ fontSize: 12 }}>{postsSuffix(report?.summary.totalPosts)} (không tính KPI)</Text>}
+          </Card>
+        </Col>
         <Col xs={12} md={6}><Card size="small"><Statistic title="Tổng lượt xem (≈)" value={report ? fmt(report.summary.totalViews) : '—'} /></Card></Col>
         <Col xs={12} md={6}>
           <Card size="small">
@@ -339,7 +366,7 @@ function FanpageKpiReportPageContent() {
         />
         <div style={{ padding: '10px 16px' }}>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            Bấm vào một dòng để xem chi tiết từng clip. Lượt xem Facebook chỉ hiện số làm tròn (ví dụ 1,8K), nên tổng lượt xem là số gần đúng.
+            Bấm vào một dòng để xem chi tiết từng clip / bài viết. Bài viết (ảnh, chữ, link) không có lượt xem và không tính KPI, chỉ cộng vào cảm xúc / bình luận / chia sẻ. Lượt xem Facebook chỉ hiện số làm tròn (ví dụ 1,8K), nên tổng lượt xem là số gần đúng.
             Follower mới cần dữ liệu của ngày trước để so sánh. Cảm xúc / bình luận / chia sẻ bot đọc trên trang từng reel; reel
             &quot;thiếu&quot; số liệu (quét bằng bot cũ) được cập nhật khi bấm &quot;Quét bù số liệu&quot;.
           </Text>
