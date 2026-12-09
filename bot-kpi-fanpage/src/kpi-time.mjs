@@ -74,6 +74,15 @@ function pageBase(pageUrl) {
   return { path: u.pathname.replace(/\/+$/, '') };
 }
 
+/** v1.1.3: id số của Page nếu link là profile.php?id=X (hoặc /people/<tên>/<id>/), còn lại null. Dùng lọc bài theo chủ bài. */
+export function pageIdOf(pageUrl) {
+  try {
+    return pageBase(pageUrl).id ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Link tab Video của Page: profile.php?id=X -> ...&sk=videos, còn lại -> /<slug>/videos */
 export function videosTabUrl(pageUrl) {
   const b = pageBase(pageUrl);

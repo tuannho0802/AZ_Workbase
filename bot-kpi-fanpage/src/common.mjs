@@ -24,6 +24,8 @@ export const POLL_LIMITS = {
   runningPollSeconds: [10, 600],
   signalWaitSeconds: [5, 55],
   updateCheckHours: [1, 168],
+  /** Giữ nhật ký bao nhiêu ngày gần nhất (v1.1.3). */
+  logKeepDays: [1, 365],
   /** Nghỉ giữa 2 Page khi quét (giây). */
   pageDelaySeconds: [0, 600],
   /** Số phiên Facebook dự phòng tối đa. */
@@ -73,6 +75,8 @@ function buildConfig(env) {
     scanOpenForEngagement: env.SCAN_OPEN_FOR_ENGAGEMENT !== 'false',
     /** v1.1.1: quét thêm BÀI VIẾT (Post) trên dòng thời gian Page (cảm xúc / bình luận / chia sẻ, không có lượt xem). false = chỉ Reels / Video như v1.1.0. */
     scanPosts: env.SCAN_POSTS !== 'false',
+    /** v1.1.3: tự xoá file nhật ký cũ hơn N ngày (mặc định 7). */
+    logKeepDays: clamp(num(env.LOG_KEEP_DAYS, 7), POLL_LIMITS.logKeepDays),
     autoUpdate: env.AUTO_UPDATE !== 'false',
     updateCheckHours: clamp(num(env.UPDATE_CHECK_HOURS, 6), POLL_LIMITS.updateCheckHours),
     updateRepo: /^[\w.-]+\/[\w.-]+$/.test((env.UPDATE_REPO || '').trim()) ? env.UPDATE_REPO.trim() : DEFAULT_UPDATE_REPO,
@@ -156,6 +160,8 @@ export { DATA_DIR, ENV_FILE };
 export const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const LOCK_FILE = path.join(DATA_DIR, 'running.lock');
 fs.mkdirSync(path.join(DATA_DIR, 'logs'), { recursive: true });
+
+export const LOG_DIR = path.join(DATA_DIR, 'logs');
 
 export const todayLogFile = () => path.join(DATA_DIR, 'logs', `${new Date().toISOString().slice(0, 10)}.log`);
 

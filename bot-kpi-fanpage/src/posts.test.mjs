@@ -245,3 +245,53 @@ test('scanPostsFeed (v1.1.2): dòng thời gian 0 bài -> ghi lại bot thực s
   assert.equal(r.stats.view.title, 'Trang');
   assert.ok(logs.some((l) => l.includes('Dòng thời gian 0 bài') && l.includes('Nội dung không khả dụng')));
 });
+
+// ===== v1.1.3: Page kiểu mới (profile.php?id=...) - bài không có role="article" =====
+test('ownerIdsOf / harvestPosts (v1.1.3): ghi lại chủ bài, không lẫn chủ của bài lồng', async () => {
+  const { ownerIdsOf } = await import('./fb-data.mjs');
+  const node = story({ actors: [{ __typename: 'Page', id: '61596894373790' }], attached_story: { post_id: '999999999', actors: [{ id: '777777777' }] } });
+  assert.deepEqual(ownerIdsOf(node), ['61596894373790']);
+  const m = harvestPosts({ node });
+  assert.deepEqual(m.get('123456789012').owners, ['61596894373790']);
+});
+
+test('postsFromData (v1.1.3): chỉ lấy bài có giờ đăng + đúng chủ Page, mới -> cũ', async () => {
+  const { postsFromData } = await import('./facebook.mjs');
+  const a = { id: '111111111', ids: ['111111111', 'pfbid0AAAAAAAAAAAA'], publishTime: 1796000100, owners: ['61596894373790'] };
+  const b = { id: '222222222', ids: ['222222222'], publishTime: 1796000500 }; // không biết chủ -> giữ
+  const c = { id: '333333333', ids: ['333333333'], publishTime: 1796000900, owners: ['55555555555'] }; // Page khác -> bỏ
+  const d = { id: '444444444', ids: ['444444444'] }; // không giờ đăng -> bỏ
+  const map = new Map([['111111111', a], ['pfbid0AAAAAAAAAAAA', a], ['222222222', b], ['333333333', c], ['444444444', d]]);
+  const out = postsFromData(map, 'https://www.facebook.com/profile.php?id=61596894373790');
+  assert.deepEqual(out.map((x) => x.key), ['222222222', '111111111']);
+  assert.equal(out[1].href, 'https://www.facebook.com/permalink.php?story_fbid=pfbid0AAAAAAAAAAAA&id=61596894373790');
+  // Page dạng slug: không biết id số -> không lọc theo chủ bài.
+  assert.equal(postsFromData(map, 'https://www.facebook.com/abc').length, 3);
+});
+
+test('scanPostsFeed (v1.1.3): DOM không thấy bài (profile.php) -> dùng bài trong dữ liệu trang, đúng khung giờ, gửi kind=post', async () => {
+  const from = new Date('2026-12-09T02:00:00Z');
+  const to = new Date('2026-12-10T02:00:00Z');
+  const t = (iso) => Math.floor(new Date(iso).getTime() / 1000);
+  const mkFacts = (id, iso, extra = {}) => ({ id, ids: [id], publishTime: t(iso), likes: 5, comments: 3, shares: 4, owners: ['61596894373790'], ...extra });
+  const facts = [mkFacts('111111111', '2026-12-09T09:30:00Z', { title: 'Anh chị ơi vàng hôm nay bao nhiêu một chỉ ạ ?' }), mkFacts('222222222', '2026-12-01T09:30:00Z'), { ...mkFacts('333333333', '2026-12-09T09:00:00Z'), owners: ['1'] }];
+  const logs = [];
+  const page = {
+    goto: async () => {},
+    url: () => 'https://www.facebook.com/profile.php?id=61596894373790',
+    mouse: { wheel: async () => {} },
+    evaluate: async (fn) => {
+      const src = String(fn);
+      if (src.includes('[role="article"]') && src.includes('articleLinksNoHref')) return { url: 'u', title: 'Facebook', text: 'Giá Vàng Trực Tuyến', articles: 0, reelLinks: 1, videoLinks: 0, postLinks: 0, photoLinks: 7, postPhotoLinks: 1, agoLinks: 1, articleLinksNoHref: 0 };
+      if (src.includes('TIME')) return [];
+      if (src.includes('[role="article"]')) return [];
+      return { loginForm: false, videoLinks: 1, title: '', text: '' };
+    },
+  };
+  const r = await scanPostsFeed(page, 'https://www.facebook.com/profile.php?id=61596894373790', from, to, { collector: collectorOf(facts), scrollRounds: 1, log: (m) => logs.push(m), openForEngagement: false });
+  assert.equal(r.stats.listed, 2, 'bài của Page khác bị loại');
+  assert.equal(r.clips.length, 1);
+  assert.deepEqual([r.clips[0].kind, r.clips[0].externalId, r.clips[0].views, r.clips[0].likes, r.clips[0].comments, r.clips[0].shares], ['post', '111111111', 0, 5, 3, 4]);
+  assert.equal(r.clips[0].url, 'https://www.facebook.com/permalink.php?story_fbid=111111111&id=61596894373790');
+  assert.ok(logs.some((l) => l.includes('dùng 2 bài')));
+});

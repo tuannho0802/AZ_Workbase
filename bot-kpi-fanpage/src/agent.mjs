@@ -34,10 +34,12 @@ import {
   readState,
   releaseLock,
   todayLogFile,
+  LOG_DIR,
   updateEnvFile,
   VERSION,
   writeState,
 } from './common.mjs';
+import { clearAllLogs, pruneLogs } from './log-cleanup.mjs';
 import { checkFacebookSession, NotLoggedInError } from './facebook.mjs';
 import { addDays, kpiDateOf, kpiWindow } from './kpi-time.mjs';
 import { HOW_TO_LOGIN, IS_INSTALLED, IS_LEGACY_WINDOWS, IS_SERVICE, MODE, ROOT, STOP_FLAG_FILE, UI_PORT_FILE } from './paths.mjs';
@@ -643,6 +645,8 @@ async function loop() {
       `Tự quét theo lịch: ${config.scheduleEnabled ? `BẬT (sau ${config.startHour}:00 mỗi ngày)` : 'TẮT (chỉ quét khi bấm Quét ngay)'}. ` +
       `Tự kiểm tra bản mới: ${config.autoUpdate ? `mỗi ${config.updateCheckHours} giờ (${config.updateRepo})` : 'TẮT'}.`,
   );
+  pruneOldLogs();
+  setInterval(pruneOldLogs, 6 * 3600_000).unref();
   // Kiểm tra bản mới lần đầu khoảng 2 phút sau khi khởi động.
   lastUpdateCheckMs = Date.now() - config.updateCheckHours * 3600_000 + 120_000;
   for (;;) {
@@ -799,6 +803,12 @@ async function testConnection({ apiUrl, secret } = {}) {
   return { ok: steps.every((s) => s.ok), steps };
 }
 
+/** v1.1.3: xoá nhật ký cũ hơn config.logKeepDays ngày - chạy lúc khởi động rồi mỗi 6 giờ. */
+function pruneOldLogs() {
+  const r = pruneLogs(LOG_DIR, config.logKeepDays);
+  if (r.removed) log(`Đã dọn ${r.removed} file nhật ký cũ hơn ${config.logKeepDays} ngày.`);
+}
+
 function tailLog(lines = 250) {
   const out = [];
   for (const back of [1, 0]) {
@@ -920,6 +930,13 @@ const routes = {
   'GET /api/autostart': async () => ({ supported: autostartSupported(), state: autostartSupported() ? await getAutostart() : 'unknown' }),
 
   'GET /api/logs': async (_b, q) => ({ text: tailLog(Math.min(1000, Number(q.lines) || 250)) }),
+
+  // v1.1.3: xoá toàn bộ nhật ký (file hôm nay được làm trống, các file khác bị xoá).
+  'POST /api/logs/clear': async () => {
+    const r = clearAllLogs(LOG_DIR, todayLogFile());
+    log(`Đã xoá nhật ký (${r.removed} file, ${Math.round(r.bytes / 1024)} KB) từ giao diện.`);
+    return r;
+  },
 
   'POST /api/test': async (b) => testConnection({ apiUrl: b.apiUrl, secret: b.secret }),
 

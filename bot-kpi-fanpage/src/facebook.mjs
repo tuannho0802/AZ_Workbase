@@ -11,7 +11,7 @@
 //    DOM chỉ dựa vào link /reel/<id>, /videos/<id>, aria-label và chữ hiển thị.
 import { config } from './common.mjs';
 import { FIELD_KEYS, harvestPostTexts, harvestTexts, mayHavePostData, mayHaveVideoData, nearestEngagement } from './fb-data.mjs';
-import { aboutTabUrl, BARE_COUNT_RE, pageFeedUrl, parseCount, postIdFromUrl, postUrl, reelsTabUrl, videoIdFromUrl, videosTabUrl, postRefFromUrl, cleanPhotoUrl } from './kpi-time.mjs';
+import { aboutTabUrl, BARE_COUNT_RE, pageFeedUrl, pageIdOf, parseCount, postIdFromUrl, postUrl, reelsTabUrl, videoIdFromUrl, videosTabUrl, postRefFromUrl, cleanPhotoUrl } from './kpi-time.mjs';
 import { pickFollowers } from './followers.mjs';
 import { createdDateIn } from './page-age.mjs';
 import { HOW_TO_LOGIN } from './paths.mjs';
@@ -203,6 +203,7 @@ export async function readVideosTab(page, tabUrl, scrollRounds = 4, { collector 
   await page.goto(tabUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await sleep(collector ? 2500 : 4000);
   await assertLoggedIn(page);
+  await waitForContent(page);
   if (collector) await collector.readHydration();
   let lastCount = -1;
   let still = 0;
@@ -368,6 +369,37 @@ export async function readVideo(page, id, { url = null, lenient = false } = {}) 
 }
 
 /**
+ * v1.1.3 - Page kiểu mới (profile.php?id=...) tải nội dung chậm: tiêu đề còn trống ("| Facebook") khi bot đọc -> thấy 0 video / 0 bài.
+ * Chờ tối đa `maxMs` tới khi vùng nội dung chính có chữ. Chỉ chờ khi trang TRẢ LỜI RÕ là chưa có nội dung (false).
+ */
+async function waitForContent(page, maxMs = 8000) {
+  for (let waited = 0; waited < maxMs; waited += 1000) {
+    const ready = await page.evaluate(() => (document.querySelector('main, [role="main"]')?.innerText || '').trim().length > 150).catch(() => null);
+    if (ready !== false) return waited > 0;
+    await sleep(1000);
+  }
+  return true;
+}
+
+/**
+ * v1.1.3 - bài viết lấy từ DỮ LIỆU TRANG khi DOM không cho thấy bài nào (Page kiểu mới không có role="article").
+ * Chỉ nhận bài có giờ đăng; Page có id số (profile.php?id=) thì bỏ bài có chủ bài là người / Page khác.
+ */
+export function postsFromData(postMap, pageUrl) {
+  const pid = pageIdOf(pageUrl);
+  const seen = new Set();
+  const out = [];
+  for (const f of postMap.values()) {
+    if (seen.has(f)) continue;
+    seen.add(f);
+    if (!f.publishTime) continue;
+    if (pid && f.owners?.length && !f.owners.includes(pid)) continue;
+    out.push({ key: f.id, ids: [...f.ids], facts: f, href: postUrl(pageUrl, f.ids.find((x) => x.startsWith('pfbid')) ?? f.ids[0]), photo: false, photoId: null });
+  }
+  return out.sort((a, b) => b.facts.publishTime - a.facts.publishTime);
+}
+
+/**
  * v1.1.2 - CHẨN ĐOÁN: bot thực sự đang thấy gì trên trang (khi đọc ra 0 video / 0 bài). Chỉ đếm cấu trúc + 100 ký tự đầu của
  * trang, không lưu nội dung Facebook. Trả null nếu trang không đọc được.
  */
@@ -385,6 +417,8 @@ export async function describePageView(page) {
         videoLinks: count('a[href*="/videos/"]'),
         postLinks: count('a[href*="/posts/"], a[href*="story_fbid="]'),
         photoLinks: count('a[href*="/photo"]'),
+        postPhotoLinks: count('a[href*="set=pcb."]'),
+        agoLinks: [...document.querySelectorAll('a[role="link"]')].filter((a) => /^(\d+\s*(s|m|h|d|w|y|giây|phút|giờ|ngày|tuần)(?!\p{L})|hôm qua|yesterday|just now|vừa xong)/iu.test((a.textContent || '').trim())).length,
         // Facebook hay chỉ gắn href thật cho link giờ đăng khi rê chuột -> link trống trong bài = bot không thấy link bài.
         articleLinksNoHref: arts.reduce((n, a) => n + [...a.querySelectorAll('a[role="link"]')].filter((x) => { const h = x.getAttribute('href'); return !h || h === '#'; }).length, 0),
       };
@@ -393,7 +427,7 @@ export async function describePageView(page) {
 }
 
 const viewText = (v) =>
-  v ? `url=${v.url} · tiêu đề="${v.title}" · article=${v.articles}, link reel=${v.reelLinks}, video=${v.videoLinks}, /posts/=${v.postLinks}, ảnh=${v.photoLinks}, link không href=${v.articleLinksNoHref} · đầu trang="${v.text}"` : 'không đọc được trang';
+  v ? `url=${v.url} · tiêu đề="${v.title}" · article=${v.articles}, link reel=${v.reelLinks}, video=${v.videoLinks}, /posts/=${v.postLinks}, ảnh=${v.photoLinks}, ảnh-bài=${v.postPhotoLinks ?? 0}, link giờ đăng=${v.agoLinks ?? 0}, link không href=${v.articleLinksNoHref} · đầu trang="${v.text}"` : 'không đọc được trang';
 
 /**
  * Mỗi bài viết (không có video / reel) trên trang -> 1 link tốt nhất, theo thứ tự xuất hiện. Không dựa class CSS.
@@ -402,24 +436,51 @@ const viewText = (v) =>
  */
 const domPostHrefs = (page) =>
   page.evaluate(() => {
-    const rank = (h) => {
+    const rank = (h, loose) => {
       if (/\/(reel|reels|videos|watch)\b/.test(h)) return -1;
       if (/[?&](comment_id|reply_comment_id)=/.test(h)) return -1; // link tới bình luận, không phải bài
       if (/\/posts\/(\d{6,}|pfbid)/.test(h)) return 0;
-      if (/[?&]story_fbid=\d{6,}/.test(h)) return 1;
-      if (/\/photo(?:\.php|\/)?(?:[/?#]|$)/.test(h) && /[?&]fbid=\d{6,}/.test(h)) return /[?&]set=pcb\./.test(h) ? 2 : 3;
+      if (/[?&]story_fbid=(\d{6,}|pfbid)/.test(h)) return 1;
+      if (/\/photo(?:\.php|\/)?(?:[/?#]|$)/.test(h) && /[?&]fbid=\d{6,}/.test(h)) {
+        if (/[?&]set=pcb\./.test(h)) return 2;
+        return loose ? 3 : -1;
+      }
       return -1;
     };
     const out = [];
-    for (const art of document.querySelectorAll('[role="article"]')) {
+    const arts = [...document.querySelectorAll('[role="article"]')].filter((a) => !a.parentElement?.closest('[role="article"]'));
+    for (const art of arts) {
       // Bài lồng (bình luận, bài chia sẻ) là article con của article ngoài -> chỉ lấy article ngoài cùng.
-      if (art.parentElement?.closest('[role="article"]')) continue;
       // Bài có video / reel đã đọc ở tab Reels / Video -> bỏ.
       if (art.querySelector('a[href*="/reel/"], a[href*="/videos/"]')) continue;
       let best = null;
       for (const a of art.querySelectorAll('a[href]')) {
-        const r = rank(a.href);
+        const r = rank(a.href, true);
         if (r >= 0 && (!best || r < best.r)) best = { r, href: a.href };
+      }
+      if (best) out.push(best.href);
+    }
+    if (arts.length) return out;
+    // v1.1.3 - Page kiểu mới (profile.php?id=...): bài KHÔNG có role="article". Mỗi bài có đúng 1 link giờ đăng ("1h", "2 giờ", "Hôm qua").
+    // Khối của bài = tổ tiên lớn nhất chỉ chứa 1 link giờ đăng và chưa rộng hơn khối con (chưa lẫn cột bên cạnh).
+    const AGO = /^(vừa xong|hôm qua|just now|yesterday|\d+\s*(giây|phút|giờ|ngày|tuần|tháng|năm|s|m|h|d|w|y|mins?|hrs?|hours?|days?|weeks?|months?|years?)(?!\p{L})|\d{1,2}\s*(tháng|thg)\s*\d{1,2}|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/iu;
+    const skip = '[role="banner"], [role="navigation"], [role="complementary"], [role="dialog"]';
+    const isAgo = (a) => !a.closest(skip) && (AGO.test((a.textContent || '').trim()) || AGO.test((a.getAttribute('aria-label') || '').trim())) && !/[?&](comment_id|reply_comment_id)=/.test(a.getAttribute('href') || '');
+    const agos = [...document.querySelectorAll('a[role="link"]')].filter(isAgo);
+    const width = (e) => e.getBoundingClientRect().width;
+    for (const a of agos) {
+      let el = a;
+      while (el.parentElement && el.parentElement !== document.body && el.parentElement.getAttribute('role') !== 'main') {
+        const p = el.parentElement;
+        if (agos.filter((x) => p.contains(x)).length > 1) break;
+        if (width(p) > width(el) + 40) break;
+        el = p;
+      }
+      if (el.querySelector('a[href*="/reel/"], a[href*="/videos/"]')) continue;
+      let best = null;
+      for (const l of [a, ...el.querySelectorAll('a[href]')]) {
+        const r = rank(l.href || '', false);
+        if (r >= 0 && (!best || r < best.r)) best = { r, href: l.href };
       }
       if (best) out.push(best.href);
     }
@@ -433,17 +494,31 @@ const domPostHrefs = (page) =>
 async function revealPostLinks(page) {
   const pts = await page
     .evaluate(() => {
-      const TIME = /^(vừa xong|hôm qua|\d+\s*(giây|phút|giờ|ngày|tuần|tháng|năm|[smhdwy])\b|\d{1,2}\s*(tháng|thg)\s*\d{1,2}|just now|yesterday)/i;
+      const TIME = /^(vừa xong|hôm qua|\d+\s*(giây|phút|giờ|ngày|tuần|tháng|năm|s|m|h|d|w|y|mins?|hrs?|hours?|days?|weeks?|months?|years?)(?!\p{L})|\d{1,2}\s*(tháng|thg)\s*\d{1,2}|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|just now|yesterday)/iu;
+      const noHref = (a) => { const h = a.getAttribute('href'); return !h || h === '#'; };
+      const isTime = (a) => TIME.test((a.textContent || '').trim()) || TIME.test((a.getAttribute('aria-label') || '').trim());
+      const where = (a) => {
+        const r = a.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.top >= 0 && r.top < window.innerHeight ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+      };
       const res = [];
-      for (const art of document.querySelectorAll('[role="article"]')) {
-        if (art.parentElement?.closest('[role="article"]') || art.querySelector('a[href*="/reel/"], a[href*="/videos/"]')) continue;
+      const arts = [...document.querySelectorAll('[role="article"]')].filter((a) => !a.parentElement?.closest('[role="article"]'));
+      for (const art of arts) {
+        if (art.querySelector('a[href*="/reel/"], a[href*="/videos/"]')) continue;
         for (const a of art.querySelectorAll('a[role="link"]')) {
-          const h = a.getAttribute('href');
-          if (h && h !== '#') continue;
-          if (!TIME.test((a.textContent || '').trim()) && !TIME.test((a.getAttribute('aria-label') || '').trim())) continue;
-          const r = a.getBoundingClientRect();
-          if (r.width > 0 && r.height > 0 && r.top >= 0 && r.top < window.innerHeight) res.push({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+          if (!noHref(a) || !isTime(a)) continue;
+          const p = where(a);
+          if (p) res.push(p);
           break; // 1 link giờ đăng / bài
+        }
+      }
+      if (!arts.length) {
+        // v1.1.3: Page kiểu mới (profile.php?id=...) không có role="article" -> rê chuột qua mọi link giờ đăng chưa có href ngoài thanh menu.
+        const skip = '[role="banner"], [role="navigation"], [role="complementary"], [role="dialog"]';
+        for (const a of document.querySelectorAll('a[role="link"]')) {
+          if (a.closest(skip) || !noHref(a) || !isTime(a)) continue;
+          const p = where(a);
+          if (p) res.push(p);
         }
       }
       return res.slice(0, 25);
@@ -471,6 +546,7 @@ export async function scanPostsFeed(page, pageUrl, from, to, { collector, scroll
   await page.goto(feedUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await sleep(3000);
   await assertLoggedIn(page);
+  await waitForContent(page);
   await collector.readHydration();
   /** id (số / pfbid) -> bài (gộp theo object dữ liệu). Facebook ảo hoá dòng thời gian (gỡ bài cũ khỏi DOM) -> gom DẦN mỗi lượt cuộn. */
   const order = [];
@@ -512,7 +588,14 @@ export async function scanPostsFeed(page, pageUrl, from, to, { collector, scroll
   if (!order.length) {
     stats.view = await describePageView(page);
     stats.dataPosts = new Set([...collector.postMap.values()]).size;
-    log(`  ? Dòng thời gian 0 bài. Trang thực tế: ${viewText(stats.view)}. Dữ liệu trang có ${stats.dataPosts} bài (chưa dùng vì có thể lẫn bài lồng).`);
+    // v1.1.3: DOM không thấy bài (Page kiểu mới) -> dùng bài trong dữ liệu trang (có giờ đăng, đúng chủ bài), sắp mới -> cũ.
+    for (const it of postsFromData(collector.postMap, pageUrl)) {
+      byKey.set(it.key, it);
+      order.push(it);
+    }
+    stats.fromDataOnly = order.length;
+    stats.listed = order.length;
+    log(`  ? Dòng thời gian 0 bài. Trang thực tế: ${viewText(stats.view)}. Dữ liệu trang có ${stats.dataPosts} bài -> dùng ${order.length} bài có giờ đăng, đúng chủ Page.`);
   }
   const clips = [];
   let olderStreak = 0;

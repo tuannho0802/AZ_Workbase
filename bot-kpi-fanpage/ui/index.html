@@ -333,7 +333,7 @@
   </section>
 
   <section class="card full">
-    <h2 style="display:flex;justify-content:space-between;align-items:center">Nhật ký <span class="small muted">tự làm mới · <span id="log-path"></span></span></h2>
+    <h2 style="display:flex;justify-content:space-between;align-items:center">Nhật ký <span class="small muted"><button id="btn-log-clear" class="danger" title="Xoá toàn bộ file nhật ký trên máy này. Nhật ký cũ hơn 7 ngày (LOG_KEEP_DAYS) cũng tự xoá.">Xoá nhật ký</button> tự làm mới · tự xoá sau 7 ngày · <span id="log-path"></span></span></h2>
     <pre id="log"></pre>
   </section>
 </main>
@@ -687,6 +687,7 @@ $('sess-body').onclick = (e) => {
   if (act === 'remove') return busy(b, async () => { if (!confirm('Xoá phiên dự phòng này? (chỉ xoá cookie đã lưu trên máy bot)')) return; await call('/api/sessions/remove', { id }); toast('Đã xoá'); refresh(); });
   if (act === 'label') { const v = prompt('Nhãn cho phiên này (vd: Nick phụ 1):'); if (v === null) return; return busy(b, async () => { await call('/api/sessions/label', { id, label: v }); refresh(); }); }
 };
+$('btn-log-clear').onclick = () => { if (!confirm('Xoá toàn bộ nhật ký trên máy này? Không khôi phục được (kết quả đã gửi lên web vẫn giữ nguyên).')) return; busy($('btn-log-clear'), async () => { const r = await call('/api/logs/clear', {}); toast(`Đã xoá ${r.removed} file nhật ký`); refreshLog(); }); };
 $('btn-fb-check').onclick = () => busy($('btn-fb-check'), async () => { toast('Đang mở Facebook để kiểm tra (khoảng 10-20 giây)…'); const r = await call('/api/sessions/check', { id: 'active' }); const x = r.results[0]; toast(`${FB_ST[x.status] || x.status}${x.detail ? ': ' + x.detail : ''}`, x.status !== 'ok'); refresh(); });
 $('btn-check-all').onclick = () => busy($('btn-check-all'), async () => { toast('Đang kiểm tra lần lượt từng phiên…'); const r = await call('/api/sessions/check', { all: true }); toast(r.results.map((x) => `${x.id === 'active' ? 'Đang dùng' : 'Dự phòng'}: ${FB_ST[x.status] || x.status}`).join(' · '), r.results.some((x) => x.status !== 'ok')); refresh(); });
 $('btn-fb-save').onclick = () => busy($('btn-fb-save'), async () => {

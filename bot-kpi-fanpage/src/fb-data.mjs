@@ -252,6 +252,27 @@ function hasVideo(node, depth = 0, seen = new Set()) {
   return false;
 }
 
+/** v1.1.3: id chủ bài (actors / owner / author / page ...) nằm trong node 1-6 tầng, không đi vào bài lồng. Dùng loại bài của Page khác. */
+const OWNER_KEYS = ['actors', 'actor', 'owner', 'author', 'page', 'profile'];
+export function ownerIdsOf(o, maxDepth = POST_FACT_DEPTH) {
+  const out = new Set();
+  const scan = (node, depth) => {
+    if (!isObj(node) || depth > maxDepth) return;
+    for (const k of OWNER_KEYS) {
+      for (const x of [].concat(node[k] ?? [])) if (isObj(x) && POST_ID_RE.test(String(x.id ?? ''))) out.add(String(x.id));
+    }
+    for (const v of Object.values(node)) {
+      for (const c of Array.isArray(v) ? v : [v]) {
+        if (!isObj(c) || Array.isArray(c)) continue;
+        if (POST_ID_RE.test(String(c.post_id ?? ''))) continue; // bài lồng (node con có post_id riêng)
+        scan(c, depth + 1);
+      }
+    }
+  };
+  scan(o, 0);
+  return [...out];
+}
+
 /** Link bài viết nằm trong node (url / wwwURL / permalink) -> id kiểu pfbid hoặc số. */
 function postUrlIdOf(o) {
   for (const k of ['wwwURL', 'url', 'permalink_url', 'story_url']) if (typeof o[k] === 'string') {
@@ -285,6 +306,8 @@ export function harvestPosts(root, into = new Map(), stats = null) {
       if (!video && Object.keys(facts).length) {
         const cur = ids.map((i) => into.get(i)).find(Boolean) ?? { id: ids[0], ids: [] };
         for (const [k, v] of Object.entries(facts)) if (cur[k] == null) cur[k] = v;
+        const owners = ownerIdsOf(node);
+        if (owners.length) cur.owners = [...new Set([...(cur.owners ?? []), ...owners])];
         for (const i of ids) {
           if (!cur.ids.includes(i)) cur.ids.push(i);
           into.set(i, cur);
