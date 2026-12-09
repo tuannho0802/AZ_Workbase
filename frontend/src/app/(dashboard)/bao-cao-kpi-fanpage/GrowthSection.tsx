@@ -55,7 +55,7 @@ function DayStrip({ days }: { days: TrendDay[] }) {
       {days.map((d) => (
         <Tooltip
           key={d.date}
-          title={`${dmy(d.date)}: ${d.dayOff ? `Ngày nghỉ${d.scanned ? ` · ${d.clipCount} clip` : ''}` : !d.scanned ? 'chưa tính' : `${d.passed ? 'Đạt' : 'Chưa đạt'} · ${d.clipCount} clip · ${fmtNum(d.totalViews)} view${d.isFinal ? '' : ' (tạm tính)'}`}`}
+          title={`${dmy(d.date)}: ${d.dayOff ? `Ngày nghỉ${d.scanned ? ` · ${d.clipCount} clip` : ''}` : !d.scanned ? 'chưa tính' : `${d.passed ? 'Đạt' : 'Chưa đạt'} · ${d.clipCount} clip${d.postCount ? ` · ${d.postCount} bài viết` : ''} · ${fmtNum(d.totalViews)} view${d.isFinal ? '' : ' (tạm tính)'}`}`}
         >
           <span
             style={{
@@ -116,6 +116,7 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
       (data?.totals ?? []).map((t) => ({
         date: dmy(t.date),
         clips: t.clipCount,
+        posts: t.postCount ?? 0,
         views: t.totalViews,
         newFollowers: t.newFollowers,
       })),
@@ -126,10 +127,12 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
     const pages = data?.pages ?? [];
     const growthKnown = pages.filter((p) => p.summary.followersGrowth != null);
     const clips = pages.reduce((a, p) => a + p.summary.totalClips, 0);
+    const posts = pages.reduce((a, p) => a + (p.summary.totalPosts ?? 0), 0);
     const views = pages.reduce((a, p) => a + p.summary.totalViews, 0);
     return {
       followerGrowth: growthKnown.length ? growthKnown.reduce((a, p) => a + (p.summary.followersGrowth as number), 0) : null,
       clips,
+      posts,
       views,
       avgViews: clips ? Math.round(views / clips) : null,
       passed: pages.reduce((a, p) => a + p.summary.passedDays, 0),
@@ -165,6 +168,7 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
     { title: 'Clip TB/ngày', align: 'right', width: 100, render: (_, p) => (p.summary.avgClipsPerDay == null ? '—' : p.summary.avgClipsPerDay.toLocaleString('vi-VN')) },
     { title: 'Tổng lượt xem', align: 'right', width: 120, sorter: (a, b) => a.summary.totalViews - b.summary.totalViews, render: (_, p) => fmtNum(p.summary.totalViews) },
     { title: 'View TB/clip', align: 'right', width: 110, sorter: (a, b) => (a.summary.avgViewsPerClip ?? 0) - (b.summary.avgViewsPerClip ?? 0), render: (_, p) => fmtNum(p.summary.avgViewsPerClip) },
+    { title: 'Tổng bài viết', align: 'right', width: 110, sorter: (a, b) => (a.summary.totalPosts ?? 0) - (b.summary.totalPosts ?? 0), render: (_, p) => (p.summary.totalPosts == null ? '—' : fmtNum(p.summary.totalPosts)) },
     { title: 'Thích', align: 'right', width: 80, render: (_, p) => fmtNum(p.summary.totalLikes) },
     { title: 'Bình luận', align: 'right', width: 90, render: (_, p) => fmtNum(p.summary.totalComments) },
     {
@@ -212,10 +216,11 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
 
       <Row gutter={[12, 12]}>
         <Col xs={12} md={8} lg={4}><Card size="small"><Statistic title="Follower tăng trong kỳ" valueRender={() => <Growth value={totals.followerGrowth} />} /></Card></Col>
-        <Col xs={12} md={8} lg={5}><Card size="small"><Statistic title="Tổng số clip" value={fmtNum(totals.clips)} /></Card></Col>
-        <Col xs={12} md={8} lg={5}><Card size="small"><Statistic title="Tổng lượt xem (≈)" value={fmtNum(totals.views)} /></Card></Col>
-        <Col xs={12} md={12} lg={5}><Card size="small"><Statistic title="View trung bình mỗi clip" value={fmtNum(totals.avgViews)} /></Card></Col>
-        <Col xs={24} md={12} lg={5}><Card size="small"><Statistic title="Ngày-Page đạt KPI" value={`${totals.passed}/${totals.scanned}`} /></Card></Col>
+        <Col xs={12} md={8} lg={4}><Card size="small"><Statistic title="Tổng số clip" value={fmtNum(totals.clips)} /></Card></Col>
+        <Col xs={12} md={8} lg={4}><Card size="small"><Tooltip title="Bài ảnh / chữ / link, không tính reel và không tính vào KPI clip"><span><Statistic title="Tổng số bài viết" value={fmtNum(totals.posts)} /></span></Tooltip></Card></Col>
+        <Col xs={12} md={8} lg={4}><Card size="small"><Statistic title="Tổng lượt xem (≈)" value={fmtNum(totals.views)} /></Card></Col>
+        <Col xs={12} md={8} lg={4}><Card size="small"><Statistic title="View trung bình mỗi clip" value={fmtNum(totals.avgViews)} /></Card></Col>
+        <Col xs={12} md={8} lg={4}><Card size="small"><Statistic title="Ngày-Page đạt KPI" value={`${totals.passed}/${totals.scanned}`} /></Card></Col>
       </Row>
 
       <Row gutter={[12, 12]}>
@@ -244,7 +249,7 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
           </Card>
         </Col>
         <Col xs={24} lg={12}>
-          <Card size="small" title={pageId ? 'Clip và lượt xem mỗi ngày' : 'Clip và lượt xem mỗi ngày (tổng mọi Page)'} loading={query.isLoading}>
+          <Card size="small" title={pageId ? 'Clip, bài viết và lượt xem mỗi ngày' : 'Clip, bài viết và lượt xem mỗi ngày (tổng mọi Page)'} loading={query.isLoading}>
             {data?.totals.some((t) => t.scannedPages > 0) ? (
               <ResponsiveContainer width="100%" height={280}>
                 <ComposedChart data={activityChart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -255,6 +260,7 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
                   <ChartTooltip formatter={(v) => fmtNum(v as number)} />
                   <Legend />
                   <Bar yAxisId="clips" dataKey="clips" name="Số clip" fill="#91caff" isAnimationActive={false} />
+                  <Bar yAxisId="clips" dataKey="posts" name="Số bài viết" fill="#d3adf7" isAnimationActive={false} />
                   <Line yAxisId="views" type="monotone" dataKey="views" name="Lượt xem" stroke="#fa8c16" dot={{ r: 2 }} isAnimationActive={false} />
                   <Line yAxisId="clips" type="monotone" dataKey="newFollowers" name="Follower mới" stroke="#52c41a" dot={{ r: 2 }} connectNulls isAnimationActive={false} />
                 </ComposedChart>

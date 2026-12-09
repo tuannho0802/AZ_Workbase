@@ -299,6 +299,8 @@ export interface FanpageKpiLastScan {
 // ===== Chi tiết 1 lượt quét (nút "Chi tiết" ở Lịch sử chạy) =====
 export interface RunPageSnapshot {
   clipCount: number;
+  /** Số bài viết (không tính reel / KPI). Backend / lượt quét cũ không có. */
+  postCount?: number;
   totalViews: number;
   totalLikes: number;
   totalComments: number;
@@ -313,6 +315,9 @@ export interface RunIngestPage {
   newFollowers: number | null;
   clipsAdded: number;
   clipsRemoved: number;
+  /** Bài viết mới / không còn thấy so với lần quét trước. Backend cũ không có. */
+  postsAdded?: number;
+  postsRemoved?: number;
   skippedOutsideWindow: number;
   sync: { postsCreated: number; postsUpdated: number; postsSkipped: number; postsFilled?: number; followers: 'saved' | 'skipped_manual' | 'held' | 'none' };
   /** true = bot gửi 0 clip đè lên ngày đang có clip -> server GIỮ NGUYÊN số liệu cũ. */
@@ -351,6 +356,8 @@ export interface TrendDay {
   scanned: boolean;
   isFinal: boolean;
   clipCount: number;
+  /** Số bài viết (không tính reel / KPI). Backend cũ không có. */
+  postCount?: number;
   totalViews: number;
   totalLikes: number;
   totalComments: number;
@@ -373,6 +380,8 @@ export interface TrendPage {
     /** Số ngày đã quét có chấm KPI (bỏ ngày nghỉ). Backend cũ không có. */
     kpiDays?: number;
     totalClips: number;
+    /** Tổng bài viết trong kỳ (không tính reel / KPI). Backend cũ không có. */
+    totalPosts?: number;
     totalViews: number;
     totalLikes: number;
     totalComments: number;
@@ -389,6 +398,7 @@ export interface TrendTotalDay {
   scannedPages: number;
   passedPages: number;
   clipCount: number;
+  postCount?: number;
   totalViews: number;
   totalLikes: number;
   totalComments: number;

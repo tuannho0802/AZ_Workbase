@@ -68,8 +68,8 @@ export default function KpiExportModal({ open, onClose, endDate }: { open: boole
           <Text type="danger">Khoảng {days} ngày quá dài, chọn tối đa {KPI_EXPORT_MAX_DAYS} ngày.</Text>
         ) : (
           <Text type="secondary" style={{ fontSize: 12 }}>
-            File có 2 sheet: <b>Theo ngày</b> (từng Page từng ngày: clip, lượt xem, tương tác, follower, Đạt / Chưa đạt, đã chốt / tạm
-            tính, lúc bot quét) và <b>Theo Page</b> (gộp {days} ngày: số ngày đạt KPI, tỷ lệ đạt, tổng clip / lượt xem, follower đầu → cuối kỳ).
+            File có 2 sheet: <b>Theo ngày</b> (từng Page từng ngày: clip, số bài viết, lượt xem, tương tác, follower, Đạt / Chưa đạt, đã chốt / tạm
+            tính, lúc bot quét) và <b>Theo Page</b> (gộp {days} ngày: số ngày đạt KPI, tỷ lệ đạt, tổng clip / bài viết / lượt xem, follower đầu → cuối kỳ).
           </Text>
         )}
       </Space>

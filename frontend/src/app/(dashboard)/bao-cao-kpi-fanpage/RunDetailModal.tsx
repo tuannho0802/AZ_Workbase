@@ -20,6 +20,8 @@ const duration = (ms?: number) => {
 function Change({ before, after, field }: { before: RunPageSnapshot | null; after: RunPageSnapshot; field: keyof RunPageSnapshot }) {
   const a = after[field];
   const b = before ? before[field] : undefined;
+  // Lượt quét cũ chưa có số bài viết -> không bịa số 0.
+  if (a === undefined) return <Text type="secondary">—</Text>;
   if (b === undefined) return <span>{fmtNum(a)} <Text type="secondary" style={{ fontSize: 12 }}>(mới)</Text></span>;
   if (a == null || b == null || a === b) return <span>{fmtNum(a)}</span>;
   const d = a - b;
@@ -55,7 +57,7 @@ const botPageColumns: ColumnsType<RunBotPage> = [
         </Space>
       ),
   },
-  { title: 'Clip đọc được', dataIndex: 'clipsFound', align: 'right', width: 110, render: (v?: number) => fmtNum(v) },
+  { title: 'Clip đọc được (gồm bài viết)', dataIndex: 'clipsFound', align: 'right', width: 110, render: (v?: number) => fmtNum(v) },
   {
     title: 'Chia theo ngày KPI',
     render: (_, p) =>
@@ -102,6 +104,21 @@ const ingestColumns: ColumnsType<RunIngestPage> = [
           </Text>
         )}
         {p.skippedOutsideWindow > 0 && <Text type="secondary" style={{ fontSize: 12 }}>bỏ {p.skippedOutsideWindow} clip ngoài khung giờ</Text>}
+      </Space>
+    ),
+  },
+  {
+    title: 'Bài viết',
+    width: 150,
+    render: (_, p) => (
+      <Space orientation="vertical" size={0}>
+        <Change before={p.before} after={p.after} field="postCount" />
+        {((p.postsAdded ?? 0) > 0 || (p.postsRemoved ?? 0) > 0) && (
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            {(p.postsAdded ?? 0) > 0 ? `+${p.postsAdded} bài mới` : ''}{(p.postsAdded ?? 0) > 0 && (p.postsRemoved ?? 0) > 0 ? ', ' : ''}
+            {(p.postsRemoved ?? 0) > 0 ? `${p.postsRemoved} bài không còn thấy` : ''}
+          </Text>
+        )}
       </Space>
     ),
   },

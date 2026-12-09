@@ -9049,3 +9049,16 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Không migration, không đổi API cũ (field mới đều thêm). tsc sạch, jest fanpage-kpi + fanpages 613/613. Bot v1.1.3 vẫn gửi bài lẫn trong `clipsFound` / `perDate.clips` (nhật ký bot) nên "Chi tiết lượt quét" phần bot còn đếm gộp. FE chưa đụng.
 
 ---
+
+## [2026-12-10 00:20] | FE Báo cáo KPI Fanpage: số BÀI VIẾT ở Thống kê tăng trưởng, Chi tiết lượt quét, Xuất Excel | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `frontend/src/lib/api/fanpage-kpi.api.ts` — `postCount`, `totalPosts`, `postsAdded/Removed` (đều optional, tương thích BE cũ)
+- `frontend/src/app/(dashboard)/bao-cao-kpi-fanpage/GrowthSection.tsx` — thẻ "Tổng số bài viết", cột "Tổng bài viết", cột bài viết trong biểu đồ ngày, tooltip dải ngày
+- `frontend/src/app/(dashboard)/bao-cao-kpi-fanpage/RunDetailModal.tsx` — cột "Bài viết" (trước → sau, bài mới / không còn thấy); lượt quét cũ hiện "—"; đổi nhãn "Clip đọc được (gồm bài viết)"
+- `frontend/src/app/(dashboard)/bao-cao-kpi-fanpage/KpiExportModal.tsx` — mô tả file Excel
+- `GrowthSection.test.tsx` (+2 test)
+
+**Notes:**
+> Không cần migration. Cần BE `50ae4f2` để có số liệu; BE cũ vẫn chạy (hiện "—"). tsc chỉ còn lỗi logo.png có sẵn; vitest thư mục bao-cao-kpi-fanpage pass.
