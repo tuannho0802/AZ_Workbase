@@ -7,7 +7,7 @@ import { test } from 'node:test';
 process.env.AZ_BOT_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-posts-'));
 process.env.AZ_BOT_ENV_FILE = path.join(process.env.AZ_BOT_DATA, 'bot.env');
 const { harvestPosts } = await import('./fb-data.mjs');
-const { pageFeedUrl, postIdFromUrl, postUrl } = await import('./kpi-time.mjs');
+const { pageFeedUrl, postIdFromUrl, postUrl, postRefFromUrl, cleanPhotoUrl } = await import('./kpi-time.mjs');
 const { describeDiag, scanPostsFeed } = await import('./facebook.mjs');
 const { runScan } = await import('./run.mjs');
 
@@ -135,20 +135,113 @@ for (const [name, postsDiag, expectMerge] of [
   });
 }
 
-test('api.ingest: không gửi trường kind lên backend (whitelist DTO)', async () => {
+test('api.ingest (v1.1.2): gửi kind; backend bản cũ từ chối kind -> tự gửi lại bản không có kind', async () => {
   const { createApi } = await import('./api.mjs');
   const bodies = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, opts) => {
-    bodies.push(JSON.parse(opts.body));
+    const body = JSON.parse(opts.body);
+    bodies.push(body);
+    const hasKind = body.pages[0].clips.some((c) => 'kind' in c);
+    if (hasKind && globalThis.__oldBackend) {
+      const msg = JSON.stringify({ message: ['pages.0.clips.0.property kind should not exist'] });
+      return { ok: false, status: 400, headers: new Map(), text: async () => msg, json: async () => JSON.parse(msg) };
+    }
     return { ok: true, status: 200, headers: new Map(), text: async () => '{}', json: async () => ({}) };
   };
+  const payload = { date: '2026-12-07', pages: [{ fanpageId: 1, clips: [{ kind: 'post', externalId: '2', publishedAt: 'x', views: 0, likes: 0, comments: 0 }] }] };
   try {
     const api = createApi('http://x/api', 's');
-    await api.ingest({ date: '2026-12-07', pages: [{ fanpageId: 1, clips: [{ kind: 'post', externalId: '2', publishedAt: 'x', views: 0, likes: 0, comments: 0 }] }] });
+    await api.ingest(payload);
+    assert.equal(bodies.length, 1);
+    assert.equal(bodies[0].pages[0].clips[0].kind, 'post');
+    bodies.length = 0;
+    globalThis.__oldBackend = true;
+    await api.ingest(payload);
   } finally {
     globalThis.fetch = realFetch;
+    delete globalThis.__oldBackend;
   }
-  assert.equal(bodies.length, 1);
-  assert.equal('kind' in bodies[0].pages[0].clips[0], false);
+  assert.equal(bodies.length, 2);
+  assert.equal('kind' in bodies[1].pages[0].clips[0], false);
+});
+
+test('postRefFromUrl: bài có ảnh (/photo/?fbid=, set=pcb.<id bài>), bài thường; bỏ reel / video', () => {
+  assert.deepEqual(postRefFromUrl('https://www.facebook.com/abc/posts/pfbid02AbCdEfGhIjKlMnOp'), { id: 'pfbid02AbCdEfGhIjKlMnOp', ids: ['pfbid02AbCdEfGhIjKlMnOp'], photo: false });
+  assert.deepEqual(postRefFromUrl('https://www.facebook.com/photo/?fbid=123456789012&set=pcb.987654321098'), { id: '123456789012', ids: ['123456789012', '987654321098'], photo: true });
+  assert.deepEqual(postRefFromUrl('https://www.facebook.com/photo.php?fbid=123456789012&set=a.55'), { id: '123456789012', ids: ['123456789012'], photo: true });
+  assert.equal(postRefFromUrl('https://www.facebook.com/reel/123456789/'), null);
+  assert.equal(postRefFromUrl('https://www.facebook.com/abc/videos/123456789/'), null);
+  assert.equal(postRefFromUrl('https://www.facebook.com/photo/?x=1'), null);
+  assert.equal(cleanPhotoUrl('https://www.facebook.com/photo/?fbid=123456789012&set=pcb.9&__cft__[0]=abc&__tn__=R'), 'https://www.facebook.com/photo/?fbid=123456789012&set=pcb.9');
+});
+
+test('scanPostsFeed (v1.1.2): bài CÓ ẢNH (chỉ có link /photo/?fbid=) vẫn được quét, mở đúng link ảnh, url gửi lên là link ảnh', async () => {
+  const from = new Date('2026-12-07T02:00:00Z');
+  const to = new Date('2026-12-08T02:00:00Z');
+  const t = (iso) => Math.floor(new Date(iso).getTime() / 1000);
+  const facts = [{ id: '987654321098', ids: ['987654321098'], publishTime: t('2026-12-07T05:00:00Z'), likes: 12, comments: 2, shares: 0, title: 'Bài có ảnh' }];
+  // Bài ảnh khớp dữ liệu trang qua id bài trong set=pcb.<id>; bài ảnh thứ 2 không có dữ liệu -> phải mở link ảnh.
+  const page = fakePage([
+    'https://www.facebook.com/photo/?fbid=123456789012&set=pcb.987654321098&__cft__[0]=zz',
+    'https://www.facebook.com/photo/?fbid=555555555555&set=pcb.111111111111',
+  ]);
+  const gotos = [];
+  page.goto = async (u) => gotos.push(u);
+  const r = await scanPostsFeed(page, 'https://www.facebook.com/abc', from, to, { collector: collectorOf(facts), scrollRounds: 1, log: () => {}, openForEngagement: false }).catch((e) => ({ err: e }));
+  assert.ok(!r.err, String(r.err?.message));
+  assert.equal(r.stats.listed, 2);
+  const c = r.clips.find((x) => x.title === 'Bài có ảnh');
+  assert.ok(c, 'bài ảnh có dữ liệu trang được nhận');
+  assert.equal(c.kind, 'post');
+  assert.equal(c.views, 0);
+  assert.deepEqual([c.likes, c.comments], [12, 2]);
+  assert.equal(c.externalId, '987654321098');
+  // Bài ảnh thứ 2 không có dữ liệu trang -> mở đúng link ảnh (không phải /posts/<id ảnh>).
+  assert.ok(gotos.some((u) => u.includes('/photo/?fbid=555555555555')), 'mở link ảnh để đọc giờ đăng');
+  assert.ok(!gotos.some((u) => u.includes('/posts/555555555555')));
+});
+
+test('scanPostsFeed (v1.1.2): rê chuột qua link giờ đăng chưa có href để Facebook điền link', async () => {
+  const from = new Date('2026-12-07T02:00:00Z');
+  const to = new Date('2026-12-08T02:00:00Z');
+  const moves = [];
+  let revealed = false;
+  const page = {
+    goto: async () => {},
+    url: () => 'https://www.facebook.com/abc/',
+    mouse: { wheel: async () => {}, move: async (x, y) => { moves.push([x, y]); revealed = true; } },
+    evaluate: async (fn) => {
+      const src = String(fn);
+      if (src.includes('TIME')) return [{ x: 10, y: 20 }];
+      if (src.includes('rank')) return revealed ? ['https://www.facebook.com/abc/posts/pfbid0HOVERxxxxxx'] : [];
+      return { loginForm: false, videoLinks: 1, title: '', text: '' };
+    },
+  };
+  const facts = [{ id: '777777777', ids: ['777777777', 'pfbid0HOVERxxxxxx'], publishTime: Math.floor(new Date('2026-12-07T05:00:00Z').getTime() / 1000), likes: 1, comments: 1, shares: 1 }];
+  const r = await scanPostsFeed(page, 'https://www.facebook.com/abc', from, to, { collector: collectorOf(facts), scrollRounds: 1, log: () => {}, openForEngagement: false });
+  assert.deepEqual(moves, [[10, 20]].concat(moves.slice(1)).slice(0, moves.length));
+  assert.equal(r.clips.length, 1);
+  assert.equal(r.clips[0].externalId, '777777777');
+});
+
+test('scanPostsFeed (v1.1.2): dòng thời gian 0 bài -> ghi lại bot thực sự thấy gì (stats.view) để chẩn đoán', async () => {
+  const from = new Date('2026-12-07T02:00:00Z');
+  const to = new Date('2026-12-08T02:00:00Z');
+  const logs = [];
+  const page = {
+    goto: async () => {},
+    url: () => 'https://www.facebook.com/abc/',
+    mouse: { wheel: async () => {} },
+    evaluate: async (fn) => {
+      const src = String(fn);
+      if (src.includes('[role="article"]') && src.includes('articleLinksNoHref')) return { url: 'https://www.facebook.com/abc/', title: 'Trang', text: 'Nội dung không khả dụng', articles: 0, reelLinks: 0, videoLinks: 0, postLinks: 0, photoLinks: 0, articleLinksNoHref: 0 };
+      if (src.includes('[role="article"]')) return [];
+      return { loginForm: false, videoLinks: 1, title: '', text: '' };
+    },
+  };
+  const r = await scanPostsFeed(page, 'https://www.facebook.com/abc', from, to, { collector: collectorOf([]), scrollRounds: 1, log: (m) => logs.push(m), openForEngagement: false });
+  assert.deepEqual(r.clips, []);
+  assert.equal(r.stats.view.title, 'Trang');
+  assert.ok(logs.some((l) => l.includes('Dòng thời gian 0 bài') && l.includes('Nội dung không khả dụng')));
 });

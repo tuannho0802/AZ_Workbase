@@ -9007,3 +9007,24 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Không cần migration. Chưa đụng Excel xuất / Chi tiết lượt quét. tsc chỉ còn nhiễu logo.png có sẵn; vitest 19 file / 89 test pass.
 
 ---
+
+## [2026-12-09 23:10] | Bot KPI Fanpage v1.1.2: chẩn đoán Page ra 0 video / 0 bài | [Status: In-Progress]
+
+**Actor:** Agent
+**Files Changed:**
+- `bot-kpi-fanpage/src/facebook.mjs` — `describePageView` + dòng log `?` khi tab Reels / Video hoặc dòng thời gian ra 0 (url đang mở, tiêu đề, số article / link reel / video / bài / ảnh / link không href, 100 ký tự đầu trang); `diag.tabs[].view`, `stats.view`
+- `bot-kpi-fanpage/src/facebook.mjs` — quét BÀI CÓ ẢNH: `domPostHrefs` gom theo từng bài (ưu tiên /posts/ > story_fbid > /photo/?fbid=&set=pcb.), `revealPostLinks` rê chuột qua link giờ đăng chưa có href, mở link ảnh khi bài chỉ có link ảnh
+- `bot-kpi-fanpage/src/kpi-time.mjs` — `postRefFromUrl`, `cleanPhotoUrl`
+- `bot-kpi-fanpage/src/api.mjs` — ingest gửi lại `kind` (BE v1.1.1+); BE cũ từ chối `kind` -> tự gửi bản không có `kind`
+- `bot-kpi-fanpage/src/posts.test.mjs` (+5 test), `package.json`/`package-lock.json` (1.1.2), `README.md`
+
+**Root Cause:**
+> Page "Giải mã giá vàng": cả tab Reels, tab Video lẫn dòng thời gian đều ra 0 (bot v1.1.1, phiên FB bình thường), và Page đã bị đánh dấu "chưa có reel" từ 06/12 (bot v1.1.0) -> không phải do code quét bài viết. Chưa xác định được nguyên nhân thật: bot chưa ghi lại trang nó thực sự mở (link / nội dung).
+
+**Solution:**
+> Thêm chẩn đoán (dòng `?` trong nhật ký) + mở rộng quét bài viết sang bài CÓ ẢNH và link giờ đăng chỉ hiện khi rê chuột. CHƯA kiểm chứng trên Facebook thật. Page ra 0 ở cả tab Reels/Video thì vẫn cần đọc dòng `?`.
+
+**Notes:**
+> Không đụng BE/FE, không migration. 86/86 test bot pass. Bài chỉ có link ảnh dùng id ảnh làm mã -> có thể đổi mã giữa các lượt quét nếu lần sau có dữ liệu trang (BE coi là 2 bài).
+
+---

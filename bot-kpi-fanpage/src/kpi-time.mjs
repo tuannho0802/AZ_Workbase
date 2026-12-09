@@ -117,6 +117,35 @@ export function postIdFromUrl(href) {
   return m ? m[1] : null;
 }
 
+/**
+ * v1.1.2 - tham chiếu 1 BÀI VIẾT từ link trên dòng thời gian, kể cả bài CÓ ẢNH (Facebook hay đặt link giờ đăng của bài ảnh là
+ * /photo/?fbid=<id ảnh>&set=pcb.<id bài> hoặc /photo.php?fbid=...). Trả { id, ids, photo } hoặc null:
+ *  - link bài thường (/posts/, story_fbid=) -> photo = false;
+ *  - link ảnh -> photo = true, `id` = id ảnh, `ids` gồm thêm id bài trong set=pcb.<id> (để khớp dữ liệu trang).
+ * Link reel / video / watch -> null. Chỉ dùng cho dòng thời gian (KHÔNG dùng cho dữ liệu JSON: link ảnh trong JSON rất nhiều).
+ */
+export function postRefFromUrl(href) {
+  if (!href || /\/(reel|reels|videos|watch)\b/.test(href)) return null;
+  const direct = postIdFromUrl(href);
+  if (direct) return { id: direct, ids: [direct], photo: false };
+  if (!/\/photo(?:\.php|\/)?(?:[/?#]|$)/.test(href)) return null;
+  const fbid = href.match(/[?&]fbid=(\d{6,})/)?.[1];
+  if (!fbid) return null;
+  const pcb = href.match(/[?&]set=pcb\.(\d{6,})/)?.[1];
+  return { id: fbid, ids: pcb ? [fbid, pcb] : [fbid], photo: true };
+}
+
+/** Bỏ tham số theo dõi (__cft__, __tn__, ...) khỏi link ảnh, giữ fbid / set. */
+export function cleanPhotoUrl(href) {
+  try {
+    const u = new URL(href);
+    for (const k of [...u.searchParams.keys()]) if (!['fbid', 'set', 'id'].includes(k)) u.searchParams.delete(k);
+    return u.toString();
+  } catch {
+    return href;
+  }
+}
+
 /** Link gốc của 1 bài viết để mở đọc số liệu. */
 export function postUrl(pageUrl, id) {
   const b = pageBase(pageUrl);

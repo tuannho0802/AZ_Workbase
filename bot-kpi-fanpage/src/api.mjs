@@ -185,16 +185,25 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
       return call(`/fanpage-kpi-bot/coverage${q.toString() ? `?${q}` : ''}`);
     },
     ingest: async (payload) => {
-      // `kind` (post / reel) chỉ dùng trong bot - backend whitelist DTO nên KHÔNG được gửi trường lạ (v1.1.1).
-      payload = { ...payload, pages: payload.pages.map((p) => ({ ...p, clips: p.clips.map(({ kind, ...c }) => c) })) };
+      // v1.1.2: gửi `kind` ('post' / 'clip') để backend (v1.1.1+) tách bài viết khỏi clip - link bài có ẢNH (/photo/?fbid=) không suy
+      // được loại từ link. Backend bản cũ whitelist DTO và từ chối trường lạ -> gửi lại bản không có `kind`.
+      const stripKind = (pl) => ({ ...pl, pages: pl.pages.map((p) => ({ ...p, clips: p.clips.map(({ kind, ...c }) => c) })) });
+      const send = async (pl) => {
+        try {
+          return await postCompat('/fanpage-kpi-bot/ingest', pl, ['runId']);
+        } catch (e) {
+          // Backend bản cũ chưa có cột "chia sẻ" -> gửi lại không kèm `shares` (quét bù `mode: merge` thì KHÔNG hạ cấp:
+          // backend cũ sẽ ghi đè cả ngày bằng vài clip, mất dữ liệu).
+          if (pl.mode === 'merge' || !isUnknownField(e, ['shares'])) throw e;
+          const slim = { ...pl, pages: pl.pages.map((p) => ({ ...p, clips: p.clips.map(({ shares, ...c }) => c) })) };
+          return postCompat('/fanpage-kpi-bot/ingest', slim, ['runId']);
+        }
+      };
       try {
-        return await postCompat('/fanpage-kpi-bot/ingest', payload, ['runId']);
+        return await send(payload);
       } catch (e) {
-        // Backend bản cũ chưa có cột "chia sẻ" -> gửi lại không kèm `shares` (quét bù `mode: merge` thì KHÔNG hạ cấp:
-        // backend cũ sẽ ghi đè cả ngày bằng vài clip, mất dữ liệu).
-        if (payload.mode === 'merge' || !isUnknownField(e, ['shares'])) throw e;
-        const slim = { ...payload, pages: payload.pages.map((p) => ({ ...p, clips: p.clips.map(({ shares, ...c }) => c) })) };
-        return postCompat('/fanpage-kpi-bot/ingest', slim, ['runId']);
+        if (!isUnknownField(e, ['kind'])) throw e;
+        return send(stripKind(payload));
       }
     },
     /** Quét bù: danh sách reel / bài đăng của 1 ngày KPI cần đọc lại số liệu. */
