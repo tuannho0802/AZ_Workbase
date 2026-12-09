@@ -9092,3 +9092,28 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > FE không tính lại `state` nên badge tự đúng theo BE. Còn lệch phía BE (chưa sửa): heatmap 12 tuần, tab Bài đăng, Thống kê, export, rankings vẫn chỉ đọc `fanpage_posts`. tsc chỉ còn lỗi logo.png có sẵn; vitest `components/fanpage` 61/61 pass.
 
 ---
+
+## [2026-12-09 23:30] | BE Fanpage: gộp BÀI VIẾT bot quét vào heatmap, tab Bài đăng, Thống kê, outcomes, export, xếp hạng | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `backend/src/modules/fanpages/fanpage-kpi-posts.service.ts` — MỚI: nguồn duy nhất đọc `fanpage_kpi_clips` (kind='post'); ngày đăng quy về giờ VN; `load()` / `countByPageDate()`
+- `backend/src/modules/fanpages/fanpage-stats.service.ts` — heatmap, `summary` (ngày + kỳ trước), `posts` (tuần / theo Page, `activeDays` = hợp ngày reel + bài viết) cộng bài viết
+- `backend/src/modules/fanpages/fanpage-posts.service.ts` — tab Bài đăng trả thêm bài viết (id ÂM = -clipId, `kind:'post'`, `source:'bot'`, tối đa 500 bài mới nhất)
+- `backend/src/modules/fanpages/fanpage-outcomes.service.ts` — `countPosts` (khách / bài) cộng bài viết
+- `backend/src/modules/fanpages/fanpage-export.service.ts` — sheet Bài đăng thêm bài viết (không người ghi / lượt xem / ghi chú)
+- `backend/src/modules/fanpages/fanpage-rankings.service.ts` — bài viết tính vào tổng bài của Page theo tuần (đạt nhịp), KHÔNG ghi công cho nhân viên
+- `backend/src/modules/fanpages/fanpages.module.ts` — đăng ký service mới
+- `frontend/src/lib/api/fanpages.api.ts`, `frontend/src/components/fanpage/FanpagePostsTab.tsx` (+ test) — nhãn "Bài viết", bài viết chỉ xem (không sửa ghi chú), bỏ dòng chỉ dẫn tạm
+- `guides-content/fanpage.md` — mục tab Bài đăng
+
+**Root Cause:**
+> Reel nằm ở `fanpage_posts`, bài viết bot quét ở `fanpage_kpi_clips` (cố ý không sync sang nhau). Nhịp đăng đã gộp (insights) nhưng các màn còn lại chỉ đọc `fanpage_posts` nên Page chỉ đăng bài viết có badge "Ổn" mà heatmap / tab Bài đăng / Thống kê vẫn trống.
+
+**Solution:**
+> Một service đọc bài viết dùng chung; các service trên tiêm `@Optional()` nên spec cũ không phải dựng. Không migration, không đổi API cũ (chỉ thêm `kind`).
+
+**Notes:**
+> Bài viết KHÔNG vào lượt xem / tương tác / Top bài (không có lượt xem). Bài viết chỉ có sau khi bot quét. Lọc kỳ: SQL khoanh theo `report_date` (±1 ngày vì ngày KPI bắt đầu 9:00) rồi lọc đúng ngày VN ở code. `fanpages.service#remove` vẫn chỉ đếm `fanpage_posts` trong audit (không ảnh hưởng dữ liệu). jest fanpages 458/458, vitest components/fanpage pass, tsc sạch (BE); FE chỉ còn lỗi logo.png có sẵn.
+
+---

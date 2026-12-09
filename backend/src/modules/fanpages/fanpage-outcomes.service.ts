@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Customer } from '../../database/entities/customer.entity';
@@ -14,6 +14,7 @@ import { OutcomeCustomersQueryDto, OutcomesQueryDto } from './dto/fanpage-utm.dt
 import { FanpageAccessService, FanpageCaller } from './fanpage-access.service';
 import { FANPAGE_BATCH_SIZE } from './fanpage-insights.service';
 import { FanpageScopedQuery } from './fanpage-scoped-query';
+import { FanpageKpiPostsService } from './fanpage-kpi-posts.service';
 import { FanpageUtmChip, FanpageUtmsService, RESTRICTED_UTM_LABEL } from './fanpage-utms.service';
 import { resolveStatsRange } from './helpers/fanpage-metrics.helper';
 import { buildPageOutcomes, closeRate, customersPerPost, OutcomeBucket, UtmAgg, UtmLinkRow } from './helpers/fanpage-utm.helper';
@@ -91,6 +92,8 @@ export class FanpageOutcomesService {
         private readonly utmsService: UtmsService,
         private readonly utmCustomers: UtmCustomersService,
         private readonly uiVisibility: UiVisibilityService,
+        // Bài viết bot quét - cộng vào số bài của Page. @Optional để test cũ không phải dựng.
+        @Optional() private readonly kpiPosts?: FanpageKpiPostsService,
     ) {}
 
     private range(q: OutcomesQueryDto): { from: string; to: string } {
@@ -453,6 +456,12 @@ export class FanpageOutcomesService {
                 .groupBy('post.fanpageId')
                 .getRawMany();
             for (const r of rows) out.set(Number(r.fanpageId), Number(r.cnt));
+        }
+        // Bài viết bot quét (fanpage_kpi_clips, kind='post') cũng là bài của Page trong kỳ.
+        const kpi = (await this.kpiPosts?.countByPageDate(pageIds, from, to)) ?? new Map<number, Map<string, number>>();
+        for (const [id, byDate] of kpi) {
+            const n = [...byDate.values()].reduce((s, v) => s + v, 0);
+            out.set(id, (out.get(id) ?? 0) + n);
         }
         return out;
     }

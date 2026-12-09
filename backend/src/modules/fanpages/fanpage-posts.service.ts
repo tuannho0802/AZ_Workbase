@@ -4,6 +4,13 @@ import { Repository } from 'typeorm';
 import { FanpagePost } from '../../database/entities/fanpage-post.entity';
 import { FanpageAccessService, FanpageCaller } from './fanpage-access.service';
 import { FanpageActivityService, postLabel } from './fanpage-activity.service';
+import { FanpageKpiPostsService } from './fanpage-kpi-posts.service';
+
+/** Trần số bài viết bot quét trả về ở tab Bài đăng (mới nhất trước) - tránh trả quá nhiều dòng cho Page đăng dày. */
+export const FANPAGE_POSTS_TAB_KPI_LIMIT = 500;
+
+/** Mục của tab Bài đăng: reel (`FanpagePost`) hoặc BÀI VIẾT bot quét (`kind = 'post'`, id ÂM = `-fanpage_kpi_clips.id`, chỉ xem). */
+export type FanpagePostListItem = FanpagePost & { kind?: 'post' };
 
 /**
  * Bài đăng của Page - CHỈ ĐỌC trên web: không ai (kể cả Admin) thêm / sửa / xoá bài hay số liệu bài. Bài và số liệu
@@ -18,6 +25,8 @@ export class FanpagePostsService {
         private readonly access: FanpageAccessService,
         // Nhật ký cập nhật theo Page. @Optional để test không phải dựng.
         @Optional() private readonly activity?: FanpageActivityService,
+        // Bài viết bot quét (fanpage_kpi_clips) - gộp vào danh sách. @Optional để test cũ không phải dựng.
+        @Optional() private readonly kpiPosts?: FanpageKpiPostsService,
     ) { }
 
     private withUsers() {
@@ -29,13 +38,41 @@ export class FanpagePostsService {
             .addSelect(['updatedBy.id', 'updatedBy.name']);
     }
 
-    async list(fanpageId: number, user: FanpageCaller): Promise<FanpagePost[]> {
+    async list(fanpageId: number, user: FanpageCaller): Promise<FanpagePostListItem[]> {
         await this.access.assertPageAccess(user, 'fanpages.view', fanpageId, 'Bạn không có quyền xem Page này');
-        return this.withUsers()
+        const reels: FanpagePostListItem[] = await this.withUsers()
             .where('p.fanpageId = :fanpageId', { fanpageId })
             .orderBy('p.postedDate', 'DESC')
             .addOrderBy('p.id', 'DESC')
             .getMany();
+        if (!this.kpiPosts) return reels;
+        // Bài viết bot quét: số liệu (lượt xem...) không có, ghi chú không sửa được (id âm) -> FE chỉ hiển thị.
+        const kpi = await this.kpiPosts.load([fanpageId], undefined, undefined, { limit: FANPAGE_POSTS_TAB_KPI_LIMIT });
+        if (kpi.length === 0) return reels;
+        const items: FanpagePostListItem[] = kpi.map(
+            (k) =>
+                ({
+                    id: -k.id,
+                    kind: 'post',
+                    fanpageId: k.fanpageId,
+                    title: k.title,
+                    url: k.url ?? '',
+                    postedDate: k.date,
+                    note: null,
+                    views: null,
+                    likes: null,
+                    comments: null,
+                    shares: null,
+                    source: 'bot',
+                    externalId: k.externalId,
+                    createdBy: null,
+                    updatedBy: null,
+                    createdAt: k.publishedAt,
+                    updatedAt: k.publishedAt,
+                }) as unknown as FanpagePostListItem,
+        );
+        // Mới -> cũ theo ngày đăng; cùng ngày: reel trước (sort ổn định), bài chưa có ngày xuống cuối.
+        return [...reels, ...items].sort((a, b) => (b.postedDate ?? '').localeCompare(a.postedDate ?? ''));
     }
 
     /** `PATCH /fanpages/:id/posts/:postId/note` - sửa nhanh GHI CHÚ của bài (rỗng = xoá). Chỉ cột `note` (+ người sửa). */

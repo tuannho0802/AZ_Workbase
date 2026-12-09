@@ -165,7 +165,7 @@ Bấm tên Page để mở. Các tab:
 
 - **Tổng quan**: nhịp tuần, chuỗi ngày đăng liên tiếp, follower, biểu đồ nhiệt 12 tuần và mục tiêu đăng mỗi tuần (sửa tại chỗ).
 - **Thông tin**: nền tảng, link, người phụ trách, tình trạng.
-- **Bài đăng**: chỉ xem — danh sách bài bot quét được, kèm lượt xem, cảm xúc, bình luận, chia sẻ và nguồn (Bot / nhập tay cũ).
+- **Bài đăng**: chỉ xem — danh sách bài bot quét được, gồm **reel** (kèm lượt xem, cảm xúc, bình luận, chia sẻ) và **bài viết** (nhãn "Bài viết", không có số liệu, không sửa ghi chú). Bài viết chỉ có sau khi bot quét. Heatmap, tab Thống kê, xếp hạng và file Excel cũng tính cả bài viết.
 - **Số liệu**: chỉ xem — biểu đồ follower và bảng số liệu; người có quyền vẫn đặt được **mục tiêu follower tháng**.
 - **UTM**: gắn hoặc gỡ UTM cho Page, đổi Page chính.
 - **Data khách hàng**: chỉ hiện khi bạn có quyền xem Khách hàng.

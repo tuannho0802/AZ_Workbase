@@ -29,6 +29,7 @@ import { FanpagePlatformsService } from './fanpage-platforms.service';
 import { FanpageHealthStatusesService } from './fanpage-health-statuses.service';
 import { FanpageSettingsService } from './fanpage-settings.service';
 import { FanpageInsightsService } from './fanpage-insights.service';
+import { FanpageKpiPostsService } from './fanpage-kpi-posts.service';
 import { FanpageScopedQuery } from './fanpage-scoped-query';
 import { FanpageOverviewService } from './fanpage-overview.service';
 import { FanpageHistoryService } from './fanpage-history.service';
@@ -86,6 +87,7 @@ import {
     FanpageHealthStatusesService,
     FanpageSettingsService,
     FanpageInsightsService,
+    FanpageKpiPostsService,
     FanpageScopedQuery,
     FanpageOverviewService,
     FanpageHistoryService,

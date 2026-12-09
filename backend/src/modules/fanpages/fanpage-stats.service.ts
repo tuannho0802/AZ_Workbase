@@ -27,6 +27,7 @@ import {
 import { addDays } from '../utms/helpers/utm-stats.helper';
 import { TeamStatsQueryDto } from './dto/fanpage-team.dto';
 import { FanpageTeamsService } from './fanpage-teams.service';
+import { FanpageKpiPostsService } from './fanpage-kpi-posts.service';
 import { daysBetween } from './helpers/fanpage-cadence.helper';
 import { TeamCompareRow, compareTeams } from './helpers/fanpage-teams.helper';
 
@@ -129,6 +130,8 @@ export class FanpageStatsService {
         private readonly metrics: FanpageMetricsService,
         // @Optional để test cũ không phải dựng.
         @Optional() private readonly teamsService?: FanpageTeamsService,
+        // Bài viết bot quét (fanpage_kpi_clips, kind='post') - cộng vào số bài / heatmap. @Optional để test cũ không phải dựng.
+        @Optional() private readonly kpiPosts?: FanpageKpiPostsService,
     ) { }
 
     private range(q: StatsRangeQueryDto): { from: string; to: string } {
@@ -263,6 +266,13 @@ export class FanpageStatsService {
                 out.set(Number(r.id), { posts: Number(r.posts), views: Number(r.views), likes: Number(r.likes), comments: Number(r.comments), shares: Number(r.shares) });
             }
         }
+        // Bài viết bot quét: chỉ cộng SỐ BÀI (bài viết không có lượt xem; không đưa vào lượt xem / tương tác).
+        const kpi = (await this.kpiPosts?.countByPageDate(ids, from, to)) ?? new Map<number, Map<string, number>>();
+        for (const [id, byDate] of kpi) {
+            const n = [...byDate.values()].reduce((s, v) => s + v, 0);
+            const cur = out.get(id) ?? { posts: 0, views: 0, likes: 0, comments: 0, shares: 0 };
+            out.set(id, { ...cur, posts: cur.posts + n });
+        }
         return out;
     }
 
@@ -332,6 +342,20 @@ export class FanpageStatsService {
                 });
             }
         }
+        // Bài viết bot quét: cộng số bài vào đúng (Page, ngày); không có lượt xem / tương tác nên chỉ tăng `posts`.
+        const kpi = (await this.kpiPosts?.countByPageDate(ids, from, to)) ?? new Map<number, Map<string, number>>();
+        const index = new Map(out.map((d) => [`${d.pageId}|${d.date}`, d]));
+        for (const [pageId, byDate] of kpi) {
+            for (const [date, n] of byDate) {
+                const cur = index.get(`${pageId}|${date}`);
+                if (cur) cur.posts += n;
+                else {
+                    const added: SummaryDayInput = { pageId, date, posts: n, views: 0, postsWithViews: 0, likes: 0, comments: 0, shares: 0 };
+                    out.push(added);
+                    index.set(`${pageId}|${date}`, added);
+                }
+            }
+        }
         return out;
     }
 
@@ -362,6 +386,40 @@ export class FanpageStatsService {
                 .groupBy('p.posted_date')
                 .getRawMany<{ d: string; c: string | number }>();
             for (const r of rows) counts.set(r.d, (counts.get(r.d) ?? 0) + Number(r.c));
+        }
+        // Bài viết bot quét: cộng vào số bài theo ngày / theo Page. `activeDays` = số ngày KHÁC NHAU có bài (reel ∪ bài viết).
+        const kpi = (await this.kpiPosts?.countByPageDate(pages.map((p) => p.id), from, to)) ?? new Map<number, Map<string, number>>();
+        if (kpi.size > 0) {
+            const reelDays = new Map<number, Set<string>>();
+            for (const batch of chunk([...kpi.keys()], FANPAGE_BATCH_SIZE)) {
+                const dayRows = await this.postRepo
+                    .createQueryBuilder('p')
+                    .select('p.fanpage_id', 'id')
+                    .addSelect("DATE_FORMAT(p.posted_date, '%Y-%m-%d')", 'd')
+                    .where('p.fanpage_id IN (:...ids)', { ids: batch })
+                    .andWhere('p.posted_date BETWEEN :from AND :to', { from, to })
+                    .groupBy('p.fanpage_id')
+                    .addGroupBy('p.posted_date')
+                    .getRawMany<{ id: number | string; d: string }>();
+                for (const r of dayRows) reelDays.set(Number(r.id), (reelDays.get(Number(r.id)) ?? new Set()).add(r.d));
+            }
+            for (const [pageId, byDate] of kpi) {
+                const days = new Set(reelDays.get(pageId) ?? []);
+                let n = 0;
+                let last: string | null = null;
+                for (const [date, c] of byDate) {
+                    counts.set(date, (counts.get(date) ?? 0) + c);
+                    days.add(date);
+                    n += c;
+                    if (!last || date > last) last = date;
+                }
+                const cur = byPage.get(pageId);
+                byPage.set(pageId, {
+                    posts: (cur?.posts ?? 0) + n,
+                    activeDays: days.size,
+                    last: cur?.last && last ? (cur.last > last ? cur.last : last) : (cur?.last ?? last),
+                });
+            }
         }
         const weeks = bucketPostsByWeek([...counts].map(([date, count]) => ({ date, count })), from, to);
         const weeklyTarget = pages
@@ -447,6 +505,10 @@ export class FanpageStatsService {
             .andWhere('p.posted_date BETWEEN :from AND :to', { from: empty.from, to: addDays(empty.to, 0) })
             .groupBy('p.posted_date')
             .getRawMany<{ d: string; c: string | number }>();
-        return buildHeatmap(rows.map((r) => ({ date: r.d, count: Number(r.c) })), today, weeks ?? 12);
+        // Bài viết bot quét cũng làm sáng ô heatmap (cùng ngày VN với nhịp đăng).
+        const merged = new Map(rows.map((r) => [r.d, Number(r.c)]));
+        const kpi = (await this.kpiPosts?.countByPageDate([fanpageId], empty.from, empty.to))?.get(fanpageId);
+        for (const [date, n] of kpi ?? []) merged.set(date, (merged.get(date) ?? 0) + n);
+        return buildHeatmap([...merged].map(([date, count]) => ({ date, count })), today, weeks ?? 12);
     }
 }

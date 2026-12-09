@@ -302,6 +302,8 @@ export interface FanpagePost {
     /** 'bot' = do bot quét Facebook (Báo cáo KPI Fanpage) tạo; người dùng sửa tay thì thành 'manual'. Thiếu = 'manual' (BE cũ). */
     source?: 'manual' | 'bot';
     externalId?: string | null;
+    /** 'post' = BÀI VIẾT bot quét (ảnh / chữ / link, nguồn fanpage_kpi_clips): id ÂM, không có số liệu, không sửa được ghi chú. Thiếu = reel. */
+    kind?: 'post';
     createdBy: FanpageUserRef | null;
     updatedBy: FanpageUserRef | null;
     createdAt: string;

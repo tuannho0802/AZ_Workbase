@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { FanpageMetricSnapshot } from '../../database/entities/fanpage-metric-snapshot.entity';
@@ -8,6 +8,7 @@ import { todayVnStr } from '../../common/utils/date-vn.util';
 import { StatsRangeQueryDto } from './dto/fanpage-metrics.dto';
 import { FanpageAccessService, FanpageCaller } from './fanpage-access.service';
 import { FANPAGE_BATCH_SIZE } from './fanpage-insights.service';
+import { FanpageKpiPostsService } from './fanpage-kpi-posts.service';
 import { FanpageScopedQuery } from './fanpage-scoped-query';
 import { resolveStatsRange } from './helpers/fanpage-metrics.helper';
 import {
@@ -61,6 +62,8 @@ export class FanpageRankingsService {
         private readonly userRepo: Repository<User>,
         private readonly access: FanpageAccessService,
         private readonly scoped: FanpageScopedQuery,
+        // Bài viết bot quét - tính vào tổng bài của Page theo tuần (đạt nhịp), KHÔNG ghi công cho ai (không có người ghi).
+        @Optional() private readonly kpiPosts?: FanpageKpiPostsService,
     ) { }
 
     async rankings(user: FanpageCaller, q: StatsRangeQueryDto): Promise<RankingsResponse> {
@@ -103,6 +106,11 @@ export class FanpageRankingsService {
             ]);
             for (const p of ps) posts.push({ id: p.id, fanpageId: p.fanpageId, url: p.url, postedDate: p.postedDate, createdById: p.createdById });
             for (const s of ss) snapshots.push({ fanpageId: s.fanpageId, snapshotDate: s.snapshotDate, createdById: s.createdById });
+        }
+
+        for (const k of (await this.kpiPosts?.load(ids, from, to)) ?? []) {
+            // id lớn để luôn đứng SAU reel khi bỏ trùng URL; createdById null = không ghi công cho nhân viên nào.
+            posts.push({ id: 1_000_000_000 + k.id, fanpageId: k.fanpageId, url: k.url ?? `kpi:${k.externalId}`, postedDate: k.date, createdById: null });
         }
 
         const agg = aggregateContributions({ pages: rankPages, posts, snapshots, from, to, today });

@@ -141,16 +141,25 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
                     {(p.title || p.source === 'bot') && (
                         <span>
                             {p.title && <PostTitle text={p.title} strong />}
-                            {p.source === 'bot' && (
+                            {p.kind === 'post' && (
+                                <Tooltip title="Bài viết (ảnh / chữ / link) do bot quét Facebook. Không có lượt xem, cảm xúc, bình luận, chia sẻ.">
+                                    <Tag color="blue" style={{ marginInlineStart: p.title ? 6 : 0 }}>Bài viết</Tag>
+                                </Tooltip>
+                            )}
+                            {p.source === 'bot' && p.kind !== 'post' && (
                                 <Tooltip title="Bài do bot quét Facebook tạo (Báo cáo KPI Fanpage). Bot cập nhật lượt xem, cảm xúc, bình luận, chia sẻ.">
                                     <Tag color="purple" icon={<RobotOutlined />} style={{ marginInlineStart: p.title ? 6 : 0 }}>Bot</Tag>
                                 </Tooltip>
                             )}
                         </span>
                     )}
-                    <a href={p.url} target="_blank" rel="noopener noreferrer">
-                        <LinkOutlined /> Mở bài đăng
-                    </a>
+                    {p.url ? (
+                        <a href={p.url} target="_blank" rel="noopener noreferrer">
+                            <LinkOutlined /> Mở bài đăng
+                        </a>
+                    ) : (
+                        <Text type="secondary">Bot chưa đọc được link bài</Text>
+                    )}
                 </Space>
             ),
         },
@@ -160,9 +169,15 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
             dataIndex: c.key,
             width: 84,
             align: 'right' as const,
-            render: (v: number | null | undefined) =>
+            render: (v: number | null | undefined, p: FanpagePost) =>
                 v == null ? (
-                    <Tooltip title="Bot chưa quét được số này (bài không có link reel, hoặc chưa chạy Quét bù số liệu ở Báo cáo KPI Fanpage).">
+                    <Tooltip
+                        title={
+                            p.kind === 'post'
+                                ? 'Bài viết không có số liệu lượt xem / tương tác.'
+                                : 'Bot chưa quét được số này (bài không có link reel, hoặc chưa chạy Quét bù số liệu ở Báo cáo KPI Fanpage).'
+                        }
+                    >
                         <span style={{ opacity: 0.55 }}>—</span>
                     </Tooltip>
                 ) : (
@@ -176,7 +191,7 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
             render: (_: string | null, p: FanpagePost) => (
                 <PostNoteCell
                     post={p}
-                    editable={canEditNote}
+                    editable={canEditNote && p.kind !== 'post'} // bài viết bot quét (id âm) chỉ xem
                     saving={noteMut.isPending && noteMut.variables?.postId === p.id}
                     onSave={(note) => saveNote(p, note)}
                 />
@@ -188,7 +203,7 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
             width: 150,
             render: (_: unknown, p) =>
                 p.source === 'bot' ? (
-                    <Tooltip title={`Bot tạo lúc ${dayjs(p.createdAt).format('HH:mm DD/MM/YYYY')}`}>
+                    <Tooltip title={`${p.kind === 'post' ? 'Bài đăng lúc' : 'Bot tạo lúc'} ${dayjs(p.createdAt).format('HH:mm DD/MM/YYYY')}`}>
                         <span>Bot quét Facebook</span>
                     </Tooltip>
                 ) : (
@@ -206,7 +221,7 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
                 showIcon
                 icon={<LockOutlined />}
                 title="Bài đăng và số liệu chỉ xem"
-                description={`Bot quét Facebook tự tạo bài và cập nhật lượt xem, cảm xúc, bình luận, chia sẻ. Không ai (kể cả Admin) thêm, sửa hay xoá để số liệu minh bạch.${canEditNote ? ' Riêng cột Ghi chú: bấm biểu tượng bút để ghi chú nhanh cho từng bài.' : ''}`}
+                description={`Bot quét Facebook tự tạo bài (reel và bài viết) và cập nhật lượt xem, cảm xúc, bình luận, chia sẻ. Không ai (kể cả Admin) thêm, sửa hay xoá để số liệu minh bạch.${canEditNote ? ' Riêng cột Ghi chú: bấm biểu tượng bút để ghi chú nhanh cho từng bài.' : ''}`}
             />
             {dateFilter && (
                 <Alert
@@ -233,10 +248,6 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
                             description={
                                 <>
                                     {dateFilter ? 'Không có bài nào ngày này' : 'Chưa có bài đăng nào'}
-                                    <br />
-                                    <Text type="secondary" style={{ fontSize: 12 }}>
-                                        Bài viết (ảnh / chữ / link) do bot quét được xem ở Báo cáo KPI Fanpage.
-                                    </Text>
                                 </>
                             }
                         />

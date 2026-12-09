@@ -25,6 +25,7 @@ import { FanpageOutcomesService } from './fanpage-outcomes.service';
 import { FanpageScopedQuery } from './fanpage-scoped-query';
 import { FanpageAccessHelper } from './helpers/fanpage-access.helper';
 import { resolveStatsRange } from './helpers/fanpage-metrics.helper';
+import { FanpageKpiPostsService } from './fanpage-kpi-posts.service';
 import { FanpageStatsService } from './fanpage-stats.service';
 import { FanpageTeamsService } from './fanpage-teams.service';
 import { buildStatsSheet } from './fanpage-export-stats.model';
@@ -49,6 +50,17 @@ export type FanpageExportViewer = FanpageCaller & { name?: string };
  *  - Cột tiền chỉ khi `FanpageOutcomesService` xác nhận qua đủ cổng 4 lớp (service đó BỎ HẲN trường tiền khi không qua) - export không tự tính tiền.
  * Trần 20.000 dòng/sheet (cắt + ghi chú trên sheet).
  */
+/** Dòng bài cho sheet "Bài đăng": reel (`FanpagePost`) hoặc bài viết bot quét (`FanpageKpiClip`, kind='post'). */
+interface ExportPostSource {
+    fanpageId: number;
+    postedDate: string | null;
+    title: string | null;
+    url: string;
+    createdBy?: { name: string } | null;
+    views: number | null;
+    note: string | null;
+}
+
 @Injectable()
 export class FanpageExportService {
     constructor(
@@ -65,6 +77,8 @@ export class FanpageExportService {
         // @Optional để test cũ không phải dựng.
         @Optional() private readonly stats?: FanpageStatsService,
         @Optional() private readonly teams?: FanpageTeamsService,
+        // Bài viết bot quét (fanpage_kpi_clips) cũng xuất ở sheet Bài đăng.
+        @Optional() private readonly kpiPosts?: FanpageKpiPostsService,
     ) { }
 
     async buildModel(user: FanpageExportViewer, q: FanpageExportQueryDto): Promise<FanpageExportModel> {
@@ -274,8 +288,8 @@ export class FanpageExportService {
     }
 
     /** Bài của các Page được phép xem; ngày lọc theo `posted_date` (bài chưa có ngày chỉ có khi KHÔNG lọc kỳ). Dừng ở trần dòng. */
-    private async loadPosts(ids: number[], from?: string, to?: string): Promise<{ rows: FanpagePost[]; truncated: boolean }> {
-        const rows: FanpagePost[] = [];
+    private async loadPosts(ids: number[], from?: string, to?: string): Promise<{ rows: ExportPostSource[]; truncated: boolean }> {
+        const rows: ExportPostSource[] = [];
         for (const batch of chunk(ids, FANPAGE_BATCH_SIZE)) {
             const remaining = FANPAGE_EXPORT_ROW_CAP + 1 - rows.length;
             if (remaining <= 0) break;
@@ -288,6 +302,14 @@ export class FanpageExportService {
             if (to) qb.andWhere('p.postedDate <= :to', { to });
             qb.orderBy('p.fanpageId', 'ASC').addOrderBy('p.postedDate', 'DESC').addOrderBy('p.id', 'DESC').limit(remaining);
             rows.push(...(await qb.getMany()));
+        }
+        // Bài viết bot quét: không có người ghi / lượt xem / ghi chú. Chỉ lấy phần còn thiếu để tới trần dòng.
+        const room = FANPAGE_EXPORT_ROW_CAP + 1 - rows.length;
+        if (this.kpiPosts && room > 0) {
+            const kpi = await this.kpiPosts.load(ids, from, to, { limit: room });
+            for (const k of kpi) rows.push({ fanpageId: k.fanpageId, postedDate: k.date, title: k.title, url: k.url ?? '', createdBy: null, views: null, note: null });
+            // Giữ đúng thứ tự cũ: Page tăng dần, ngày đăng mới -> cũ (sort ổn định nên reel đứng trước bài viết cùng ngày).
+            rows.sort((a, b) => a.fanpageId - b.fanpageId || (b.postedDate ?? '').localeCompare(a.postedDate ?? ''));
         }
         return this.cap(rows);
     }
