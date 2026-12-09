@@ -2,15 +2,16 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { App, Badge, Button, Card, Dropdown, Empty, Grid, Space, Table, Tabs, Tooltip, Typography } from 'antd';
+import { App, Badge, Button, Card, Collapse, Dropdown, Empty, Grid, Segmented, Space, Spin, Table, Tabs, Tooltip, Typography } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import type { MenuProps } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { DeleteOutlined, DownloadOutlined, EditOutlined, EyeOutlined, InboxOutlined, LinkOutlined, FlagOutlined, MoreOutlined, PlusOutlined, RobotOutlined, SettingOutlined, TeamOutlined, UndoOutlined } from '@ant-design/icons';
+import { ApartmentOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, EyeOutlined, InboxOutlined, LinkOutlined, FlagOutlined, MoreOutlined, PlusOutlined, RobotOutlined, SettingOutlined, TableOutlined, TeamOutlined, UndoOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { fanpageKpiApi } from '@/lib/api/fanpage-kpi.api';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useDebounce } from '@/lib/hooks/useDebounce';
+import { useFanpageListView, type FanpageListView } from '@/lib/hooks/useFanpageListView';
 import { useUsableUtms } from '@/lib/hooks/useUtms';
 import {
     useArchiveFanpage,
@@ -24,7 +25,7 @@ import {
     useFanpageKpiFill,
     useFanpages,
 } from '@/lib/hooks/useFanpages';
-import type { Fanpage, FanpageFilters, StatsPageFilters } from '@/lib/api/fanpages.api';
+import type { Fanpage, FanpageFilters, FanpageTeamChip, StatsPageFilters } from '@/lib/api/fanpages.api';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
 import { PlatformTag } from '@/components/fanpage/PlatformTag';
 import { OwnerTag } from '@/components/fanpage/OwnerTag';
@@ -56,6 +57,33 @@ const TAB_KEYS: TabKey[] = ['today', 'list', 'stats', 'archived'];
 const KPI_KEYS: KpiFilter[] = ['all', 'silent', 'at_risk', 'orphan'];
 
 const MAX_OWNER_TAGS = 2;
+
+// Độ rộng cột CỐ ĐỊNH để mọi bảng (bảng phẳng lẫn từng nhóm Team) thẳng hàng, không mỗi nơi một kiểu.
+const COL_W = { page: 280, owner: 220, team: 140, health: 130, follower: 140, cadence: 170, bot: 190, actions: 110 } as const;
+const NO_TEAM_KEY = 'none';
+
+interface TeamGroup {
+    key: string;
+    team: FanpageTeamChip | null;
+    pages: Fanpage[];
+}
+
+/** Gom Page theo Team của người phụ trách chính. Thứ tự theo `teamOrder` (thứ tự cấu hình), "Chưa có team" cuối; Team không có Page thì KHÔNG tạo nhóm. */
+function groupByTeam(pages: Fanpage[], teamOrder: FanpageTeamChip[]): TeamGroup[] {
+    const map = new Map<string, TeamGroup>();
+    for (const p of pages) {
+        const key = p.team ? String(p.team.id) : NO_TEAM_KEY;
+        const g = map.get(key);
+        if (g) g.pages.push(p);
+        else map.set(key, { key, team: p.team ?? null, pages: [p] });
+    }
+    const rank = new Map(teamOrder.map((t, i) => [String(t.id), i]));
+    return [...map.values()].sort((a, b) => {
+        if (a.key === NO_TEAM_KEY) return 1;
+        if (b.key === NO_TEAM_KEY) return -1;
+        return (rank.get(a.key) ?? 9999) - (rank.get(b.key) ?? 9999) || (a.team?.name ?? '').localeCompare(b.team?.name ?? '', 'vi');
+    });
+}
 
 const asInt = (v: string | null): number | undefined => {
     if (v == null || v === '') return undefined;
@@ -199,6 +227,12 @@ function FanpagePageContent() {
         onError: (err) => toastApiError(message, err, 'Không bỏ được cờ nghi ngờ'),
     });
 
+    // Cách xem danh sách (bảng / theo Team) - nhớ lần chọn gần nhất trong localStorage.
+    const [listView, setListView] = useFanpageListView();
+    // Các nhóm Team đang THU GỌN (mặc định mở hết). Không lưu: chỉ là trạng thái xem tạm.
+    const [collapsedTeams, setCollapsedTeams] = useState<string[]>([]);
+    const teamGroups = useMemo(() => groupByTeam(fanpages, teams), [fanpages, teams]);
+
     const [formState, setFormState] = useState<{ open: boolean; page?: Fanpage }>({ open: false });
     const [detailId, setDetailId] = useState<number | null>(null);
     const [platformsOpen, setPlatformsOpen] = useState(false);
@@ -286,7 +320,7 @@ function FanpagePageContent() {
         const shown = list.slice(0, MAX_OWNER_TAGS);
         const hidden = list.slice(MAX_OWNER_TAGS);
         return (
-            <span>
+            <Space size={[0, 4]} wrap>
                 {shown.map((o) => (
                     <OwnerTag key={o.id} user={o} primary={o.id === p.ownerId && list.length > 1} />
                 ))}
@@ -300,16 +334,18 @@ function FanpagePageContent() {
                         <Tag color="warning">Chưa có người chăm</Tag>
                     </Tooltip>
                 )}
-                {p.team && (
-                    <Tooltip title="Team của người phụ trách chính">
-                        <span>
-                            <TeamTag team={p.team} style={{ marginTop: 2 }} />
-                        </span>
-                    </Tooltip>
-                )}
-            </span>
+            </Space>
         );
     };
+
+    // Team của người phụ trách chính (cột riêng ở bảng; ở Card mobile hiện cạnh tình trạng).
+    const renderTeam = (p: Fanpage) => (
+        <Tooltip title="Team của người phụ trách chính">
+            <span>
+                <TeamTag team={p.team ?? null} />
+            </span>
+        </Tooltip>
+    );
 
     const renderCadence = (p: Fanpage) => {
         if (!p.cadence) return '—';
@@ -350,15 +386,17 @@ function FanpagePageContent() {
         );
     };
 
-    const columns: ColumnsType<Fanpage> = [
+    // Bảng phẳng có cột Team; trong từng nhóm Team thì bỏ cột này (đã nằm ở tiêu đề nhóm). Độ rộng luôn như nhau.
+    const buildColumns = (withTeam: boolean): ColumnsType<Fanpage> => [
         {
             title: 'Page',
             key: 'name',
+            width: COL_W.page,
             render: (_: unknown, p) => (
-                <Space orientation="vertical" size={0}>
+                <Space orientation="vertical" size={0} style={{ maxWidth: COL_W.page - 32 }}>
                     <Space size={4} wrap>
                         <PlatformTag platform={p.platform} />
-                        <Button type="link" style={{ padding: 0, height: 'auto' }} onClick={() => setDetailId(p.id)}>
+                        <Button type="link" style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'left' }} onClick={() => setDetailId(p.id)}>
                             {p.name}
                         </Button>
                     </Space>
@@ -368,9 +406,10 @@ function FanpagePageContent() {
                 </Space>
             ),
         },
-        { title: 'Người phụ trách', key: 'owner', width: 240, render: (_: unknown, p) => renderOwners(p) },
-        { title: 'Tình trạng', key: 'health', width: 140, render: (_: unknown, p) => <HealthTag health={p.health} note={p.healthNote} /> },
-        { title: 'Follower', key: 'followers', width: 150, render: (_: unknown, p) => <FanpageFollowerCell fanpage={p} watch={followerWatches.get(p.id)} /> },
+        { title: 'Người phụ trách', key: 'owner', width: COL_W.owner, render: (_: unknown, p) => renderOwners(p) },
+        ...(withTeam ? [{ title: 'Team', key: 'team', width: COL_W.team, render: (_: unknown, p: Fanpage) => renderTeam(p) }] : []),
+        { title: 'Tình trạng', key: 'health', width: COL_W.health, render: (_: unknown, p) => <HealthTag health={p.health} note={p.healthNote} /> },
+        { title: 'Follower', key: 'followers', width: COL_W.follower, render: (_: unknown, p) => <FanpageFollowerCell fanpage={p} watch={followerWatches.get(p.id)} /> },
         {
             title: (
                 <Tooltip title="Đếm MỌI bài đăng (bài viết, ảnh, reel) theo ngày lịch. Báo cáo KPI chỉ đếm reel / video trong khung 9:00 → 9:00 hôm sau, nên 2 số có thể khác nhau.">
@@ -378,26 +417,28 @@ function FanpagePageContent() {
                 </Tooltip>
             ),
             key: 'cadence',
-            width: 170,
+            width: COL_W.cadence,
             render: (_: unknown, p) => renderCadence(p),
         },
         // Cột "Bot quét" chỉ cho người có fanpage_kpi.view (BE /fanpage-kpi/pages/last-scans cũng chặn 403 người khác).
         ...(canKpi
-            ? [{ title: 'Bot quét', key: 'botScan', width: 170, render: (_: unknown, p: Fanpage) => <FanpageBotScan scan={botScans.get(p.id)} fill={kpiFill.get(p.id)} lifecycle={kpiLifecycles.get(p.id)} /> }]
+            ? [{ title: 'Bot quét', key: 'botScan', width: COL_W.bot, render: (_: unknown, p: Fanpage) => <FanpageBotScan scan={botScans.get(p.id)} fill={kpiFill.get(p.id)} lifecycle={kpiLifecycles.get(p.id)} /> }]
             : []),
-        { title: 'Thao tác', key: 'actions', width: 120, fixed: 'right', render: (_: unknown, p) => renderActions(p) },
+        { title: 'Thao tác', key: 'actions', width: COL_W.actions, fixed: 'right' as const, render: (_: unknown, p) => renderActions(p) },
     ];
+    // Tổng bề rộng = tổng các cột (để `tableLayout: fixed` + cuộn ngang không làm cột co giãn lệch nhau).
+    const tableScrollX = (withTeam: boolean) =>
+        COL_W.page + COL_W.owner + (withTeam ? COL_W.team : 0) + COL_W.health + COL_W.follower + COL_W.cadence + (canKpi ? COL_W.bot : 0) + COL_W.actions;
 
     if (!permissionsLoading && !canView) return null;
 
     const rowStyle = (p: Fanpage) => ({ opacity: p.cadence?.state === 'paused' || p.archivedAt ? 0.6 : 1 });
     const emptyText = tab === 'archived' ? 'Chưa có Page nào được lưu trữ' : 'Chưa có Page nào';
 
-    const listBody = isMobile ? (
+    const mobileCards = (list: Fanpage[]) => (
         <Space orientation="vertical" style={{ width: '100%' }} size={8}>
-            {fanpages.length === 0 && !isLoading && <Empty description={emptyText} />}
-            {fanpages.map((p) => (
-                <Card key={p.id} size="small" loading={isLoading} style={rowStyle(p)}>
+            {list.map((p) => (
+                <Card key={p.id} size="small" style={rowStyle(p)}>
                     <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                         <Space wrap size={4}>
                             <PlatformTag platform={p.platform} />
@@ -408,6 +449,7 @@ function FanpagePageContent() {
                         <Space wrap size={4}>
                             {p.cadence && <CadenceBadge cadence={p.cadence} detail />}
                             <HealthTag health={p.health} note={p.healthNote} />
+                            {listView === 'table' && renderTeam(p)}
                         </Space>
                         <FanpageFollowerCell fanpage={p} watch={followerWatches.get(p.id)} />
                         {renderOwners(p)}
@@ -416,17 +458,95 @@ function FanpagePageContent() {
                 </Card>
             ))}
         </Space>
-    ) : (
+    );
+
+    const flatTable = (
         <Table<Fanpage>
             rowKey="id"
             loading={isLoading || isFetching}
-            columns={columns}
+            columns={buildColumns(true)}
             dataSource={fanpages}
             onRow={(p) => ({ style: rowStyle(p) })}
-            scroll={{ x: 'max-content' }}
+            tableLayout="fixed"
+            scroll={{ x: tableScrollX(true) }}
             pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (t) => `Tổng cộng ${t} Page` }}
             locale={{ emptyText: <Empty description={emptyText} /> }}
         />
+    );
+
+    // View gom theo Team: mỗi Team CÓ Page là 1 Collapse; Team rỗng không render.
+    const activeTeamKeys = teamGroups.map((g) => g.key).filter((k) => !collapsedTeams.includes(k));
+    const teamCollapse = (
+        <Collapse
+            activeKey={activeTeamKeys}
+            onChange={(keys) => {
+                const open = new Set(Array.isArray(keys) ? keys.map(String) : [String(keys)]);
+                setCollapsedTeams(teamGroups.map((g) => g.key).filter((k) => !open.has(k)));
+            }}
+            items={teamGroups.map((g) => ({
+                key: g.key,
+                label: (
+                    <Space size={8}>
+                        <TeamTag team={g.team} />
+                        <Text type="secondary">{g.pages.length} Page</Text>
+                    </Space>
+                ),
+                children: isMobile ? (
+                    mobileCards(g.pages)
+                ) : (
+                    <Table<Fanpage>
+                        rowKey="id"
+                        columns={buildColumns(false)}
+                        dataSource={g.pages}
+                        onRow={(p) => ({ style: rowStyle(p) })}
+                        tableLayout="fixed"
+                        scroll={{ x: tableScrollX(false) }}
+                        pagination={g.pages.length > 20 ? { pageSize: 20, size: 'small', showSizeChanger: false } : false}
+                    />
+                ),
+            }))}
+        />
+    );
+
+    const listContent = isMobile ? (
+        fanpages.length === 0 && !isLoading ? (
+            <Empty description={emptyText} />
+        ) : listView === 'team' ? (
+            teamCollapse
+        ) : (
+            mobileCards(fanpages)
+        )
+    ) : listView === 'team' ? (
+        fanpages.length === 0 && !isLoading ? <Empty description={emptyText} /> : teamCollapse
+    ) : (
+        flatTable
+    );
+
+    const listBody = (
+        <>
+            <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 12 }} wrap>
+                <Segmented<FanpageListView>
+                    value={listView}
+                    onChange={setListView}
+                    options={[
+                        { value: 'table', icon: <TableOutlined />, label: 'Bảng' },
+                        { value: 'team', icon: <ApartmentOutlined />, label: 'Theo Team' },
+                    ]}
+                />
+                {listView === 'team' && teamGroups.length > 0 && (
+                    <Space size={4}>
+                        <Text type="secondary">{teamGroups.length} Team · {fanpages.length} Page</Text>
+                        <Button size="small" type="link" onClick={() => setCollapsedTeams([])}>
+                            Mở hết
+                        </Button>
+                        <Button size="small" type="link" onClick={() => setCollapsedTeams(teamGroups.map((g) => g.key))}>
+                            Thu gọn hết
+                        </Button>
+                    </Space>
+                )}
+            </Space>
+            {listView === 'team' && (isLoading || isFetching) && fanpages.length === 0 ? <Spin style={{ display: 'block', margin: '32px auto' }} /> : listContent}
+        </>
     );
 
     // Nhãn bộ lọc đang áp dụng (hiện trong hộp xuất Excel để người dùng biết file sẽ lọc gì).
