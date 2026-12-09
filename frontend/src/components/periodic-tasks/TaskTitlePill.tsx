@@ -100,32 +100,62 @@ export interface TaskChainBadgeProps {
  * (Phase 8) - dùng cho những nơi không tiện vẽ đường nối liên tục (Calendar,
  * hoặc khi các thành viên KHÔNG nằm cùng 1 khối hiển thị liền kề - vd khác
  * ngày ở Agenda, khác cột Trạng thái ở Kanban). */
+/** Danh sách thành viên chuỗi - DÙNG CHUNG cho Tooltip của TaskChainBadge và Calendar.
+ * Chuỗi có thể rất dài (20+ Task) - trước đây liệt kê hết không giới hạn nên Tooltip cao hơn cả màn hình,
+ * chữ tràn ra ngoài. Nay: rộng cố định, cuộn NỘI BỘ (maxHeight), mỗi Task 1 mục gọn (tên tối đa 2 dòng +
+ * dòng phụ ngày/người phụ trách tối đa 2 dòng, đủ chữ nằm ở `title` native), Task đang xem được tô nền và tự cuộn vào giữa. */
+export function ChainMembersList({ chain, currentTaskId, resolveTask }: Pick<TaskChainBadgeProps, 'chain' | 'currentTaskId' | 'resolveTask'>) {
+    const clamp2: React.CSSProperties = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' };
+    return (
+        <div style={{ width: 'min(340px, 70vw)' }}>
+            <div style={{ fontWeight: 500, marginBottom: 4 }}>Chuỗi liên kết ({chain.memberIds.length} Công việc):</div>
+            <div
+                ref={(el) => {
+                    // Cuộn Task đang xem vào giữa vùng cuộn (chỉ chỉnh scrollTop của chính vùng này, không kéo cuộn cả trang).
+                    const cur = el?.querySelector<HTMLElement>('[data-current="true"]');
+                    if (el && cur) el.scrollTop = cur.offsetTop - el.clientHeight / 2 + cur.offsetHeight / 2;
+                }}
+                style={{ position: 'relative', maxHeight: 'min(300px, 50vh)', overflowY: 'auto', overscrollBehavior: 'contain', paddingRight: 4 }}
+            >
+                {chain.memberIds.map((id) => {
+                    const t = resolveTask(id);
+                    const isCurrent = id === currentTaskId;
+                    const titleText = t ? t.title : `Công việc #${id}`;
+                    return (
+                        <div
+                            key={id}
+                            data-current={isCurrent ? 'true' : undefined}
+                            style={{ display: 'flex', gap: 6, padding: '3px 6px', borderRadius: 4, background: isCurrent ? 'rgba(255,255,255,0.16)' : undefined, opacity: isCurrent ? 1 : 0.9 }}
+                        >
+                            <span style={{ flex: '0 0 12px' }}>{isCurrent ? '➤' : '•'}</span>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                                <div title={titleText} style={{ ...clamp2, fontWeight: isCurrent ? 600 : 500 }}>{titleText}</div>
+                                {t && (
+                                    <div style={{ ...clamp2, fontSize: 11, opacity: 0.75 }}>
+                                        {dayjs(t.periodStartDate).format('DD/MM')}
+                                        <ChainAssigneeText task={t} />
+                                        {isCurrent && ' · đang xem'}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
 export function TaskChainBadge({ chain, currentTaskId, resolveTask }: TaskChainBadgeProps) {
     const others = chain.memberIds.filter((id) => id !== currentTaskId);
     return (
         <Tooltip
-            title={
-                <div>
-                    <div style={{ fontWeight: 500, marginBottom: 4 }}>
-                        Chuỗi liên kết ({chain.memberIds.length} Công việc):
-                    </div>
-                    {chain.memberIds.map((id) => {
-                        const t = resolveTask(id);
-                        const isCurrent = id === currentTaskId;
-                        return (
-                            <div key={id} style={{ opacity: isCurrent ? 1 : 0.85 }}>
-                                {isCurrent ? '➤ ' : '• '}
-                                {t ? t.title : `Công việc #${id}`}
-                                {t && (
-                                    <span style={{ opacity: 0.7 }}> · {dayjs(t.periodStartDate).format('DD/MM')}</span>
-                                )}
-                                {t && <ChainAssigneeText task={t} />}
-                                {isCurrent && ' (đang xem)'}
-                            </div>
-                        );
-                    })}
-                </div>
-            }
+            // maxWidth mặc định của Tooltip là 250px -> nới ra vừa đủ cho danh sách; mouseLeaveDelay để rê chuột vào cuộn được;
+            // thêm 'click' để chạm trên mobile cũng mở được.
+            styles={{ root: { maxWidth: 380 } }}
+            mouseLeaveDelay={0.25}
+            trigger={['hover', 'click']}
+            title={<ChainMembersList chain={chain} currentTaskId={currentTaskId} resolveTask={resolveTask} />}
         >
             <Tag
                 icon={<LinkOutlined />}

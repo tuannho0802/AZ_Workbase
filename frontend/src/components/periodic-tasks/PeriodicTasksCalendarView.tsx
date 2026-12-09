@@ -1,6 +1,6 @@
 'use client';
 
-import { ChainAssigneeText, type ChainTaskRef } from './TaskTitlePill';
+import { ChainMembersList, type ChainTaskRef } from './TaskTitlePill';
 import { TaskAssignees } from './TaskAssignees';
 import { useMemo, useState } from 'react';
 import { Calendar, Tooltip, Badge, Typography } from 'antd';
@@ -87,6 +87,9 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                     return (
                         <Tooltip
                             key={task.id}
+                            // Nới maxWidth mặc định 250px khi có danh sách Chuỗi liên kết (ChainMembersList cuộn nội bộ) + cho rê chuột vào để cuộn.
+                            styles={chain ? { root: { maxWidth: 380 } } : undefined}
+                            mouseLeaveDelay={chain ? 0.25 : undefined}
                             title={
                                 <>
                                     <div>{task.title}</div>
@@ -130,17 +133,7 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                                     )}
                                     {chain && resolveChainTask && (
                                         <div style={{ fontSize: 12, marginTop: 4, borderTop: '1px solid rgba(255,255,255,0.2)', paddingTop: 4 }}>
-                                            <LinkOutlined /> Chuỗi liên kết ({chain.memberIds.length} Công việc):
-                                            {chain.memberIds.map((id) => {
-                                                const t = resolveChainTask(id);
-                                                return (
-                                                    <div key={id} style={{ opacity: id === task.id ? 1 : 0.8 }}>
-                                                        {id === task.id ? '➤ ' : '• '}
-                                                        {t ? `${t.title} (${dayjs(t.periodStartDate).format('DD/MM')})` : `Công việc #${id}`}
-                                                        {t && <ChainAssigneeText task={t} />}
-                                                    </div>
-                                                );
-                                            })}
+                                            <ChainMembersList chain={chain} currentTaskId={task.id} resolveTask={resolveChainTask} />
                                         </div>
                                     )}
                                 </>
