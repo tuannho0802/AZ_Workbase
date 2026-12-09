@@ -39,8 +39,9 @@ export const useTaskRollup = (taskId: number | null) =>
 export const useTaskLinksAmong = (taskIds: number[], enabled = true) => {
   const sortedIds = [...taskIds].sort((a, b) => a - b);
   return useQuery({
-    queryKey: [LIST_KEY, 'links-among', sortedIds],
-    queryFn: () => periodicTaskLinksApi.getLinksAmong(sortedIds),
+    queryKey: [LIST_KEY, 'links-among', 'expand', sortedIds],
+    // expand=true: chuỗi vẫn đủ thành viên khi UI đang lọc (vd chỉ loại kỳ "Tuần" -> con "Ngày" bị ẩn nhưng badge/Tooltip vẫn đúng).
+    queryFn: () => periodicTaskLinksApi.getLinksAmong(sortedIds, true),
     enabled: enabled && sortedIds.length > 0,
     // Cạnh liên kết ít khi đổi trong lúc đang xem 1 trang - giữ cache 30s để
     // không gọi lại API này mỗi lần re-render nhỏ (vd gõ ô tìm kiếm khác).

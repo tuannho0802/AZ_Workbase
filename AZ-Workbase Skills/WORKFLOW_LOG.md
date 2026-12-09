@@ -8874,3 +8874,23 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Không có migration mới (dùng cột sẵn có). Deploy backend TRƯỚC, rồi phát hành bot v1.1.0; web chặn yêu cầu verify khi bot < 1.1.0.
 
 ---
+
+## [2026-12-09 15:00] | Chuỗi liên kết: giữ badge khi lọc loại kỳ + bỏ nhãn Cha/Con ở Tooltip | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `backend/src/modules/periodic-tasks/periodic-task-links.service.ts` — `getLinksAmong(..., expand)`: BFS theo cạnh tới Task ngoài `taskIds`, MỖI vòng lọc lại `applyViewFilter` (không lộ Task ngoài quyền), giới hạn 6 tầng/300 Task; trả thêm `nodes` gọn
+- `backend/src/modules/periodic-tasks/dto/get-periodic-task-links-batch.dto.ts`, `periodic-tasks.controller.ts` — query `expand`
+- `backend/src/modules/periodic-tasks/periodic-task-links.service.spec.ts` — +2 test expand
+- `frontend/src/lib/api/periodic-task-links.api.ts`, `lib/hooks/usePeriodicTaskLinks.ts` — gọi với `expand`
+- `frontend/src/app/(dashboard)/cong-viec-dinh-ky/page.tsx` — `resolveChainTask` fallback sang `nodes`
+- `frontend/src/components/periodic-tasks/TaskTitlePill.tsx` — bỏ nhãn Cha/Tổ tiên/Con/Cháu/Đang xem + dòng tóm tắt; Task cha chữ 14px/700, Task lá 12.5px/400; Task đang xem: nền tô + "· đang xem"
+- `frontend/src/components/periodic-tasks/TaskChainBadge.test.tsx` — cập nhật + thêm test Task bị lọc ẩn
+
+**Root Cause:**
+> Chỉ lọc "Tuần" -> các Task "Ngày" (con) không nằm trong `taskIds` nên BE không thấy cạnh nào -> không có chuỗi -> mất badge.
+
+**Notes:**
+> Không cần migration. Backend: tsc sạch, 30/30 test spec links pass. Frontend: vitest pass, tsc chỉ còn lỗi thiếu type logo.png (do chưa build Next, có sẵn).
+
+---

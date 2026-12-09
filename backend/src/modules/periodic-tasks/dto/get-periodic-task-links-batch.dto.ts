@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsArray, ArrayMaxSize, ArrayMinSize } from 'class-validator';
+import { IsInt, IsArray, ArrayMaxSize, ArrayMinSize, IsOptional, IsBoolean } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 /**
@@ -32,4 +32,14 @@ export class GetPeriodicTaskLinksBatchDto {
   @ArrayMaxSize(200, { message: 'taskIds tối đa 200 phần tử/lần gọi' })
   @IsInt({ each: true })
   taskIds: number[] = [];
+
+  @ApiPropertyOptional({
+    example: 1,
+    description:
+      'Mở rộng ra TOÀN BỘ chuỗi liên kết (kể cả Task không nằm trong taskIds, vd đang bị bộ lọc UI ẩn) - vẫn lọc theo phạm vi xem của người gọi; trả thêm `nodes` gọn của các Task ngoài taskIds',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 1 || value === '1' || value === 'true')
+  @IsBoolean()
+  expand?: boolean;
 }

@@ -554,7 +554,9 @@ function PeriodicTasksPageContent() {
     const { data: linksData } = useTaskLinksAmong(currentViewTaskIds, currentViewTaskIds.length > 0);
     const chains = useMemo(() => buildTaskLinkChains(linksData?.edges ?? []), [linksData]);
     const currentViewTasksById = useMemo(() => new Map(currentViewTasks.map((t) => [t.id, t])), [currentViewTasks]);
-    const resolveChainTask = (taskId: number) => currentViewTasksById.get(taskId);
+    // Task trong chuỗi nhưng đang bị bộ lọc ẩn -> lấy thông tin gọn từ `nodes` do BE (expand) trả về.
+    const linkNodesById = useMemo(() => new Map((linksData?.nodes ?? []).map((n) => [n.id, n])), [linksData]);
+    const resolveChainTask = (taskId: number) => currentViewTasksById.get(taskId) ?? linkNodesById.get(taskId);
     const tableTasksSorted = useMemo(() => sortTasksByChain(tasks, chains), [tasks, chains]);
     // Phase 8 (yêu cầu chủ dự án 2026-09-15): đường nối chuỗi ở Bảng phải
     // giống Agenda (đường kẻ dọc liên tục + chấm tròn), KHÔNG còn viền trái

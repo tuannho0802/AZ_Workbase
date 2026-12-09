@@ -71,10 +71,11 @@ export function TaskTitlePill({ title, color, style, maxLength }: TaskTitlePillP
 }
 
 /** Thành viên chuỗi đã tra được: tiêu đề/ngày + (nếu có) Phụ trách chính/phụ. */
-export type ChainTaskRef = Pick<PeriodicTask, 'title' | 'periodStartDate'> & Partial<Pick<PeriodicTask, 'primaryAssignee' | 'secondaryAssignees' | 'periodType'>>;
+export type ChainTaskRef = Pick<PeriodicTask, 'title' | 'periodStartDate'> &
+    Partial<Pick<PeriodicTask, 'secondaryAssignees' | 'periodType'>> & { primaryAssignee?: { name: string } | null };
 
 /** "Chính: A · Phụ: B, C" - chữ thuần cho Tooltip nền tối (Chuỗi liên kết ở mọi view). Trả null khi chưa biết người phụ trách. */
-export function ChainAssigneeText({ task }: { task: Partial<Pick<PeriodicTask, 'primaryAssignee' | 'secondaryAssignees'>> }) {
+export function ChainAssigneeText({ task }: { task: Pick<ChainTaskRef, 'primaryAssignee' | 'secondaryAssignees'> }) {
     const primary = task.primaryAssignee?.name;
     const secondary = task.secondaryAssignees ?? [];
     if (!primary && secondary.length === 0) return null;
@@ -110,13 +111,6 @@ export interface TaskChainBadgeProps {
 const CHAIN_STEP = 14; // bước thụt lề mỗi cấp
 const CHAIN_TRUNK = 6; // vị trí trục dọc so với mép trái của cấp đó
 const CHAIN_LINE = 'rgba(255,255,255,0.45)';
-const REL_STYLE: Record<'self' | 'parent' | 'ancestor' | 'child' | 'descendant', { label: string; bg: string; fg: string }> = {
-    self: { label: 'Đang xem', bg: '#1677ff', fg: '#fff' },
-    parent: { label: 'Cha', bg: 'rgba(250,173,20,0.28)', fg: '#ffd666' },
-    ancestor: { label: 'Tổ tiên', bg: 'rgba(250,173,20,0.16)', fg: '#ffd666' },
-    child: { label: 'Con', bg: 'rgba(82,196,26,0.28)', fg: '#95de64' },
-    descendant: { label: 'Cháu', bg: 'rgba(82,196,26,0.16)', fg: '#95de64' },
-};
 
 export function ChainMembersList({ chain, currentTaskId, resolveTask }: Pick<TaskChainBadgeProps, 'chain' | 'currentTaskId' | 'resolveTask'>) {
     const clamp2: React.CSSProperties = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' };
@@ -130,29 +124,6 @@ export function ChainMembersList({ chain, currentTaskId, resolveTask }: Pick<Tas
         parentsOf.set(e.childTaskId, [...(parentsOf.get(e.childTaskId) ?? []), e.parentTaskId]);
         childrenOf.set(e.parentTaskId, [...(childrenOf.get(e.parentTaskId) ?? []), e.childTaskId]);
     }
-    const walk = (start: number, next: Map<number, number[]>) => {
-        const seen = new Set<number>();
-        const stack = [...(next.get(start) ?? [])];
-        while (stack.length) {
-            const id = stack.pop() as number;
-            if (seen.has(id)) continue;
-            seen.add(id);
-            stack.push(...(next.get(id) ?? []));
-        }
-        return seen;
-    };
-    const ancestors = walk(currentTaskId, parentsOf);
-    const descendants = walk(currentTaskId, childrenOf);
-    const directParents = new Set(parentsOf.get(currentTaskId) ?? []);
-    const directChildren = new Set(childrenOf.get(currentTaskId) ?? []);
-    const relationOf = (id: number): keyof typeof REL_STYLE | null => {
-        if (id === currentTaskId) return 'self';
-        if (directParents.has(id)) return 'parent';
-        if (ancestors.has(id)) return 'ancestor';
-        if (directChildren.has(id)) return 'child';
-        if (descendants.has(id)) return 'descendant';
-        return null;
-    };
     const flags = hasTree
         ? getChainRunFlags(
               chain.memberIds.map((id) => ({ id }) as PeriodicTask),
@@ -164,11 +135,6 @@ export function ChainMembersList({ chain, currentTaskId, resolveTask }: Pick<Tas
     return (
         <div style={{ width: 'min(340px, 70vw)' }}>
             <div style={{ fontWeight: 500 }}>Chuỗi liên kết ({chain.memberIds.length} Công việc)</div>
-            {hasTree && (
-                <div style={{ fontSize: 11, opacity: 0.8, margin: '2px 0 6px' }}>
-                    Theo Task đang xem: {ancestors.size} cha/tổ tiên · {descendants.size} con/cháu
-                </div>
-            )}
             <div
                 ref={(el) => {
                     // Cuộn Task đang xem vào giữa vùng cuộn (chỉ chỉnh scrollTop của chính vùng này, không kéo cuộn cả trang).
@@ -183,7 +149,7 @@ export function ChainMembersList({ chain, currentTaskId, resolveTask }: Pick<Tas
                     const titleText = t ? t.title : `Công việc #${id}`;
                     const flag = flags.get(id);
                     const depth = flag?.depth ?? 0;
-                    const rel = relationOf(id);
+                    const isParentTask = (childrenOf.get(id) ?? []).length > 0; // Task cha: chữ to + đậm hơn
                     const otherParents = (parentsOf.get(id) ?? []).length - (flag && !flag.isRoot ? 1 : 0);
                     const trunkX = (d: number) => d * CHAIN_STEP + CHAIN_TRUNK;
                     return (
@@ -222,21 +188,17 @@ export function ChainMembersList({ chain, currentTaskId, resolveTask }: Pick<Tas
                             )}
                             <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
                                 <div style={{ minWidth: 0, flex: 1 }}>
-                                    <div title={titleText} style={{ ...clamp2, fontWeight: isCurrent ? 600 : 500 }}>{titleText}</div>
+                                    <div title={titleText} style={{ ...clamp2, fontWeight: isParentTask ? 700 : 400, fontSize: isParentTask ? 14 : 12.5 }}>{titleText}</div>
                                     {t && (
                                         <div style={{ ...clamp2, fontSize: 11, opacity: 0.75 }}>
                                             {t.periodType ? `${PERIOD_TYPE_LABELS[t.periodType]} · ` : ''}
                                             {dayjs(t.periodStartDate).format('DD/MM')}
                                             <ChainAssigneeText task={t} />
                                             {otherParents > 0 && ` · +${otherParents} cha khác`}
+                                            {isCurrent && ' · đang xem'}
                                         </div>
                                     )}
                                 </div>
-                                {rel && (
-                                    <span style={{ flex: '0 0 auto', fontSize: 10, lineHeight: '16px', padding: '0 6px', borderRadius: 8, fontWeight: 600, background: REL_STYLE[rel].bg, color: REL_STYLE[rel].fg }}>
-                                        {REL_STYLE[rel].label}
-                                    </span>
-                                )}
                             </div>
                         </div>
                     );

@@ -1,5 +1,5 @@
 import axiosInstance from './axios-instance';
-import { PeriodicTask } from './periodic-tasks.api';
+import { PeriodicTask, PeriodType } from './periodic-tasks.api';
 
 /**
  * periodicTaskLinksApi - Phase 2 (PLAN_PERIODIC_TASKS_MODULE.md mục 6):
@@ -21,6 +21,15 @@ export interface TaskRollup {
   /** null khi `totalChildren = 0` (chưa có Công việc con - FE tự hiển thị
    * "chưa có việc con" thay vì "0%" gây hiểu nhầm, xem JSDoc BE). */
   percent: number | null;
+}
+
+/** Thông tin gọn của Task thuộc chuỗi nhưng không nằm trong danh sách đang hiển thị (`getLinksAmong` expand). */
+export interface PeriodicTaskLinkNode {
+  id: number;
+  title: string;
+  periodType: PeriodType;
+  periodStartDate: string;
+  primaryAssignee: { id: number; name: string } | null;
 }
 
 export const periodicTaskLinksApi = {
@@ -65,12 +74,17 @@ export const periodicTaskLinksApi = {
    */
   getLinksAmong: async (
     taskIds: number[],
-  ): Promise<{ edges: Array<{ parentTaskId: number; childTaskId: number }> }> => {
+    expand = false,
+  ): Promise<{ edges: Array<{ parentTaskId: number; childTaskId: number }>; nodes?: PeriodicTaskLinkNode[] }> => {
     if (taskIds.length === 0) return { edges: [] };
-    const response = await axiosInstance.get<{ edges: Array<{ parentTaskId: number; childTaskId: number }> }>(
-      '/periodic-tasks/links',
-      { params: { taskIds: taskIds.join(',') } },
-    );
+    const response = await axiosInstance.get<{
+      edges: Array<{ parentTaskId: number; childTaskId: number }>;
+      nodes?: PeriodicTaskLinkNode[];
+    }>('/periodic-tasks/links', {
+      // `expand`: BE mở rộng ra TOÀN BỘ chuỗi (kể cả Task đang bị bộ lọc UI ẩn, vẫn lọc theo quyền xem) và trả thêm
+      // `nodes` gọn của các Task ngoài `taskIds` để vẽ Tooltip chuỗi.
+      params: { taskIds: taskIds.join(','), ...(expand ? { expand: 1 } : {}) },
+    });
     return response.data;
   },
 };

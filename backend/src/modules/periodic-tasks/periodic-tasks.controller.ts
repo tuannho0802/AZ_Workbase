@@ -128,7 +128,7 @@ export class PeriodicTasksController {
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.periodicTaskLinksService.getLinksAmong(filters.taskIds, user.id, user.role, scope);
+    return this.periodicTaskLinksService.getLinksAmong(filters.taskIds, user.id, user.role, scope, filters.expand === true);
   }
 
   // ⚠️ Route tĩnh `audit-logs*` PHẢI khai TRƯỚC route `:id` ngay bên dưới -

@@ -51,6 +51,7 @@ describe('PeriodicTaskLinksService', () => {
     // ⚠️ Mới - `removeLink()` giờ fetch tiêu đề Task cha để dựng audit
     // snapshot sạch (`parentTask: {id, name}`) thay vì log raw `parentTaskId`.
     findOne: jest.fn(),
+    find: jest.fn(),
   };
   const mockTasksService = {
     findOne: jest.fn(),
@@ -475,6 +476,45 @@ describe('PeriodicTaskLinksService', () => {
 
       expect(result).toEqual({ edges: [] });
       expect(mockLinkRepo.find).not.toHaveBeenCalled();
+    });
+
+    describe('expand - mở rộng toàn chuỗi (FE đang lọc loại kỳ nên con không nằm trong taskIds)', () => {
+      it('đi theo cạnh tới Task ngoài taskIds, CHỈ giữ Task trong phạm vi xem (RBAC) và trả nodes gọn', async () => {
+        // taskIds=[1]. Vòng 1: cạnh 1->2, 1->3 => ứng viên [2,3], RBAC chỉ cho 2. Vòng 2: frontier [2] chỉ còn cạnh 1->2.
+        mockTaskRepo.createQueryBuilder
+          .mockReturnValueOnce(makeFakeQueryBuilder({ getRawMany: [{ id: 1 }] }))
+          .mockReturnValueOnce(makeFakeQueryBuilder({ getRawMany: [{ id: 2 }] }))
+          .mockReturnValue(makeFakeQueryBuilder({ getRawMany: [] }));
+        mockLinkRepo.find.mockImplementation(async ({ where }: any) => {
+          const all = [
+            { parentTaskId: 1, childTaskId: 2 },
+            { parentTaskId: 1, childTaskId: 3 },
+          ];
+          if (where.childTaskId) return all.filter((l) => where.childTaskId.value.includes(l.childTaskId));
+          return all.filter((l) => where.parentTaskId.value.includes(l.parentTaskId));
+        });
+        mockTaskRepo.find.mockResolvedValue([
+          { id: 2, title: 'Ngày B', periodType: PeriodType.DAILY, periodStartDate: '2026-12-01', primaryAssignee: { id: 5, name: 'Lan', email: 'x@y.z' } },
+        ]);
+
+        const result = await service.getLinksAmong([1], userId, userRole, scope, true);
+
+        expect(result.edges).toEqual([{ parentTaskId: 1, childTaskId: 2 }]); // cạnh tới Task 3 (ngoài quyền) KHÔNG lộ
+        expect(result.nodes).toEqual([
+          { id: 2, title: 'Ngày B', periodType: PeriodType.DAILY, periodStartDate: '2026-12-01', primaryAssignee: { id: 5, name: 'Lan' } },
+        ]);
+        expect(mockTaskRepo.find.mock.calls[0][0].where.id.value).toEqual([2]); // chỉ lấy node của Task đã qua RBAC
+      });
+
+      it('không có Task nào ngoài taskIds -> nodes rỗng, không query lấy node', async () => {
+        mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder({ getRawMany: [{ id: 1 }, { id: 2 }] }));
+        mockLinkRepo.find.mockImplementation(async () => [{ parentTaskId: 1, childTaskId: 2 }]);
+
+        const result = await service.getLinksAmong([1, 2], userId, userRole, scope, true);
+
+        expect(result).toEqual({ edges: [{ parentTaskId: 1, childTaskId: 2 }], nodes: [] });
+        expect(mockTaskRepo.find).not.toHaveBeenCalled();
+      });
     });
   });
 

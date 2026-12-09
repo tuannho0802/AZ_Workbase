@@ -47,6 +47,19 @@ export interface LinkedChildChecklistEntry {
  * kịp chạm bước validate rank/cycle, tránh rò rỉ sự tồn tại của Task ngoài
  * phạm vi qua thông báo lỗi rank/cycle.
  */
+/** Giới hạn mở rộng chuỗi (`getLinksAmong` expand) - chặn truy vấn bùng nổ khi DAG lớn. */
+const LINKS_EXPAND_MAX_DEPTH = 6;
+const LINKS_EXPAND_MAX_NODES = 300;
+
+/** Thông tin gọn 1 Task thuộc chuỗi nhưng ngoài danh sách FE đang hiển thị. */
+export interface LinkChainNode {
+  id: number;
+  title: string;
+  periodType: PeriodType;
+  periodStartDate: string;
+  primaryAssignee: { id: number; name: string } | null;
+}
+
 @Injectable()
 export class PeriodicTaskLinksService {
   constructor(
@@ -453,28 +466,87 @@ export class PeriodicTaskLinksService {
     userId: number,
     userRole: string,
     scope?: string | null,
-  ): Promise<{ edges: Array<{ parentTaskId: number; childTaskId: number }> }> {
-    if (taskIds.length === 0) return { edges: [] };
+    expand = false,
+  ): Promise<{ edges: Array<{ parentTaskId: number; childTaskId: number }>; nodes?: LinkChainNode[] }> {
+    if (taskIds.length === 0) return expand ? { edges: [], nodes: [] } : { edges: [] };
 
-    const qb = this.taskRepo
-      .createQueryBuilder('task')
-      .select('task.id', 'id')
-      .where('task.id IN (:...taskIds)', { taskIds })
-      .andWhere('task.deletedAt IS NULL');
-    PeriodicTaskAccessHelper.applyViewFilter(qb, userId, userRole, scope);
-    const visibleRows: Array<{ id: number }> = await qb.getRawMany();
-    const visibleIds = visibleRows.map((r) => r.id);
-    if (visibleIds.length === 0) return { edges: [] };
-
-    // Cả 2 điều kiện `In()` đều bắt buộc (AND mặc định của `.find()`) - cạnh
-    // chỉ được trả về khi CẢ child LẪN parent đều thuộc `visibleIds`.
-    const links = await this.linkRepo.find({
-      where: { childTaskId: In(visibleIds), parentTaskId: In(visibleIds) },
-    });
-
-    return {
-      edges: links.map((l) => ({ parentTaskId: l.parentTaskId, childTaskId: l.childTaskId })),
+    // Lọc lại phạm vi xem cho 1 tập ID (không tin ID do FE gửi) - dùng chung cho cả vòng mở rộng.
+    const filterVisible = async (ids: number[]): Promise<number[]> => {
+      if (ids.length === 0) return [];
+      const qb = this.taskRepo
+        .createQueryBuilder('task')
+        .select('task.id', 'id')
+        .where('task.id IN (:...taskIds)', { taskIds: ids })
+        .andWhere('task.deletedAt IS NULL');
+      PeriodicTaskAccessHelper.applyViewFilter(qb, userId, userRole, scope);
+      const rows: Array<{ id: number }> = await qb.getRawMany();
+      return rows.map((r) => r.id);
     };
+
+    const initialVisible = await filterVisible(taskIds);
+    if (initialVisible.length === 0) return expand ? { edges: [], nodes: [] } : { edges: [] };
+
+    if (!expand) {
+      // Cả 2 điều kiện `In()` đều bắt buộc (AND mặc định của `.find()`) - cạnh
+      // chỉ được trả về khi CẢ child LẪN parent đều thuộc `initialVisible`.
+      const links = await this.linkRepo.find({
+        where: { childTaskId: In(initialVisible), parentTaskId: In(initialVisible) },
+      });
+      return { edges: links.map((l) => ({ parentTaskId: l.parentTaskId, childTaskId: l.childTaskId })) };
+    }
+
+    // ---- expand: đi theo cạnh (BFS) tới Task ngoài `taskIds`, mỗi vòng LỌC LẠI quyền xem ----
+    // Task ngoài phạm vi xem không bao giờ vào `visible` nên cạnh tới nó không lộ (kể cả sự tồn tại).
+    const visible = new Set<number>(initialVisible);
+    const rejected = new Set<number>(); // đã hỏi RBAC và bị loại - khỏi hỏi lại
+    let frontier = [...initialVisible];
+    const edgeMap = new Map<string, { parentTaskId: number; childTaskId: number }>();
+
+    for (let depth = 0; depth < LINKS_EXPAND_MAX_DEPTH && frontier.length > 0; depth++) {
+      const [asChild, asParent] = await Promise.all([
+        this.linkRepo.find({ where: { childTaskId: In(frontier) } }),
+        this.linkRepo.find({ where: { parentTaskId: In(frontier) } }),
+      ]);
+      const found = [...asChild, ...asParent];
+      const candidates = new Set<number>();
+      for (const l of found) {
+        for (const id of [l.parentTaskId, l.childTaskId]) {
+          if (!visible.has(id) && !rejected.has(id)) candidates.add(id);
+        }
+      }
+      const allowed = await filterVisible([...candidates].slice(0, Math.max(0, LINKS_EXPAND_MAX_NODES - visible.size)));
+      const allowedSet = new Set(allowed);
+      for (const id of candidates) if (!allowedSet.has(id)) rejected.add(id);
+      for (const id of allowed) visible.add(id);
+
+      for (const l of found) {
+        if (visible.has(l.parentTaskId) && visible.has(l.childTaskId)) {
+          edgeMap.set(`${l.parentTaskId}-${l.childTaskId}`, { parentTaskId: l.parentTaskId, childTaskId: l.childTaskId });
+        }
+      }
+      if (visible.size >= LINKS_EXPAND_MAX_NODES) break;
+      frontier = allowed;
+    }
+
+    // Thông tin gọn của Task NGOÀI `taskIds` (FE đã có dữ liệu của Task trong `taskIds`).
+    const requested = new Set(taskIds);
+    const extraIds = [...visible].filter((id) => !requested.has(id));
+    let nodes: LinkChainNode[] = [];
+    if (extraIds.length > 0) {
+      const rows = await this.taskRepo.find({
+        where: { id: In(extraIds) },
+        relations: ['primaryAssignee'],
+      });
+      nodes = rows.map((t) => ({
+        id: t.id,
+        title: t.title,
+        periodType: t.periodType,
+        periodStartDate: t.periodStartDate as unknown as string,
+        primaryAssignee: t.primaryAssignee ? { id: t.primaryAssignee.id, name: t.primaryAssignee.name } : null,
+      }));
+    }
+
+    return { edges: [...edgeMap.values()], nodes };
   }
 
   /**
