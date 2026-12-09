@@ -135,6 +135,14 @@ export class UpdateFanpageKpiSettingsDto {
 }
 
 export class IngestClipDto {
+  @ApiPropertyOptional({
+    enum: ['clip', 'post'],
+    description: 'clip (mặc định, reel/video) | post (bài viết ảnh/chữ/link, bot v1.1.1+). Bỏ trống: server suy từ link (/posts/, permalink.php = post)',
+  })
+  @IsOptional()
+  @IsIn(['clip', 'post'])
+  kind?: 'clip' | 'post';
+
   @ApiProperty({
     example: '1712374920486450',
     description: 'ID clip trên nền tảng (reel id)',

@@ -16,7 +16,7 @@ import { FanpageKpiClip } from './fanpage-kpi-clip.entity';
 /**
  * Báo cáo KPI Fanpage: số liệu 1 Page trong 1 "ngày KPI" (khung 9:00 ngày `reportDate` -> 9:00 ngày hôm sau, giờ VN).
  * Do bot quét Facebook gửi lên qua `POST /fanpage-kpi-bot/ingest` (xác thực bằng `FANPAGE_KPI_BOT_SECRET`).
- * Gửi lại cùng (Page, ngày) -> GHI ĐÈ (không nhân đôi). Tổng view/like/cmt tính lại từ bảng clip ở mỗi lần gửi.
+ * Gửi lại cùng (Page, ngày) -> GHI ĐÈ (không nhân đôi). Tổng view/like/cmt/share tính lại từ bảng clip (clip + bài viết; view chỉ của clip) ở mỗi lần gửi.
  */
 @Entity('fanpage_kpi_daily')
 @Index('UQ_fanpage_kpi_daily_page_date', ['fanpageId', 'reportDate'], {
@@ -43,6 +43,10 @@ export class FanpageKpiDaily {
 
   @Column({ name: 'clip_count', type: 'int', unsigned: true, default: 0 })
   clipCount: number;
+
+  /** Số BÀI VIẾT (ảnh/chữ/link) của ngày - tách khỏi `clipCount` để không tính vào KPI clip. */
+  @Column({ name: 'post_count', type: 'int', unsigned: true, default: 0 })
+  postCount: number;
 
   @Column({ name: 'total_views', type: 'int', unsigned: true, default: 0 })
   totalViews: number;

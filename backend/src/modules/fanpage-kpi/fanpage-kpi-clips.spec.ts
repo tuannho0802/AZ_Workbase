@@ -1,11 +1,13 @@
 import {
   clipTotals,
   isClipMissingEngagement,
+  kindOf,
   KpiClipRow,
   mergeKpiClips,
 } from './fanpage-kpi-clips';
 
 const row = (id: string, over: Partial<KpiClipRow> = {}): KpiClipRow => ({
+  kind: 'clip',
   externalId: id,
   url: `https://www.facebook.com/reel/${id}/`,
   title: `Clip ${id}`,
@@ -69,6 +71,7 @@ describe('fanpage-kpi-clips: gộp clip khi bot gửi số liệu', () => {
     expect(touched.map((c) => c.externalId)).toEqual(['2', '3']);
     expect(clipTotals(clips)).toEqual({
       clipCount: 3,
+      postCount: 0,
       totalViews: 500,
       totalLikes: 11,
       totalComments: 4,
@@ -79,5 +82,43 @@ describe('fanpage-kpi-clips: gộp clip khi bot gửi số liệu', () => {
   it('thiếu số liệu = chưa có số chia sẻ (0 chia sẻ vẫn là đủ)', () => {
     expect(isClipMissingEngagement({ shares: null })).toBe(true);
     expect(isClipMissingEngagement({ shares: 0 })).toBe(false);
+  });
+});
+
+describe('fanpage-kpi-clips: bài viết (post) tách khỏi clip', () => {
+  it('kindOf: ưu tiên kind bot gửi, không có thì suy từ link /posts/ hoặc permalink.php', () => {
+    expect(kindOf({ kind: 'post', url: 'https://www.facebook.com/reel/123456789/' })).toBe('post');
+    expect(kindOf({ kind: 'clip', url: 'https://www.facebook.com/page/posts/123' })).toBe('clip');
+    expect(kindOf({ url: 'https://www.facebook.com/page/posts/pfbid0abc' })).toBe('post');
+    expect(kindOf({ url: 'https://www.facebook.com/permalink.php?story_fbid=1&id=2' })).toBe('post');
+    expect(kindOf({ url: 'https://www.facebook.com/reel/1712374920486450/' })).toBe('clip');
+    expect(kindOf({ url: 'https://www.facebook.com/page/videos/99887766/' })).toBe('clip');
+    expect(kindOf({})).toBe('clip');
+  });
+
+  it('bot v1.1.1 (không gửi kind): bài viết gửi như clip vẫn được gắn post qua link', () => {
+    const { clips } = mergeKpiClips([], [inc('p1', { url: 'https://www.facebook.com/page/posts/111', views: 0 }), inc('r1', { url: 'https://www.facebook.com/reel/222222/' })]);
+    expect(clips.map((c) => [c.externalId, c.kind]).sort()).toEqual([['p1', 'post'], ['r1', 'clip']]);
+  });
+
+  it('merge: bài viết giữ kind lần trước khi lần này không có link / kind', () => {
+    const { clips } = mergeKpiClips([row('p1', { kind: 'post', url: 'https://www.facebook.com/page/posts/111' })], [inc('p1', { url: undefined })], 'merge');
+    expect(clips[0].kind).toBe('post');
+  });
+
+  it('clipTotals: clipCount / totalViews chỉ tính clip, cảm xúc-bình luận-chia sẻ tính cả bài viết, postCount tách riêng', () => {
+    const t = clipTotals([
+      row('r1', { views: 500, likes: 3, comments: 1, shares: 2 }),
+      row('p1', { kind: 'post', views: 0, likes: 10, comments: 4, shares: 5 }),
+      row('p2', { kind: 'post', views: 99, likes: 1, comments: 0, shares: null }),
+    ]);
+    expect(t).toEqual({ clipCount: 1, postCount: 2, totalViews: 500, totalLikes: 14, totalComments: 5, totalShares: 7 });
+  });
+
+  it('isClipMissingEngagement: bài viết không bị coi là thiếu số liệu (không có Quét bù cho bài viết)', () => {
+    expect(isClipMissingEngagement({ kind: 'post', shares: null })).toBe(false);
+    expect(isClipMissingEngagement({ kind: 'clip', shares: null })).toBe(true);
+    expect(isClipMissingEngagement({ shares: null })).toBe(true);
+    expect(isClipMissingEngagement({ kind: 'clip', shares: 0 })).toBe(false);
   });
 });

@@ -141,7 +141,7 @@ export class FanpageKpiService {
       if (daily) {
         const curClips: KpiClipRow[] = await em.find(FanpageKpiClip, {
           where: { dailyId: daily.id },
-          select: ['externalId', 'url', 'title', 'publishedAt', 'views', 'viewsText', 'likes', 'comments', 'shares'],
+          select: ['kind', 'externalId', 'url', 'title', 'publishedAt', 'views', 'viewsText', 'likes', 'comments', 'shares'],
         });
         if (kpiDataChanged({ daily: dailyToBackup(daily), clips: curClips }, { daily: snap, clips }))
           await em.insert(FanpageKpiBackup, {
@@ -165,7 +165,7 @@ export class FanpageKpiService {
       await em.delete(FanpageKpiClip, { dailyId });
       if (clips.length) await em.insert(FanpageKpiClip, clips.map((c) => ({ ...c, dailyId })));
       this.logger.log(`Khôi phục KPI Page ${b.fanpageId} ngày ${b.reportDate} từ bản sao lưu #${b.id} (user ${actorId ?? '?'}): ${clips.length} clip`);
-      return { restored: true, fanpageId: b.fanpageId, date: b.reportDate, clipCount: clips.length, totalViews: daily.totalViews };
+      return { restored: true, fanpageId: b.fanpageId, date: b.reportDate, clipCount: daily.clipCount, postCount: daily.postCount, totalViews: daily.totalViews };
     });
   }
 
@@ -509,7 +509,7 @@ export class FanpageKpiService {
         const beforeClips: KpiClipRow[] = daily
           ? await em.find(FanpageKpiClip, {
               where: { dailyId: daily.id },
-              select: ['externalId', 'url', 'title', 'publishedAt', 'views', 'viewsText', 'likes', 'comments', 'shares'],
+              select: ['kind', 'externalId', 'url', 'title', 'publishedAt', 'views', 'viewsText', 'likes', 'comments', 'shares'],
             })
           : [];
         // CHẶN GHI 0 (sự cố 07/12/2026): bot gửi 0 clip ở chế độ replace trong khi ngày đó đang có clip -> gần như chắc
@@ -581,7 +581,9 @@ export class FanpageKpiService {
           fanpageId: page.fanpageId,
           reportDate: dto.date,
           isFinal,
-          clips: merged.touched.map((c) => ({ ...c, publishedAt: c.publishedAt.toISOString() })),
+          // Bài viết (kind = 'post') chỉ nằm trong báo cáo KPI, KHÔNG tạo / sửa bài đăng reel của module Fanpage.
+          clips: merged.touched.filter((c) => c.kind !== 'post').map((c) => ({ ...c, publishedAt: c.publishedAt.toISOString() })),
+          postsSeen: merged.touched.filter((c) => c.kind === 'post').length,
           followers: mode === 'merge' ? null : readFollowers,
           followersHeld,
           scannedAt: now,
@@ -675,7 +677,8 @@ export class FanpageKpiService {
     const posts = await this.reelPostsOn(date, ids);
     let missing = 0;
     const out = pages.map((p) => {
-      const clips = dailyByPage.get(p.id)?.clips ?? [];
+      // Quét bù chỉ mở reel -> bỏ bài viết (kind = 'post').
+      const clips = (dailyByPage.get(p.id)?.clips ?? []).filter((c) => c.kind !== 'post');
       const seen = new Set(clips.map((c) => c.externalId));
       const items: Array<Record<string, unknown>> = clips.map((c) => {
         const m = isClipMissingEngagement(c);
@@ -1068,6 +1071,7 @@ export class FanpageKpiService {
       const d = byPage.get(p.id);
       const kpi = kpiForPage(config, p.id, p.ownerId);
       const clips = (d?.clips ?? []).map((c) => ({
+        kind: (c.kind ?? 'clip') as 'clip' | 'post',
         externalId: c.externalId,
         url: c.url,
         title: c.title,
@@ -1078,13 +1082,13 @@ export class FanpageKpiService {
         comments: c.comments,
         shares: c.shares,
         missingEngagement: isClipMissingEngagement(c),
-        meetsViews: c.views >= kpi.minViews,
+        meetsViews: c.kind !== 'post' && c.views >= kpi.minViews,
       }));
       const clipIds = new Set(clips.map((c) => c.externalId));
       const missingPosts = reelPosts.filter((x) => x.post.fanpageId === p.id && !clipIds.has(x.videoId) && x.post.shares == null).length;
       const evaluation = d
         ? evaluateKpi(
-            clips.map((c) => c.views),
+            clips.filter((c) => c.kind !== 'post').map((c) => c.views), // bài viết không có lượt xem -> không tính KPI clip
             kpi,
           )
         : null;
@@ -1121,6 +1125,8 @@ export class FanpageKpiService {
         isFinal: d?.isFinal ?? false,
         scannedAt: d?.scannedAt ?? null,
         clipCount: d?.clipCount ?? 0,
+        /** Số bài viết (ảnh/chữ/link) bot quét được - KHÔNG tính vào clipCount / KPI. */
+        postCount: d?.postCount ?? 0,
         totalViews: d?.totalViews ?? 0,
         totalLikes: d?.totalLikes ?? 0,
         totalComments: d?.totalComments ?? 0,
@@ -1176,6 +1182,7 @@ export class FanpageKpiService {
         scannedPages: scanned.length,
         passedPages: rows.filter((r) => r.passed).length,
         totalClips: rows.reduce((a, r) => a + r.clipCount, 0),
+        totalPosts: rows.reduce((a, r) => a + r.postCount, 0),
         totalViews: rows.reduce((a, r) => a + r.totalViews, 0),
         totalShares: rows.reduce((a, r) => a + r.totalShares, 0),
         missing: {
@@ -1271,7 +1278,7 @@ export class FanpageKpiService {
       ? await this.dataSource
           .getRepository(FanpageKpiClip)
           .createQueryBuilder('c')
-          .select(['c.dailyId', 'c.views', 'c.externalId', 'c.url', 'c.title', 'c.publishedAt', 'c.likes', 'c.comments', 'c.shares'])
+          .select(['c.dailyId', 'c.kind', 'c.views', 'c.externalId', 'c.url', 'c.title', 'c.publishedAt', 'c.likes', 'c.comments', 'c.shares'])
           .where('c.daily_id IN (:...ids)', { ids: dailies.map((d) => d.id) })
           .getMany()
       : [];
@@ -1279,6 +1286,7 @@ export class FanpageKpiService {
     const dailyById = new Map(dailies.map((d) => [d.id, d]));
     const clips: InsightClip[] = [];
     for (const c of clipRows) {
+      if (c.kind === 'post') continue; // thống kê lượt xem / top clip chỉ tính clip
       const arr = viewsByDaily.get(c.dailyId) ?? [];
       arr.push(c.views);
       viewsByDaily.set(c.dailyId, arr);

@@ -8971,3 +8971,25 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Chưa kiểm chứng trên Facebook thật (sandbox không có phiên FB) - cần chạy thử 1 Page (`npm run scan-page`). Backend chưa phân biệt bài viết với clip nên có thể cộng vào "số clip" của KPI. 82/82 test bot pass.
 
 ---
+
+## [2026-12-09 21:30] | BE KPI Fanpage: phân biệt BÀI VIẾT (post) với clip cho bot v1.1.1 | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `backend/src/database/migrations/1786540000000-AddFanpageKpiPostKind.ts` (mới) — thêm `fanpage_kpi_clips.kind`, `fanpage_kpi_daily.post_count`; gắn lại bài viết cũ (link /posts/, permalink.php) và tính lại clip_count/post_count/total_views
+- `backend/src/database/entities/fanpage-kpi-clip.entity.ts`, `fanpage-kpi-daily.entity.ts` — cột mới
+- `backend/src/modules/fanpage-kpi/dto/fanpage-kpi.dto.ts` — `IngestClipDto.kind?` ('clip' | 'post')
+- `backend/src/modules/fanpage-kpi/fanpage-kpi-clips.ts` — `kindOf` (suy từ link nếu bot chưa gửi kind), `clipTotals` tách clip/bài viết
+- `backend/src/modules/fanpage-kpi/fanpage-kpi.service.ts`, `fanpage-kpi-sync.ts`, `fanpage-kpi-backups.ts` — ingest/sao lưu/khôi phục giữ kind; KPI + trend + quét bù chỉ tính clip; báo cáo thêm `postCount`, `kind`, `summary.totalPosts`; bài viết không đồng bộ sang bài đăng reel của module Fanpage
+- `backend/src/modules/fanpage-kpi/fanpage-kpi-clips.spec.ts` — test mới
+
+**Root Cause:**
+> Bot v1.1.1 gửi bài viết như clip (views 0) nên bị cộng vào "số clip" và vào KPI; BE whitelist DTO nên bot phải bỏ `kind`.
+
+**Solution:**
+> BE nhận `kind` (hoặc suy từ link). `clip_count`/`total_views`/KPI chỉ tính clip; likes/comments/shares cộng cả bài viết; `post_count` riêng.
+
+**Notes:**
+> Cần chạy migration. Không xoá bài `source='bot'` đã sinh ra ở module Fanpage từ bot v1.1.1 (nếu có). tsc sạch, jest fanpage-kpi + fanpages 597 test pass.
+
+---

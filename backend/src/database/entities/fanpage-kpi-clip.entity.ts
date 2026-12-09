@@ -8,7 +8,7 @@ import {
 } from 'typeorm';
 import { FanpageKpiDaily } from './fanpage-kpi-daily.entity';
 
-/** 1 clip (reel/video) đăng trong khung KPI của 1 `FanpageKpiDaily`. Xoá theo dòng cha (CASCADE). */
+/** 1 clip (reel/video) hoặc 1 BÀI VIẾT (kind = 'post', bot v1.1.1+) đăng trong khung KPI của 1 `FanpageKpiDaily`. Xoá theo dòng cha (CASCADE). */
 @Entity('fanpage_kpi_clips')
 @Index('UQ_fanpage_kpi_clips_daily_ext', ['dailyId', 'externalId'], {
   unique: true,
@@ -26,6 +26,10 @@ export class FanpageKpiClip {
     foreignKeyConstraintName: 'FK_fanpage_kpi_clips_daily',
   })
   daily: FanpageKpiDaily;
+
+  /** 'clip' (reel/video, có lượt xem, tính KPI) | 'post' (bài viết ảnh/chữ/link: không có lượt xem, KHÔNG tính KPI clip). */
+  @Column({ type: 'varchar', length: 10, default: 'clip' })
+  kind: 'clip' | 'post';
 
   /** ID clip trên nền tảng (vd reel id của Facebook). */
   @Column({ name: 'external_id', type: 'varchar', length: 64 })

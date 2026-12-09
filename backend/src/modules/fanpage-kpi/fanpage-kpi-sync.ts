@@ -33,7 +33,7 @@ const dmy = (d: string) => d.split('-').reverse().join('/');
 /** Ghi đồng bộ cho 1 Page trong 1 lần bot gửi (dùng `em` của transaction ingest). */
 export async function applyKpiSync(
   em: EntityManager,
-  args: { fanpageId: number; reportDate: string; isFinal: boolean; clips: SyncClip[]; followers: number | null; followersHeld?: boolean; scannedAt: Date },
+  args: { fanpageId: number; reportDate: string; isFinal: boolean; clips: SyncClip[]; postsSeen?: number; followers: number | null; followersHeld?: boolean; scannedAt: Date },
 ): Promise<KpiSyncResult> {
   const postRepo = em.getRepository(FanpagePost);
   const existing = (await postRepo.find({
@@ -78,6 +78,7 @@ export async function applyKpiSync(
   const followerBefore = saved?.before ?? null;
 
   const parts: string[] = [`${args.clips.length} clip`];
+  if (args.postsSeen) parts.push(`${args.postsSeen} bài viết (chỉ ghi vào báo cáo KPI)`);
   if (plan.create.length) parts.push(`thêm ${plan.create.length} bài đăng`);
   if (plan.update.length) parts.push(`cập nhật ${plan.update.length} bài của bot`);
   if (plan.filled.length) parts.push(`cập nhật số liệu ${plan.filled.length} bài nhập tay cũ`);
