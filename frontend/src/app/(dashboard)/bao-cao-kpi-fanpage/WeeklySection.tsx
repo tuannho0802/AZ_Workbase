@@ -175,7 +175,7 @@ export default function WeeklySection({ canManage, currentKpiDate, selectedDate 
         <Col>
           {canManage && (
             <Popconfirm
-              title="Tổng kết tuần"
+              title="Quét tổng kết tuần - bổ sung, không ghi đè"
               description={
                 <div style={{ maxWidth: 320 }}>
                   Bot quét lại T2 – T7 của tuần {w ? `${dmy(w.weekStart)} – ${dmy(w.weekEnd)}` : ''} lần lượt từng Page, chỉ CẬP NHẬT / thêm reel và bài viết đọc được (không xoá, không ghi đè follower).
@@ -187,7 +187,7 @@ export default function WeeklySection({ canManage, currentKpiDate, selectedDate 
               disabled={!weekStarted}
             >
               <Button type="primary" icon={<SyncOutlined />} loading={scan.isPending} disabled={!weekStarted}>
-                Chạy tổng kết tuần này
+                Quét tổng kết tuần (bổ sung)
               </Button>
             </Popconfirm>
           )}

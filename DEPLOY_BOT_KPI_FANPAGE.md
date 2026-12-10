@@ -225,3 +225,9 @@ Gợi ý sau khi cập nhật: giao diện bot > Cài đặt > "Nghỉ giữa 2 
 - Backend chặn thêm (400 kèm lý do, `fanpage-kpi-bot-guards.ts`): ingest cho Page **không phải Facebook** (trước đây tạo dòng 0 clip), **1 Page 2 lần** trong 1 lần gửi, **quét bù ngày chưa bắt đầu**, coverage **from > to**. Không chặn theo tình trạng Page (Page vừa đổi "Ngưng hoạt động" giữa lượt vẫn nhận, tránh làm lượt quét báo lỗi).
 - Bot: `npm run check` mục 3b kiểm tra đủ API (không ghi dữ liệu). Thêm test lỗi kết nối: 400 không thử lại, 502/503/504 thử 3 lần, backend tắt (ECONNREFUSED), backend treo (quá thời gian), 200 không phải JSON, backend cũ thiếu `kind` / `shares` (chế độ cập nhật không hạ cấp), heartbeat bỏ field mới và nhớ lại, báo TẮT về `idle`, page-url 404, huỷ chờ tín hiệu.
 
+## 16. Bot v1.1.6: quét song song, giờ sáng tự do, Tổng kết tuần trên giao diện bot
+
+**Không migration, không đổi API backend.** Frontend: nút Tổng kết tuần đổi tên "Quét tổng kết tuần (bổ sung)". Phát hành bot `bot-v1.1.6`.
+- Đã kiểm với backend thật (local): 2-3 tab gửi song song, 3 lượt Tổng kết tuần chạy cùng lúc (9 lần gửi đồng thời) - không khoá chết, "Chi tiết" lượt quét đủ mọi Page (backend khoá dòng chi tiết khi ghi).
+- Cấu hình mới: `SCAN_CONCURRENCY` (1-3, mặc định 2), `ENGAGEMENT_OPEN` (smart / always). Chi tiết: README bot, mục "Bản v1.1.6".
+

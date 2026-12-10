@@ -9221,3 +9221,23 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Không migration. jest backend 246 suite / 3527 test pass; bot `npm test` 135/135.
 
 ---
+
+## [2026-12-10 17:50] | Bot v1.1.6: quét song song, nghỉ đúng số cài, giờ sáng tự do, Tổng kết tuần trên giao diện bot | [Status: Success]
+
+**Actor:** Agent
+**Vấn đề người dùng báo:** (1) cài nghỉ 30 giây nhưng nhật ký báo 17 giây; (2) muốn quét sáng trước 9:00; (3) Tool chưa có Tổng kết tuần + nút quét bổ sung; (4) v1.1.5 nhanh hơn nhưng chưa rõ rệt.
+**Nguyên nhân (1):** v1.1.5 cho nghỉ dao động ±30% (30 giây -> 21-39) và 17 giây chỉ ra được từ mặc định 15 -> bot không chạy theo số 30. Tái hiện được: `bot.env` có 2 dòng `PAGE_DELAY_SECONDS` -> `updateEnvFile` sửa dòng ĐẦU, dotenv đọc dòng CUỐI. (3): Tổng kết tuần có nhưng chỉ là 1 dòng nhỏ trong "Tự quét theo lịch" (Tuỳ chọn), không có ở khu vực Quét.
+**Tìm hiểu tăng tốc:** chặn tài nguyên bằng CDP giữ cache (Apify) - đã dùng từ v1.1.5; nhiều tab trong 1 context là cách song song chuẩn của Playwright; Facebook giới hạn tần suất -> song song vừa phải (mặc định 2, tối đa 3).
+
+**Files Changed:**
+- `bot-kpi-fanpage/src/run.mjs` — quét song song N tab (worker pool, nhật ký từng Page in liền khối, phiên hỏng -> đổi phiên quét lại Page dở, tối đa 3 lần), nghỉ đúng số cài đọc lại mỗi lần, `planDates`: sáng trước giờ bắt đầu ngày KPI = tạm tính, mode `evening` = chốt ngày thiếu + tạm tính hôm nay, ngày tạm tính không bao giờ là mốc đã chốt, `loadKnownShares` (mở reel thông minh), tab Video bỏ sau 2 lần vô ích, dòng "Cài đặt lượt này"
+- `src/facebook.mjs` — `skipEngagement`: không mở reel web đã có số chia sẻ khi danh sách đủ cảm xúc / bình luận
+- `src/common.mjs` — `updateEnvFile` xoá khoá lặp; `SCAN_CONCURRENCY`, `ENGAGEMENT_OPEN`; giờ sáng không ép >= 9:00
+- `src/agent.mjs` — bỏ chặn giờ sáng, lượt tối mode `evening` (web ghi 'today'), lưu `lastWeekly`, cấu hình số tab, nhật ký khởi động ghi đúng lịch + cài đặt quét
+- `ui/index.html` — khung "Tổng kết tuần" (chọn tuần, xem T2-T7, nút "Quét tổng kết tuần (bổ sung)", kết quả gần nhất, lần tới), ô "Số tab quét song song", dòng "Bot đang dùng" + cảnh báo chưa lưu, gợi ý giờ sáng tự do
+- `frontend/.../WeeklySection.tsx` (+ test) — nút "Quét tổng kết tuần (bổ sung)"
+- `.env.example`, `installer/bot.env.example`, README, DEPLOY mục 16; version 1.1.6
+
+> Không migration. Bot `npm test` 142/142 (thêm 9 test: song song, phiên hỏng khi song song, nghỉ đúng số + đổi giữa lượt, khoá lặp trong bot.env, sáng sớm / lượt tối, mở reel thông minh). Chạy với backend thật: song song 2-3 tab + 3 lượt cùng lúc OK, Chi tiết đủ Page. Giao diện bot chụp lại: lưu 30 giây khi bot.env có khoá lặp -> bot dùng 30; lưu giờ sáng 06:45 OK.
+
+---

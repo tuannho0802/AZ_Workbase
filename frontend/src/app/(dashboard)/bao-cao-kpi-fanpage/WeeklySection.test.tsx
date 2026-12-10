@@ -58,6 +58,6 @@ describe('WeeklySection - Tổng kết tuần', () => {
         expect(screen.getAllByText('+2 mới · 1 cập nhật · 0 không đổi').length).toBeGreaterThan(0);
         expect(screen.getByText('Lỗi khi tổng kết')).toBeInTheDocument();
         expect(screen.getByText('Bot đã sửa link')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Chạy tổng kết tuần này/ })).toBeEnabled();
+        expect(screen.getByRole('button', { name: /Quét tổng kết tuần \(bổ sung\)/ })).toBeEnabled();
     });
 });

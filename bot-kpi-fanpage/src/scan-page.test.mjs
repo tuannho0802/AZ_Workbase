@@ -73,3 +73,23 @@ test('không bỏ gì: đọc cả tab Reels lẫn tab Video', async () => {
   assert.ok(page.gotos.some((u) => u.endsWith('/videos')));
   assert.equal(diag.partial, undefined);
 });
+
+test('v1.1.6: reel web đã có số chia sẻ (skipEngagement) -> không mở reel, vẫn lấy cảm xúc / bình luận trong danh sách', async () => {
+  // Dữ liệu danh sách có giờ đăng + cảm xúc + bình luận nhưng thiếu chia sẻ (thường gặp) -> bản cũ mở từng reel.
+  const page = fakeFb();
+  const t = Math.floor(new Date('2026-12-09T05:00:00Z').getTime() / 1000);
+  const json = JSON.stringify({ data: VIDEOS.map((id) => ({ video: { id, publish_time: t, play_count: 100, feedback: { reaction_count: { count: 5 }, total_comment_count: 2 } } })) });
+  const ev = page.evaluate;
+  page.evaluate = async (fn, arg) => (String(fn).includes('application/json') ? [json] : ev(fn, arg));
+  const asked = [];
+  const { clips, diag } = await scanPage(page, 'https://www.facebook.com/abc', from, to, {
+    ...opts, openForEngagement: true, skipVideoTab: true, budgetMs: 0,
+    skipEngagement: (id) => (asked.push(id), id !== '333333'),
+  });
+  const opened = page.gotos.filter((u) => u.includes('/reel/'));
+  assert.deepEqual(opened, ['https://www.facebook.com/reel/333333/'], 'chỉ mở reel web chưa có số chia sẻ');
+  assert.equal(diag.openSkippedKnown, 2);
+  assert.ok(clips.length >= 2);
+  assert.ok(clips.every((c) => c.likes === 5 || c.externalId === '333333'));
+  assert.ok(!('shares' in clips.find((c) => c.externalId === '111111')), 'không gửi shares -> web giữ số cũ');
+});

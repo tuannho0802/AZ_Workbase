@@ -32,6 +32,8 @@ export const POLL_LIMITS = {
   navTimeoutSeconds: [10, 120],
   /** v1.1.5: thời gian tối đa cho 1 Page (giây, 0 = không giới hạn). Quá thì bỏ các bước phụ, gửi phần đã đọc được. */
   pageBudgetSeconds: [0, 1800],
+  /** v1.1.6: số tab quét song song. */
+  scanConcurrency: [1, 3],
   /** Số phiên Facebook dự phòng tối đa. */
   fbBackupMax: [0, 10],
   /** Tự kiểm tra phiên Facebook mỗi N giờ khi rảnh (0 = tắt). */
@@ -100,6 +102,13 @@ function buildConfig(env) {
     pageBudgetSeconds: clamp(num(env.PAGE_BUDGET_SECONDS, 360), POLL_LIMITS.pageBudgetSeconds),
     videoTab: env.VIDEO_TAB === 'always' ? 'always' : 'auto',
     tabRecyclePages: clamp(num(env.TAB_RECYCLE_PAGES, 8), [0, 100]),
+    /**
+     * v1.1.6 - SCAN_CONCURRENCY (mặc định 2, 1-3): số tab quét SONG SONG (cùng 1 trình duyệt / phiên đăng nhập). 1 = như bản cũ.
+     * Nhiều hơn 3 dễ bị Facebook giới hạn (tạm chặn) tài khoản quét.
+     * ENGAGEMENT_OPEN: smart (mặc định) = lượt tạm tính / Tổng kết tuần không mở lại reel web đã có số chia sẻ; always = luôn mở.
+     */
+    scanConcurrency: clamp(num(env.SCAN_CONCURRENCY, 2), POLL_LIMITS.scanConcurrency),
+    engagementOpen: env.ENGAGEMENT_OPEN === 'always' ? 'always' : 'smart',
     /** Số phiên đăng nhập Facebook DỰ PHÒNG tối đa (tài khoản khác, dùng khi phiên chính bị đăng xuất / bắt xác minh). */
     fbBackupMax: clamp(num(env.FB_BACKUP_MAX, 3), POLL_LIMITS.fbBackupMax),
     /** Phiên đang dùng hỏng -> tự đổi sang phiên dự phòng còn tốt (false = dừng quét, chờ người xử lý). */
@@ -111,7 +120,8 @@ function buildConfig(env) {
     /** Bù Page mới / thiếu ngày: tối đa N ngày gần nhất (mốc = ngày đã chốt cũ nhất trong Workbase). */
     backfillMaxDays: clamp(num(env.BACKFILL_MAX_DAYS, 60), POLL_LIMITS.backfillMaxDays),
     /** Lịch 2 lượt chính (giờ VN, 'off' = tắt lượt đó): sáng chốt ngày hôm qua, tối tạm tính hôm nay. */
-    scheduleMorning: notBeforeStart(hhmm(env.SCHEDULE_MORNING, '09:00'), num(env.KPI_START_HOUR, 9)),
+    // v1.1.6: giờ sáng TỰ DO (kể cả trước 9:00) - quét trước giờ bắt đầu ngày KPI thì gửi tạm tính, lượt tối tự chốt lại.
+    scheduleMorning: hhmm(env.SCHEDULE_MORNING, '09:00'),
     scheduleEvening: hhmm(env.SCHEDULE_EVENING, '18:00'),
     /**
      * v1.2.0 - TỔNG KẾT TUẦN: thứ (0 = CN ... 6 = T7) + giờ VN chạy lượt quét lại T2 -> T7 của tuần (chế độ cập nhật, không
@@ -168,9 +178,14 @@ export function updateEnvFile(patch) {
   for (const [k, raw] of Object.entries(patch)) {
     if (raw === undefined) continue;
     const v = String(raw).replace(/[\r\n]/g, '').trim();
-    const i = lines.findIndex((l) => new RegExp(`^\\s*${k}\\s*=`).test(l));
-    if (i >= 0) lines[i] = `${k}=${v}`;
-    else lines.push(`${k}=${v}`);
+    // v1.1.6: khoá có thể bị lặp trong file (sửa tay / bản cũ) - dotenv lấy dòng CUỐI nên trước đây giao diện lưu vào dòng ĐẦU
+    // mà bot vẫn chạy theo dòng cuối (vd đặt nghỉ 30 giây nhưng bot vẫn nghỉ 15). Giờ ghi dòng đầu và XOÁ các dòng trùng.
+    const re = new RegExp(`^\\s*${k}\\s*=`);
+    const i = lines.findIndex((l) => re.test(l));
+    if (i >= 0) {
+      lines[i] = `${k}=${v}`;
+      lines = lines.filter((l, j) => j <= i || !re.test(l));
+    } else lines.push(`${k}=${v}`);
   }
   while (lines.length && lines[lines.length - 1] === '') lines.pop();
   fs.mkdirSync(path.dirname(ENV_FILE), { recursive: true });

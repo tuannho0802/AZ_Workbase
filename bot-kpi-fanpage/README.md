@@ -184,6 +184,14 @@ Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 - **Nghỉ giữa 2 Page** mặc định 15 giây (trước 30), dao động ±30%. Máy đã cài giữ số đang đặt trong `bot.env` - đổi ở giao diện bot nếu muốn.
 - **Cảnh báo link trỏ nhầm Page**: tên Page trên Facebook khác hẳn tên trong Workbase -> nhật ký + Chi tiết lượt quét ghi `⚠ Tên trên Facebook: "..."`.
 
+### Bản v1.1.6: quét song song, giờ sáng tự do, Tổng kết tuần trên giao diện bot
+- **Quét song song** `SCAN_CONCURRENCY` (mặc định 2, tối đa 3 - ô "Số tab quét song song" ở giao diện): nhiều tab cùng 1 trình duyệt / phiên đăng nhập, mỗi tab tự nghỉ đúng `PAGE_DELAY_SECONDS` giữa 2 Page của nó. Nhật ký từng Page in liền 1 khối khi Page xong. Phiên Facebook hỏng ở 1 tab -> mọi tab dừng nhận Page mới, đổi phiên rồi quét tiếp đúng Page dở.
+- **Nghỉ giữa 2 Page đúng số đã cài** (bỏ dao động ±30% của v1.1.5), đổi ở giao diện là áp dụng ngay cả lượt đang chạy. Giao diện hiện "Bot đang dùng: ..." + cảnh báo khi có thay đổi chưa lưu. Sửa lỗi: `bot.env` có khoá LẶP (vd 2 dòng `PAGE_DELAY_SECONDS`) -> giao diện lưu vào dòng đầu nhưng bot đọc dòng cuối; nay lưu là xoá dòng trùng.
+- **Giờ quét sáng tự do** (kể cả trước 9:00): ngày KPI hôm qua (9:00 -> 9:00) chưa kết thúc -> gửi TẠM TÍNH tới giờ quét; **lượt tối** (từ v1.1.6) tự CHỐT các ngày còn thiếu trong cùng 1 lần quét với tạm tính hôm nay.
+- **Mở reel thông minh** `ENGAGEMENT_OPEN=smart`: lượt tạm tính / Tổng kết tuần không mở lại reel mà web đã có số chia sẻ (web giữ số cũ khi bot không gửi) - lượt chốt ngày vẫn mở đủ.
+- **Tab Video**: bỏ khi 2 lần liền vô ích (trước 3).
+- **Khung "Tổng kết tuần"** ở cột Trạng thái: chọn tuần (xem trước T2 -> T7), nút **Quét tổng kết tuần (bổ sung)** - chế độ cập nhật, không ghi đè; hiện kết quả lần gần nhất + lần tự chạy tới.
+
 ### Kiểm tra kết nối với backend (`npm run check`, mục 3b - từ v1.1.5)
 Ngoài ping / danh sách Page / heartbeat, `npm run check` gọi thử mọi API bot dùng khi quét: coverage, follower-watch, backfill-targets (chỉ đọc) và ingest / followers / page-url / runs/finish bằng dữ liệu **cố ý sai** để backend từ chối - **không ghi gì vào DB**, chạy được với backend production. `[!!]` = backend bản cũ thiếu API (deploy backend mới), `[LỖI]` = backend lỗi / nhận dữ liệu sai.
 

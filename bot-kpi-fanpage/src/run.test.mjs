@@ -198,9 +198,8 @@ test('v1.0.3: cả 2 tab trống nhưng phiên vẫn tốt -> bỏ qua Page (kh�
   assert.deepEqual(r.pagesFailed, []);
   assert.equal(r.pages[0].skipped, true);
   assert.match(r.message, /bỏ qua \(không thấy video, giữ số cũ\): A/);
-  // v1.1.5: mặc định 15 giây, dao động ±30% (10,5 - 19,5 giây).
-  assert.equal(delays.length, 1);
-  assert.ok(delays[0] >= 10_500 && delays[0] <= 19_500, `nghỉ ${delays[0]}ms`);
+  // v1.1.6: nghỉ ĐÚNG số giây đã cài (mặc định 15), không dao động.
+  assert.deepEqual(delays, [15_000]);
 });
 
 test('v1.0.5: quét khoảng ngày chọn ở giao diện bot; chỉ quét các Page được chọn (Page mới)', async () => {
@@ -461,13 +460,13 @@ test('v1.2.0 link CHIA SẺ: mở ra link Page thật, quét bằng link đó, b
 });
 
 // ===== v1.1.5: quét nhanh + chịu lỗi =====
-const { shouldSkipVideoTab, nextVideoTabHist, jitterDelay, recycleTab } = await import('./run.mjs');
+const { shouldSkipVideoTab, nextVideoTabHist, recycleTab } = await import('./run.mjs');
 
-test('v1.1.5: bỏ tab Video chỉ khi 3 lần liền vô ích, chỉ ở lượt hằng ngày, quét lại sau 6 lượt bỏ', () => {
+test('v1.1.6: bỏ tab Video khi 2 lần liền vô ích, chỉ ở lượt hằng ngày (cả lượt tối), quét lại sau 6 lượt bỏ', () => {
   assert.equal(shouldSkipVideoTab(null, 'morning', 'auto'), false);
-  assert.equal(shouldSkipVideoTab({ useless: 2, skips: 0 }, 'morning', 'auto'), false);
-  assert.equal(shouldSkipVideoTab({ useless: 3, skips: 0 }, 'morning', 'auto'), true);
-  assert.equal(shouldSkipVideoTab({ useless: 3, skips: 5 }, 'today', 'auto'), true);
+  assert.equal(shouldSkipVideoTab({ useless: 1, skips: 0 }, 'morning', 'auto'), false);
+  assert.equal(shouldSkipVideoTab({ useless: 2, skips: 0 }, 'morning', 'auto'), true);
+  assert.equal(shouldSkipVideoTab({ useless: 2, skips: 5 }, 'evening', 'auto'), true);
   assert.equal(shouldSkipVideoTab({ useless: 3, skips: 6 }, 'morning', 'auto'), false, 'tới lượt kiểm tra lại');
   for (const m of ['weekly', 'date', 'range', 'page', 'newpages']) assert.equal(shouldSkipVideoTab({ useless: 9, skips: 0 }, m, 'auto'), false, m);
   assert.equal(shouldSkipVideoTab({ useless: 9, skips: 0 }, 'morning', 'always'), false);
@@ -478,12 +477,6 @@ test('v1.1.5: bỏ tab Video chỉ khi 3 lần liền vô ích, chỉ ở lượ
   assert.deepEqual(nextVideoTabHist({ useless: 3, skips: 2 }, d({ tab: 'videos', listed: 0, skipped: 'auto' })), { useless: 3, skips: 3 });
   assert.deepEqual(nextVideoTabHist({ useless: 3, skips: 6 }, d({ tab: 'videos', listed: 4, inWindow: 0 })), { useless: 4, skips: 0 }, 'quét lại -> đếm lại số lượt bỏ');
   assert.deepEqual(nextVideoTabHist({ useless: 1, skips: 0 }, d({ tab: 'videos', listed: 0, error: 'Timeout' })), { useless: 1, skips: 0 }, 'tab lỗi -> giữ nguyên');
-});
-
-test('v1.1.5: nghỉ giữa Page dao động ±30%', () => {
-  assert.equal(jitterDelay(10_000, () => 0), 7_000);
-  assert.equal(jitterDelay(10_000, () => 1), 13_000);
-  assert.equal(jitterDelay(0), 0);
 });
 
 test('v1.1.5: đổi tab mới giữ trình duyệt; trình duyệt giả không có ctx -> giữ tab cũ', async () => {
@@ -537,4 +530,170 @@ test('v1.1.5: describeDiag ghi tab bỏ qua, số lần thử lại, ngắt mở
   assert.match(t, /ngừng mở reel/);
   assert.match(t, /quá giới hạn thời gian/);
   assert.match(t, /95 giây/);
+});
+
+// ===== v1.1.6 =====
+const { config: cfg, updateEnvFile, reloadConfig } = await import('./common.mjs');
+const { isBeforeKpiStart, loadKnownShares } = await import('./run.mjs');
+
+test('v1.1.6: nghỉ giữa Page ĐÚNG số đã cài và log ghi đúng số đó; đổi giữa lượt là áp dụng ngay', async () => {
+  const old = cfg.pageDelaySeconds;
+  try {
+    cfg.pageDelaySeconds = 30;
+    const delays = [];
+    const logs = [];
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const three = [...twoPages, { id: 3, name: 'C', url: 'https://www.facebook.com/c' }];
+    const api = { ...okApi([]), listPages: async () => three };
+    const scanPage = async () => ({ clips: [{ externalId: '9', publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() });
+    await runScan({
+      api, mode: 'date', date: '2026-12-01', log: (m) => logs.push(m),
+      deps: { ...fakeBrowser, scanPage, pageDelay: async (ms) => { delays.push(ms); cfg.pageDelaySeconds = 45; } },
+    });
+    assert.deepEqual(delays, [30_000, 45_000]);
+    assert.ok(logs.some((l) => /nghỉ 30 giây/.test(l)));
+    assert.ok(logs.some((l) => /nghỉ 45 giây/.test(l)));
+  } finally {
+    cfg.pageDelaySeconds = old;
+  }
+});
+
+test('v1.1.6: lưu cấu hình khi bot.env có khoá LẶP -> ghi 1 dòng, xoá dòng trùng (trước: dotenv lấy dòng cuối, giao diện sửa dòng đầu)', () => {
+  fs.writeFileSync(process.env.AZ_BOT_ENV_FILE, 'PAGE_DELAY_SECONDS=30\r\nX=1\r\nPAGE_DELAY_SECONDS=15\r\n');
+  reloadConfig();
+  assert.equal(cfg.pageDelaySeconds, 15, 'tái hiện lỗi: dòng cuối thắng');
+  updateEnvFile({ PAGE_DELAY_SECONDS: 30 });
+  assert.equal(cfg.pageDelaySeconds, 30);
+  assert.equal(fs.readFileSync(process.env.AZ_BOT_ENV_FILE, 'utf8').match(/PAGE_DELAY_SECONDS=/g).length, 1);
+  fs.writeFileSync(process.env.AZ_BOT_ENV_FILE, '');
+  reloadConfig();
+});
+
+test('v1.1.6: quét sáng TRƯỚC 9:00 -> tạm tính ngày KPI đang kết thúc; lượt tối chốt bù ngày còn thiếu + tạm tính hôm nay', () => {
+  const early = new Date('2026-12-10T00:30:00Z'); // 07:30 VN, ngày KPI hiện tại vẫn là 09/12
+  assert.equal(isBeforeKpiStart(early, 9), true);
+  assert.equal(isBeforeKpiStart(new Date('2026-12-10T02:00:00Z'), 9), false);
+  const st = { lastSentFinal: '2026-12-08' };
+  assert.deepEqual(planDates({ mode: 'morning' }, early, st), { finals: [], provisional: '2026-12-09', early: true });
+  // 09:30 VN: như cũ - chốt hôm qua
+  assert.deepEqual(planDates({ mode: 'morning' }, new Date('2026-12-10T02:30:00Z'), st), { finals: ['2026-12-09'], provisional: null });
+  // 18:00 VN cùng ngày, 09/12 chưa chốt (lượt sáng chạy sớm) -> tối chốt 09/12 + tạm tính 10/12 trong 1 lần quét
+  assert.deepEqual(planDates({ mode: 'evening' }, new Date('2026-12-10T11:00:00Z'), st), { finals: ['2026-12-09'], provisional: '2026-12-10' });
+  assert.deepEqual(planDates({ mode: 'evening' }, new Date('2026-12-10T11:00:00Z'), { lastSentFinal: '2026-12-09' }), { finals: [], provisional: '2026-12-10' });
+});
+
+test('v1.1.6: lượt tối gửi xong ngày đã chốt -> dời mốc "đã gửi tới ngày"', async () => {
+  const { writeState } = await import('./common.mjs');
+  const yesterday = addDays(kpiDateOf(new Date()), -1);
+  writeState({ lastSentFinal: addDays(yesterday, -1) });
+  const scanPage = async () => ({ clips: [], followers: 5, diag: diag() });
+  await runScan({ api: okApi([]), mode: 'evening', log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.equal(readState().lastSentFinal, yesterday);
+});
+
+/** Trình duyệt giả có ctx.newPage -> quét song song. */
+const parallelBrowser = (tabs) => ({
+  ...fakeBrowser,
+  openBrowser: async () => {
+    const mk = (id) => ({ id, close: async () => {} });
+    const ctx = { newPage: async () => { const t = mk(`tab${tabs.length + 1}`); tabs.push(t); return t; } };
+    const first = mk('tab1');
+    tabs.push(first);
+    return { page: first, ctx, close: async () => {} };
+  },
+});
+
+test('v1.1.6: quét SONG SONG 2 tab - mỗi Page 1 tab, đủ Page, nhật ký từng Page in liền 1 khối', async () => {
+  const old = cfg.scanConcurrency;
+  cfg.scanConcurrency = 2;
+  try {
+    const tabs = [];
+    const usedTabs = new Set();
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const pages6 = Array.from({ length: 6 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
+    const sent = [];
+    const api = { ...okApi(sent), listPages: async () => pages6 };
+    let running = 0;
+    let maxRunning = 0;
+    const scanPage = async (tab, url, _f, _t, { log }) => {
+      usedTabs.add(tab.id);
+      running++;
+      maxRunning = Math.max(maxRunning, running);
+      log(`  dòng 1 ${url}`);
+      await new Promise((r) => setTimeout(r, 15));
+      log(`  dòng 2 ${url}`);
+      running--;
+      return { clips: [{ externalId: url.slice(-2), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+    };
+    const logs = [];
+    const r = await runScan({ api, mode: 'date', date: '2026-12-01', log: (m) => logs.push(m), deps: { ...parallelBrowser(tabs), scanPage } });
+    assert.equal(r.pagesOk, 6);
+    assert.deepEqual([...sent].sort(), [1, 2, 3, 4, 5, 6]);
+    assert.equal(maxRunning, 2, 'đúng 2 Page chạy cùng lúc');
+    assert.deepEqual([...usedTabs].sort(), ['tab1', 'tab2']);
+    for (let k = 1; k <= 6; k++) {
+      const i1 = logs.findIndex((l) => l === `  dòng 1 https://www.facebook.com/p${k}`);
+      assert.equal(logs[i1 + 1], `  dòng 2 https://www.facebook.com/p${k}`, 'nhật ký 1 Page không bị chen dòng Page khác');
+    }
+    assert.ok(logs.some((l) => /Quét song song 2 tab/.test(l)));
+  } finally {
+    cfg.scanConcurrency = old;
+  }
+});
+
+test('v1.1.6: song song - phiên hỏng ở 1 tab -> đổi phiên rồi quét lại đúng Page dở, không mất Page nào', async () => {
+  const old = cfg.scanConcurrency;
+  cfg.scanConcurrency = 2;
+  try {
+    const tabs = [];
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const pages4 = Array.from({ length: 4 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
+    const sent = [];
+    let opened = 0;
+    let broke = false;
+    const deps = parallelBrowser(tabs);
+    const openBrowser = deps.openBrowser;
+    deps.openBrowser = async () => (opened++, openBrowser());
+    const scanPage = async (_tab, url) => {
+      if (url.endsWith('p3') && !broke) {
+        broke = true;
+        throw new NotLoggedInError('Facebook đã đăng xuất', 'logged_out');
+      }
+      return { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+    };
+    const r = await runScan({ api: { ...okApi(sent), listPages: async () => pages4 }, mode: 'date', date: '2026-12-01', log: () => {}, deps: { ...deps, scanPage } });
+    assert.equal(opened, 2, 'mở lại trình duyệt 1 lần');
+    assert.deepEqual([...sent].sort(), [1, 2, 3, 4]);
+    assert.equal(r.pagesOk, 4);
+  } finally {
+    cfg.scanConcurrency = old;
+  }
+});
+
+test('v1.1.6: mở reel thông minh - đọc reel đã có số chia sẻ của ngày tạm tính / Tổng kết tuần, chỉ ở các ngày đó', async () => {
+  const today = kpiDateOf(new Date());
+  const calls = [];
+  const api = {
+    ...okApi([]),
+    backfillTargets: async (d) => (calls.push(d), { pages: [{ fanpageId: 1, items: [{ externalId: '111', missing: false }, { externalId: '222', missing: true }, { externalId: '333', missing: false, postId: 9 }] }] }),
+  };
+  const known = await loadKnownShares(api, [today]);
+  assert.deepEqual([...known.get(1)], ['111'], 'bỏ reel thiếu số chia sẻ + bài đăng nhập tay');
+  assert.equal((await loadKnownShares({ backfillTargets: async () => { throw new Error('404'); } }, [today])).size, 0, 'backend cũ -> mở như bình thường');
+  let got = null;
+  calls.length = 0;
+  const scanPage = async (_p, _u, _f, _t, opts) => ((got ??= opts.skipEngagement ?? null), { clips: [], followers: 1, diag: diag() });
+  await runScan({ api, mode: 'today', log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(calls, [today]);
+  assert.equal(typeof got, 'function');
+  const inToday = new Date(kpiWindow(today).start.getTime() + 60_000);
+  assert.equal(got('111', inToday), true);
+  assert.equal(got('222', inToday), false);
+  assert.equal(got('111', new Date(kpiWindow(today).start.getTime() - 60_000)), false, 'ngày khác (chốt) -> vẫn mở');
+  // Lượt chốt ngày: không hỏi web, không bỏ mở
+  calls.length = 0;
+  got = null;
+  await runScan({ api, mode: 'date', date: addDays(today, -1), log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(calls, []);
+  assert.equal(got, null);
 });

@@ -714,6 +714,8 @@ export async function scanPage(
     budgetMs = config.pageBudgetSeconds * 1000,
     skipVideoTab = false,
     maxOpenFails = 2,
+    /** v1.1.6: (id, Date đăng) => true nếu KHÔNG cần mở reel lấy số chia sẻ (web đã có số - lượt tạm tính / Tổng kết tuần). */
+    skipEngagement = null,
   } = {},
 ) {
   const fast = mode !== 'full';
@@ -852,7 +854,10 @@ export async function scanPage(
         tabDiag.inWindow++;
         // Clip trong khung giờ mà dữ liệu trang thiếu like / bình luận -> mở reel lấy cho đủ (ít clip/ngày nên nhanh).
         // Danh sách Reels gần như không bao giờ có số chia sẻ -> clip trong khung giờ thường được mở 1 lần (ít clip/ngày).
-        if (data && openForEngagement && (data.likes == null || data.comments == null || data.shares == null) && info.likes == null && canOpen()) {
+        // v1.1.6: web đã có số chia sẻ của reel này (lượt tạm tính / Tổng kết tuần) + danh sách có đủ cảm xúc, bình luận -> khỏi mở.
+        const knownOnWeb = data && data.likes != null && data.comments != null && skipEngagement?.(v.id, at);
+        if (knownOnWeb) diag.openSkippedKnown = (diag.openSkippedKnown ?? 0) + 1;
+        if (data && !knownOnWeb && openForEngagement && (data.likes == null || data.comments == null || data.shares == null) && info.likes == null && canOpen()) {
           await humanPause();
           try {
             const more = await readVideo(page, v.id, { navStats: diag.nav });
@@ -942,6 +947,7 @@ export function describeDiag(d) {
     const p = d.posts;
     parts.push(p.error ? `bài viết: lỗi (${p.error})` : `bài viết: thấy ${p.listed}, ${p.inWindow} trong khung giờ${p.noTime ? `, ${p.noTime} không có giờ đăng` : ''}${p.readErrors ? `, ${p.readErrors} lỗi mở bài` : ''}`);
   }
+  if (d.openSkippedKnown) parts.push(`${d.openSkippedKnown} reel web đã có số chia sẻ (không mở lại)`);
   if (d.nav?.retries) parts.push(`mở trang thử lại ${d.nav.retries} lần`);
   if (d.openBreaker) parts.push('ngừng mở reel / bài do lỗi liên tiếp');
   if (d.budgetHit) parts.push('quá giới hạn thời gian / Page');

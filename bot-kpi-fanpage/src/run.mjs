@@ -14,6 +14,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const STATUS_TEXT = { ok: 'bình thường', logged_out: 'bị đăng xuất', checkpoint: 'bị Facebook bắt xác minh', error: 'không kiểm tra được', missing: 'chưa đăng nhập' };
 export const sessionStatusText = (st) => STATUS_TEXT[st] ?? st;
 
+/** Bây giờ (giờ VN) còn trước giờ bắt đầu ngày KPI (vd trước 9:00): ngày KPI hiện tại vẫn là ngày lịch hôm qua. */
+export const isBeforeKpiStart = (now = new Date(), h = config.startHour) => kpiDateOf(now, h) !== kpiDateOf(now, 0);
+
 /** Số ngày từ `date` tới ngày KPI hiện tại (để cuộn sâu hơn khi quét lại ngày cũ). */
 export function daysBack(date, now = new Date(), h = config.startHour) {
   const cur = kpiDateOf(now, h);
@@ -22,9 +25,12 @@ export function daysBack(date, now = new Date(), h = config.startHour) {
   return n;
 }
 
-/** Mở tab mới trong cùng trình duyệt (giữ phiên đăng nhập), đóng tab cũ. Trả true nếu đã đổi. Lỗi -> giữ tab cũ. */
-export async function recycleTab(browser) {
-  const ctx = browser?.ctx ?? browser?.page?.context?.();
+/**
+ * Mở tab mới trong cùng trình duyệt (giữ phiên đăng nhập), đóng tab cũ của `holder` (trình duyệt hoặc 1 tab quét song song).
+ * Trả true nếu đã đổi. Lỗi -> giữ tab cũ.
+ */
+export async function recycleTab(holder, ctx = holder?.ctx ?? holder?.page?.context?.()) {
+  const browser = holder;
   if (!ctx?.newPage) return false;
   try {
     const fresh = await ctx.newPage();
@@ -58,15 +64,43 @@ export const shareLinkCache = {
  *  - useless: số lần LIỀN tab Video không thêm được clip nào trong khung giờ (toàn reel đã đọc ở tab Reels / video cũ).
  *  - skips: số lượt đã bỏ qua tab Video kể từ lần quét tab gần nhất.
  */
-export const VIDEO_TAB_USELESS_AFTER = 3;
+export const VIDEO_TAB_USELESS_AFTER = 2;
 export const VIDEO_TAB_RECHECK_EVERY = 6;
 /** Các chế độ được phép bỏ tab Video (lượt hằng ngày). Tổng kết tuần / quét lại ngày / quét 1 Page / bù Page mới luôn quét đủ. */
-const VIDEO_SKIP_MODES = new Set(['morning', 'catchup', 'today']);
+const VIDEO_SKIP_MODES = new Set(['morning', 'catchup', 'today', 'evening']);
 
 export const videoTabStore = {
   get: (id) => readState().videoTab?.[id] ?? null,
   set: (id, v) => writeState({ videoTab: { ...(readState().videoTab ?? {}), [id]: v } }),
 };
+
+/**
+ * v1.1.6 - reel web ĐÃ có số chia sẻ ở các ngày `dates` (API quét bù, `missing = false`) -> Map fanpageId -> Set externalId.
+ * Lượt tạm tính / Tổng kết tuần không mở lại các reel này (backend giữ số chia sẻ cũ khi không gửi). Lỗi / backend cũ -> Map rỗng
+ * (mở như bình thường).
+ */
+export async function loadKnownShares(api, dates, log = () => {}) {
+  const out = new Map();
+  if (!dates?.length || typeof api?.backfillTargets !== 'function') return out;
+  let n = 0;
+  for (const d of dates) {
+    try {
+      const r = await api.backfillTargets(d);
+      for (const p of r?.pages ?? [])
+        for (const it of p.items ?? []) {
+          if (it.missing !== false || it.postId) continue;
+          const id = Number(p.fanpageId);
+          if (!out.has(id)) out.set(id, new Set());
+          out.get(id).add(String(it.externalId));
+          n++;
+        }
+    } catch {
+      // backend cũ / lỗi mạng -> không bỏ mở reel nào ở ngày này
+    }
+  }
+  if (n) log(`Mở reel thông minh: ${n} reel đã có số chia sẻ trên web -> lượt này không mở lại (đọc lượt xem / cảm xúc / bình luận ngay trong danh sách).`);
+  return out;
+}
 
 /** Có bỏ tab Video của Page này không (theo lịch sử + chế độ quét + cấu hình VIDEO_TAB). */
 export function shouldSkipVideoTab(hist, mode, setting = config.videoTab) {
@@ -83,8 +117,6 @@ export function nextVideoTabHist(hist, diag) {
   return { useless: t.inWindow > 0 ? 0 : h.useless + 1, skips: 0 };
 }
 
-/** Nghỉ giữa 2 Page: dao động ±30% quanh số giây cấu hình (đều đặn tuyệt đối dễ bị nhận ra là bot). */
-export const jitterDelay = (ms, rnd = Math.random) => (ms > 0 ? Math.round(ms * (0.7 + rnd() * 0.6)) : 0);
 
 /** Lời nhắn khi lượt quét dừng bằng tay (web nhận ra để KHÔNG báo sự cố). */
 export const STOPPED_MSG = 'Đã dừng bằng tay (bấm "Dừng quét" trên máy bot)';
@@ -156,10 +188,15 @@ export function planDates({ mode = 'catchup', date, dates } = {}, now = new Date
   if (mode === 'page') return planDates({ mode: 'range', dates: dates?.length ? dates : [addDays(current, -1), current] }, now, state);
   const finals = finalDatesToSend(now, state.lastSentFinal, config.maxCatchup, h);
   if (mode === 'morning') {
+    // v1.1.6 - Lượt sáng TRƯỚC giờ bắt đầu ngày KPI (vd 07:00 khi ngày KPI 9:00 -> 9:00): ngày KPI "hôm qua" CHƯA kết thúc
+    // (còn tới 9:00) -> gửi TẠM TÍNH ngày đó tới giờ quét + các ngày đã chốt còn thiếu. Lượt tối tự CHỐT lại ngày đó.
+    if (isBeforeKpiStart(now, h)) return { finals, provisional: current, early: true };
     // Lượt SÁNG (v1.0.6): luôn chốt lại ngày KPI hôm qua (kể cả đã gửi) + các ngày đã chốt còn thiếu; không gửi tạm tính.
     const yesterday = addDays(current, -1);
     return { finals: [...new Set([...finals, yesterday])].sort(), provisional: null };
   }
+  // v1.1.6 - Lượt TỐI theo lịch: tạm tính hôm nay + CHỐT các ngày còn thiếu (vd lượt sáng chạy trước 9:00 / lỗi) trong cùng 1 lần quét.
+  if (mode === 'evening') return { finals, provisional: current };
   return { finals, provisional: config.sendProvisional ? current : null };
 }
 
@@ -211,6 +248,7 @@ export async function runScan({
   deps: depsIn = {},
 }) {
   const deps = { ...DEFAULT_DEPS, ...depsIn };
+  const baseLog = log;
   if (mode === 'backfill') return runBackfill({ api, date, runId, dryRun, log, onProgress, report, deps, onSession, shouldStop });
   const now = new Date();
   const { finals, provisional } = planDates({ mode, date, dates }, now);
@@ -253,7 +291,6 @@ export async function runScan({
   /** Page mới chưa có số liệu và chưa có reel / video nào -> đánh dấu "chưa có reel" (không phải lỗi), web bỏ qua kéo bù. */
   const noReelPages = [];
   const sent = new Set();
-  const delayMs = Math.max(0, config.pageDelaySeconds) * 1000;
   // Quét lại ngày cũ: danh sách Reels mới nhất ở đầu -> cuộn sâu hơn theo số ngày lùi lại (tối đa ~40 lượt).
   // Bù Page mới (newpages) có thể lùi tới vài chục ngày -> cho cuộn sâu hơn (tối đa ~80 lượt cuộn ở chế độ nhanh).
   const weekly = mode === 'weekly';
@@ -272,7 +309,7 @@ export async function runScan({
    * Fanpage trong lúc bot còn quét các Page khác; lượt bị lỗi giữa chừng cũng không mất số liệu các Page đã xong.
    * Server ghi đè theo (Page, ngày) nên gửi riêng từng Page không ảnh hưởng Page khác.
    */
-  async function sendPage(p, entries, { merge = false, pageReport = null } = {}) {
+  async function sendPage(p, entries, { merge = false, pageReport = null, log = baseLog } = {}) {
     for (const { date: d, entry } of entries) {
       // merge (v1.1.1): quét bài viết lỗi -> KHÔNG ghi đè cả ngày (replace sẽ xoá các bài viết đã có), chỉ cập nhật / thêm clip gửi lên.
       const payload = { date: d, pages: [entry], ...(merge ? { mode: 'merge' } : {}), ...(runId ? { runId } : {}) };
@@ -301,7 +338,7 @@ export async function runScan({
   }
 
   /** Chỉ gửi follower (Page không có reel). Lỗi / backend bản cũ chưa có API -> ghi nhật ký, không làm hỏng lượt quét. */
-  async function sendFollowers(p, followers) {
+  async function sendFollowers(p, followers, log = baseLog) {
     if (dryRun) return log(`  [dry-run] "${p.name}": follower ${followers}`);
     try {
       const r = await api.sendFollowers({ fanpageId: p.id, followers });
@@ -311,193 +348,253 @@ export async function runScan({
     }
   }
 
-  let browser = await openVerifiedBrowser({ deps, log, onSession });
+  // v1.1.6 - MỞ REEL THÔNG MINH: lượt TẠM TÍNH / Tổng kết tuần không mở lại reel mà web ĐÃ có số chia sẻ (backend giữ số cũ khi
+  // không gửi `shares`) - chỉ đọc lượt xem / cảm xúc / bình luận ngay trong danh sách. Lượt CHỐT ngày vẫn mở đủ để số chính xác.
+  const smartDates = config.engagementOpen === 'always' ? [] : allDates.filter((d) => weekly || d === provisional);
+  baseLog(
+    `Cài đặt lượt này: nghỉ ${config.pageDelaySeconds} giây giữa 2 Page, ${Math.max(1, Math.min(config.scanConcurrency, pages.length))} tab song song, ` +
+      `chờ mở trang ${config.navTimeoutSeconds} giây, tối đa ${config.pageBudgetSeconds || '∞'} giây / Page, tab Video ${config.videoTab === 'always' ? 'luôn quét' : 'tự bỏ khi vô ích'}, ` +
+      `mở reel ${config.engagementOpen === 'always' ? 'luôn' : 'thông minh'}.`,
+  );
+  const knownShares = await loadKnownShares(api, smartDates, baseLog);
+
+  let browser = await openVerifiedBrowser({ deps, log: baseLog, onSession });
   /** Phiên hỏng giữa lượt -> đóng trình duyệt, đổi phiên dự phòng (nếu có) rồi mở lại. Không còn phiên -> ném lỗi. */
   const reopen = async () => {
     await browser.close().catch(() => {});
     browser = null;
-    browser = await openVerifiedBrowser({ deps, log, onSession });
+    browser = await openVerifiedBrowser({ deps, log: baseLog, onSession });
   };
-  let stoppedAt = null;
-  let needFreshTab = false;
-  try {
-    for (const [i, p] of pages.entries()) {
-      if (shouldStop()) {
-        stoppedAt = i;
-        break;
+
+  /**
+   * Quét + gửi 1 Page bằng tab `slot.page`. `log` = nhật ký của Page (chạy song song thì gom lại, in liền 1 khối khi xong).
+   * Ném NotLoggedInError khi phiên Facebook hỏng (người gọi đổi phiên rồi quét lại Page này).
+   */
+  async function scanOne(p, i, slot, log) {
+    log(`Quét "${p.name}"...`);
+    onProgress(`Đang quét "${p.name}" (${i + 1}/${pages.length})`);
+    const t0 = Date.now();
+    // v1.2.0: link CHIA SẺ (facebook.com/share/..., fb.me/...) không ghép được tab Reels / Video -> mở ra link Page thật,
+    // quét bằng link đó và báo web sửa lại link trong module Fanpage.
+    let pageUrl = p.url;
+    let urlFixed = null;
+    try {
+      const r = await deps.pageUrl(slot.page, p, { api, log, cache: shareLinkCache, dryRun });
+      pageUrl = r.url;
+      urlFixed = r.fixed;
+    } catch (e) {
+      if (e instanceof NotLoggedInError) throw e;
+      const error = `Link Page lỗi: ${String(e.message).split('\n')[0]}`;
+      report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, error: error.slice(0, 500), durationMs: Date.now() - t0 });
+      failed.push(p.name);
+      log(`  ! ${error}`);
+      return;
+    }
+    let scanned;
+    /** Danh sách trống nhưng phiên Facebook đã kiểm tra là TỐT -> follower đọc được là thật. */
+    let sessionOk = false;
+    try {
+      const vHist = videoTabStore.get(p.id);
+      const skipVideoTab = shouldSkipVideoTab(vHist, mode);
+      const known = knownShares.get(Number(p.id));
+      const skipEngagement = known?.size ? (id, at) => known.has(String(id)) && smartDates.includes(kpiDateOf(at, h)) : null;
+      scanned = await deps.scanPage(slot.page, pageUrl, from, to, { scrollRounds, log, skipVideoTab, ...(skipEngagement ? { skipEngagement } : {}) });
+      if (!dryRun && scanned?.diag) videoTabStore.set(p.id, nextVideoTabHist(vHist, scanned.diag));
+      // Cả 2 tab trống -> kiểm tra phiên ngay: hỏng thì coi như bị đăng xuất (đổi phiên / dừng), KHÔNG ghi 0.
+      if (scanned.diag?.emptyList) {
+        const chk = await deps.checkSession(slot.page);
+        deps.sessions.recordCheck?.(fbSessions.ACTIVE_ID, chk);
+        onSession(chk);
+        if (chk.status === 'logged_out' || chk.status === 'checkpoint') throw new NotLoggedInError(`Phiên Facebook ${sessionStatusText(chk.status)}: ${chk.detail}`, chk.status);
+        sessionOk = chk.status === 'ok';
       }
-      if (i > 0 && delayMs) {
-        const wait = jitterDelay(delayMs);
-        onProgress(`Nghỉ ${Math.round(wait / 1000)} giây trước Page kế tiếp (${i + 1}/${pages.length})`);
-        log(`  (nghỉ ${Math.round(wait / 1000)} giây trước Page kế tiếp để Facebook không nghi ngờ)`);
-        await deps.pageDelay(wait, shouldStop);
-        if (shouldStop()) {
-          stoppedAt = i;
-          break;
-        }
+    } catch (e) {
+      if (e instanceof NotLoggedInError) throw e;
+      const error = String(e.message).split('\n')[0];
+      report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, error: error.slice(0, 500), durationMs: Date.now() - t0 });
+      failed.push(p.name);
+      log(`  ! Lỗi khi quét "${p.name}": ${error}`);
+      slot.needFresh = true;
+      return;
+    }
+    // Quét riêng 1 Page: đọc luôn ngày tạo Page (tuổi Page) cho web đánh giá follower đột biến. Phụ trợ, lỗi thì bỏ qua.
+    let verified = null;
+    if (mode === 'page' && !dryRun && verify) {
+      // XÁC MINH: đọc follower 2 lần (tải lại trang) -> web ghi đè số liệu bằng số này + gỡ cờ Nghi ngờ.
+      log(`  Xác minh follower "${p.name}" (đọc 2 lần)...`);
+      const info = await readVerifiedInfo(deps.readPageInfo, slot.page, pageUrl, { log }).catch((e) => {
+        log(`  ! Không đọc được thông tin Page để xác minh: ${String(e.message).split('\n')[0]}`);
+        return null;
+      });
+      if (info) {
+        if (info.createdDate) log(`  Page tạo ngày ${info.createdDate}.`);
+        const r = await sendVerified(api, { fanpageId: p.id, followers: info.followers, createdDate: info.createdDate });
+        log(`  => Xác minh follower ${info.followers ?? 'không đọc được'}: ${r.note}.`);
+        if (r.ok) verified = info.followers;
+        else if (info.createdDate) await api.sendFollowers({ fanpageId: p.id, pageCreatedDate: info.createdDate }).catch(() => {});
       }
-      // v1.1.5: tab Facebook dùng lâu (nhiều Page) ngốn RAM, mở trang chậm dần -> định kỳ / sau Page lỗi mạng thì mở tab mới.
-      if (needFreshTab || (config.tabRecyclePages > 0 && i > 0 && i % config.tabRecyclePages === 0)) {
-        if (await recycleTab(browser)) log(needFreshTab ? '  (mở tab trình duyệt mới sau lỗi tải trang ở Page trước)' : '  (mở tab trình duyệt mới cho nhẹ)');
-        needFreshTab = false;
-      }
-      log(`Quét "${p.name}"...`);
-      onProgress(`Đang quét "${p.name}" (${i + 1}/${pages.length})`);
-      const t0 = Date.now();
-      // v1.2.0: link CHIA SẺ (facebook.com/share/..., fb.me/...) không ghép được tab Reels / Video -> mở ra link Page thật,
-      // quét bằng link đó và báo web sửa lại link trong module Fanpage.
-      let pageUrl = p.url;
-      let urlFixed = null;
-      try {
-        const r = await deps.pageUrl(browser.page, p, { api, log, cache: shareLinkCache, dryRun });
-        pageUrl = r.url;
-        urlFixed = r.fixed;
-      } catch (e) {
-        if (e instanceof NotLoggedInError) throw e;
-        const error = `Link Page lỗi: ${String(e.message).split('\n')[0]}`;
-        report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, error: error.slice(0, 500), durationMs: Date.now() - t0 });
-        failed.push(p.name);
-        log(`  ! ${error}`);
-        continue;
-      }
-      let scanned;
-      /** Danh sách trống nhưng phiên Facebook đã kiểm tra là TỐT -> follower đọc được là thật. */
-      let sessionOk = false;
-      for (let attempt = 0; ; attempt++) {
-        try {
-          const vHist = videoTabStore.get(p.id);
-          const skipVideoTab = shouldSkipVideoTab(vHist, mode);
-          scanned = await deps.scanPage(browser.page, pageUrl, from, to, { scrollRounds, log, skipVideoTab });
-          if (!dryRun && scanned?.diag) videoTabStore.set(p.id, nextVideoTabHist(vHist, scanned.diag));
-          // Cả 2 tab trống -> kiểm tra phiên ngay: hỏng thì coi như bị đăng xuất (đổi phiên / dừng), KHÔNG ghi 0.
-          if (scanned.diag?.emptyList) {
-            const chk = await deps.checkSession(browser.page);
-            deps.sessions.recordCheck?.(fbSessions.ACTIVE_ID, chk);
-            onSession(chk);
-            if (chk.status === 'logged_out' || chk.status === 'checkpoint')
-              throw new NotLoggedInError(`Phiên Facebook ${sessionStatusText(chk.status)}: ${chk.detail}`, chk.status);
-            sessionOk = chk.status === 'ok';
-          }
-          break;
-        } catch (e) {
-          if (e instanceof NotLoggedInError && attempt === 0) {
-            log(`  ! ${String(e.message).split('\n')[0]} -> kiểm tra / đổi phiên rồi quét lại Page này`);
-            try {
-              await reopen();
-              continue;
-            } catch (e2) {
-              e = e2;
-            }
-          }
-          const error = String(e.message).split('\n')[0];
-          report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, error: error.slice(0, 500), durationMs: Date.now() - t0 });
-          if (e instanceof NotLoggedInError) throw e;
-          failed.push(p.name);
-          log(`  ! Lỗi khi quét "${p.name}": ${error}`);
-          needFreshTab = true;
-          scanned = null;
-          break;
-        }
-      }
-      if (!scanned) continue;
-      // Quét riêng 1 Page: đọc luôn ngày tạo Page (tuổi Page) cho web đánh giá follower đột biến. Phụ trợ, lỗi thì bỏ qua.
-      let verified = null;
-      if (mode === 'page' && !dryRun && verify) {
-        // XÁC MINH: đọc follower 2 lần (tải lại trang) -> web ghi đè số liệu bằng số này + gỡ cờ Nghi ngờ.
-        log(`  Xác minh follower \"${p.name}\" (đọc 2 lần)...`);
-        const info = await readVerifiedInfo(deps.readPageInfo, browser.page, pageUrl, { log }).catch((e) => {
-          log(`  ! Không đọc được thông tin Page để xác minh: ${String(e.message).split('\n')[0]}`);
-          return null;
-        });
-        if (info) {
-          if (info.createdDate) log(`  Page tạo ngày ${info.createdDate}.`);
-          const r = await sendVerified(api, { fanpageId: p.id, followers: info.followers, createdDate: info.createdDate });
-          log(`  => Xác minh follower ${info.followers ?? 'không đọc được'}: ${r.note}.`);
-          if (r.ok) verified = info.followers;
-          else if (info.createdDate) await api.sendFollowers({ fanpageId: p.id, pageCreatedDate: info.createdDate }).catch(() => {});
-        }
-      } else if (mode === 'page' && !dryRun) {
-        const info = await deps.readPageInfo(browser.page, pageUrl).catch(() => null);
-        if (info?.createdDate) {
-          log(`  Page tạo ngày ${info.createdDate}.`);
-          await api.sendFollowers({ fanpageId: p.id, pageCreatedDate: info.createdDate }).catch((e) => log(`  ! Không gửi được ngày tạo Page: ${String(e.message).split('\n')[0]}`));
-        }
-      }
-      const { clips, diag } = scanned;
-      if ((diag?.nav?.timeouts ?? 0) >= 2) needFreshTab = true;
-      // v1.1.5: tên Page trên Facebook khác hẳn tên trong Workbase -> link Page có thể trỏ nhầm sang Page khác.
-      const nameMismatch = diag?.fbName && !namesMatch(p.name, diag.fbName) ? diag.fbName : null;
-      if (nameMismatch) log(`  ! Tên Page trên Facebook là "${nameMismatch}", khác tên "${p.name}" trong Workbase -> kiểm tra lại link Page (có thể trỏ nhầm Page khác).`);
-      // Đã xác minh -> dùng số đã xác minh (đọc 2 lần) cho số liệu lượt này, không dùng số đọc 1 lần lúc cuộn video.
-      const followers = verified ?? scanned.followers;
-      // Page không có reel: không gửi clip (tránh ghi 0), nhưng follower vẫn phải cập nhật - nếu không số cũ / sai bị giữ mãi.
-      // Tổng kết tuần KHÔNG ghi đè follower (chỉ cập nhật reel / bài viết).
-      if (diag?.emptyList && sessionOk && followers != null && verified == null && !weekly) await sendFollowers(p, followers);
-      if (diag?.emptyList && (p.noReels || p.lastDate === null)) {
-        const error = 'Page mới - chưa có reel / video nào. Đánh dấu "chưa có reel": bỏ qua kéo bù, lượt quét tối kiểm tra lại.';
-        report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, noReels: true, error, durationMs: Date.now() - t0, diag: describeDiag(diag).slice(0, 500) });
-        noReelPages.push(p.name);
-        log(`  - "${p.name}": ${error}`);
-        continue;
-      }
-      if (diag?.emptyList) {
-        const error = 'Không thấy video nào ở tab Reels lẫn tab Video (phiên Facebook vẫn bình thường). KHÔNG gửi để giữ nguyên số liệu cũ - kiểm tra link Page / Page bị ẩn.';
-        report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, skipped: true, error, durationMs: Date.now() - t0, diag: describeDiag(diag).slice(0, 500) });
-        skipped.push(p.name);
-        log(`  ! "${p.name}": ${error}`);
-        continue;
-      }
-      const perDate = [];
-      const entries = [];
-      // Ngày reel đầu tiên của Page (web đã biết, hoặc lần quét này vừa thấy hết danh sách): ngày trước đó không có số liệu
-      // -> KHÔNG gửi (khỏi ghi 0 clip / "Chưa đạt" cho những ngày Page chưa đăng gì).
-      const seenFirst = scanned.firstReelAt ? kpiDateOf(scanned.firstReelAt, h) : null;
-      const firstReelDate = [p.firstReelDate, seenFirst].filter(Boolean).sort()[0] ?? null;
-      const beforeFirst = firstReelDate ? allDates.filter((d) => d < firstReelDate) : [];
-      if (beforeFirst.length) log(`  (Page đăng reel đầu tiên ngày ${firstReelDate}: bỏ ${beforeFirst.length} ngày trước đó - không có số liệu)`);
-      for (const d of allDates) {
-        if (firstReelDate && d < firstReelDate) continue;
-        const { start, end } = kpiWindow(d, h);
-        const dayClips = clips.filter((c) => new Date(c.publishedAt) >= start && new Date(c.publishedAt) < end);
-        // Follower chỉ đọc được số HIỆN TẠI -> chỉ gắn cho ngày mới nhất trong lần chạy.
-        const isLatest = d === allDates[allDates.length - 1];
-        entries.push({ date: d, entry: { fanpageId: p.id, ...(isLatest && followers != null && !weekly ? { followers } : {}), clips: dayClips } });
-        perDate.push({ date: d, clips: dayClips.length, views: dayClips.reduce((a, c) => a + (c.views || 0), 0) });
-      }
-      const diagText = describeDiag(diag);
-      const postCount = clips.filter((c) => c.kind === 'post').length;
-      log(`  -> ${clips.length} clip${postCount ? ` (gồm ${postCount} bài viết)` : ''} trong khoảng cần quét (${perDate.map((x) => `${x.date}: ${x.clips}`).join(', ')}), follower: ${followers ?? 'không đọc được'}`);
-      log(`     Chẩn đoán: ${diagText}`);
-      if (!clips.length) log(`     (0 clip: ${zeroClipHint(diag)})`);
-      const pageReport = {
-        fanpageId: p.id,
-        name: String(p.name).slice(0, 200),
-        ok: true,
-        clipsFound: clips.length,
-        followers: followers ?? null,
-        durationMs: Date.now() - t0,
-        perDate,
-        // Cảnh báo tên Page đặt TRONG dòng chẩn đoán (backend chặn field lạ -> field mới sẽ làm mất cả "Chi tiết" lượt quét).
-        diag: `${nameMismatch ? `⚠ Tên trên Facebook: "${nameMismatch}" - kiểm tra link Page · ` : ''}${diagText}`.slice(0, 500),
-        ...(seenFirst ? { firstReelDate: seenFirst } : {}),
-        ...(urlFixed ? { urlFixed } : {}),
-      };
-      report.pages.push(pageReport);
-      // v1.1.5: đọc THIẾU (tab lỗi / bỏ qua, bài viết lỗi, quá giới hạn thời gian) -> gửi chế độ CẬP NHẬT để không xoá clip / bài
-      // đã có mà lượt này không đọc tới. Chế độ cập nhật không ghi follower -> gửi follower riêng.
-      const partial = !!(diag?.partial || diag?.posts?.error || diag?.tabs?.some((t) => t.error || t.skipped));
-      if (partial && !weekly) log(`  (đọc chưa đủ mọi phần của Page -> gửi chế độ cập nhật, giữ nguyên số liệu cũ không đọc tới)`);
-      try {
-        // Tổng kết tuần: luôn gửi chế độ CẬP NHẬT (merge) - không xoá reel / bài viết đã có, chỉ cập nhật / thêm mục đọc được.
-        await sendPage(p, entries, { merge: weekly || partial, pageReport });
-        if (partial && !weekly && followers != null && verified == null && entries.length) await sendFollowers(p, followers);
-      } catch (e) {
-        const error = `Quét xong nhưng gửi số liệu lỗi: ${String(e.message).split('\n')[0]}`;
-        Object.assign(pageReport, { ok: false, error: error.slice(0, 500) });
-        failed.push(p.name);
-        log(`  ! ${error}`);
+    } else if (mode === 'page' && !dryRun) {
+      const info = await deps.readPageInfo(slot.page, pageUrl).catch(() => null);
+      if (info?.createdDate) {
+        log(`  Page tạo ngày ${info.createdDate}.`);
+        await api.sendFollowers({ fanpageId: p.id, pageCreatedDate: info.createdDate }).catch((e) => log(`  ! Không gửi được ngày tạo Page: ${String(e.message).split('\n')[0]}`));
       }
     }
+    const { clips, diag } = scanned;
+    if ((diag?.nav?.timeouts ?? 0) >= 2) slot.needFresh = true;
+    // v1.1.5: tên Page trên Facebook khác hẳn tên trong Workbase -> link Page có thể trỏ nhầm sang Page khác.
+    const nameMismatch = diag?.fbName && !namesMatch(p.name, diag.fbName) ? diag.fbName : null;
+    if (nameMismatch) log(`  ! Tên Page trên Facebook là "${nameMismatch}", khác tên "${p.name}" trong Workbase -> kiểm tra lại link Page (có thể trỏ nhầm Page khác).`);
+    // Đã xác minh -> dùng số đã xác minh (đọc 2 lần) cho số liệu lượt này, không dùng số đọc 1 lần lúc cuộn video.
+    const followers = verified ?? scanned.followers;
+    // Page không có reel: không gửi clip (tránh ghi 0), nhưng follower vẫn phải cập nhật - nếu không số cũ / sai bị giữ mãi.
+    // Tổng kết tuần KHÔNG ghi đè follower (chỉ cập nhật reel / bài viết).
+    if (diag?.emptyList && sessionOk && followers != null && verified == null && !weekly) await sendFollowers(p, followers, log);
+    if (diag?.emptyList && (p.noReels || p.lastDate === null)) {
+      const error = 'Page mới - chưa có reel / video nào. Đánh dấu "chưa có reel": bỏ qua kéo bù, lượt quét tối kiểm tra lại.';
+      report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, noReels: true, error, durationMs: Date.now() - t0, diag: describeDiag(diag).slice(0, 500) });
+      noReelPages.push(p.name);
+      log(`  - "${p.name}": ${error}`);
+      return;
+    }
+    if (diag?.emptyList) {
+      const error = 'Không thấy video nào ở tab Reels lẫn tab Video (phiên Facebook vẫn bình thường). KHÔNG gửi để giữ nguyên số liệu cũ - kiểm tra link Page / Page bị ẩn.';
+      report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, skipped: true, error, durationMs: Date.now() - t0, diag: describeDiag(diag).slice(0, 500) });
+      skipped.push(p.name);
+      log(`  ! "${p.name}": ${error}`);
+      return;
+    }
+    const perDate = [];
+    const entries = [];
+    // Ngày reel đầu tiên của Page (web đã biết, hoặc lần quét này vừa thấy hết danh sách): ngày trước đó không có số liệu
+    // -> KHÔNG gửi (khỏi ghi 0 clip / "Chưa đạt" cho những ngày Page chưa đăng gì).
+    const seenFirst = scanned.firstReelAt ? kpiDateOf(scanned.firstReelAt, h) : null;
+    const firstReelDate = [p.firstReelDate, seenFirst].filter(Boolean).sort()[0] ?? null;
+    const beforeFirst = firstReelDate ? allDates.filter((d) => d < firstReelDate) : [];
+    if (beforeFirst.length) log(`  (Page đăng reel đầu tiên ngày ${firstReelDate}: bỏ ${beforeFirst.length} ngày trước đó - không có số liệu)`);
+    for (const d of allDates) {
+      if (firstReelDate && d < firstReelDate) continue;
+      const { start, end } = kpiWindow(d, h);
+      const dayClips = clips.filter((c) => new Date(c.publishedAt) >= start && new Date(c.publishedAt) < end);
+      // Follower chỉ đọc được số HIỆN TẠI -> chỉ gắn cho ngày mới nhất trong lần chạy.
+      const isLatest = d === allDates[allDates.length - 1];
+      entries.push({ date: d, entry: { fanpageId: p.id, ...(isLatest && followers != null && !weekly ? { followers } : {}), clips: dayClips } });
+      perDate.push({ date: d, clips: dayClips.length, views: dayClips.reduce((a, c) => a + (c.views || 0), 0) });
+    }
+    const diagText = describeDiag(diag);
+    const postCount = clips.filter((c) => c.kind === 'post').length;
+    log(`  -> ${clips.length} clip${postCount ? ` (gồm ${postCount} bài viết)` : ''} trong khoảng cần quét (${perDate.map((x) => `${x.date}: ${x.clips}`).join(', ')}), follower: ${followers ?? 'không đọc được'}`);
+    log(`     Chẩn đoán: ${diagText}`);
+    if (!clips.length) log(`     (0 clip: ${zeroClipHint(diag)})`);
+    const pageReport = {
+      fanpageId: p.id,
+      name: String(p.name).slice(0, 200),
+      ok: true,
+      clipsFound: clips.length,
+      followers: followers ?? null,
+      durationMs: Date.now() - t0,
+      perDate,
+      // Cảnh báo tên Page đặt TRONG dòng chẩn đoán (backend chặn field lạ -> field mới sẽ làm mất cả "Chi tiết" lượt quét).
+      diag: `${nameMismatch ? `⚠ Tên trên Facebook: "${nameMismatch}" - kiểm tra link Page · ` : ''}${diagText}`.slice(0, 500),
+      ...(seenFirst ? { firstReelDate: seenFirst } : {}),
+      ...(urlFixed ? { urlFixed } : {}),
+    };
+    report.pages.push(pageReport);
+    // v1.1.5: đọc THIẾU (tab lỗi / bỏ qua, bài viết lỗi, quá giới hạn thời gian) -> gửi chế độ CẬP NHẬT để không xoá clip / bài
+    // đã có mà lượt này không đọc tới. Chế độ cập nhật không ghi follower -> gửi follower riêng.
+    const partial = !!(diag?.partial || diag?.posts?.error || diag?.tabs?.some((t) => t.error || t.skipped));
+    if (partial && !weekly) log(`  (đọc chưa đủ mọi phần của Page -> gửi chế độ cập nhật, giữ nguyên số liệu cũ không đọc tới)`);
+    try {
+      // Tổng kết tuần: luôn gửi chế độ CẬP NHẬT (merge) - không xoá reel / bài viết đã có, chỉ cập nhật / thêm mục đọc được.
+      await sendPage(p, entries, { merge: weekly || partial, pageReport, log });
+      if (partial && !weekly && followers != null && verified == null && entries.length) await sendFollowers(p, followers, log);
+    } catch (e) {
+      const error = `Quét xong nhưng gửi số liệu lỗi: ${String(e.message).split('\n')[0]}`;
+      Object.assign(pageReport, { ok: false, error: error.slice(0, 500) });
+      failed.push(p.name);
+      log(`  ! ${error}`);
+    }
+  }
+
+  // ===== v1.1.6: QUÉT SONG SONG N tab (SCAN_CONCURRENCY, mặc định 2) cùng 1 trình duyệt / phiên đăng nhập =====
+  // Mỗi tab tự nghỉ PAGE_DELAY_SECONDS giữa 2 Page của nó (đúng số đã cài, không dao động). Chạy song song thì nhật ký từng Page
+  // gom lại và in liền 1 khối khi Page xong (không lẫn dòng giữa các Page). Phiên Facebook hỏng ở 1 tab -> mọi tab dừng nhận Page
+  // mới, đổi phiên (nếu có dự phòng) rồi quét tiếp từ Page dở.
+  const queue = pages.map((p, i) => ({ p, i }));
+  let started = 0;
+  let stoppedAt = null;
+  let sessionError = null;
+  let reopens = 0;
+  const wantTabs = Math.max(1, Math.min(config.scanConcurrency, pages.length));
+  try {
+    while (queue.length) {
+      const ctx = browser.ctx ?? browser.page?.context?.();
+      const slots = [{ page: browser.page, n: 0, needFresh: false, id: 1 }];
+      for (let k = 1; k < wantTabs && ctx?.newPage; k++) {
+        const tab = await ctx.newPage().catch(() => null);
+        if (tab) slots.push({ page: tab, n: 0, needFresh: false, id: k + 1 });
+      }
+      const parallel = slots.length > 1;
+      if (parallel && reopens === 0) baseLog(`Quét song song ${slots.length} tab (mỗi tab nghỉ ${config.pageDelaySeconds} giây giữa 2 Page).`);
+      sessionError = null;
+      const worker = async (slot) => {
+        // Tab sau bắt đầu lệch nhau một chút (không mở cùng lúc nhiều Page).
+        if (slot.id > 1) await deps.pageDelay(Math.min(config.pageDelaySeconds * 1000, 8000) * (slot.id - 1) / slots.length, shouldStop);
+        while (queue.length && !sessionError) {
+          if (shouldStop()) {
+            stoppedAt ??= started;
+            return;
+          }
+          const delayMs = Math.max(0, config.pageDelaySeconds) * 1000; // đọc mỗi lần: đổi ở giao diện là áp dụng ngay
+          if (slot.n > 0 && delayMs) {
+            onProgress(`Nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp (${started + 1}/${pages.length})`);
+            baseLog(`  (nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp${parallel ? ` - tab ${slot.id}` : ''} để Facebook không nghi ngờ)`);
+            await deps.pageDelay(delayMs, shouldStop);
+            if (shouldStop()) {
+              stoppedAt ??= started;
+              return;
+            }
+            if (sessionError || !queue.length) return;
+          }
+          const item = queue.shift();
+          started++;
+          // v1.1.5: tab Facebook dùng lâu ngốn RAM, mở trang chậm dần -> định kỳ / sau Page lỗi mạng thì mở tab mới.
+          if (slot.needFresh || (config.tabRecyclePages > 0 && slot.n > 0 && slot.n % config.tabRecyclePages === 0)) {
+            if (await recycleTab(slot, ctx)) baseLog(slot.needFresh ? '  (mở tab trình duyệt mới sau lỗi tải trang ở Page trước)' : '  (mở tab trình duyệt mới cho nhẹ)');
+            slot.needFresh = false;
+          }
+          slot.n++;
+          const buf = [];
+          const plog = parallel ? (m) => buf.push(m) : baseLog;
+          if (parallel) baseLog(`[tab ${slot.id}] Bắt đầu "${item.p.name}" (${item.i + 1}/${pages.length})`);
+          try {
+            await scanOne(item.p, item.i, slot, plog);
+          } catch (e) {
+            if (!(e instanceof NotLoggedInError)) throw e;
+            plog(`  ! ${String(e.message).split('\n')[0]} -> kiểm tra / đổi phiên rồi quét lại Page này`);
+            queue.unshift(item); // quét lại sau khi đổi phiên
+            started--;
+            sessionError ??= e;
+          } finally {
+            for (const m of buf) baseLog(m);
+          }
+        }
+      };
+      await Promise.all(slots.map(worker));
+      for (const sl of slots.slice(1)) await sl.page?.close?.().catch(() => {});
+      if (stoppedAt != null || !queue.length) break;
+      if (sessionError) {
+        // Phiên hỏng: đổi phiên dự phòng / mở lại (tối đa 3 lần / lượt). Không còn phiên dùng được -> openVerifiedBrowser ném lỗi.
+        if (++reopens > 3) throw sessionError;
+        await reopen();
+      }
+    }
+  } catch (e) {
+    if (e instanceof NotLoggedInError) {
+      const cur = queue[0]?.p;
+      if (cur && !report.pages.some((x) => x.fanpageId === cur.id && !x.ok)) report.pages.push({ fanpageId: cur.id, name: String(cur.name).slice(0, 200), ok: false, error: String(e.message).split('\n')[0].slice(0, 500), durationMs: 0 });
+    }
+    throw e;
   } finally {
     if (browser) await browser.close();
   }
@@ -508,8 +605,9 @@ export async function runScan({
     return { status: 'failed', stopped: true, message, dates: allDates, pagesOk: Math.max(0, stoppedAt - failed.length - skipped.length - noReelPages.length), pagesFailed: failed, pages: report.pages };
   }
   // Chỉ chế độ catchup / lượt sáng mới dời mốc "đã gửi tới ngày" (quét lại 1 ngày lẻ không làm mất ngày ở giữa); Page lỗi -> chưa dời.
-  if ((mode === 'catchup' || mode === 'morning') && !dryRun && !failed.length) {
-    const lastFinal = [...allDates].reverse().find((d) => sent.has(d) && finalByDate[d]);
+  if ((mode === 'catchup' || mode === 'morning' || mode === 'evening') && !dryRun && !failed.length) {
+    // Ngày TẠM TÍNH không bao giờ là mốc đã chốt (kể cả khi server trả nhầm isFinal).
+    const lastFinal = [...allDates].reverse().find((d) => d !== provisional && sent.has(d) && finalByDate[d]);
     if (lastFinal) writeState({ lastSentFinal: lastFinal, lastRunAt: new Date().toISOString() });
   }
   const pagesOk = pages.length - failed.length - skipped.length - noReelPages.length;

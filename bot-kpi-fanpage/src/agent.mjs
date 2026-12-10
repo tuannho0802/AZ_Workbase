@@ -21,7 +21,6 @@ import { startViewer, stopViewer, viewerFrame, viewerInfo, viewerInput, viewerOp
 import {
   acquireLock,
   lockHeld,
-  notBeforeStart,
   config,
   DATA_DIR,
   DEFAULT_UPDATE_REPO,
@@ -44,7 +43,7 @@ import { checkFacebookSession, NotLoggedInError } from './facebook.mjs';
 import { addDays, kpiDateOf, kpiWindow } from './kpi-time.mjs';
 import { HOW_TO_LOGIN, IS_INSTALLED, IS_LEGACY_WINDOWS, IS_SERVICE, MODE, ROOT, STOP_FLAG_FILE, UI_PORT_FILE } from './paths.mjs';
 import { checkForUpdate, cleanupUpdateTask, compareVersions, downloadUpdate, launchInstaller } from './updater.mjs';
-import { dateRange, describeUpdates, planDates, runScan, sessionStatusText } from './run.mjs';
+import { dateRange, describeUpdates, isBeforeKpiStart, planDates, runScan, sessionStatusText } from './run.mjs';
 import { planPageBackfill } from './page-sync.mjs';
 import { runFollowerWatch } from './follower-watch.mjs';
 import { buildQueue, describeDates, mergeQueue, nextItem } from './coverage-queue.mjs';
@@ -380,7 +379,8 @@ async function queueFromWeb(runId) {
 /** Lượt chính theo lịch: sáng = chốt ngày hôm qua (+ ngày còn thiếu), tối = tạm tính hôm nay. */
 async function runSlot(slot) {
   const day = vnClock().date;
-  const r = await execute({ mode: slot === 'morning' ? 'morning' : 'today', source: 'schedule' });
+  // v1.1.6: lượt tối = tạm tính hôm nay + CHỐT các ngày còn thiếu (vd lượt sáng chạy trước giờ bắt đầu ngày KPI).
+  const r = await execute({ mode: slot === 'morning' ? 'morning' : 'evening', source: 'schedule' });
   if (r.stopped) {
     log(`Lượt ${slot === 'morning' ? 'sáng' : 'tối'} đã dừng bằng tay - chạy lại sau khi hết tạm dừng tự quét.`);
     return r;
@@ -517,7 +517,11 @@ async function execute({ mode, date, dates, pageIds, pageName, verify = false, s
       : mode === 'page'
       ? `${verify ? 'xác minh nghi ngờ + quét đè' : 'quét riêng'} Page${pageNames}${dates?.length ? ` (${describeDates(dates)})` : ' (hôm qua + hôm nay)'}`
       : mode === 'morning'
-      ? `quét sáng: chốt ngày ${addDays(kpiDateOf(new Date(), config.startHour), -1)} (+ ngày đã chốt còn thiếu)`
+      ? isBeforeKpiStart(new Date(), config.startHour)
+        ? `quét sáng SỚM (trước ${String(config.startHour).padStart(2, '0')}:00): tạm tính ngày ${kpiDateOf(new Date(), config.startHour)} tới giờ này (+ ngày đã chốt còn thiếu) - lượt tối tự chốt lại`
+        : `quét sáng: chốt ngày ${addDays(kpiDateOf(new Date(), config.startHour), -1)} (+ ngày đã chốt còn thiếu)`
+      : mode === 'evening'
+      ? `quét tối: tạm tính hôm nay${planDates({ mode: 'evening' }).finals.length ? ` + chốt ${planDates({ mode: 'evening' }).finals.join(', ')}` : ''}`
       : mode === 'newpages'
       ? `bù số liệu Page${pageNames} (${describeDates(dates)})`
       : mode === 'range'
@@ -544,13 +548,15 @@ async function execute({ mode, date, dates, pageIds, pageName, verify = false, s
   let result;
   try {
     const runDate = date ?? dates?.[0];
-    if (!runId) runId = await api.startRun({ source: source === 'schedule' ? 'schedule' : 'manual', mode: mode === 'morning' ? 'catchup' : mode, ...(runDate ? { date: runDate } : {}) }).catch(() => null);
+    if (!runId) runId = await api.startRun({ source: source === 'schedule' ? 'schedule' : 'manual', mode: mode === 'morning' ? 'catchup' : mode === 'evening' ? 'today' : mode, ...(runDate ? { date: runDate } : {}) }).catch(() => null);
     currentRunId = runId;
     if (config.pollMode !== 'off') void beat('running').catch(() => {}); // báo web ngay: đang chạy lượt nào, chu kỳ ngắn
     runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${HOST}, bot v${VERSION}`);
     stopRequested = false;
     result = await runScan({ api, mode, date, dates, pageIds, verify, runId, log: runLog, onProgress: (m) => (progress = m), report, onSession: setFbCheck, shouldStop: () => stopRequested || stopping });
     stickyError = '';
+    // v1.1.6: nhớ kết quả Tổng kết tuần gần nhất (giao diện bot hiện ở khung "Tổng kết tuần").
+    if (mode === 'weekly') writeState({ lastWeekly: { at: new Date().toISOString(), status: result.status, message: String(result.message ?? '').slice(0, 500), dates: dates ?? [], source } });
     if (runId) await api.finishRun(runId, { ...result, logs: runLogs }).catch((e) => log(`  ! Không báo được kết quả lên web: ${e.message}`));
   } catch (e) {
     const message = e instanceof NotLoggedInError ? e.message : String(e.message).slice(0, 900);
@@ -679,7 +685,7 @@ async function loop() {
   log(`Agent bot KPI Fanpage v${VERSION} trên máy ${HOST} -> ${api.base || '(chưa cấu hình)'}${IS_SERVICE ? ' (chạy nền bằng tác vụ Windows)' : ''}`);
   log(
     `${describeContact()} ` +
-      `Tự quét theo lịch: ${config.scheduleEnabled ? `BẬT (sau ${config.startHour}:00 mỗi ngày)` : 'TẮT (chỉ quét khi bấm Quét ngay)'}. ` +
+      `Quét: nghỉ ${config.pageDelaySeconds} giây giữa 2 Page, ${config.scanConcurrency} tab song song. Tự quét theo lịch: ${config.scheduleEnabled ? `BẬT (sáng ${config.scheduleMorning || 'tắt'}, tối ${config.scheduleEvening || 'tắt'}, tổng kết tuần ${config.scheduleWeekly ? `${WEEKDAY_LABEL[config.scheduleWeeklyDay]} ${config.scheduleWeekly}` : 'tắt'})` : 'TẮT (chỉ quét khi bấm Quét ngay)'}. ` +
       `Tự kiểm tra bản mới: ${config.autoUpdate ? `mỗi ${config.updateCheckHours} giờ (${config.updateRepo})` : 'TẮT'}.`,
   );
   pruneOldLogs();
@@ -912,6 +918,8 @@ const routes = {
       updateCheckHours: config.updateCheckHours,
       updateRepo: config.updateRepo,
       pageDelaySeconds: config.pageDelaySeconds,
+      scanConcurrency: config.scanConcurrency,
+      engagementOpen: config.engagementOpen,
       fbBackupMax: config.fbBackupMax,
       autoSwitchSession: config.autoSwitchSession,
       fbCheckHours: config.fbCheckHours,
@@ -979,6 +987,7 @@ const routes = {
       weeklyDay: config.scheduleWeeklyDay,
       weeklyDayLabel: WEEKDAY_LABEL[config.scheduleWeeklyDay],
       weeklyDone: readState().weeklyDone ?? null,
+      lastWeekly: readState().lastWeekly ?? null,
       nextWeeklyAt: nextWeeklyAt(new Date(), weeklyCfg(), readState().weeklyDone ?? null)?.toISOString() ?? null,
     },
     currentKpiDate: kpiDateOf(new Date(), config.startHour),
@@ -1026,8 +1035,7 @@ const routes = {
       if (b[key] === undefined || b[key] === null) continue;
       const v = String(b[key]).trim();
       if (v && parseHHMM(v) === null) throw new UiError(400, `${label} phải dạng HH:MM (vd 09:00), bỏ trống = tắt lượt này`);
-      if (key === 'scheduleMorning' && v && notBeforeStart(fmtHHMM(parseHHMM(v)), config.startHour) !== fmtHHMM(parseHHMM(v)))
-        throw new UiError(400, `Giờ quét sáng phải từ ${String(config.startHour).padStart(2, '0')}:00 trở đi: ngày KPI kết thúc lúc ${config.startHour}:00, quét sớm hơn sẽ chưa chốt được ngày hôm qua và bỏ sót bài đăng`);
+      // v1.1.6: giờ quét sáng TỰ DO. Trước giờ bắt đầu ngày KPI -> bot gửi tạm tính, lượt tối tự chốt lại (xem planDates).
       patch[envKey] = v ? fmtHHMM(parseHHMM(v)) : 'off';
     }
     if (b.scheduleWeeklyDay !== undefined && b.scheduleWeeklyDay !== null && b.scheduleWeeklyDay !== '') {
@@ -1037,6 +1045,7 @@ const routes = {
     }
     for (const [key, envKey, label] of [
       ['pageDelaySeconds', 'PAGE_DELAY_SECONDS', 'Nghỉ giữa 2 Page (giây)'],
+      ['scanConcurrency', 'SCAN_CONCURRENCY', 'Số tab quét song song'],
       ['fbBackupMax', 'FB_BACKUP_MAX', 'Số phiên dự phòng tối đa'],
       ['fbCheckHours', 'FB_CHECK_HOURS', 'Tự kiểm tra phiên mỗi (giờ)'],
       ['backfillMaxDays', 'BACKFILL_MAX_DAYS', 'Số ngày bù tối đa'],
