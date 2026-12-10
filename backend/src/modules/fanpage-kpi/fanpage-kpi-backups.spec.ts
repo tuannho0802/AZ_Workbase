@@ -42,7 +42,7 @@ function memDb() {
     }),
   };
   const dataSource: any = { transaction: async (fn: (em: unknown) => unknown) => fn(em) };
-  const fanpageRepo: any = { find: jest.fn(async () => [{ id: 7, name: 'Vàng Mỗi Ngày' }]) };
+  const fanpageRepo: any = { find: jest.fn(async () => [{ id: 7, name: 'Vàng Mỗi Ngày', url: 'https://www.facebook.com/vangmoingay', platform: { id: 1, name: 'Facebook' } }]) };
   const service = new FanpageKpiService(fanpageRepo, {} as any, {} as any, {} as any, dataSource);
   return { db, em, service };
 }

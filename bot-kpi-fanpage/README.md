@@ -184,6 +184,9 @@ Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 - **Nghỉ giữa 2 Page** mặc định 15 giây (trước 30), dao động ±30%. Máy đã cài giữ số đang đặt trong `bot.env` - đổi ở giao diện bot nếu muốn.
 - **Cảnh báo link trỏ nhầm Page**: tên Page trên Facebook khác hẳn tên trong Workbase -> nhật ký + Chi tiết lượt quét ghi `⚠ Tên trên Facebook: "..."`.
 
+### Kiểm tra kết nối với backend (`npm run check`, mục 3b - từ v1.1.5)
+Ngoài ping / danh sách Page / heartbeat, `npm run check` gọi thử mọi API bot dùng khi quét: coverage, follower-watch, backfill-targets (chỉ đọc) và ingest / followers / page-url / runs/finish bằng dữ liệu **cố ý sai** để backend từ chối - **không ghi gì vào DB**, chạy được với backend production. `[!!]` = backend bản cũ thiếu API (deploy backend mới), `[LỖI]` = backend lỗi / nhận dữ liệu sai.
+
 ## Lỗi hay gặp (npm run check sẽ chỉ ra)
 
 | Thông báo | Cách sửa |

@@ -3,6 +3,7 @@
 //   4) Đã tải Chromium     5) (tuỳ chọn --fb) Facebook còn đăng nhập trong trình duyệt của bot
 // Mỗi bước sai đều in ra CÁCH SỬA cụ thể. Thoát mã 1 nếu có bước lỗi.
 import { createApi, normalizeApiUrl } from './api.mjs';
+import { checkBackendContract } from './backend-contract.mjs';
 import { browserInfo, hasSession, openBrowser, SESSION_FILE } from './browser.mjs';
 import { checkFacebookSession } from './facebook.mjs';
 import { config, ENV_FILE, HOST, VERSION } from './common.mjs';
@@ -64,6 +65,13 @@ if (config.apiUrl && config.secret) {
     } catch (e) {
       if (e.status === 404) warn('Backend chưa có API heartbeat (bản cũ) -> chưa dùng được nút "Quét ngay" trên web. Deploy backend mới nhất.');
       else bad(e.message);
+    }
+    // v1.1.5: đủ các API bot dùng khi quét (chỉ đọc / gửi dữ liệu cố ý sai để backend từ chối - KHÔNG ghi gì vào DB).
+    console.log('\n3b. API bot dùng khi quét (không ghi dữ liệu)');
+    try {
+      for (const r of await checkBackendContract(api, { startHour: config.startHour })) (r.level === 'ok' ? ok : r.level === 'warn' ? warn : bad)(`${r.name}: ${r.msg}`);
+    } catch (e) {
+      bad(e.message);
     }
   }
 }

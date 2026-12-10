@@ -152,3 +152,145 @@ test('v1.0.7: backend chưa có dấu Page -> bỏ noReels / firstReelDate, vẫ
   assert.deepEqual(bodies[1].pages, [{ fanpageId: 1, ok: false }]);
   assert.deepEqual(bodies[2].pages, [{ fanpageId: 2, ok: true }]);
 });
+
+// ===== Kết nối bot <-> backend: các trường hợp lỗi (10/12/2026) =====
+const fast = { retryDelayMs: 5, timeoutMs: 2000 };
+const json = (res, status, body) => {
+  res.writeHead(status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(body));
+};
+const readBody = (req) => new Promise((r) => { let raw = ''; req.on('data', (c) => (raw += c)); req.on('end', () => r(raw ? JSON.parse(raw) : {})); });
+
+test('400 dữ liệu sai -> KHÔNG thử lại, báo đúng lý do backend trả', async () => {
+  let calls = 0;
+  await withServer(
+    (req, res) => (calls++, json(res, 400, { statusCode: 400, message: ['pages.0.clips.0.views must not be less than 0'] })),
+    async (base) => {
+      await assert.rejects(createApi(base, 'x', fast).ingest({ date: '2026-12-08', pages: [] }), (e) => e.status === 400 && !e.retryable && /Dữ liệu bị từ chối: pages\.0\.clips\.0\.views/.test(e.message));
+    },
+  );
+  assert.equal(calls, 1);
+});
+
+test('502 / 503 / 504 liên tục -> thử đủ 3 lần rồi mới báo lỗi', async () => {
+  let calls = 0;
+  await withServer(
+    (req, res) => (calls++, json(res, 502, { message: 'Bad gateway' })),
+    async (base) => {
+      await assert.rejects(createApi(base, 'x', fast).listPages(), (e) => e.status === 502 && e.retryable);
+    },
+  );
+  assert.equal(calls, 3);
+});
+
+test('backend chưa bật (ECONNREFUSED) -> thử lại 3 lần, gợi ý bật backend', async () => {
+  const srv = http.createServer();
+  await new Promise((r) => srv.listen(0, r));
+  const port = srv.address().port;
+  await new Promise((r) => srv.close(r)); // cổng trống -> từ chối kết nối
+  const t0 = Date.now();
+  await assert.rejects(createApi(`http://127.0.0.1:${port}/api`, 'x', fast).ping(), (e) => /ECONNREFUSED/.test(e.message) && /backend đã bật chưa/.test(e.message));
+  assert.ok(Date.now() - t0 < 5000);
+});
+
+test('backend treo không trả lời -> hết thời gian chờ thì báo "phản hồi quá chậm" (không treo bot)', async () => {
+  await withServer(
+    () => {}, // không bao giờ trả lời
+    async (base) => {
+      await assert.rejects(createApi(base, 'x', { retryDelayMs: 5, timeoutMs: 300 }).ping(), (e) => /quá chậm/.test(e.message));
+    },
+  );
+});
+
+test('200 nhưng thân không phải JSON (proxy / trang lỗi) -> báo lỗi rõ, không coi là thành công', async () => {
+  await withServer(
+    (req, res) => (res.writeHead(200, { 'content-type': 'text/plain' }), res.end('OK from proxy')),
+    async (base) => {
+      await assert.rejects(createApi(base, 'x', fast).ping(), (e) => /lỗi 200: OK from proxy/.test(e.message));
+    },
+  );
+});
+
+test('backend cũ chưa nhận `kind` (bài viết) -> gửi lại không kèm kind; chế độ merge KHÔNG bị hạ cấp bỏ `shares`', async () => {
+  const bodies = [];
+  await withServer(
+    async (req, res) => {
+      const b = await readBody(req);
+      bodies.push(b);
+      const clips = b.pages[0].clips;
+      if (clips.some((c) => 'kind' in c)) return json(res, 400, { message: ['pages.0.clips.0.property kind should not exist'] });
+      if (clips.some((c) => 'shares' in c)) return json(res, 400, { message: ['pages.0.clips.0.property shares should not exist'] });
+      json(res, 200, { isFinal: true, pages: [] });
+    },
+    async (base) => {
+      const api = createApi(base, 'x', fast);
+      const clip = { externalId: '1', publishedAt: '2026-12-08T05:00:00Z', views: 0, likes: 1, comments: 0, shares: 1, kind: 'post' };
+      // replace: bỏ kind rồi bỏ shares -> thành công
+      await api.ingest({ date: '2026-12-08', pages: [{ fanpageId: 1, clips: [clip] }] });
+      assert.deepEqual(Object.keys(bodies.at(-1).pages[0].clips[0]).sort(), ['comments', 'externalId', 'likes', 'publishedAt', 'views']);
+      // merge: backend cũ sẽ ghi đè cả ngày -> KHÔNG gửi bản hạ cấp, báo lỗi để người dùng cập nhật backend
+      bodies.length = 0;
+      await assert.rejects(api.ingest({ date: '2026-12-08', mode: 'merge', pages: [{ fanpageId: 1, clips: [clip] }] }), /shares should not exist/);
+      assert.ok(bodies.every((b) => b.pages[0].clips.every((c) => 'shares' in c)));
+    },
+  );
+});
+
+test('heartbeat: backend cũ từ chối field mới -> bỏ field đó, NHỚ cho các lần sau', async () => {
+  const bodies = [];
+  await withServer(
+    async (req, res) => {
+      const b = await readBody(req);
+      bodies.push(b);
+      if ('progress' in b) return json(res, 400, { message: ['property progress should not exist'] });
+      json(res, 200, { job: null });
+    },
+    async (base) => {
+      const api = createApi(base, 'x', fast);
+      const hb = { status: 'running', host: 'h', version: '1.1.5', progress: { done: 1, total: 37 } };
+      assert.deepEqual(await api.heartbeat(hb), { job: null });
+      await api.heartbeat(hb);
+    },
+  );
+  assert.equal(bodies.length, 3, 'lần 1: gửi + gửi lại; lần 2: gửi thẳng bản đã bỏ field');
+  assert.equal('progress' in bodies[2], false);
+});
+
+test('báo TẮT bot: backend cũ chưa biết trạng thái "stopped" -> gửi lại "idle"', async () => {
+  const statuses = [];
+  await withServer(
+    async (req, res) => {
+      const b = await readBody(req);
+      statuses.push(b.status);
+      b.status === 'stopped' ? json(res, 400, { message: ['status must be one of the following values: idle, running'] }) : json(res, 200, { ok: true });
+    },
+    async (base) => {
+      await createApi(base, 'x', fast).reportStopped({ status: 'idle', host: 'h', version: '1.1.5' });
+    },
+  );
+  assert.deepEqual(statuses, ['stopped', 'idle']);
+});
+
+test('sửa link chia sẻ: backend cũ chưa có API (404) -> không lỗi, báo cần deploy backend', async () => {
+  await withServer(
+    (req, res) => json(res, 404, { message: 'Cannot POST /api/fanpage-kpi-bot/page-url' }),
+    async (base) => {
+      const r = await createApi(base, 'x', fast).fixPageUrl({ fanpageId: 1, from: 'a', url: 'b' });
+      assert.equal(r.updated, false);
+      assert.match(r.reason, /deploy backend mới/);
+    },
+  );
+});
+
+test('chờ tín hiệu (long-poll) bị huỷ -> lỗi "đã huỷ", không thử lại', async () => {
+  let calls = 0;
+  await withServer(
+    () => calls++, // giữ kết nối
+    async (base) => {
+      const ac = new AbortController();
+      setTimeout(() => ac.abort(), 100);
+      await assert.rejects(createApi(base, 'x', fast).wait({ status: 'idle', host: 'h', version: '1.1.5' }, 5, ac.signal), (e) => e.status === 0 && /đã huỷ/.test(e.message));
+    },
+  );
+  assert.equal(calls, 1);
+});

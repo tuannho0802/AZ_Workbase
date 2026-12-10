@@ -34,6 +34,17 @@ import {
   parseKpiConfig,
 } from './fanpage-kpi-evaluate';
 import { kpiDateOf, kpiWindow, previousDate, weekDates } from './fanpage-kpi-window';
+import { assertDateStarted, assertFacebookPages, assertUniquePages, BotInputError } from './fanpage-kpi-bot-guards';
+
+/** Lỗi dữ liệu bot gửi (fanpage-kpi-bot-guards) -> 400 kèm lý do. */
+function botGuard(fn: () => void): void {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof BotInputError) throw new BadRequestException(e.message);
+    throw e;
+  }
+}
 import { buildWeekly } from './fanpage-kpi-weekly';
 import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
 import { addDaysStr, buildTrend, dateRange, TREND_MAX_DAYS } from './fanpage-kpi-trend';
@@ -452,12 +463,14 @@ export class FanpageKpiService {
     // kể cả khi bot gửi isFinal=true - tránh chốt thiếu các bài đăng từ lúc quét tới 9:00.
     const isFinal = now.getTime() >= end.getTime() ? (dto.isFinal ?? true) : false;
     const mode = dto.mode ?? 'replace';
+    botGuard(() => assertUniquePages(dto.pages));
 
     const ids = [...new Set(dto.pages.map((p) => p.fanpageId))];
     const known = ids.length
       ? await this.fanpageRepo.find({
           where: { id: In(ids), archivedAt: IsNull() },
-          select: ['id', 'name'],
+          select: { id: true, name: true, url: true, platform: { id: true, name: true } },
+          relations: { platform: true },
         })
       : [];
     const nameById = new Map(known.map((f) => [f.id, f.name]));
@@ -467,6 +480,8 @@ export class FanpageKpiService {
       throw new BadRequestException(
         `Không tìm thấy Page id: ${unknown.join(', ')}`,
       );
+    // Page TikTok / YouTube / Zalo...: bot không quét -> không nhận (trước đây vẫn tạo dòng 0 clip cho Page đó).
+    botGuard(() => assertFacebookPages(known.map((f) => ({ id: f.id, name: f.name, url: f.url, platformName: f.platform?.name ?? null }))));
 
     const prevDate = previousDate(dto.date);
     const result: {
@@ -687,6 +702,7 @@ export class FanpageKpiService {
    * Bot đọc lại TẤT CẢ (không chỉ mục thiếu) để cập nhật cả reel đã thay đổi số.
    */
   async backfillTargets(date: string) {
+    botGuard(() => assertDateStarted(date));
     const pages = await this.facebookPagesQuery().select(['f.id', 'f.name', 'f.url']).orderBy('f.id', 'ASC').getMany();
     const ids = pages.map((p) => p.id);
     const dailies = ids.length

@@ -69,12 +69,15 @@ function explain(status, body, contentType, url, headers) {
   return null;
 }
 
-export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } = {}) {
+/**
+ * `timeoutMs` / `retryDelayMs`: thời gian chờ mỗi lần gọi + nghỉ giữa các lần thử lại (mặc định 90 giây / 3-6 giây; test đặt nhỏ).
+ */
+export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage', timeoutMs: defaultTimeoutMs = TIMEOUT_MS, retryDelayMs = 3000 } = {}) {
   const { base } = normalizeApiUrl(baseUrl);
 
   async function once(path, init) {
     const url = base + path;
-    const { timeoutMs = TIMEOUT_MS, abortSignal, ...fetchInit } = init;
+    const { timeoutMs = defaultTimeoutMs, abortSignal, ...fetchInit } = init;
     const timeout = AbortSignal.timeout(timeoutMs);
     let res;
     try {
@@ -131,7 +134,7 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
       } catch (e) {
         lastErr = e;
         if (!(e instanceof ApiError) || !e.retryable || i === RETRIES - 1) throw e;
-        await sleep(3000 * (i + 1));
+        await sleep(retryDelayMs * (i + 1));
       }
     }
     throw lastErr;

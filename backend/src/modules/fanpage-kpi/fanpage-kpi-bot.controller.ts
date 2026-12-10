@@ -14,6 +14,7 @@ import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { timingSafeEqual } from 'crypto';
 import { FanpageKpiService } from './fanpage-kpi.service';
 import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
+import { assertDateRange } from './fanpage-kpi-bot-guards';
 import {
   BotBackfillTargetsQueryDto,
   BotFinishRunDto,
@@ -73,6 +74,11 @@ export class FanpageKpiBotController {
     this.assertSecret(secret);
     const ok = (d?: string) => !d || /^\d{4}-\d{2}-\d{2}$/.test(d);
     if (!ok(from) || !ok(to)) throw new HttpException('Ngày không hợp lệ (YYYY-MM-DD)', HttpStatus.BAD_REQUEST);
+    try {
+      assertDateRange(from || undefined, to || undefined);
+    } catch (e) {
+      throw new HttpException((e as Error).message, HttpStatus.BAD_REQUEST);
+    }
     return this.service.coverage({ from: from || undefined, to: to || undefined, maxDays: days ? Number(days) || 60 : 60 });
   }
 

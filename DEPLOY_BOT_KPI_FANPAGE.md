@@ -219,3 +219,9 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 Nguyên nhân chậm (nhật ký 10/12/2026): mở trang chờ DOMContentLoaded tối đa 60 giây (Facebook hay không tới -> "Timeout 60000ms exceeded", không thử lại); `page.route` chặn ảnh làm mất cache trình duyệt (mỗi lần mở trang tải lại vài MB JS); mỗi lần mở reel / bài lỗi tốn thêm 60 giây; tab Video đa số trùng reel đã đọc; nghỉ cứng 30 giây / Page. Chi tiết cách sửa + biến cấu hình mới (`NAV_TIMEOUT_SECONDS`, `PAGE_BUDGET_SECONDS`, `VIDEO_TAB`, `TAB_RECYCLE_PAGES`): xem README của bot, mục "Quét nhanh + chịu lỗi".
 
 Gợi ý sau khi cập nhật: giao diện bot > Cài đặt > "Nghỉ giữa 2 Page" đặt 15 giây (máy đã cài giữ số cũ 30 trong `bot.env`).
+
+### 15.1 Kiểm tra kết nối bot <-> backend + chặn dữ liệu sai (10/12/2026)
+- Đã chạy bot 1.1.5 (code thật `api.mjs` + `runScan` / `runBackfill`, chỉ phần đọc Facebook là giả) với backend + MariaDB local: ping, heartbeat, wait, listPages, coverage, follower-watch, startRun (8 chế độ), ingest (ghi đè + cập nhật + bài viết + shares + runId), followers, page-url (sửa link chia sẻ), backfill-targets, post-metrics, runs/finish (Chi tiết + nhật ký) đều OK; Tổng kết tuần chạy lại báo đúng "không đổi".
+- Backend chặn thêm (400 kèm lý do, `fanpage-kpi-bot-guards.ts`): ingest cho Page **không phải Facebook** (trước đây tạo dòng 0 clip), **1 Page 2 lần** trong 1 lần gửi, **quét bù ngày chưa bắt đầu**, coverage **from > to**. Không chặn theo tình trạng Page (Page vừa đổi "Ngưng hoạt động" giữa lượt vẫn nhận, tránh làm lượt quét báo lỗi).
+- Bot: `npm run check` mục 3b kiểm tra đủ API (không ghi dữ liệu). Thêm test lỗi kết nối: 400 không thử lại, 502/503/504 thử 3 lần, backend tắt (ECONNREFUSED), backend treo (quá thời gian), 200 không phải JSON, backend cũ thiếu `kind` / `shares` (chế độ cập nhật không hạ cấp), heartbeat bỏ field mới và nhớ lại, báo TẮT về `idle`, page-url 404, huỷ chờ tín hiệu.
+

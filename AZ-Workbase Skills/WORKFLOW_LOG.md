@@ -9202,3 +9202,22 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm chứng:** bot `npm test` 122/122 (thêm 18 test); jest fanpage-kpi 183/183. Chromium thật + server giả lập trang treo script: goto `domcontentloaded` quá hạn 8 giây, `openUrl` đọc được sau 39 ms; 5 lần mở trang: page.route tải lại JS 5/5 lần, CDP 1/5. Chưa chạy với Facebook thật (máy phát triển không vào được Facebook).
 
 ---
+
+## [2026-12-10 17:10] | Kiểm tra kết nối BE <-> Bot KPI + test các trường hợp lỗi | [Status: Success]
+
+**Actor:** Agent
+**Cách kiểm tra:** backend nhánh hiện tại + MariaDB local; chạy code bot thật (`api.mjs`, `runScan`, `runBackfill`, chỉ thay phần đọc Facebook) gọi 14 API bot; 37 kịch bản dữ liệu sai / lỗi gửi thẳng vào backend; đối chiếu DB (fanpage_kpi_daily, clips, run_details, fanpages.url).
+**Kết quả:** luồng quét ngày, đọc thiếu (merge + follower riêng), sửa link chia sẻ, Tổng kết tuần (lần 2 báo "không đổi"), quét bù (có reel lỗi) đều đúng; Chi tiết lượt quét lưu đủ chẩn đoán / cảnh báo tên Page / urlFixed. Phát hiện 4 chỗ backend nhận dữ liệu lẽ ra phải từ chối.
+
+**Files Changed:**
+- `backend/.../fanpage-kpi-bot-guards.ts` (+ spec) — MỚI: chặn Page không phải Facebook, Page lặp trong 1 lần gửi, ngày chưa bắt đầu, khoảng ngày ngược
+- `backend/.../fanpage-kpi.service.ts` — ingest: kiểm tra Page lặp + nền tảng Facebook; backfillTargets: ngày chưa bắt đầu -> 400
+- `backend/.../fanpage-kpi-bot.controller.ts` — coverage: from > to -> 400
+- `backend/.../fanpage-kpi-backups.spec.ts` — Page giả có link Facebook
+- `bot-kpi-fanpage/src/backend-contract.mjs` (+ test) — MỚI: kiểm tra đủ API bot dùng, không ghi DB; `check.mjs` mục 3b
+- `bot-kpi-fanpage/src/api.mjs` (+ 10 test lỗi kết nối) — tuỳ chọn `timeoutMs` / `retryDelayMs`
+- README bot, DEPLOY_BOT_KPI_FANPAGE.md mục 15.1
+
+> Không migration. jest backend 246 suite / 3527 test pass; bot `npm test` 135/135.
+
+---
