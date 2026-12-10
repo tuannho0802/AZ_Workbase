@@ -55,6 +55,8 @@ const makeApi = () => createApi(config.apiUrl, config.secret, { userAgent: `az-b
 let api = makeApi();
 
 let progress = '';
+/** v1.1.7: trạng thái quét song song của lượt đang chạy (giao diện bot hiện số tab / tab đang hoạt động). */
+let scanState = null;
 let stickyError = '';
 let lastLoggedError = '';
 let holdingLock = false;
@@ -553,7 +555,7 @@ async function execute({ mode, date, dates, pageIds, pageName, verify = false, s
     if (config.pollMode !== 'off') void beat('running').catch(() => {}); // báo web ngay: đang chạy lượt nào, chu kỳ ngắn
     runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${HOST}, bot v${VERSION}`);
     stopRequested = false;
-    result = await runScan({ api, mode, date, dates, pageIds, verify, runId, log: runLog, onProgress: (m) => (progress = m), report, onSession: setFbCheck, shouldStop: () => stopRequested || stopping });
+    result = await runScan({ api, mode, date, dates, pageIds, verify, runId, log: runLog, onProgress: (m) => (progress = m), onScanState: (st) => (scanState = st), report, onSession: setFbCheck, shouldStop: () => stopRequested || stopping });
     stickyError = '';
     // v1.1.6: nhớ kết quả Tổng kết tuần gần nhất (giao diện bot hiện ở khung "Tổng kết tuần").
     if (mode === 'weekly') writeState({ lastWeekly: { at: new Date().toISOString(), status: result.status, message: String(result.message ?? '').slice(0, 500), dates: dates ?? [], source } });
@@ -571,6 +573,7 @@ async function execute({ mode, date, dates, pageIds, pageName, verify = false, s
     if (timer) clearInterval(timer);
     currentRunId = null;
     progress = '';
+    scanState = null;
     stopRequested = false;
     releaseLock();
     holdingLock = false;
@@ -898,6 +901,7 @@ const routes = {
     legacyWindows: IS_LEGACY_WINDOWS,
     envFile: ENV_FILE,
     uiPort,
+    scan: busy ? scanState : null,
     config: {
       apiUrl: config.apiUrl,
       secretSet: !!config.secret,
@@ -919,6 +923,7 @@ const routes = {
       updateRepo: config.updateRepo,
       pageDelaySeconds: config.pageDelaySeconds,
       scanConcurrency: config.scanConcurrency,
+      tabRecyclePages: config.tabRecyclePages,
       engagementOpen: config.engagementOpen,
       fbBackupMax: config.fbBackupMax,
       autoSwitchSession: config.autoSwitchSession,
@@ -1046,6 +1051,7 @@ const routes = {
     for (const [key, envKey, label] of [
       ['pageDelaySeconds', 'PAGE_DELAY_SECONDS', 'Nghỉ giữa 2 Page (giây)'],
       ['scanConcurrency', 'SCAN_CONCURRENCY', 'Số tab quét song song'],
+      ['tabRecyclePages', 'TAB_RECYCLE_PAGES', 'Mở tab mới sau mỗi (Page)'],
       ['fbBackupMax', 'FB_BACKUP_MAX', 'Số phiên dự phòng tối đa'],
       ['fbCheckHours', 'FB_CHECK_HOURS', 'Tự kiểm tra phiên mỗi (giờ)'],
       ['backfillMaxDays', 'BACKFILL_MAX_DAYS', 'Số ngày bù tối đa'],

@@ -697,3 +697,186 @@ test('v1.1.6: mở reel thông minh - đọc reel đã có số chia sẻ của 
   assert.deepEqual(calls, []);
   assert.equal(got, null);
 });
+
+// ===== v1.1.7: điều tốc + chống mất clip =====
+const { createThrottle, guardEntries, orderLongestFirst } = await import('./run.mjs');
+const { ThrottledError } = await import('./facebook.mjs');
+
+test('v1.1.7: điều tốc AIMD - bị chặn giảm nửa số tab + nghỉ gấp đôi; 5 Page sạch tăng lại 1 tab', () => {
+  const t = createThrottle(3);
+  assert.equal(t.limit, 3);
+  assert.deepEqual(t.backoff('x'), { before: 3, after: 1, factor: 2, reason: 'x' });
+  assert.equal(t.backoff('y').after, 1, 'không xuống dưới 1');
+  assert.equal(t.factor, 4, 'nghỉ tối đa gấp 4');
+  for (let k = 0; k < 4; k++) assert.equal(t.ok(), null);
+  assert.deepEqual(t.ok(), { before: 1, after: 2, factor: 2 });
+  for (let k = 0; k < 4; k++) t.ok();
+  assert.deepEqual(t.ok(), { before: 2, after: 3, factor: 1 });
+  for (let k = 0; k < 10; k++) assert.equal(t.ok(), null, 'đã đủ tab + nghỉ đúng mức -> không đổi');
+});
+
+test('v1.1.7: Page lâu nhất lần trước chạy trước (LPT), Page chưa có số liệu giữ thứ tự', () => {
+  const items = ['a', 'b', 'c', 'd'].map((id, i) => ({ p: { id }, i }));
+  assert.deepEqual(orderLongestFirst(items, { b: 300, d: 900 }).map((x) => x.p.id), ['d', 'b', 'a', 'c']);
+});
+
+test('v1.1.7: chống mất clip - ngày thiếu reel web đang có -> chuyển chế độ cập nhật', () => {
+  const web = new Map([['2026-12-09', { ids: new Set(['1', '2', '3']), shares: new Set() }]]);
+  const entries = [
+    { date: '2026-12-09', entry: { clips: [{ externalId: '1' }, { externalId: '2' }] } },
+    { date: '2026-12-10', entry: { clips: [] } },
+  ];
+  assert.deepEqual(guardEntries(entries, web), [{ date: '2026-12-09', missing: 1 }]);
+  assert.equal(entries[0].merge, true);
+  assert.equal(entries[1].merge, undefined, 'web chưa có gì -> ghi đè như cũ');
+  const full = [{ date: '2026-12-09', entry: { clips: ['1', '2', '3', '4'].map((externalId) => ({ externalId })) } }];
+  assert.deepEqual(guardEntries(full, web), [], 'đọc đủ (kể cả có reel mới) -> ghi đè như cũ');
+});
+
+test('v1.1.7: lượt sáng đọc THIẾU reel web đang có -> gửi cập nhật (giữ reel), follower gửi riêng; quét lại tay vẫn ghi đè', async () => {
+  const yesterday = addDays(kpiDateOf(new Date()), -1);
+  const at = new Date(kpiWindow(yesterday).start.getTime() + 3600_000).toISOString();
+  const payloads = [];
+  const followerCalls = [];
+  const api = {
+    listPages: async () => [twoPages[0]],
+    ingest: async (pl) => (payloads.push(pl), { isFinal: true, pages: [{ fanpageId: 1, clips: pl.pages[0].clips.length }] }),
+    sendFollowers: async (b) => (followerCalls.push(b), { followers: 'saved' }),
+    backfillTargets: async (d) => ({ pages: [{ fanpageId: 1, items: d === yesterday ? [{ externalId: '1', missing: false }, { externalId: '2', missing: true }] : [] }] }),
+  };
+  const scanPage = async () => ({ clips: [{ externalId: '1', publishedAt: at, views: 5, likes: 1, comments: 0 }], followers: 77, diag: diag() });
+  const logs = [];
+  await runScan({ api, mode: 'morning', log: (m) => logs.push(m), deps: { ...fakeBrowser, scanPage } });
+  const p = payloads.find((x) => x.date === yesterday);
+  assert.equal(p.mode, 'merge');
+  assert.ok(logs.some((l) => /web có 1 reel mà lần này không thấy/.test(l)));
+  assert.deepEqual(followerCalls, [{ fanpageId: 1, followers: 77 }]);
+  payloads.length = 0;
+  await runScan({ api, mode: 'date', date: yesterday, log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.equal(payloads[0].mode, undefined, 'quét lại tay 1 ngày -> ghi đè');
+});
+
+test('v1.1.7: song song - Facebook chặn tạm -> giảm còn 1 tab, cả lượt nghỉ, quét lại Page đó, KHÔNG gửi số liệu dở', async () => {
+  const old = cfg.scanConcurrency;
+  cfg.scanConcurrency = 2;
+  try {
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const pages4 = Array.from({ length: 4 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
+    const sent = [];
+    let blocked = 0;
+    let running = 0;
+    const runningAfterBlock = [];
+    const scanPage = async (_tab, url) => {
+      running++;
+      if (blocked) runningAfterBlock.push(running);
+      await new Promise((r) => setTimeout(r, 20));
+      running--;
+      if (url.endsWith('p2') && !blocked) {
+        blocked++;
+        throw new ThrottledError('Facebook tạm chặn vì thao tác quá nhanh');
+      }
+      return { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+    };
+    const logs = [];
+    const r = await runScan({
+      api: { ...okApi(sent), listPages: async () => pages4 }, mode: 'date', date: '2026-12-01', log: (m) => logs.push(m),
+      deps: { ...parallelBrowser([]), scanPage, throttleCooldownMs: 300 },
+    });
+    assert.equal(r.pagesOk, 4);
+    assert.deepEqual([...sent].sort(), [1, 2, 3, 4], 'Page bị chặn được quét lại, gửi đúng 1 lần');
+    assert.equal(sent.filter((x) => x === 2).length, 1);
+    assert.ok(logs.some((l) => /giảm còn 1 tab, CẢ LƯỢT nghỉ/.test(l)));
+    assert.ok(Math.max(...runningAfterBlock.slice(1)) <= 1, 'sau khi bị chặn chỉ còn 1 Page chạy cùng lúc');
+  } finally {
+    cfg.scanConcurrency = old;
+  }
+});
+
+test('v1.1.7: bị chặn quá 3 lần trong 1 lượt -> dừng lượt, giữ Page đã gửi, báo rõ', async () => {
+  const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+  const sent = [];
+  const scanPage = async (_t, url) => {
+    if (url.endsWith('b')) throw new ThrottledError('Facebook tạm chặn vì thao tác quá nhanh');
+    return { clips: [{ externalId: '1', publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+  };
+  const r = await runScan({ api: okApi(sent), mode: 'date', date: '2026-12-01', log: () => {}, deps: { ...fakeBrowser, scanPage, throttleCooldownMs: 5 } });
+  assert.equal(r.status, 'failed');
+  assert.match(r.message, /Facebook chặn tạm 4 lần/);
+  assert.deepEqual(sent, [1], 'Page A đã gửi được giữ');
+});
+
+test('v1.1.7: chạy song song nhưng Chi tiết lượt quét theo đúng thứ tự Page', async () => {
+  const old = cfg.scanConcurrency;
+  cfg.scanConcurrency = 3;
+  try {
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const pages5 = Array.from({ length: 5 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
+    const scanPage = async (_t, url) => {
+      await new Promise((r) => setTimeout(r, 60 - Number(url.slice(-1)) * 10));
+      return { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+    };
+    const r = await runScan({ api: { ...okApi([]), listPages: async () => pages5 }, mode: 'date', date: '2026-12-01', log: () => {}, deps: { ...parallelBrowser([]), scanPage } });
+    assert.deepEqual(r.pages.map((x) => x.fanpageId), [1, 2, 3, 4, 5]);
+  } finally {
+    cfg.scanConcurrency = old;
+  }
+});
+
+test('v1.1.7: báo trạng thái quét song song - số tab, tab đang hoạt động, Page từng tab, kết thúc = null', async () => {
+  const old = cfg.scanConcurrency;
+  cfg.scanConcurrency = 2;
+  try {
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const pages4 = Array.from({ length: 4 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
+    const states = [];
+    const scanPage = async (_t, url) => {
+      await new Promise((r) => setTimeout(r, 25));
+      return { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+    };
+    await runScan({
+      api: { ...okApi([]), listPages: async () => pages4 }, mode: 'date', date: '2026-12-01', log: () => {},
+      onScanState: (st) => states.push(st && JSON.parse(JSON.stringify(st))),
+      deps: { ...parallelBrowser([]), scanPage },
+    });
+    const live = states.filter(Boolean);
+    assert.equal(states.at(-1), null, 'hết lượt -> null');
+    assert.ok(live.every((x) => x.tabs === 2 && x.max === 2 && x.total === 4));
+    assert.equal(Math.max(...live.map((x) => x.active)), 2, 'có lúc cả 2 tab cùng quét');
+    const scanning = live.flatMap((x) => x.slots.filter((t) => t.page).map((t) => t.page));
+    assert.deepEqual([...new Set(scanning)].sort(), ['P1', 'P2', 'P3', 'P4']);
+    assert.equal(Math.max(...live.map((x) => x.done)), 4);
+    assert.ok(live.some((x) => x.slots.every((t) => t.idle === 'done')), 'cuối lượt mọi tab xong');
+  } finally {
+    cfg.scanConcurrency = old;
+  }
+});
+
+test('v1.1.7: lưu "mở tab mới sau mỗi N Page" (0 = tắt), ngoài 0-100 bị chặn ở giới hạn', () => {
+  updateEnvFile({ TAB_RECYCLE_PAGES: 0 });
+  assert.equal(cfg.tabRecyclePages, 0);
+  updateEnvFile({ TAB_RECYCLE_PAGES: 12 });
+  assert.equal(cfg.tabRecyclePages, 12);
+  updateEnvFile({ TAB_RECYCLE_PAGES: 500 });
+  assert.equal(cfg.tabRecyclePages, 100);
+  fs.writeFileSync(process.env.AZ_BOT_ENV_FILE, '');
+  reloadConfig();
+});
+
+test('v1.1.7: mở tab mới sau đúng N Page của mỗi tab', async () => {
+  const oldC = cfg.scanConcurrency;
+  const oldR = cfg.tabRecyclePages;
+  cfg.scanConcurrency = 1;
+  cfg.tabRecyclePages = 2;
+  try {
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const pages5 = Array.from({ length: 5 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
+    const tabsUsed = [];
+    const tabs = [];
+    const scanPage = async (tab, url) => (tabsUsed.push(tab.id), { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() });
+    await runScan({ api: { ...okApi([]), listPages: async () => pages5 }, mode: 'date', date: '2026-12-01', log: () => {}, deps: { ...parallelBrowser(tabs), scanPage } });
+    assert.deepEqual(tabsUsed, ['tab1', 'tab1', 'tab2', 'tab2', 'tab3'], 'Page 3 và 5 chạy trên tab mới');
+  } finally {
+    cfg.scanConcurrency = oldC;
+    cfg.tabRecyclePages = oldR;
+  }
+});

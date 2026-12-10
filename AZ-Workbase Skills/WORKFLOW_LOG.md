@@ -9241,3 +9241,34 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Không migration. Bot `npm test` 142/142 (thêm 9 test: song song, phiên hỏng khi song song, nghỉ đúng số + đổi giữa lượt, khoá lặp trong bot.env, sáng sớm / lượt tối, mở reel thông minh). Chạy với backend thật: song song 2-3 tab + 3 lượt cùng lúc OK, Chi tiết đủ Page. Giao diện bot chụp lại: lưu 30 giây khi bot.env có khoá lặp -> bot dùng 30; lưu giờ sáng 06:45 OK.
 
 ---
+
+## [2026-12-10 18:30] | Bot v1.1.7: tăng tốc có kiểm soát, dữ liệu không bị rối | [Status: Success]
+
+**Actor:** Agent
+**Tìm hiểu:** Facebook chặn tạm bằng trang "You're Temporarily Blocked - going too fast"; crawler chuẩn (Scrapy AutoThrottle, Crawlee autoscale) điều tốc theo phản hồi kiểu AIMD (giảm nửa khi bị chặn / lỗi, tăng dần khi sạch); MySQL khuyên luôn sẵn sàng chạy lại giao dịch bị khoá chết.
+**Rà v1.1.6 (rủi ro rối dữ liệu khi song song):** bộ thu dữ liệu / CDP / follower đều theo từng tab (không lẫn); state.json ghi đồng bộ (không xen); backend khoá dòng Chi tiết lượt quét (đã thử 9 lần gửi đồng thời). Rủi ro còn lại: Facebook trả danh sách THIẾU khi bị giới hạn -> chế độ ghi đè xoá reel cũ; bị chặn tạm thì tab tiếp tục dồn request; DB khoá chết không gửi lại; Chi tiết lượt quét lộn thứ tự.
+
+**Files Changed:**
+- `bot-kpi-fanpage/src/facebook.mjs` — `ThrottledError` + nhận trang chặn tạm (EN / VI)
+- `src/run.mjs` — `createThrottle` (AIMD: giảm nửa tab + nghỉ gấp đôi, cả lượt nghỉ 3 phút x lần, quá 3 lần dừng lượt), `loadWebClips` + `guardEntries` (lượt tự động thiếu reel web đang có -> cập nhật, follower gửi riêng), `orderLongestFirst` + `pageDurationStore` (Page lâu nhất trước, chỉ khi thật sự mở được nhiều tab), Chi tiết theo thứ tự Page
+- `src/api.mjs` — gửi lại khi 500 Deadlock / Lock wait timeout
+- `src/common.mjs` — state.json ghi qua file tạm
+- README, DEPLOY mục 17; version 1.1.7
+
+> Bot `npm test` 152/152 (thêm 10 test). Chạy với backend + DB thật: lượt sau Facebook trả thiếu reel -> web giữ đủ reel, follower vẫn cập nhật, mở reel thông minh bỏ 6 reel.
+
+---
+
+## [2026-12-10 18:50] | Bot v1.1.7 (bổ sung): giao diện cài "mở tab mới sau N Page" + hiển thị tab song song trực tiếp | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `bot-kpi-fanpage/src/run.mjs` — `onScanState`: báo số tab, tab đang hoạt động, giới hạn điều tốc, hệ số nghỉ, thời gian nghỉ khi bị chặn, Page xong / tổng, từng tab đang quét Page nào (từ lúc nào, Page thứ mấy của tab) / nghỉ / tạm dừng / xong; null khi hết lượt
+- `src/agent.mjs` — giữ `scanState` của lượt đang chạy, trả trong `/api/status` (`scan`); lưu `TAB_RECYCLE_PAGES` từ giao diện
+- `src/common.mjs` — giới hạn `tabRecyclePages` 0-100
+- `ui/index.html` — dòng "Quét song song" ở khung Trạng thái; ô "Mở tab mới sau mỗi (Page)"; dòng "Bot đang dùng" thêm số Page / tab
+- README
+
+> Bot `npm test` 155/155 (thêm 3 test: trạng thái song song, lưu N Page, đổi tab đúng sau N Page). Chụp giao diện thật (trạng thái giả lập 3 tab, điều tốc còn 2) + lưu 5 Page từ giao diện -> bot.env TAB_RECYCLE_PAGES=5.
+
+---

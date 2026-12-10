@@ -29,6 +29,19 @@ export class NotLoggedInError extends Error {
   }
 }
 
+/**
+ * v1.1.7 - Facebook GIỚI HẠN TỐC ĐỘ ("You're Temporarily Blocked - It looks like you were misusing this feature by going too
+ * fast"): không phải phiên hỏng, chỉ cần CHẬM LẠI. kind = 'throttled' (kế thừa NotLoggedInError để mọi chỗ đang ném lỗi phiên
+ * lên trên đều ném lỗi này lên - người gọi giảm số tab, nghỉ rồi quét lại Page đó, KHÔNG ghi số liệu thiếu).
+ */
+export class ThrottledError extends NotLoggedInError {
+  constructor(message) {
+    super(message, 'throttled');
+  }
+}
+export const THROTTLE_TEXT_RE =
+  /temporarily blocked|going too fast|misusing this feature|tạm thời bị chặn|bạn đã bị chặn tạm thời|sử dụng tính năng này quá nhanh|dùng tính năng này quá nhanh|quá nhanh nên bạn/i;
+
 /** URL / chữ trên trang cho thấy Facebook đang bắt xác minh (checkpoint, captcha, 2 lớp, tài khoản bị khoá / hạn chế). */
 export const CHECKPOINT_URL_RE = /\/checkpoint\/|two_step_verification|\/two_factor|\/captcha|\/confirmemail|\/disabled\/|\/suspended/i;
 export const CHECKPOINT_TEXT_RE =
@@ -54,6 +67,9 @@ export async function sessionStateOf(page) {
 }
 
 async function assertLoggedIn(page) {
+  const head = await page.evaluate(() => `${document.title || ''}\n${(document.body?.innerText || '').slice(0, 1500)}`).catch(() => '');
+  if (typeof head === 'string' && THROTTLE_TEXT_RE.test(head))
+    throw new ThrottledError('Facebook tạm chặn vì thao tác quá nhanh ("Temporarily Blocked") - bot giảm tốc độ, nghỉ rồi quét lại.');
   const st = await sessionStateOf(page);
   if (st.status === 'ok') return;
   throw new NotLoggedInError(

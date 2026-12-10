@@ -231,3 +231,9 @@ Gợi ý sau khi cập nhật: giao diện bot > Cài đặt > "Nghỉ giữa 2 
 - Đã kiểm với backend thật (local): 2-3 tab gửi song song, 3 lượt Tổng kết tuần chạy cùng lúc (9 lần gửi đồng thời) - không khoá chết, "Chi tiết" lượt quét đủ mọi Page (backend khoá dòng chi tiết khi ghi).
 - Cấu hình mới: `SCAN_CONCURRENCY` (1-3, mặc định 2), `ENGAGEMENT_OPEN` (smart / always). Chi tiết: README bot, mục "Bản v1.1.6".
 
+## 17. Bot v1.1.7: tăng tốc có kiểm soát + chống mất / rối dữ liệu
+
+**Không migration, không đổi API / backend / frontend.** Chỉ phát hành bot `bot-v1.1.7`. Không thêm biến cấu hình (dùng `SCAN_CONCURRENCY`, `PAGE_DELAY_SECONDS` sẵn có).
+- Điều tốc AIMD khi Facebook chặn tạm / mở trang quá hạn; chống mất clip ở lượt tự động; Page lâu nhất chạy trước; gửi lại khi DB khoá chết. Chi tiết: README bot, mục "Bản v1.1.7".
+- Đã chạy với backend + DB thật: lượt tạm tính 2 tab, lượt sau Facebook trả thiếu 1 reel / Page -> web vẫn giữ đủ reel, follower vẫn cập nhật.
+

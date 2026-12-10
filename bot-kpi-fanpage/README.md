@@ -184,6 +184,14 @@ Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 - **Nghỉ giữa 2 Page** mặc định 15 giây (trước 30), dao động ±30%. Máy đã cài giữ số đang đặt trong `bot.env` - đổi ở giao diện bot nếu muốn.
 - **Cảnh báo link trỏ nhầm Page**: tên Page trên Facebook khác hẳn tên trong Workbase -> nhật ký + Chi tiết lượt quét ghi `⚠ Tên trên Facebook: "..."`.
 
+### Bản v1.1.7: tăng tốc có kiểm soát, dữ liệu không bị rối
+- **Điều tốc tự động (AIMD)**: Facebook chặn tạm ("You're Temporarily Blocked... going too fast") hoặc 1 Page mở trang quá hạn >= 2 lần -> giảm NỬA số tab, nghỉ gấp đôi; bị chặn thì CẢ LƯỢT nghỉ 3 phút x số lần bị chặn rồi quét lại đúng Page đó (không gửi số liệu đọc dở). Quá 3 lần / lượt -> dừng lượt, giữ Page đã gửi. Mỗi 5 Page sạch -> tăng lại 1 tab, nghỉ về dần mức đã cài.
+- **Chống mất clip**: lượt TỰ ĐỘNG (sáng / tối / ngày thiếu / tạm tính) mà thiếu reel web đang có của ngày đó -> gửi chế độ cập nhật (giữ reel cũ). Quét lại tay 1 ngày / khoảng ngày / 1 Page vẫn ghi đè (web sao lưu trước).
+- **Page lâu nhất chạy trước** khi quét song song (các tab xong gần cùng lúc).
+- Gửi lại khi DB khoá chết (500 Deadlock / Lock wait timeout) - an toàn vì gửi số liệu ghi đè theo (Page, ngày).
+- Chi tiết lượt quét luôn theo thứ tự Page; `state.json` ghi qua file tạm (không hỏng khi tắt máy giữa chừng).
+- **Giao diện**: ô **"Mở tab mới sau mỗi (Page)"** (`TAB_RECYCLE_PAGES`, 0-100, 0 = tắt, mặc định 8) cạnh "Số tab quét song song"; dòng **"Quét song song"** ở khung Trạng thái hiện trực tiếp khi đang quét: số tab đang hoạt động / số tab mở, số Page đã xong, điều tốc đang cho chạy mấy tab (và nghỉ gấp mấy lần), thời gian còn nghỉ khi Facebook chặn tạm, từng tab đang quét Page nào (bao lâu rồi, Page thứ mấy của tab trước khi đổi tab mới) / đang nghỉ / tạm dừng.
+
 ### Bản v1.1.6: quét song song, giờ sáng tự do, Tổng kết tuần trên giao diện bot
 - **Quét song song** `SCAN_CONCURRENCY` (mặc định 2, tối đa 3 - ô "Số tab quét song song" ở giao diện): nhiều tab cùng 1 trình duyệt / phiên đăng nhập, mỗi tab tự nghỉ đúng `PAGE_DELAY_SECONDS` giữa 2 Page của nó. Nhật ký từng Page in liền 1 khối khi Page xong. Phiên Facebook hỏng ở 1 tab -> mọi tab dừng nhận Page mới, đổi phiên rồi quét tiếp đúng Page dở.
 - **Nghỉ giữa 2 Page đúng số đã cài** (bỏ dao động ±30% của v1.1.5), đổi ở giao diện là áp dụng ngay cả lượt đang chạy. Giao diện hiện "Bot đang dùng: ..." + cảnh báo khi có thay đổi chưa lưu. Sửa lỗi: `bot.env` có khoá LẶP (vd 2 dòng `PAGE_DELAY_SECONDS`) -> giao diện lưu vào dòng đầu nhưng bot đọc dòng cuối; nay lưu là xoá dòng trùng.

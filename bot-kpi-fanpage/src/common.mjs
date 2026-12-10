@@ -34,6 +34,8 @@ export const POLL_LIMITS = {
   pageBudgetSeconds: [0, 1800],
   /** v1.1.6: số tab quét song song. */
   scanConcurrency: [1, 3],
+  /** v1.1.7: mở tab mới sau mỗi N Page của 1 tab (0 = tắt). */
+  tabRecyclePages: [0, 100],
   /** Số phiên Facebook dự phòng tối đa. */
   fbBackupMax: [0, 10],
   /** Tự kiểm tra phiên Facebook mỗi N giờ khi rảnh (0 = tắt). */
@@ -101,7 +103,7 @@ function buildConfig(env) {
     navTimeoutSeconds: clamp(num(env.NAV_TIMEOUT_SECONDS, 25), POLL_LIMITS.navTimeoutSeconds),
     pageBudgetSeconds: clamp(num(env.PAGE_BUDGET_SECONDS, 360), POLL_LIMITS.pageBudgetSeconds),
     videoTab: env.VIDEO_TAB === 'always' ? 'always' : 'auto',
-    tabRecyclePages: clamp(num(env.TAB_RECYCLE_PAGES, 8), [0, 100]),
+    tabRecyclePages: clamp(num(env.TAB_RECYCLE_PAGES, 8), POLL_LIMITS.tabRecyclePages),
     /**
      * v1.1.6 - SCAN_CONCURRENCY (mặc định 2, 1-3): số tab quét SONG SONG (cùng 1 trình duyệt / phiên đăng nhập). 1 = như bản cũ.
      * Nhiều hơn 3 dễ bị Facebook giới hạn (tạm chặn) tài khoản quét.
@@ -219,7 +221,12 @@ export const readState = () => {
     return {};
   }
 };
-export const writeState = (patch) => fs.writeFileSync(STATE_FILE, JSON.stringify({ ...readState(), ...patch }, null, 2));
+/** Ghi state.json qua file tạm rồi đổi tên (v1.1.7): máy tắt / bot bị dừng giữa lúc ghi không để lại file hỏng. */
+export const writeState = (patch) => {
+  const tmp = `${STATE_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ ...readState(), ...patch }, null, 2));
+  fs.renameSync(tmp, STATE_FILE);
+};
 
 /** Khoá để 2 tiến trình bot (agent + chạy tay) không quét chồng nhau. Khoá cũ hơn 3 giờ coi như hỏng. */
 export function acquireLock() {

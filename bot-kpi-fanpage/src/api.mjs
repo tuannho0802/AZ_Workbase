@@ -120,7 +120,9 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage', t
       throw new ApiError(`${init.method || 'GET'} ${path} lỗi ${res.status}: ${brief}`, {
         status: res.status,
         hint,
-        retryable: [502, 503, 504].includes(res.status) && !secretMissing,
+        // v1.1.7: DB khoá chết / chờ khoá quá lâu (nhiều tab gửi cùng lúc) -> gửi lại an toàn: ingest ghi đè theo (Page, ngày),
+        // chế độ cập nhật gộp theo id -> gửi 2 lần cho cùng kết quả (MySQL: "always be prepared to re-issue a transaction").
+        retryable: ([502, 503, 504].includes(res.status) && !secretMissing) || (res.status >= 500 && /deadlock|ER_LOCK_DEADLOCK|Lock wait timeout|ER_LOCK_WAIT_TIMEOUT/i.test(brief)),
       });
     }
     return body;

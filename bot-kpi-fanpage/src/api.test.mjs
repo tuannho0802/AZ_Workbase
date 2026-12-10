@@ -294,3 +294,25 @@ test('chờ tín hiệu (long-poll) bị huỷ -> lỗi "đã huỷ", không th�
   );
   assert.equal(calls, 1);
 });
+
+test('v1.1.7: DB khoá chết khi nhiều tab gửi cùng lúc (500 Deadlock) -> gửi lại, thành công', async () => {
+  let calls = 0;
+  await withServer(
+    (req, res) => (++calls === 1 ? json(res, 500, { message: 'ER_LOCK_DEADLOCK: Deadlock found when trying to get lock; try restarting transaction' }) : json(res, 200, { isFinal: true, pages: [] })),
+    async (base) => {
+      assert.deepEqual(await createApi(base, 'x', fast).ingest({ date: '2026-12-08', pages: [] }), { isFinal: true, pages: [] });
+    },
+  );
+  assert.equal(calls, 2);
+});
+
+test('v1.1.7: lỗi 500 khác (không phải khoá chết) -> không gửi lại', async () => {
+  let calls = 0;
+  await withServer(
+    (req, res) => (calls++, json(res, 500, { message: 'Internal server error' })),
+    async (base) => {
+      await assert.rejects(createApi(base, 'x', fast).ingest({ date: '2026-12-08', pages: [] }), (e) => e.status === 500);
+    },
+  );
+  assert.equal(calls, 1);
+});

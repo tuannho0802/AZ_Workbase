@@ -93,3 +93,15 @@ test('v1.1.6: reel web đã có số chia sẻ (skipEngagement) -> không mở r
   assert.ok(clips.every((c) => c.likes === 5 || c.externalId === '333333'));
   assert.ok(!('shares' in clips.find((c) => c.externalId === '111111')), 'không gửi shares -> web giữ số cũ');
 });
+
+test('v1.1.7: trang "You\'re Temporarily Blocked" -> ThrottledError (không đọc / không gửi số 0)', async () => {
+  const { ThrottledError } = await import('./facebook.mjs');
+  const page = fakeFb();
+  const ev = page.evaluate;
+  page.evaluate = async (fn, arg) => (String(fn).includes('slice(0, 1500)') ? "Facebook\nYou’re Temporarily Blocked\nIt looks like you were misusing this feature by going too fast." : ev(fn, arg));
+  await assert.rejects(scanPage(page, 'https://www.facebook.com/abc', from, to, { ...opts, budgetMs: 0 }), (e) => e instanceof ThrottledError && e.kind === 'throttled');
+  const vi = fakeFb();
+  const ev2 = vi.evaluate;
+  vi.evaluate = async (fn, arg) => (String(fn).includes('slice(0, 1500)') ? 'Bạn tạm thời bị chặn\nCó vẻ như bạn đã dùng tính năng này quá nhanh.' : ev2(fn, arg));
+  await assert.rejects(scanPage(vi, 'https://www.facebook.com/abc', from, to, { ...opts, budgetMs: 0 }), ThrottledError);
+});

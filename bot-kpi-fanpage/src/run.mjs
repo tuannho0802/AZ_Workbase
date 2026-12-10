@@ -3,7 +3,7 @@
 import { openBrowser } from './browser.mjs';
 import { config, readState, writeState } from './common.mjs';
 import { readVerifiedInfo, sendVerified } from './verify-flag.mjs';
-import { checkFacebookSession, describeDiag, NotLoggedInError, readPageInfo, readVideo, scanPage } from './facebook.mjs';
+import { checkFacebookSession, describeDiag, NotLoggedInError, readPageInfo, readVideo, scanPage, ThrottledError } from './facebook.mjs';
 import * as fbSessions from './fb-sessions.mjs';
 import { addDays, finalDatesToSend, kpiDateOf, kpiWindow, parseCount } from './kpi-time.mjs';
 import { pageUrlForScan } from './share-link.mjs';
@@ -75,31 +75,117 @@ export const videoTabStore = {
 };
 
 /**
- * v1.1.6 - reel web ĐÃ có số chia sẻ ở các ngày `dates` (API quét bù, `missing = false`) -> Map fanpageId -> Set externalId.
- * Lượt tạm tính / Tổng kết tuần không mở lại các reel này (backend giữ số chia sẻ cũ khi không gửi). Lỗi / backend cũ -> Map rỗng
- * (mở như bình thường).
+ * v1.1.7 - CLIP WEB ĐANG CÓ của các ngày `dates` (API quét bù): Map fanpageId -> Map ngày -> { ids, shares }.
+ *  - ids: mọi reel / video web đang lưu (để không xoá nhầm khi lượt này đọc sót - xem `guardEntries`).
+ *  - shares: reel web ĐÃ có số chia sẻ (v1.1.6 - lượt tạm tính / Tổng kết tuần không mở lại).
+ * Lỗi / backend cũ ở ngày nào -> bỏ ngày đó (bot làm như bản cũ). Tối đa `maxDates` ngày (bù Page mới nhiều ngày thì bỏ qua).
  */
-export async function loadKnownShares(api, dates, log = () => {}) {
+export async function loadWebClips(api, dates, { maxDates = 14 } = {}) {
   const out = new Map();
-  if (!dates?.length || typeof api?.backfillTargets !== 'function') return out;
-  let n = 0;
+  if (!dates?.length || dates.length > maxDates || typeof api?.backfillTargets !== 'function') return out;
   for (const d of dates) {
     try {
       const r = await api.backfillTargets(d);
-      for (const p of r?.pages ?? [])
+      for (const p of r?.pages ?? []) {
+        const id = Number(p.fanpageId);
+        if (!out.has(id)) out.set(id, new Map());
+        const day = { ids: new Set(), shares: new Set() };
         for (const it of p.items ?? []) {
-          if (it.missing !== false || it.postId) continue;
-          const id = Number(p.fanpageId);
-          if (!out.has(id)) out.set(id, new Set());
-          out.get(id).add(String(it.externalId));
-          n++;
+          if (it.postId) continue; // bài đăng nhập tay chưa thành clip KPI
+          day.ids.add(String(it.externalId));
+          if (it.missing === false) day.shares.add(String(it.externalId));
         }
+        out.get(id).set(d, day);
+      }
     } catch {
-      // backend cũ / lỗi mạng -> không bỏ mở reel nào ở ngày này
+      // backend cũ / lỗi mạng -> không dùng dữ liệu web cho ngày này
     }
   }
+  return out;
+}
+
+/** v1.1.6 (giữ cho tương thích): reel web đã có số chia sẻ của các ngày `dates` -> Map fanpageId -> Set externalId. */
+export async function loadKnownShares(api, dates, log = () => {}) {
+  const web = await loadWebClips(api, dates, { maxDates: 31 });
+  const out = new Map();
+  let n = 0;
+  for (const [pid, byDate] of web)
+    for (const d of dates) for (const x of byDate.get(d)?.shares ?? []) {
+      if (!out.has(pid)) out.set(pid, new Set());
+      out.get(pid).add(x);
+      n++;
+    }
   if (n) log(`Mở reel thông minh: ${n} reel đã có số chia sẻ trên web -> lượt này không mở lại (đọc lượt xem / cảm xúc / bình luận ngay trong danh sách).`);
   return out;
+}
+
+/**
+ * v1.1.7 - CHỐNG MẤT CLIP: lượt quét TỰ ĐỘNG (sáng / tối / ngày thiếu / tạm tính) gửi chế độ ghi đè mà THIẾU reel web đang có của
+ * ngày đó (thường do Facebook trả danh sách thiếu khi tải chậm / giới hạn tốc độ, hiếm khi do Page xoá reel) -> ngày đó gửi chế độ
+ * CẬP NHẬT (giữ reel cũ, cập nhật reel đọc được). Quét lại tay 1 ngày / khoảng ngày / 1 Page vẫn ghi đè như cũ (web sao lưu trước).
+ * Trả [{ date, missing: số reel web có mà lượt này không thấy }] các ngày phải chuyển sang cập nhật.
+ */
+export function guardEntries(entries, webDays) {
+  const out = [];
+  if (!webDays) return out;
+  for (const e of entries) {
+    if (e.merge) continue;
+    const web = webDays.get(e.date);
+    if (!web?.ids.size) continue;
+    const seen = new Set(e.entry.clips.map((c) => String(c.externalId)));
+    const missing = [...web.ids].filter((x) => !seen.has(x)).length;
+    if (missing) {
+      e.merge = true;
+      out.push({ date: e.date, missing });
+    }
+  }
+  return out;
+}
+const GUARD_MODES = new Set(['morning', 'catchup', 'evening', 'today']);
+/** Facebook chặn tạm: nghỉ cả lượt 3 phút x số lần bị chặn; quá 3 lần trong 1 lượt thì dừng lượt (giữ phần đã gửi). */
+export const THROTTLE_COOLDOWN_MS = 3 * 60_000;
+export const MAX_THROTTLE_EVENTS = 3;
+
+/**
+ * v1.1.7 - ĐIỀU TỐC kiểu AIMD (như TCP / Scrapy AutoThrottle): số tab chạy được `limit` (1..max) + hệ số nghỉ `factor` (1..4).
+ *  - Facebook chặn tạm ("going too fast") hoặc 1 Page có >= 2 lần mở trang quá hạn -> GIẢM NỬA số tab, nghỉ gấp đôi.
+ *  - Mỗi `cleanToRaise` Page sạch liền -> tăng 1 tab (tới max), nghỉ trở về dần mức đã cài.
+ */
+export function createThrottle(max, { cleanToRaise = 5 } = {}) {
+  const t = {
+    max: Math.max(1, max),
+    limit: Math.max(1, max),
+    factor: 1,
+    clean: 0,
+    events: 0,
+    backoff(reason) {
+      t.events++;
+      t.clean = 0;
+      const before = t.limit;
+      t.limit = Math.max(1, Math.floor(t.limit / 2));
+      t.factor = Math.min(4, t.factor * 2);
+      return { before, after: t.limit, factor: t.factor, reason };
+    },
+    ok() {
+      if (++t.clean < cleanToRaise) return null;
+      t.clean = 0;
+      if (t.limit >= t.max && t.factor === 1) return null;
+      const before = t.limit;
+      t.limit = Math.min(t.max, t.limit + 1);
+      t.factor = Math.max(1, t.factor / 2);
+      return { before, after: t.limit, factor: t.factor };
+    },
+  };
+  return t;
+}
+
+/** v1.1.7: Page quét lâu nhất lần trước chạy TRƯỚC (LPT) -> các tab xong gần cùng lúc, không còn 1 Page chậm chạy một mình ở cuối. */
+export const pageDurationStore = {
+  get: () => readState().pageDurations ?? {},
+  set: (id, ms) => writeState({ pageDurations: { ...(readState().pageDurations ?? {}), [id]: Math.round(ms) } }),
+};
+export function orderLongestFirst(items, durations) {
+  return [...items].sort((a, b) => (durations[b.p.id] ?? 0) - (durations[a.p.id] ?? 0) || a.i - b.i);
 }
 
 /** Có bỏ tab Video của Page này không (theo lịch sử + chế độ quét + cấu hình VIDEO_TAB). */
@@ -242,6 +328,11 @@ export async function runScan({
   report = { pages: [] },
   /** Kết quả kiểm tra phiên Facebook (trước khi quét / khi nghi phiên hỏng) -> agent báo web. */
   onSession = () => {},
+  /**
+   * v1.1.7: trạng thái quét song song (giao diện bot hiện trực tiếp): { tabs, max, limit, active, factor, pausedUntil, done, total,
+   * slots: [{ id, page, since } | { id, idle: 'waiting' | 'resting' | 'held' }] }. null = hết lượt.
+   */
+  onScanState = () => {},
   /** true = người dùng bấm "Dừng quét": dừng trước Page kế tiếp (Page đang quét dở vẫn quét xong, đã gửi thì giữ). */
   shouldStop = () => false,
   // Cho test thay trình duyệt / hàm quét Facebook bằng bản giả.
@@ -310,9 +401,10 @@ export async function runScan({
    * Server ghi đè theo (Page, ngày) nên gửi riêng từng Page không ảnh hưởng Page khác.
    */
   async function sendPage(p, entries, { merge = false, pageReport = null, log = baseLog } = {}) {
-    for (const { date: d, entry } of entries) {
+    for (const { date: d, entry, merge: entryMerge } of entries) {
+      const m = merge || !!entryMerge;
       // merge (v1.1.1): quét bài viết lỗi -> KHÔNG ghi đè cả ngày (replace sẽ xoá các bài viết đã có), chỉ cập nhật / thêm clip gửi lên.
-      const payload = { date: d, pages: [entry], ...(merge ? { mode: 'merge' } : {}), ...(runId ? { runId } : {}) };
+      const payload = { date: d, pages: [entry], ...(m ? { mode: 'merge' } : {}), ...(runId ? { runId } : {}) };
       if (dryRun) {
         log(`  [dry-run] Ngày ${d}: ${JSON.stringify(payload)}`);
         continue;
@@ -351,12 +443,21 @@ export async function runScan({
   // v1.1.6 - MỞ REEL THÔNG MINH: lượt TẠM TÍNH / Tổng kết tuần không mở lại reel mà web ĐÃ có số chia sẻ (backend giữ số cũ khi
   // không gửi `shares`) - chỉ đọc lượt xem / cảm xúc / bình luận ngay trong danh sách. Lượt CHỐT ngày vẫn mở đủ để số chính xác.
   const smartDates = config.engagementOpen === 'always' ? [] : allDates.filter((d) => weekly || d === provisional);
+  // v1.1.7: lượt TỰ ĐỘNG cần biết clip web đang có để chống xoá nhầm (guardEntries).
+  const guard = GUARD_MODES.has(mode) && !dryRun;
   baseLog(
     `Cài đặt lượt này: nghỉ ${config.pageDelaySeconds} giây giữa 2 Page, ${Math.max(1, Math.min(config.scanConcurrency, pages.length))} tab song song, ` +
       `chờ mở trang ${config.navTimeoutSeconds} giây, tối đa ${config.pageBudgetSeconds || '∞'} giây / Page, tab Video ${config.videoTab === 'always' ? 'luôn quét' : 'tự bỏ khi vô ích'}, ` +
       `mở reel ${config.engagementOpen === 'always' ? 'luôn' : 'thông minh'}.`,
   );
-  const knownShares = await loadKnownShares(api, smartDates, baseLog);
+  const webClips = await loadWebClips(api, [...new Set([...smartDates, ...(guard ? allDates : [])])].sort());
+  const knownShares = new Map();
+  for (const [pid, byDate] of webClips) {
+    const set = new Set(smartDates.flatMap((d) => [...(byDate.get(d)?.shares ?? [])]));
+    if (set.size) knownShares.set(pid, set);
+  }
+  const knownCount = [...knownShares.values()].reduce((a, x) => a + x.size, 0);
+  if (knownCount) baseLog(`Mở reel thông minh: ${knownCount} reel đã có số chia sẻ trên web -> lượt này không mở lại (đọc lượt xem / cảm xúc / bình luận ngay trong danh sách).`);
 
   let browser = await openVerifiedBrowser({ deps, log: baseLog, onSession });
   /** Phiên hỏng giữa lượt -> đóng trình duyệt, đổi phiên dự phòng (nếu có) rồi mở lại. Không còn phiên -> ném lỗi. */
@@ -441,7 +542,7 @@ export async function runScan({
       }
     }
     const { clips, diag } = scanned;
-    if ((diag?.nav?.timeouts ?? 0) >= 2) slot.needFresh = true;
+    if ((diag?.nav?.timeouts ?? 0) >= 2) slot.needFresh = slot.pressure = true;
     // v1.1.5: tên Page trên Facebook khác hẳn tên trong Workbase -> link Page có thể trỏ nhầm sang Page khác.
     const nameMismatch = diag?.fbName && !namesMatch(p.name, diag.fbName) ? diag.fbName : null;
     if (nameMismatch) log(`  ! Tên Page trên Facebook là "${nameMismatch}", khác tên "${p.name}" trong Workbase -> kiểm tra lại link Page (có thể trỏ nhầm Page khác).`);
@@ -481,6 +582,9 @@ export async function runScan({
       entries.push({ date: d, entry: { fanpageId: p.id, ...(isLatest && followers != null && !weekly ? { followers } : {}), clips: dayClips } });
       perDate.push({ date: d, clips: dayClips.length, views: dayClips.reduce((a, c) => a + (c.views || 0), 0) });
     }
+    // v1.1.7: không để lượt quét tự động XOÁ reel web đang có chỉ vì lần này Facebook trả danh sách thiếu.
+    const guarded = guard && !weekly ? guardEntries(entries, webClips.get(Number(p.id))) : [];
+    for (const g of guarded) log(`  (ngày ${g.date}: web có ${g.missing} reel mà lần này không thấy -> gửi chế độ cập nhật, GIỮ reel đó; Page xoá reel thật thì quét lại tay ngày đó)`);
     const diagText = describeDiag(diag);
     const postCount = clips.filter((c) => c.kind === 'post').length;
     log(`  -> ${clips.length} clip${postCount ? ` (gồm ${postCount} bài viết)` : ''} trong khoảng cần quét (${perDate.map((x) => `${x.date}: ${x.clips}`).join(', ')}), follower: ${followers ?? 'không đọc được'}`);
@@ -507,7 +611,9 @@ export async function runScan({
     try {
       // Tổng kết tuần: luôn gửi chế độ CẬP NHẬT (merge) - không xoá reel / bài viết đã có, chỉ cập nhật / thêm mục đọc được.
       await sendPage(p, entries, { merge: weekly || partial, pageReport, log });
-      if (partial && !weekly && followers != null && verified == null && entries.length) await sendFollowers(p, followers, log);
+      // Chế độ cập nhật không ghi follower -> gửi riêng (khi ngày mang follower bị chuyển sang cập nhật).
+      const followerMerged = !partial && entries.some((e) => e.merge && e.entry.followers != null);
+      if ((partial || followerMerged) && !weekly && followers != null && verified == null && entries.length) await sendFollowers(p, followers, log);
     } catch (e) {
       const error = `Quét xong nhưng gửi số liệu lỗi: ${String(e.message).split('\n')[0]}`;
       Object.assign(pageReport, { ok: false, error: error.slice(0, 500) });
@@ -517,15 +623,45 @@ export async function runScan({
   }
 
   // ===== v1.1.6: QUÉT SONG SONG N tab (SCAN_CONCURRENCY, mặc định 2) cùng 1 trình duyệt / phiên đăng nhập =====
-  // Mỗi tab tự nghỉ PAGE_DELAY_SECONDS giữa 2 Page của nó (đúng số đã cài, không dao động). Chạy song song thì nhật ký từng Page
-  // gom lại và in liền 1 khối khi Page xong (không lẫn dòng giữa các Page). Phiên Facebook hỏng ở 1 tab -> mọi tab dừng nhận Page
-  // mới, đổi phiên (nếu có dự phòng) rồi quét tiếp từ Page dở.
-  const queue = pages.map((p, i) => ({ p, i }));
+  // Mỗi tab tự nghỉ PAGE_DELAY_SECONDS giữa 2 Page của nó. Chạy song song thì nhật ký từng Page gom lại và in liền 1 khối khi
+  // Page xong (không lẫn dòng giữa các Page). Phiên Facebook hỏng ở 1 tab -> mọi tab dừng nhận Page mới, đổi phiên (nếu có dự
+  // phòng) rồi quét tiếp từ Page dở.
+  // v1.1.7: ĐIỀU TỐC (createThrottle) - Facebook chặn tạm / mở trang quá hạn -> giảm nửa số tab, nghỉ gấp đôi, cả lượt dừng nhận
+  // Page mới một lúc; Page sạch liền -> tăng dần lại. Page lâu nhất lần trước chạy trước (orderLongestFirst).
+  const wantTabs = Math.max(1, Math.min(config.scanConcurrency, pages.length));
+  const durations = pageDurationStore.get();
+  let queue = pages.map((p, i) => ({ p, i }));
+  let throttle = null;
+  const cooldownMs = deps.throttleCooldownMs ?? THROTTLE_COOLDOWN_MS;
+  let pauseUntil = 0;
   let started = 0;
   let stoppedAt = null;
   let sessionError = null;
+  let throttledOut = null;
   let reopens = 0;
-  const wantTabs = Math.max(1, Math.min(config.scanConcurrency, pages.length));
+  let finished = 0;
+  const tick = () => new Promise((r) => setTimeout(r, 200));
+  /** Tab nào đang quét Page nào / đang nghỉ / đang bị giữ lại vì điều tốc. */
+  const slotState = new Map();
+  const emit = (slots) => {
+    try {
+      const list = slots.map((sl) => ({ id: sl.id, ...(slotState.get(sl.id) ?? { idle: 'waiting' }) }));
+      onScanState({
+        tabs: slots.length,
+        max: throttle?.max ?? slots.length,
+        limit: throttle?.limit ?? slots.length,
+        active: list.filter((x) => x.page).length,
+        factor: throttle?.factor ?? 1,
+        pausedUntil: pauseUntil > Date.now() ? new Date(pauseUntil).toISOString() : null,
+        done: finished,
+        total: pages.length,
+        recycleEvery: config.tabRecyclePages,
+        slots: list,
+      });
+    } catch {
+      // trạng thái chỉ để hiển thị
+    }
+  };
   try {
     while (queue.length) {
       const ctx = browser.ctx ?? browser.page?.context?.();
@@ -535,26 +671,45 @@ export async function runScan({
         if (tab) slots.push({ page: tab, n: 0, needFresh: false, id: k + 1 });
       }
       const parallel = slots.length > 1;
-      if (parallel && reopens === 0) baseLog(`Quét song song ${slots.length} tab (mỗi tab nghỉ ${config.pageDelaySeconds} giây giữa 2 Page).`);
+      // Chỉ xếp lại thứ tự / điều tốc theo số tab THẬT mở được (1 tab = lần lượt như bản cũ).
+      if (!throttle) {
+        throttle = createThrottle(slots.length);
+        if (parallel) queue = orderLongestFirst(queue, durations);
+      }
+      if (parallel && reopens === 0) baseLog(`Quét song song ${slots.length} tab (mỗi tab nghỉ ${config.pageDelaySeconds} giây giữa 2 Page; tự giảm số tab khi Facebook chặn tạm).`);
       sessionError = null;
+      const halt = () => !!(sessionError || throttledOut);
       const worker = async (slot) => {
         // Tab sau bắt đầu lệch nhau một chút (không mở cùng lúc nhiều Page).
         if (slot.id > 1) await deps.pageDelay(Math.min(config.pageDelaySeconds * 1000, 8000) * (slot.id - 1) / slots.length, shouldStop);
-        while (queue.length && !sessionError) {
+        while (queue.length && !halt()) {
           if (shouldStop()) {
             stoppedAt ??= started;
             return;
           }
-          const delayMs = Math.max(0, config.pageDelaySeconds) * 1000; // đọc mỗi lần: đổi ở giao diện là áp dụng ngay
+          // Điều tốc: tab vượt số tab đang cho phép thì đứng chờ; cả lượt đang nghỉ sau khi bị chặn tạm thì chờ hết giờ nghỉ.
+          if (slot.id > throttle.limit || Date.now() < pauseUntil) {
+            if (slotState.get(slot.id)?.idle !== 'held') {
+              slotState.set(slot.id, { idle: 'held' });
+              emit(slots);
+            }
+            await tick();
+            continue;
+          }
+          const delayMs = Math.max(0, config.pageDelaySeconds) * 1000 * throttle.factor; // đọc mỗi lần: đổi ở giao diện là áp dụng ngay
           if (slot.n > 0 && delayMs) {
-            onProgress(`Nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp (${started + 1}/${pages.length})`);
-            baseLog(`  (nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp${parallel ? ` - tab ${slot.id}` : ''} để Facebook không nghi ngờ)`);
+            const sec = Math.round(delayMs / 1000);
+            onProgress(`Nghỉ ${sec} giây trước Page kế tiếp (${started + 1}/${pages.length})`);
+            slotState.set(slot.id, { idle: 'resting', until: new Date(Date.now() + delayMs).toISOString() });
+            emit(slots);
+            baseLog(`  (nghỉ ${sec} giây trước Page kế tiếp${parallel ? ` - tab ${slot.id}` : ''} để Facebook không nghi ngờ${throttle.factor > 1 ? ` - gấp ${throttle.factor} lần mức cài vì Facebook vừa chặn tạm` : ''})`);
             await deps.pageDelay(delayMs, shouldStop);
             if (shouldStop()) {
               stoppedAt ??= started;
               return;
             }
-            if (sessionError || !queue.length) return;
+            if (halt() || !queue.length) return;
+            if (slot.id > throttle.limit || Date.now() < pauseUntil) continue;
           }
           const item = queue.shift();
           started++;
@@ -564,25 +719,54 @@ export async function runScan({
             slot.needFresh = false;
           }
           slot.n++;
+          slot.pressure = false;
+          slotState.set(slot.id, { page: String(item.p.name).slice(0, 120), index: item.i + 1, since: new Date().toISOString(), pagesOnTab: slot.n });
+          emit(slots);
           const buf = [];
           const plog = parallel ? (m) => buf.push(m) : baseLog;
           if (parallel) baseLog(`[tab ${slot.id}] Bắt đầu "${item.p.name}" (${item.i + 1}/${pages.length})`);
+          const t0 = Date.now();
           try {
             await scanOne(item.p, item.i, slot, plog);
+            if (!dryRun) pageDurationStore.set(item.p.id, Date.now() - t0);
+            const change = slot.pressure ? throttle.backoff('mở trang quá hạn nhiều lần') : throttle.ok();
+            if (change && throttle.max > 1)
+              plog(change.reason
+                ? `  ~ ${change.reason} -> giảm còn ${change.after} tab, nghỉ gấp ${change.factor} lần mức cài`
+                : `  ~ Chạy ổn định -> tăng lên ${change.after} tab, nghỉ ${change.factor > 1 ? `gấp ${change.factor} lần` : 'đúng'} mức cài`);
           } catch (e) {
             if (!(e instanceof NotLoggedInError)) throw e;
-            plog(`  ! ${String(e.message).split('\n')[0]} -> kiểm tra / đổi phiên rồi quét lại Page này`);
-            queue.unshift(item); // quét lại sau khi đổi phiên
+            queue.unshift(item); // quét lại sau (đổi phiên / hết giờ nghỉ) - KHÔNG gửi số liệu đọc dở
             started--;
-            sessionError ??= e;
+            if (e instanceof ThrottledError || e.kind === 'throttled') {
+              const ch = throttle.backoff('Facebook chặn tạm vì quá nhanh');
+              if (throttle.events > MAX_THROTTLE_EVENTS) {
+                throttledOut ??= e;
+                plog(`  ! Facebook chặn tạm lần thứ ${throttle.events} trong lượt này -> DỪNG lượt quét (Page đã gửi được giữ nguyên). Thử lại sau 1-2 giờ hoặc giảm số tab / tăng thời gian nghỉ.`);
+              } else {
+                const wait = cooldownMs * throttle.events;
+                pauseUntil = Math.max(pauseUntil, Date.now() + wait);
+                plog(`  ! ${String(e.message).split('\n')[0]} -> giảm còn ${ch.after} tab, CẢ LƯỢT nghỉ ${Math.round(wait / 60000)} phút rồi quét lại "${item.p.name}"`);
+                onProgress(`Facebook chặn tạm - nghỉ ${Math.round(wait / 60000)} phút`);
+              }
+            } else {
+              plog(`  ! ${String(e.message).split('\n')[0]} -> kiểm tra / đổi phiên rồi quét lại Page này`);
+              sessionError ??= e;
+            }
           } finally {
             for (const m of buf) baseLog(m);
+            finished = report.pages.length;
+            slotState.set(slot.id, { idle: 'waiting' });
+            emit(slots);
           }
         }
+        slotState.set(slot.id, { idle: 'done' });
+        emit(slots);
       };
+      emit(slots);
       await Promise.all(slots.map(worker));
       for (const sl of slots.slice(1)) await sl.page?.close?.().catch(() => {});
-      if (stoppedAt != null || !queue.length) break;
+      if (stoppedAt != null || !queue.length || throttledOut) break;
       if (sessionError) {
         // Phiên hỏng: đổi phiên dự phòng / mở lại (tối đa 3 lần / lượt). Không còn phiên dùng được -> openVerifiedBrowser ném lỗi.
         if (++reopens > 3) throw sessionError;
@@ -596,7 +780,16 @@ export async function runScan({
     }
     throw e;
   } finally {
+    onScanState(null);
     if (browser) await browser.close();
+  }
+  // Chi tiết lượt quét theo đúng thứ tự Page trên web (chạy song song thì Page xong không theo thứ tự).
+  const order = new Map(pages.map((p, i) => [p.id, i]));
+  report.pages.sort((x, y) => (order.get(x.fanpageId) ?? 0) - (order.get(y.fanpageId) ?? 0));
+  if (throttledOut) {
+    const message = `Facebook chặn tạm ${throttle?.events} lần (thao tác quá nhanh) - dừng sau ${started}/${pages.length} Page, Page đã gửi được giữ nguyên. Lượt sau quét tiếp các ngày còn thiếu.`;
+    log(message);
+    return { status: 'failed', message, dates: allDates, pagesOk: Math.max(0, started - failed.length - skipped.length - noReelPages.length), pagesFailed: failed, pages: report.pages };
   }
 
   if (stoppedAt != null) {
