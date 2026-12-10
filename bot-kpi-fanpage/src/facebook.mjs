@@ -15,9 +15,11 @@ import { aboutTabUrl, BARE_COUNT_RE, pageFeedUrl, pageIdOf, parseCount, postIdFr
 import { pickFollowers } from './followers.mjs';
 import { createdDateIn } from './page-age.mjs';
 import { HOW_TO_LOGIN } from './paths.mjs';
+import { blockHeavyResources, openUrl, pageNameOf, shortError } from './nav.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const humanPause = () => sleep(1500 + Math.random() * 2500);
+// v1.1.5: nghỉ ngắn hơn giữa 2 lần mở reel / bài (1-2,5 giây, trước 1,5-4 giây) - vẫn đủ giống người xem.
+const humanPause = () => sleep(1000 + Math.random() * 1500);
 
 /** Phiên Facebook không dùng được: `kind` = 'logged_out' (bị đăng xuất) | 'checkpoint' (Facebook bắt xác minh / captcha / khoá). */
 export class NotLoggedInError extends Error {
@@ -69,8 +71,8 @@ async function assertLoggedIn(page) {
 export async function checkFacebookSession(page) {
   const at = new Date().toISOString();
   try {
-    await page.goto('https://www.facebook.com/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await sleep(4000);
+    await openUrl(page, 'https://www.facebook.com/', { label: 'Trang chủ Facebook' });
+    await sleep(2500);
     const st = await sessionStateOf(page);
     const cookies = await page.context().cookies('https://www.facebook.com').catch(() => []);
     const accountId = cookies.find((c) => c.name === 'c_user')?.value ?? null;
@@ -180,14 +182,14 @@ async function readFollowers(page, pageUrl) {
  */
 export async function readPageInfo(page, pageUrl, { confirm = false } = {}) {
   const url = aboutTabUrl(pageUrl);
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await sleep(4000);
+  await openUrl(page, url, { label: 'Trang giới thiệu' });
+  await sleep(2000);
   await assertLoggedIn(page);
   let followers = await readFollowers(page, url);
   const createdDate = createdDateIn(await page.evaluate(() => document.body?.innerText || ''));
   if (confirm && followers != null) {
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
-    await sleep(4000);
+    await openUrl(page, url, { label: 'Trang giới thiệu' });
+    await sleep(2000);
     if ((await readFollowers(page, url)) !== followers) followers = null;
   }
   return { followers, createdDate };
@@ -199,11 +201,12 @@ export async function readPageInfo(page, pageUrl, { confirm = false } = {}) {
  * Có `collector` + `from`: cuộn THÔNG MINH - dừng khi video cũ nhất đã thấy đăng trước `from` (đã đủ khung cần quét),
  * hoặc 2 lượt cuộn liền không có video mới (hết danh sách). Tối đa `scrollRounds` lượt.
  */
-export async function readVideosTab(page, tabUrl, scrollRounds = 4, { collector = null, from = null } = {}) {
-  await page.goto(tabUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await sleep(collector ? 2500 : 4000);
+export async function readVideosTab(page, tabUrl, scrollRounds = 4, { collector = null, from = null, log = null, label = 'Tab', navStats = null } = {}) {
+  // v1.1.5: mở nhanh (không chờ Facebook tải hết), quá hạn thì dừng tải + thử lại 1 lần (xem nav.mjs).
+  await openUrl(page, tabUrl, { log, label, stats: navStats });
+  await sleep(collector ? 800 : 2000);
   await assertLoggedIn(page);
-  await waitForContent(page);
+  await waitForContent(page, 5000);
   if (collector) await collector.readHydration();
   let lastCount = -1;
   let still = 0;
@@ -257,17 +260,7 @@ export async function readVideosTab(page, tabUrl, scrollRounds = 4, { collector 
     }
     return { videos: [...byId.values()] };
   }, BARE_COUNT_RE.source);
-  return { ...result, followers: await readFollowers(page, tabUrl), scrollRounds: rounds, ended };
-}
-
-/** Chặn tải ảnh / video / font (không cần cho số liệu). Trả hàm gỡ. */
-async function blockHeavyResources(page) {
-  const handler = (route) => {
-    const t = route.request().resourceType();
-    return t === 'image' || t === 'media' || t === 'font' ? route.abort() : route.continue();
-  };
-  await page.route('**/*', handler);
-  return () => page.unroute('**/*', handler).catch(() => {});
+  return { ...result, followers: await readFollowers(page, tabUrl), pageName: await pageNameOf(page), scrollRounds: rounds, ended };
 }
 
 /**
@@ -276,9 +269,14 @@ async function blockHeavyResources(page) {
  * (Thích / Bình luận / Chia sẻ) -> chữ hiển thị cạnh nút trên thanh tương tác của reel. Không dựa class CSS.
  * Trả thêm `likes/comments/shares` dạng số (null = không đọc được) và `loaded` = trang reel đã tải đúng (có giờ đăng / số).
  */
-export async function readVideo(page, id, { url = null, lenient = false } = {}) {
-  await page.goto(url || `https://www.facebook.com/reel/${id}/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await sleep(3000);
+export async function readVideo(page, id, { url = null, lenient = false, log = null, navStats = null } = {}) {
+  await openUrl(page, url || `https://www.facebook.com/reel/${id}/`, { log, label: lenient ? `Bài ${id}` : `Reel ${id}`, readyMs: 8000, stats: navStats });
+  // v1.1.5: chờ tới khi script của trang có id reel (thường < 1 giây sau khi có nội dung) thay vì nghỉ cứng 3 giây.
+  for (let waited = 0; waited < 4000; waited += 400) {
+    const has = await page.evaluate((vid) => [...document.scripts].some((s) => (s.textContent || '').includes(vid)), id).catch(() => null);
+    if (has !== false && waited >= 400) break;
+    await sleep(400);
+  }
   await assertLoggedIn(page);
   const raw = await page.evaluate(({ vid, lenient }) => {
     const allScripts = [...document.scripts].map((s) => s.textContent || '');
@@ -540,14 +538,22 @@ async function revealPostLinks(page) {
  * bình luận / chia sẻ. Bài viết KHÔNG có lượt xem -> views luôn 0. Trả { clips, stats } (clips có `kind: 'post'`).
  * Chỉ đếm bài thật sự nằm trên trang (link /posts/<id>) - số liệu JSON của bài lồng bên trong (bài chia sẻ lại...) bị bỏ.
  */
-export async function scanPostsFeed(page, pageUrl, from, to, { collector, scrollRounds = 12, stopAfterOlder = 3, log = console.log, openForEngagement = true } = {}) {
+export async function scanPostsFeed(
+  page,
+  pageUrl,
+  from,
+  to,
+  { collector, scrollRounds = 12, stopAfterOlder = 3, log = console.log, openForEngagement = true, canOpen = () => true, onOpenResult = () => {}, navStats = null } = {},
+) {
   const stats = { listed: 0, fromData: 0, opened: 0, inWindow: 0, older: 0, newer: 0, noTime: 0, readErrors: 0 };
   const feedUrl = pageFeedUrl(pageUrl);
-  await page.goto(feedUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await sleep(3000);
+  await openUrl(page, feedUrl, { log, label: 'Dòng thời gian', stats: navStats });
+  await sleep(1000);
   await assertLoggedIn(page);
-  await waitForContent(page);
+  await waitForContent(page, 5000);
   await collector.readHydration();
+  /** v1.1.5: bài trong DỮ LIỆU TRANG đã có >= 2 bài cũ hơn khung giờ -> dữ liệu đã phủ hết khung, khỏi cuộn tiếp. */
+  const dataCovers = () => postsFromData(collector.postMap, pageUrl).filter((it) => it.facts.publishTime * 1000 < from.getTime()).length >= 2;
   /** id (số / pfbid) -> bài (gộp theo object dữ liệu). Facebook ảo hoá dòng thời gian (gỡ bài cũ khỏi DOM) -> gom DẦN mỗi lượt cuộn. */
   const order = [];
   const byKey = new Map();
@@ -575,6 +581,8 @@ export async function scanPostsFeed(page, pageUrl, from, to, { collector, scroll
     for (const it of order) if (!it.facts) it.facts = it.ids.map((x) => collector.postMap.get(x)).find(Boolean) ?? null;
     const times = order.map((it) => it.facts?.publishTime).filter(Boolean);
     if (times.filter((t) => t * 1000 < from.getTime()).length >= 2) break;
+    // Page kiểu mới: DOM không thấy bài nào nhưng dữ liệu trang đã đủ -> dừng (bản cũ cuộn thêm vô ích).
+    if (!order.length && dataCovers()) break;
     if (order.length === last && ++still >= 2) break;
     if (order.length !== last) still = 0;
     last = order.length;
@@ -610,14 +618,20 @@ export async function scanPostsFeed(page, pageUrl, from, to, { collector, scroll
     let info = it.facts?.publishTime ? { publishTime: it.facts.publishTime } : null;
     if (info) stats.fromData++;
     else {
+      if (!canOpen()) {
+        stats.skippedOpen = (stats.skippedOpen ?? 0) + 1;
+        continue;
+      }
       await humanPause();
       try {
-        info = await readVideo(page, openId, { url: link, lenient: true });
+        info = await readVideo(page, openId, { url: link, lenient: true, navStats });
         stats.opened++;
+        onOpenResult(true);
       } catch (e) {
         if (e instanceof NotLoggedInError) throw e;
         stats.readErrors++;
-        log(`  ! Không đọc được bài viết ${openId}: ${String(e.message).split('\n')[0]}`);
+        onOpenResult(false);
+        log(`  ! Không đọc được bài viết ${openId}: ${shortError(e)}`);
         continue;
       }
     }
@@ -640,15 +654,17 @@ export async function scanPostsFeed(page, pageUrl, from, to, { collector, scroll
     stats.inWindow++;
     const d = it.facts ?? {};
     // Bài trong khung giờ mà dữ liệu trang thiếu cảm xúc / bình luận / chia sẻ -> mở bài đọc cho đủ (ít bài / ngày).
-    if (openForEngagement && info.likes == null && (d.likes == null || d.comments == null || d.shares == null)) {
+    if (openForEngagement && info.likes == null && (d.likes == null || d.comments == null || d.shares == null) && canOpen()) {
       await humanPause();
       try {
-        const more = await readVideo(page, openId, { url: link, lenient: true });
+        const more = await readVideo(page, openId, { url: link, lenient: true, navStats });
         stats.opened++;
+        onOpenResult(true);
         info = { ...more, publishTime: info.publishTime };
       } catch (e) {
         if (e instanceof NotLoggedInError) throw e;
         stats.readErrors++;
+        onOpenResult(false);
       }
     }
     const shares = info.shares ?? d.shares ?? null;
@@ -675,24 +691,69 @@ export async function scanPostsFeed(page, pageUrl, from, to, { collector, scroll
  * `from` (cho phép vài video ghim ở đầu).
  * Trả { clips, followers, diag } - `diag` giải thích con số (đặc biệt khi ra 0 clip): mỗi tab thấy bao nhiêu video,
  * đã mở bao nhiêu, bao nhiêu cũ hơn / mới hơn khung giờ, bao nhiêu không đọc được giờ đăng.
+ *
+ * v1.1.5 - nhanh + chịu lỗi:
+ *  - `budgetMs`: quá thời gian dành cho Page -> bỏ các bước PHỤ còn lại (tab Video, bài viết, mở reel lấy thêm số); `diag.partial`
+ *    = true để người gọi gửi chế độ cập nhật (không xoá số liệu cũ).
+ *  - Mở reel / bài lỗi 2 lần LIỀN -> thôi mở trong Page này (Facebook đang chậm / chặn): dùng số trong danh sách.
+ *  - `skipVideoTab`: bỏ tab Video (người gọi quyết định theo lịch sử - xem run.mjs). Chỉ bỏ khi tab Reels đọc được video.
  */
 export async function scanPage(
   page,
   pageUrl,
   from,
   to,
-  { scrollRounds = 4, stopAfterOlder = 3, log = console.log, mode = config.scanMode, blockMedia = config.scanBlockMedia, openForEngagement = config.scanOpenForEngagement, scanPosts = config.scanPosts } = {},
+  {
+    scrollRounds = 4,
+    stopAfterOlder = 3,
+    log = console.log,
+    mode = config.scanMode,
+    blockMedia = config.scanBlockMedia,
+    openForEngagement = config.scanOpenForEngagement,
+    scanPosts = config.scanPosts,
+    budgetMs = config.pageBudgetSeconds * 1000,
+    skipVideoTab = false,
+    maxOpenFails = 2,
+  } = {},
 ) {
   const fast = mode !== 'full';
   const tabs = [
     { key: 'reels', label: 'Reels', url: reelsTabUrl(pageUrl) },
     { key: 'videos', label: 'Video', url: videosTabUrl(pageUrl) },
   ];
-  const diag = { mode: fast ? 'fast' : 'full', tabs: [], opened: 0, fromData: 0, inWindow: 0, older: 0, newer: 0, noPublishTime: 0, readErrors: 0, scrollRounds: 0, dataResponses: 0 };
+  const diag = { mode: fast ? 'fast' : 'full', tabs: [], opened: 0, fromData: 0, inWindow: 0, older: 0, newer: 0, noPublishTime: 0, readErrors: 0, scrollRounds: 0, dataResponses: 0, nav: { navs: 0, retries: 0, timeouts: 0 } };
   const clips = [];
   const done = new Set();
   let followers = null;
   let anyTabOk = false;
+  const t0 = Date.now();
+  const overBudget = () => budgetMs > 0 && Date.now() - t0 > budgetMs;
+  const markBudget = (what) => {
+    if (!diag.budgetHit) log(`  ~ Page đã quét ${Math.round((Date.now() - t0) / 1000)} giây (giới hạn ${Math.round(budgetMs / 1000)} giây) -> bỏ ${what}, gửi phần đã đọc (không xoá số cũ).`);
+    diag.budgetHit = true;
+    diag.partial = true;
+  };
+  // Mở reel / bài lỗi liên tiếp -> ngắt (khỏi tốn thêm vài chục giây cho mỗi lần mở hỏng).
+  let openFails = 0;
+  const canOpen = () => {
+    if (overBudget()) {
+      markBudget('việc mở từng reel / bài');
+      diag.opensSkipped = (diag.opensSkipped ?? 0) + 1;
+      return false;
+    }
+    if (openFails >= maxOpenFails) {
+      diag.opensSkipped = (diag.opensSkipped ?? 0) + 1;
+      return false;
+    }
+    return true;
+  };
+  const onOpenResult = (ok) => {
+    if (ok) openFails = 0;
+    else if (++openFails === maxOpenFails) {
+      diag.openBreaker = true;
+      log(`  ~ Mở reel / bài lỗi ${maxOpenFails} lần liền -> thôi mở trong Page này, dùng số trong danh sách.`);
+    }
+  };
   const collector = fast ? attachDataCollector(page) : null;
   // Bài viết luôn đọc bằng dữ liệu trang (cả ở chế độ full) -> cần bộ thu riêng khi không có.
   const postCollector = scanPosts ? (collector ?? attachDataCollector(page)) : null;
@@ -701,23 +762,39 @@ export async function scanPage(
   const maxRounds = fast ? Math.max(scrollRounds * 2, 12) : scrollRounds;
   try {
     for (const tab of tabs) {
+      if (tab.key === 'videos') {
+        const reels = diag.tabs.find((t) => t.tab === 'reels');
+        const reelsOk = reels && !reels.error && reels.listed > 0;
+        if (skipVideoTab && reelsOk) {
+          diag.tabs.push({ tab: tab.key, listed: 0, skipped: 'auto' });
+          log('  Tab Video: bỏ qua (3 lần gần nhất tab Video không thêm clip nào trong khung giờ - Tổng kết tuần vẫn quét).');
+          continue;
+        }
+        if (overBudget() && reelsOk) {
+          markBudget('tab Video');
+          diag.tabs.push({ tab: tab.key, listed: 0, skipped: 'budget' });
+          continue;
+        }
+      }
       let list;
       try {
-        list = await readVideosTab(page, tab.url, maxRounds, { collector, from });
+        list = await readVideosTab(page, tab.url, maxRounds, { collector, from, log, label: `Tab ${tab.label}`, navStats: diag.nav });
         anyTabOk = true;
       } catch (e) {
         if (e instanceof NotLoggedInError) throw e;
-        const msg = String(e.message).split('\n')[0];
+        const msg = shortError(e);
         diag.tabs.push({ tab: tab.key, listed: 0, error: msg.slice(0, 200) });
+        diag.partial = true;
         log(`  ! Không mở được tab ${tab.label}: ${msg}`);
         continue;
       }
       diag.scrollRounds += list.scrollRounds ?? 0;
       if (list.videos.length && !list.ended) diag.notEnded = true;
       followers ??= list.followers;
+      diag.fbName ??= list.pageName ?? undefined;
       const fresh = list.videos.filter((v) => !done.has(v.id));
       const known = collector ? fresh.filter((v) => collector.map.get(v.id)?.publishTime).length : 0;
-      const tabDiag = { tab: tab.key, listed: list.videos.length, ...(collector ? { withData: known } : {}) };
+      const tabDiag = { tab: tab.key, listed: list.videos.length, inWindow: 0, ...(collector ? { withData: known } : {}) };
       if (!list.videos.length) {
         tabDiag.view = await describePageView(page);
         log(`  ? Tab ${tab.label} 0 video. Trang thực tế: ${viewText(tabDiag.view)}.`);
@@ -737,14 +814,20 @@ export async function scanPage(
           diag.fromData++;
         } else {
           // Dữ liệu trang không có giờ đăng (hoặc chế độ full) -> mở reel đọc như cách cũ.
+          if (!canOpen()) {
+            diag.noPublishTime++;
+            continue;
+          }
           await humanPause();
           try {
-            info = await readVideo(page, v.id);
+            info = await readVideo(page, v.id, { navStats: diag.nav });
             diag.opened++;
+            onOpenResult(true);
           } catch (e) {
             if (e instanceof NotLoggedInError) throw e;
             diag.readErrors++;
-            log(`  ! Không đọc được video ${v.id}: ${String(e.message).split("\n")[0]}`);
+            onOpenResult(false);
+            log(`  ! Không đọc được video ${v.id}: ${shortError(e)}`);
             continue;
           }
         }
@@ -766,17 +849,20 @@ export async function scanPage(
           continue;
         }
         diag.inWindow++;
+        tabDiag.inWindow++;
         // Clip trong khung giờ mà dữ liệu trang thiếu like / bình luận -> mở reel lấy cho đủ (ít clip/ngày nên nhanh).
         // Danh sách Reels gần như không bao giờ có số chia sẻ -> clip trong khung giờ thường được mở 1 lần (ít clip/ngày).
-        if (data && openForEngagement && (data.likes == null || data.comments == null || data.shares == null) && info.likes == null) {
+        if (data && openForEngagement && (data.likes == null || data.comments == null || data.shares == null) && info.likes == null && canOpen()) {
           await humanPause();
           try {
-            const more = await readVideo(page, v.id);
+            const more = await readVideo(page, v.id, { navStats: diag.nav });
             diag.opened++;
+            onOpenResult(true);
             info = { ...more, publishTime: info.publishTime };
           } catch (e) {
             if (e instanceof NotLoggedInError) throw e;
             diag.readErrors++;
+            onOpenResult(false);
           }
         }
         const viewsText = v.viewsText || data?.viewsText || info.viewsText || null;
@@ -799,17 +885,23 @@ export async function scanPage(
     // v1.1.1: BÀI VIẾT (Post) - quét sau Reels / Video. Lỗi đọc bài (không phải đăng xuất) KHÔNG làm hỏng số liệu video.
     if (scanPosts && anyTabOk) {
       diag.posts = { enabled: true, listed: 0, fromData: 0, opened: 0, inWindow: 0, older: 0, newer: 0, noTime: 0, readErrors: 0 };
-      try {
-        await humanPause();
-        const r = await scanPostsFeed(page, pageUrl, from, to, { collector: postCollector, scrollRounds: maxRounds, stopAfterOlder, log, openForEngagement });
-        Object.assign(diag.posts, r.stats);
-        for (const c of r.clips) if (!done.has(c.externalId)) clips.push(c);
-        log(`  Bài viết: ${r.stats.inWindow} bài trong khung giờ.`);
-      } catch (e) {
-        if (e instanceof NotLoggedInError) throw e;
-        diag.posts.error = String(e.message).split('\n')[0].slice(0, 200);
-        log(`  ! Không quét được bài viết: ${diag.posts.error}`);
+      if (overBudget()) {
+        markBudget('quét bài viết');
+        diag.posts.error = 'bỏ qua vì Page đã quét quá giới hạn thời gian';
+      } else {
+        try {
+          await humanPause();
+          const r = await scanPostsFeed(page, pageUrl, from, to, { collector: postCollector, scrollRounds: maxRounds, stopAfterOlder, log, openForEngagement, canOpen, onOpenResult, navStats: diag.nav });
+          Object.assign(diag.posts, r.stats);
+          for (const c of r.clips) if (!done.has(c.externalId)) clips.push(c);
+          log(`  Bài viết: ${r.stats.inWindow} bài trong khung giờ.`);
+        } catch (e) {
+          if (e instanceof NotLoggedInError) throw e;
+          diag.posts.error = shortError(e);
+          log(`  ! Không quét được bài viết: ${diag.posts.error}`);
+        }
       }
+      if (diag.posts.error) diag.partial = true;
     }
   } finally {
     const dc = collector ?? postCollector;
@@ -819,7 +911,8 @@ export async function scanPage(
     }
     if (unblock) await unblock();
   }
-  if (!anyTabOk) throw new Error('Không mở được tab Reels lẫn tab Video của Page (link Page sai, Page bị ẩn hoặc Facebook chặn).');
+  diag.ms = Date.now() - t0;
+  if (!anyTabOk) throw new Error('Không mở được tab Reels lẫn tab Video của Page (đã thử lại; link Page sai, Page bị ẩn, Facebook chặn hoặc mạng chậm).');
   // Cả 2 tab không liệt kê nổi 1 video: gần như luôn là Facebook không cho xem (phiên hỏng / bị chặn / đổi giao diện),
   // KHÔNG phải "Page có 0 clip" -> người gọi phải kiểm tra phiên và KHÔNG gửi số 0 đè số liệu cũ.
   // Có bài viết trên dòng thời gian thì Facebook vẫn cho xem Page -> không phải "danh sách trống do bị chặn".
@@ -827,7 +920,7 @@ export async function scanPage(
   // Đã cuộn hết danh sách mọi tab, mọi video đọc được giờ đăng và không video nào cũ hơn khung cần quét -> video cũ nhất
   // thấy được chính là REEL ĐẦU TIÊN của Page: các ngày trước đó không thể có số liệu (web không kéo bù những ngày đó).
   const firstReelAt =
-    !diag.emptyList && !diag.notEnded && !diag.older && !diag.noPublishTime && !diag.readErrors && diag.tabs.every((t) => !t.error) && diag.oldestAt
+    !diag.emptyList && !diag.notEnded && !diag.older && !diag.noPublishTime && !diag.readErrors && diag.tabs.every((t) => !t.error && !t.skipped) && diag.oldestAt
       ? diag.oldestAt
       : null;
   return { clips, followers, diag, firstReelAt };
@@ -836,7 +929,7 @@ export async function scanPage(
 /** Câu giải thích ngắn cho nhật ký / "Chi tiết" lượt quét. */
 export function describeDiag(d) {
   if (!d) return '';
-  const tabs = d.tabs.map((t) => `${t.tab === 'reels' ? 'Reels' : 'Video'} ${t.error ? 'lỗi' : t.listed}`).join(', ');
+  const tabs = d.tabs.map((t) => `${t.tab === 'reels' ? 'Reels' : 'Video'} ${t.error ? 'lỗi' : t.skipped ? 'bỏ qua' : t.listed}`).join(', ');
   const parts = [`thấy: ${tabs}`];
   if (d.mode === 'fast') parts.push(`${d.fromData ?? 0} lấy từ dữ liệu trang`, `mở ${d.opened} reel`);
   else parts.push(`đã mở ${d.opened}`);
@@ -849,6 +942,10 @@ export function describeDiag(d) {
     const p = d.posts;
     parts.push(p.error ? `bài viết: lỗi (${p.error})` : `bài viết: thấy ${p.listed}, ${p.inWindow} trong khung giờ${p.noTime ? `, ${p.noTime} không có giờ đăng` : ''}${p.readErrors ? `, ${p.readErrors} lỗi mở bài` : ''}`);
   }
+  if (d.nav?.retries) parts.push(`mở trang thử lại ${d.nav.retries} lần`);
+  if (d.openBreaker) parts.push('ngừng mở reel / bài do lỗi liên tiếp');
+  if (d.budgetHit) parts.push('quá giới hạn thời gian / Page');
+  if (d.ms) parts.push(`${Math.round(d.ms / 1000)} giây`);
   return parts.join(' · ');
 }
 

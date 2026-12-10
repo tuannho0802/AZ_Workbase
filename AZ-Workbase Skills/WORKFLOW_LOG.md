@@ -9184,3 +9184,21 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Không migration, không đổi API. tsc sạch, vitest FE 218 file / 1763 test pass.
 
 ---
+
+## [2026-12-10 16:40] | Bot v1.1.5: quét nhanh + chịu lỗi (37 Page chạy > 3 tiếng) | [Status: Success]
+
+**Actor:** Agent
+**Dữ liệu:** nhật ký máy Win165377 ngày 10/12/2026 (bot v1.1.3): 22 Page mất ~3 giờ (5-8 phút / Page), nhiều lần "page.goto: Timeout 60000ms exceeded" ở tab Reels / Video / dòng thời gian, mỗi lần mở reel / bài lỗi tốn 60 giây, tab Video phần lớn trùng reel đã đọc, dòng thời gian Page kiểu mới luôn 0 bài nhưng vẫn cuộn, nghỉ cứng 30 giây / Page; Page "Kim Phú Quý Gold" mở ra Page "Tiệm Vàng Thịnh Phát" (link trỏ nhầm).
+
+**Files Changed:**
+- `bot-kpi-fanpage/src/nav.mjs` (+ `nav.test.mjs`) — MỚI: `openUrl` (goto `commit` + tự chờ nội dung, quá hạn -> window.stop + about:blank + thử lại 1 lần, lỗi không phải mạng báo ngay), `blockHeavyResources` bằng CDP `Network.setBlockedURLs` (giữ cache; fallback page.route), `namesMatch` / `pageNameOf`
+- `src/facebook.mjs` (+ `scan-page.test.mjs`) — mọi lần mở trang dùng `openUrl`; readVideo chờ script có id reel thay vì nghỉ cứng 3 giây; ngắt mở reel / bài sau 2 lỗi liền; giới hạn thời gian / Page (`diag.partial`); bỏ tab Video theo lịch sử; dòng thời gian dừng cuộn khi dữ liệu trang đã phủ khung giờ; chẩn đoán ghi số lần thử lại / ngắt / quá giờ / số giây
+- `src/run.mjs` — lịch sử tab Video từng Page (`state.json` `videoTab`), đọc thiếu -> gửi `merge` + follower riêng (trước: tab Video lỗi vẫn gửi `replace` -> có thể xoá video cũ của ngày), đổi tab mới mỗi 8 Page / sau Page lỗi mạng, nghỉ giữa Page dao động ±30%, cảnh báo tên Page lệch (ghi trong `diag` - backend chặn field lạ)
+- `src/common.mjs`, `.env.example`, `installer/bot.env.example`, `ui/index.html` — `NAV_TIMEOUT_SECONDS`, `PAGE_BUDGET_SECONDS`, `VIDEO_TAB`, `TAB_RECYCLE_PAGES`; nghỉ giữa Page mặc định 15 giây
+- `src/share-link.mjs` — mở link chia sẻ chỉ chờ `commit` (quá hạn vẫn đọc địa chỉ đã chuyển hướng)
+- `backend/.../fanpage-kpi-bot-state.ts` (+ spec) — Tổng kết tuần nhận bot từ **1.1.4** (trước chặn nhầm < 1.2.0)
+- `package.json` 1.1.5, README, DEPLOY_BOT_KPI_FANPAGE.md mục 15
+
+**Kiểm chứng:** bot `npm test` 122/122 (thêm 18 test); jest fanpage-kpi 183/183. Chromium thật + server giả lập trang treo script: goto `domcontentloaded` quá hạn 8 giây, `openUrl` đọc được sau 39 ms; 5 lần mở trang: page.route tải lại JS 5/5 lần, CDP 1/5. Chưa chạy với Facebook thật (máy phát triển không vào được Facebook).
+
+---

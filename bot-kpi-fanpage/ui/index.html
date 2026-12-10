@@ -672,7 +672,7 @@ function renderSessions(s) {
     $('t-newpages').checked = c.newPageBackfill !== false; $('newpage-days').value = c.backfillMaxDays ?? 60;
     $('page-delay').value = c.pageDelaySeconds; $('fb-check-hours').value = c.fbCheckHours; $('fb-backup-max').value = c.fbBackupMax; $('fb-auto-switch').checked = c.autoSwitchSession;
     for (const [id, k] of [['page-delay', 'pageDelaySeconds'], ['fb-check-hours', 'fbCheckHours'], ['fb-backup-max', 'fbBackupMax']]) { $(id).min = s.limits[k][0]; $(id).max = s.limits[k][1]; }
-    $('page-delay-hint').textContent = `Từ ${lim(s, 'pageDelaySeconds')} giây. Mặc định 30: quét dồn dập dễ bị Facebook nghi là bot.`;
+    $('page-delay-hint').textContent = `Từ ${lim(s, 'pageDelaySeconds')} giây. Gợi ý 15 (từ v1.1.5): quét dồn dập dễ bị Facebook nghi là bot.`;
   }
   const lock = s.busy || fb.checking;
   const rows = fb.sessions.map((x) => {

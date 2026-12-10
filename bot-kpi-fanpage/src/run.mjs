@@ -7,6 +7,7 @@ import { checkFacebookSession, describeDiag, NotLoggedInError, readPageInfo, rea
 import * as fbSessions from './fb-sessions.mjs';
 import { addDays, finalDatesToSend, kpiDateOf, kpiWindow, parseCount } from './kpi-time.mjs';
 import { pageUrlForScan } from './share-link.mjs';
+import { namesMatch } from './nav.mjs';
 import { weekDatesOf } from './schedule.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -19,6 +20,21 @@ export function daysBack(date, now = new Date(), h = config.startHour) {
   let n = 0;
   for (let d = date; d < cur && n < 400; d = addDays(d, 1)) n++;
   return n;
+}
+
+/** Mở tab mới trong cùng trình duyệt (giữ phiên đăng nhập), đóng tab cũ. Trả true nếu đã đổi. Lỗi -> giữ tab cũ. */
+export async function recycleTab(browser) {
+  const ctx = browser?.ctx ?? browser?.page?.context?.();
+  if (!ctx?.newPage) return false;
+  try {
+    const fresh = await ctx.newPage();
+    const old = browser.page;
+    browser.page = fresh;
+    await old?.close?.().catch(() => {});
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Nghỉ `ms` nhưng thôi ngay khi được yêu cầu dừng (nút "Dừng quét" trên máy bot). */
@@ -36,6 +52,39 @@ export const shareLinkCache = {
   get: (from) => readState().shareLinks?.[from] ?? null,
   set: (from, to) => writeState({ shareLinks: { ...(readState().shareLinks ?? {}), [from]: to } }),
 };
+
+/**
+ * v1.1.5 - LỊCH SỬ TAB VIDEO từng Page (state.json `videoTab`): { useless, skips }.
+ *  - useless: số lần LIỀN tab Video không thêm được clip nào trong khung giờ (toàn reel đã đọc ở tab Reels / video cũ).
+ *  - skips: số lượt đã bỏ qua tab Video kể từ lần quét tab gần nhất.
+ */
+export const VIDEO_TAB_USELESS_AFTER = 3;
+export const VIDEO_TAB_RECHECK_EVERY = 6;
+/** Các chế độ được phép bỏ tab Video (lượt hằng ngày). Tổng kết tuần / quét lại ngày / quét 1 Page / bù Page mới luôn quét đủ. */
+const VIDEO_SKIP_MODES = new Set(['morning', 'catchup', 'today']);
+
+export const videoTabStore = {
+  get: (id) => readState().videoTab?.[id] ?? null,
+  set: (id, v) => writeState({ videoTab: { ...(readState().videoTab ?? {}), [id]: v } }),
+};
+
+/** Có bỏ tab Video của Page này không (theo lịch sử + chế độ quét + cấu hình VIDEO_TAB). */
+export function shouldSkipVideoTab(hist, mode, setting = config.videoTab) {
+  if (setting === 'always' || !VIDEO_SKIP_MODES.has(mode) || !hist) return false;
+  return (hist.useless ?? 0) >= VIDEO_TAB_USELESS_AFTER && (hist.skips ?? 0) < VIDEO_TAB_RECHECK_EVERY;
+}
+
+/** Lịch sử tab Video sau 1 lượt quét Page (`diag` của scanPage). Tab lỗi -> giữ nguyên. */
+export function nextVideoTabHist(hist, diag) {
+  const h = { useless: hist?.useless ?? 0, skips: hist?.skips ?? 0 };
+  const t = diag?.tabs?.find((x) => x.tab === 'videos');
+  if (!t || t.error || t.skipped === 'budget') return h;
+  if (t.skipped === 'auto') return { ...h, skips: h.skips + 1 };
+  return { useless: t.inWindow > 0 ? 0 : h.useless + 1, skips: 0 };
+}
+
+/** Nghỉ giữa 2 Page: dao động ±30% quanh số giây cấu hình (đều đặn tuyệt đối dễ bị nhận ra là bot). */
+export const jitterDelay = (ms, rnd = Math.random) => (ms > 0 ? Math.round(ms * (0.7 + rnd() * 0.6)) : 0);
 
 /** Lời nhắn khi lượt quét dừng bằng tay (web nhận ra để KHÔNG báo sự cố). */
 export const STOPPED_MSG = 'Đã dừng bằng tay (bấm "Dừng quét" trên máy bot)';
@@ -270,6 +319,7 @@ export async function runScan({
     browser = await openVerifiedBrowser({ deps, log, onSession });
   };
   let stoppedAt = null;
+  let needFreshTab = false;
   try {
     for (const [i, p] of pages.entries()) {
       if (shouldStop()) {
@@ -277,13 +327,19 @@ export async function runScan({
         break;
       }
       if (i > 0 && delayMs) {
-        onProgress(`Nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp (${i + 1}/${pages.length})`);
-        log(`  (nghỉ ${config.pageDelaySeconds} giây trước Page kế tiếp để Facebook không nghi ngờ)`);
-        await deps.pageDelay(delayMs, shouldStop);
+        const wait = jitterDelay(delayMs);
+        onProgress(`Nghỉ ${Math.round(wait / 1000)} giây trước Page kế tiếp (${i + 1}/${pages.length})`);
+        log(`  (nghỉ ${Math.round(wait / 1000)} giây trước Page kế tiếp để Facebook không nghi ngờ)`);
+        await deps.pageDelay(wait, shouldStop);
         if (shouldStop()) {
           stoppedAt = i;
           break;
         }
+      }
+      // v1.1.5: tab Facebook dùng lâu (nhiều Page) ngốn RAM, mở trang chậm dần -> định kỳ / sau Page lỗi mạng thì mở tab mới.
+      if (needFreshTab || (config.tabRecyclePages > 0 && i > 0 && i % config.tabRecyclePages === 0)) {
+        if (await recycleTab(browser)) log(needFreshTab ? '  (mở tab trình duyệt mới sau lỗi tải trang ở Page trước)' : '  (mở tab trình duyệt mới cho nhẹ)');
+        needFreshTab = false;
       }
       log(`Quét "${p.name}"...`);
       onProgress(`Đang quét "${p.name}" (${i + 1}/${pages.length})`);
@@ -309,7 +365,10 @@ export async function runScan({
       let sessionOk = false;
       for (let attempt = 0; ; attempt++) {
         try {
-          scanned = await deps.scanPage(browser.page, pageUrl, from, to, { scrollRounds, log });
+          const vHist = videoTabStore.get(p.id);
+          const skipVideoTab = shouldSkipVideoTab(vHist, mode);
+          scanned = await deps.scanPage(browser.page, pageUrl, from, to, { scrollRounds, log, skipVideoTab });
+          if (!dryRun && scanned?.diag) videoTabStore.set(p.id, nextVideoTabHist(vHist, scanned.diag));
           // Cả 2 tab trống -> kiểm tra phiên ngay: hỏng thì coi như bị đăng xuất (đổi phiên / dừng), KHÔNG ghi 0.
           if (scanned.diag?.emptyList) {
             const chk = await deps.checkSession(browser.page);
@@ -335,6 +394,7 @@ export async function runScan({
           if (e instanceof NotLoggedInError) throw e;
           failed.push(p.name);
           log(`  ! Lỗi khi quét "${p.name}": ${error}`);
+          needFreshTab = true;
           scanned = null;
           break;
         }
@@ -364,6 +424,10 @@ export async function runScan({
         }
       }
       const { clips, diag } = scanned;
+      if ((diag?.nav?.timeouts ?? 0) >= 2) needFreshTab = true;
+      // v1.1.5: tên Page trên Facebook khác hẳn tên trong Workbase -> link Page có thể trỏ nhầm sang Page khác.
+      const nameMismatch = diag?.fbName && !namesMatch(p.name, diag.fbName) ? diag.fbName : null;
+      if (nameMismatch) log(`  ! Tên Page trên Facebook là "${nameMismatch}", khác tên "${p.name}" trong Workbase -> kiểm tra lại link Page (có thể trỏ nhầm Page khác).`);
       // Đã xác minh -> dùng số đã xác minh (đọc 2 lần) cho số liệu lượt này, không dùng số đọc 1 lần lúc cuộn video.
       const followers = verified ?? scanned.followers;
       // Page không có reel: không gửi clip (tránh ghi 0), nhưng follower vẫn phải cập nhật - nếu không số cũ / sai bị giữ mãi.
@@ -403,7 +467,6 @@ export async function runScan({
       const diagText = describeDiag(diag);
       const postCount = clips.filter((c) => c.kind === 'post').length;
       log(`  -> ${clips.length} clip${postCount ? ` (gồm ${postCount} bài viết)` : ''} trong khoảng cần quét (${perDate.map((x) => `${x.date}: ${x.clips}`).join(', ')}), follower: ${followers ?? 'không đọc được'}`);
-      if (diag?.posts?.error) log(`  ! Quét bài viết lỗi -> gửi chế độ merge, giữ nguyên bài viết đã có (${diag.posts.error})`);
       log(`     Chẩn đoán: ${diagText}`);
       if (!clips.length) log(`     (0 clip: ${zeroClipHint(diag)})`);
       const pageReport = {
@@ -414,14 +477,20 @@ export async function runScan({
         followers: followers ?? null,
         durationMs: Date.now() - t0,
         perDate,
-        diag: diagText.slice(0, 500),
+        // Cảnh báo tên Page đặt TRONG dòng chẩn đoán (backend chặn field lạ -> field mới sẽ làm mất cả "Chi tiết" lượt quét).
+        diag: `${nameMismatch ? `⚠ Tên trên Facebook: "${nameMismatch}" - kiểm tra link Page · ` : ''}${diagText}`.slice(0, 500),
         ...(seenFirst ? { firstReelDate: seenFirst } : {}),
         ...(urlFixed ? { urlFixed } : {}),
       };
       report.pages.push(pageReport);
+      // v1.1.5: đọc THIẾU (tab lỗi / bỏ qua, bài viết lỗi, quá giới hạn thời gian) -> gửi chế độ CẬP NHẬT để không xoá clip / bài
+      // đã có mà lượt này không đọc tới. Chế độ cập nhật không ghi follower -> gửi follower riêng.
+      const partial = !!(diag?.partial || diag?.posts?.error || diag?.tabs?.some((t) => t.error || t.skipped));
+      if (partial && !weekly) log(`  (đọc chưa đủ mọi phần của Page -> gửi chế độ cập nhật, giữ nguyên số liệu cũ không đọc tới)`);
       try {
         // Tổng kết tuần: luôn gửi chế độ CẬP NHẬT (merge) - không xoá reel / bài viết đã có, chỉ cập nhật / thêm mục đọc được.
-        await sendPage(p, entries, { merge: weekly || !!diag?.posts?.error, pageReport });
+        await sendPage(p, entries, { merge: weekly || partial, pageReport });
+        if (partial && !weekly && followers != null && verified == null && entries.length) await sendFollowers(p, followers);
       } catch (e) {
         const error = `Quét xong nhưng gửi số liệu lỗi: ${String(e.message).split('\n')[0]}`;
         Object.assign(pageReport, { ok: false, error: error.slice(0, 500) });

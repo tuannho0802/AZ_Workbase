@@ -1,0 +1,75 @@
+// v1.1.5 - scanPage với trang Facebook GIẢ: ngắt mở reel khi lỗi liên tiếp, giới hạn thời gian / Page, bỏ tab Video.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { scanPage } from './facebook.mjs';
+
+const VIDEOS = ['111111', '222222', '333333'];
+
+/** `reelGoto(url)`: hành vi khi mở 1 reel (ném lỗi = mở lỗi). */
+function fakeFb({ reelGoto = async () => {} } = {}) {
+  const gotos = [];
+  const page = {
+    gotos,
+    on: () => {},
+    off: () => {},
+    url: () => 'https://www.facebook.com/abc/reels/',
+    mouse: { wheel: async () => {}, move: async () => {} },
+    goto: async (url) => {
+      if (url === 'about:blank') return;
+      gotos.push(url);
+      if (url.includes('/reel/')) await reelGoto(url);
+    },
+    evaluate: async (fn) => {
+      const src = String(fn);
+      if (src.includes('window.stop')) return undefined;
+      if (src.includes('loginForm')) return { loginForm: false, videoLinks: 3, title: 'abc', text: '' };
+      if (src.includes('byId')) return { videos: VIDEOS.map((id) => ({ id, url: `https://www.facebook.com/reel/${id}/`, title: 't', viewsText: '1K' })) };
+      if (src.includes('folRe')) return { links: [], header: [] };
+      if (src.includes("!== 'facebook'")) return 'Abc Page';
+      if (src.includes('seen')) return VIDEOS;
+      if (src.includes('application/json')) return [];
+      if (src.includes('articleLinksNoHref')) return null;
+      return true;
+    },
+  };
+  return page;
+}
+const from = new Date('2026-12-09T02:00:00Z');
+const to = new Date('2026-12-10T02:00:00Z');
+const opts = { log: () => {}, blockMedia: false, scanPosts: false, openForEngagement: false, scrollRounds: 1 };
+
+test('mở reel lỗi 2 lần liền -> thôi mở các reel còn lại (không tốn thêm thời gian)', async () => {
+  const page = fakeFb({ reelGoto: async () => { throw new Error('net::ERR_NAME_NOT_RESOLVED'); } });
+  const { diag } = await scanPage(page, 'https://www.facebook.com/abc', from, to, { ...opts, skipVideoTab: true, budgetMs: 0 });
+  assert.equal(page.gotos.filter((u) => u.includes('/reel/')).length, 2, 'chỉ mở 2 reel rồi ngắt');
+  assert.equal(diag.openBreaker, true);
+  assert.equal(diag.readErrors, 2);
+  assert.ok(diag.opensSkipped >= 1);
+});
+
+test('bỏ tab Video theo lịch sử (chỉ khi tab Reels đọc được video) -> không mở tab Video, đánh dấu đọc thiếu', async () => {
+  const page = fakeFb();
+  const { diag } = await scanPage(page, 'https://www.facebook.com/abc', from, to, { ...opts, skipVideoTab: true, budgetMs: 0, maxOpenFails: 0 });
+  assert.ok(!page.gotos.some((u) => u.endsWith('/videos')), 'không mở tab Video');
+  assert.deepEqual(diag.tabs.map((t) => [t.tab, t.skipped ?? null]), [['reels', null], ['videos', 'auto']]);
+  assert.equal(diag.fbName, 'Abc Page');
+});
+
+test('quá giới hạn thời gian / Page -> bỏ tab Video + bài viết, partial = true (gửi chế độ cập nhật)', async () => {
+  const page = fakeFb();
+  const { diag } = await scanPage(page, 'https://www.facebook.com/abc', from, to, { ...opts, scanPosts: true, budgetMs: 1, maxOpenFails: 0 });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(!page.gotos.some((u) => u.endsWith('/videos')));
+  assert.equal(diag.tabs[1].skipped, 'budget');
+  assert.equal(diag.budgetHit, true);
+  assert.equal(diag.partial, true);
+  assert.match(diag.posts.error, /quá giới hạn thời gian/);
+});
+
+test('không bỏ gì: đọc cả tab Reels lẫn tab Video', async () => {
+  const page = fakeFb();
+  const { diag } = await scanPage(page, 'https://www.facebook.com/abc', from, to, { ...opts, budgetMs: 0, maxOpenFails: 0 });
+  assert.ok(page.gotos.some((u) => u.endsWith('/reels/')));
+  assert.ok(page.gotos.some((u) => u.endsWith('/videos')));
+  assert.equal(diag.partial, undefined);
+});

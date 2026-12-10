@@ -98,7 +98,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * <link rel="canonical"> / og:url khi địa chỉ trang chưa đổi. Trả { url, via } hoặc ném lỗi dễ hiểu.
  */
 export async function resolveShareLink(page, shareUrl, { timeoutMs = 20000, pollMs = 500 } = {}) {
-  await page.goto(shareUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  // v1.1.5: chỉ cần Facebook trả lời (chuyển hướng) - không chờ trang tải xong; quá hạn vẫn đọc địa chỉ hiện tại.
+  await page.goto(shareUrl, { waitUntil: 'commit', timeout: 30000 }).catch((e) => {
+    if (!/Timeout \d+ms exceeded/i.test(String(e?.message))) throw e;
+  });
   const until = Date.now() + timeoutMs;
   let last = page.url();
   for (;;) {

@@ -309,10 +309,14 @@ export function supportsPageScan(version: string | undefined): boolean {
   return [a, b, c].every(Number.isInteger) && (a > 1 || (a === 1 && (b > 0 || c >= 9)));
 }
 
-/** Bot v1.2.0+ chạy được Tổng kết tuần (mode = weekly). Bot cũ sẽ hiểu nhầm thành "quét các ngày còn thiếu". */
+/**
+ * Bot chạy được Tổng kết tuần (mode = weekly). Tính năng này phát hành ở bản **1.1.4** (code ghi "v1.2.0" là tên lúc phát triển) ->
+ * chặn ở 1.2.0 làm web từ chối Tổng kết tuần với chính bản 1.1.4 / 1.1.5 đã có tính năng. Bot cũ (< 1.1.4) sẽ hiểu nhầm thành
+ * "quét các ngày còn thiếu".
+ */
 export function supportsWeeklyScan(version: string | undefined): boolean {
-  const [a, b] = (version ?? '').split('.').map(Number);
-  return [a, b].every(Number.isInteger) && (a > 1 || (a === 1 && b >= 2));
+  const [a, b, c] = (version ?? '').split('.').map(Number);
+  return [a, b, c].every(Number.isInteger) && (a > 1 || (a === 1 && (b > 1 || (b === 1 && c >= 4))));
 }
 
 /** Bot v1.1.0+ xác minh được cờ Nghi ngờ (quét lại + ghi đè). */
@@ -334,7 +338,7 @@ export function queueScan(
   if (input.mode === 'page' && input.verify && !supportsVerifyScan(state.heartbeat?.version))
     throw new BotRequestConflictError('Cần bot v1.1.0 trở lên để xác minh cờ Nghi ngờ và quét đè số liệu. Cập nhật bot rồi thử lại.');
   if (input.mode === 'weekly' && !supportsWeeklyScan(state.heartbeat?.version))
-    throw new BotRequestConflictError('Cần bot v1.2.0 trở lên để chạy Tổng kết tuần. Cập nhật bot rồi thử lại.');
+    throw new BotRequestConflictError('Cần bot v1.1.4 trở lên để chạy Tổng kết tuần. Cập nhật bot rồi thử lại.');
   if (state.request)
     throw new BotRequestConflictError(
       'Đã có 1 yêu cầu quét đang chờ bot nhận. Huỷ yêu cầu đó trước nếu muốn đổi.',

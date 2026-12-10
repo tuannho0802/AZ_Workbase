@@ -211,3 +211,11 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 | POST | `/api/fanpage-kpi-bot/page-url` | bot | Sửa link chia sẻ của Page thành link Page thật `{ fanpageId, from, url }` -> `{ updated, reason?: changed \| not_share \| duplicate }` |
 | GET | `/api/fanpage-kpi/weekly?date=` | Admin (view) | Tổng kết tuần T2-T7 của tuần chứa `date` |
 | POST | `/api/fanpage-kpi/bot/scan` | Admin (manage) | thêm `mode: 'weekly'` (bot v1.2.0+) |
+
+## 15. Bot v1.1.5: quét nhanh + chịu lỗi (nhật ký 10/12: 37 Page chạy > 3 tiếng)
+
+**Không migration, không đổi API.** Backend chỉ sửa 1 chỗ: Tổng kết tuần bị chặn nhầm với bot < 1.2.0 trong khi tính năng phát hành ở **bot 1.1.4** -> nay nhận bot từ 1.1.4. Deploy backend (không bắt buộc cho bot) -> phát hành bot `bot-v1.1.5` (VPS tự cập nhật).
+
+Nguyên nhân chậm (nhật ký 10/12/2026): mở trang chờ DOMContentLoaded tối đa 60 giây (Facebook hay không tới -> "Timeout 60000ms exceeded", không thử lại); `page.route` chặn ảnh làm mất cache trình duyệt (mỗi lần mở trang tải lại vài MB JS); mỗi lần mở reel / bài lỗi tốn thêm 60 giây; tab Video đa số trùng reel đã đọc; nghỉ cứng 30 giây / Page. Chi tiết cách sửa + biến cấu hình mới (`NAV_TIMEOUT_SECONDS`, `PAGE_BUDGET_SECONDS`, `VIDEO_TAB`, `TAB_RECYCLE_PAGES`): xem README của bot, mục "Quét nhanh + chịu lỗi".
+
+Gợi ý sau khi cập nhật: giao diện bot > Cài đặt > "Nghỉ giữa 2 Page" đặt 15 giây (máy đã cài giữ số cũ 30 trong `bot.env`).

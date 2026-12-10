@@ -89,13 +89,17 @@ describe('buildWeekly', () => {
 });
 
 describe('Quét ngay: Tổng kết tuần', () => {
-  it('bot cũ (< 1.2.0) không nhận Tổng kết tuần; bot mới nhận kèm các ngày T2-T7 đã bắt đầu', () => {
+  it('bot cũ (< 1.1.4) không nhận Tổng kết tuần; bot mới nhận kèm các ngày T2-T7 đã bắt đầu', () => {
     expect(supportsWeeklyScan('1.1.3')).toBe(false);
+    expect(supportsWeeklyScan('1.0.9')).toBe(false);
+    // Tổng kết tuần phát hành ở bản 1.1.4 -> 1.1.4 / 1.1.5 phải nhận được (trước đây chặn nhầm ở 1.2.0).
+    expect(supportsWeeklyScan('1.1.4')).toBe(true);
+    expect(supportsWeeklyScan('1.1.5')).toBe(true);
     expect(supportsWeeklyScan('1.2.0')).toBe(true);
     expect(supportsWeeklyScan('2.0.0')).toBe(true);
     const old = emptyBotState();
     old.heartbeat = { status: 'idle', at: 'x', version: '1.1.3' } as never;
-    expect(() => queueScan(old, { mode: 'weekly', requestedBy: null }, new Date())).toThrow(/v1\.2\.0/);
+    expect(() => queueScan(old, { mode: 'weekly', requestedBy: null }, new Date())).toThrow(/v1\.1\.4/);
     const s = emptyBotState();
     s.heartbeat = { status: 'idle', at: 'x', version: '1.2.0' } as never;
     // 23:59 CN 06/12/2026 giờ VN = 16:59 UTC: ngày KPI hiện tại là CN -> T2..T7 đều đã chốt.

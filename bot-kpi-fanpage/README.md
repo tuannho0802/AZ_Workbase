@@ -173,6 +173,17 @@ Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 - Page lưu **link chia sẻ** (`facebook.com/share/<mã>`, `fb.me/<mã>`): bot mở link ra Page thật, quét bằng link đó và báo web sửa lại link trong module Fanpage (web không sửa được -> bot nhớ link thật trong `state.json`).
 - **Tổng kết tuần**: mặc định 23:59 Chủ nhật quét lại T2 -> T7 của tuần, từng Page lần lượt, chế độ cập nhật (không xoá, không ghi đè follower). Đổi thứ / giờ trong giao diện (`SCHEDULE_WEEKLY_DAY`, `SCHEDULE_WEEKLY`), nút "Tổng kết tuần ngay" chạy tay. Web có tab Tổng kết tuần cho biết reel / bài viết nào được cập nhật.
 
+### Quét nhanh + chịu lỗi (từ v1.1.5)
+- **Mở trang nhanh**: bot không chờ Facebook tải hết (sự kiện DOMContentLoaded có khi 60 giây vẫn chưa tới) mà đọc ngay khi vùng nội dung có chữ. Quá `NAV_TIMEOUT_SECONDS` (mặc định 25) -> dừng tải, về trang trắng, **thử lại 1 lần**; vẫn lỗi mới báo lỗi. Bản cũ chờ cứng 60 giây và không thử lại.
+- **Giữ bộ nhớ đệm trình duyệt**: chặn ảnh / video bằng CDP thay cho `page.route` (cách cũ làm trình duyệt tải lại toàn bộ JavaScript của Facebook ở MỖI lần mở trang).
+- **Ngắt khi lỗi liên tiếp**: mở reel / bài lỗi 2 lần liền -> thôi mở trong Page đó, dùng số trong danh sách.
+- **Giới hạn thời gian / Page** `PAGE_BUDGET_SECONDS` (mặc định 360, 0 = tắt): quá thì bỏ các bước phụ còn lại (tab Video, bài viết, mở reel lấy thêm số) và gửi phần đã đọc.
+- **Đọc thiếu -> chế độ cập nhật**: tab Video / bài viết lỗi, bị bỏ qua hoặc quá giờ -> gửi `merge` (không xoá clip / bài cũ mà lượt này không đọc tới), follower gửi riêng.
+- **Bỏ tab Video vô ích** `VIDEO_TAB=auto` (mặc định): lượt sáng / tối bỏ tab Video của Page mà 3 lần liền tab này không thêm được clip nào trong khung giờ; cứ 6 lượt bỏ thì quét lại 1 lần. Tổng kết tuần, quét lại ngày, quét 1 Page, bù Page mới luôn quét đủ. `VIDEO_TAB=always` = như bản cũ.
+- **Đổi tab trình duyệt** mỗi `TAB_RECYCLE_PAGES` Page (mặc định 8) và ngay sau Page lỗi mạng.
+- **Nghỉ giữa 2 Page** mặc định 15 giây (trước 30), dao động ±30%. Máy đã cài giữ số đang đặt trong `bot.env` - đổi ở giao diện bot nếu muốn.
+- **Cảnh báo link trỏ nhầm Page**: tên Page trên Facebook khác hẳn tên trong Workbase -> nhật ký + Chi tiết lượt quét ghi `⚠ Tên trên Facebook: "..."`.
+
 ## Lỗi hay gặp (npm run check sẽ chỉ ra)
 
 | Thông báo | Cách sửa |

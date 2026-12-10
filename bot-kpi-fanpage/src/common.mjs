@@ -28,6 +28,10 @@ export const POLL_LIMITS = {
   logKeepDays: [1, 365],
   /** Nghỉ giữa 2 Page khi quét (giây). */
   pageDelaySeconds: [0, 600],
+  /** v1.1.5: chờ tối đa bao nhiêu giây khi mở 1 trang Facebook (quá thì dừng tải, thử lại 1 lần). */
+  navTimeoutSeconds: [10, 120],
+  /** v1.1.5: thời gian tối đa cho 1 Page (giây, 0 = không giới hạn). Quá thì bỏ các bước phụ, gửi phần đã đọc được. */
+  pageBudgetSeconds: [0, 1800],
   /** Số phiên Facebook dự phòng tối đa. */
   fbBackupMax: [0, 10],
   /** Tự kiểm tra phiên Facebook mỗi N giờ khi rảnh (0 = tắt). */
@@ -80,8 +84,22 @@ function buildConfig(env) {
     autoUpdate: env.AUTO_UPDATE !== 'false',
     updateCheckHours: clamp(num(env.UPDATE_CHECK_HOURS, 6), POLL_LIMITS.updateCheckHours),
     updateRepo: /^[\w.-]+\/[\w.-]+$/.test((env.UPDATE_REPO || '').trim()) ? env.UPDATE_REPO.trim() : DEFAULT_UPDATE_REPO,
-    /** Nghỉ giữa 2 Page (giây, mặc định 30) - quét dồn dập dễ bị Facebook nghi là bot và bắt xác minh. */
-    pageDelaySeconds: clamp(num(env.PAGE_DELAY_SECONDS, 30), POLL_LIMITS.pageDelaySeconds),
+    /** Nghỉ giữa 2 Page (giây, mặc định 15 từ v1.1.5; trước là 30) - quét dồn dập dễ bị Facebook nghi là bot và bắt xác minh. */
+    pageDelaySeconds: clamp(num(env.PAGE_DELAY_SECONDS, 15), POLL_LIMITS.pageDelaySeconds),
+    /**
+     * v1.1.5 - QUÉT NHANH + CHỊU LỖI:
+     *  - NAV_TIMEOUT_SECONDS (mặc định 25): mở 1 trang quá thời gian này -> dừng tải, thử lại 1 lần (bản cũ chờ cứng 60 giây, không thử lại).
+     *  - PAGE_BUDGET_SECONDS (mặc định 360): 1 Page quá thời gian này -> bỏ các bước phụ còn lại (tab Video, bài viết, mở từng
+     *    reel lấy thêm số), gửi phần đã đọc ở chế độ cập nhật (không xoá số liệu cũ). 0 = không giới hạn.
+     *  - VIDEO_TAB: auto (mặc định) = lượt sáng / tối bỏ qua tab Video của Page mà 3 lần gần nhất tab Video không thêm được
+     *    clip nào trong khung giờ (gần như toàn reel đã đọc ở tab Reels); cứ 6 lượt bỏ qua thì quét lại 1 lần, Tổng kết tuần /
+     *    quét lại ngày / quét 1 Page luôn quét. always = luôn quét tab Video như bản cũ.
+     *  - TAB_RECYCLE_PAGES (mặc định 8): mở tab trình duyệt mới sau mỗi N Page (tab Facebook dùng lâu ngốn RAM, chậm dần). 0 = tắt.
+     */
+    navTimeoutSeconds: clamp(num(env.NAV_TIMEOUT_SECONDS, 25), POLL_LIMITS.navTimeoutSeconds),
+    pageBudgetSeconds: clamp(num(env.PAGE_BUDGET_SECONDS, 360), POLL_LIMITS.pageBudgetSeconds),
+    videoTab: env.VIDEO_TAB === 'always' ? 'always' : 'auto',
+    tabRecyclePages: clamp(num(env.TAB_RECYCLE_PAGES, 8), [0, 100]),
     /** Số phiên đăng nhập Facebook DỰ PHÒNG tối đa (tài khoản khác, dùng khi phiên chính bị đăng xuất / bắt xác minh). */
     fbBackupMax: clamp(num(env.FB_BACKUP_MAX, 3), POLL_LIMITS.fbBackupMax),
     /** Phiên đang dùng hỏng -> tự đổi sang phiên dự phòng còn tốt (false = dừng quét, chờ người xử lý). */

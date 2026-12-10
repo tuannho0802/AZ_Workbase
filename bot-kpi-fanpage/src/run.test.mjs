@@ -198,7 +198,9 @@ test('v1.0.3: cả 2 tab trống nhưng phiên vẫn tốt -> bỏ qua Page (kh�
   assert.deepEqual(r.pagesFailed, []);
   assert.equal(r.pages[0].skipped, true);
   assert.match(r.message, /bỏ qua \(không thấy video, giữ số cũ\): A/);
-  assert.deepEqual(delays, [30_000]);
+  // v1.1.5: mặc định 15 giây, dao động ±30% (10,5 - 19,5 giây).
+  assert.equal(delays.length, 1);
+  assert.ok(delays[0] >= 10_500 && delays[0] <= 19_500, `nghỉ ${delays[0]}ms`);
 });
 
 test('v1.0.5: quét khoảng ngày chọn ở giao diện bot; chỉ quét các Page được chọn (Page mới)', async () => {
@@ -456,4 +458,83 @@ test('v1.2.0 link CHIA SẺ: mở ra link Page thật, quét bằng link đó, b
   assert.match(r.pages.find((x) => x.fanpageId === 2).error, /^Link Page lỗi/);
   assert.deepEqual(r.pages.find((x) => x.fanpageId === 1).urlFixed, { from: pages[0].url, to: 'https://www.facebook.com/profile.php?id=61550000000000', saved: true });
   assert.match(r.message, /sửa 1 link chia sẻ/);
+});
+
+// ===== v1.1.5: quét nhanh + chịu lỗi =====
+const { shouldSkipVideoTab, nextVideoTabHist, jitterDelay, recycleTab } = await import('./run.mjs');
+
+test('v1.1.5: bỏ tab Video chỉ khi 3 lần liền vô ích, chỉ ở lượt hằng ngày, quét lại sau 6 lượt bỏ', () => {
+  assert.equal(shouldSkipVideoTab(null, 'morning', 'auto'), false);
+  assert.equal(shouldSkipVideoTab({ useless: 2, skips: 0 }, 'morning', 'auto'), false);
+  assert.equal(shouldSkipVideoTab({ useless: 3, skips: 0 }, 'morning', 'auto'), true);
+  assert.equal(shouldSkipVideoTab({ useless: 3, skips: 5 }, 'today', 'auto'), true);
+  assert.equal(shouldSkipVideoTab({ useless: 3, skips: 6 }, 'morning', 'auto'), false, 'tới lượt kiểm tra lại');
+  for (const m of ['weekly', 'date', 'range', 'page', 'newpages']) assert.equal(shouldSkipVideoTab({ useless: 9, skips: 0 }, m, 'auto'), false, m);
+  assert.equal(shouldSkipVideoTab({ useless: 9, skips: 0 }, 'morning', 'always'), false);
+
+  const d = (t) => ({ tabs: [{ tab: 'reels', listed: 5 }, t] });
+  assert.deepEqual(nextVideoTabHist(null, d({ tab: 'videos', listed: 10, inWindow: 0 })), { useless: 1, skips: 0 });
+  assert.deepEqual(nextVideoTabHist({ useless: 2, skips: 0 }, d({ tab: 'videos', listed: 10, inWindow: 1 })), { useless: 0, skips: 0 }, 'tab Video có clip mới -> về 0');
+  assert.deepEqual(nextVideoTabHist({ useless: 3, skips: 2 }, d({ tab: 'videos', listed: 0, skipped: 'auto' })), { useless: 3, skips: 3 });
+  assert.deepEqual(nextVideoTabHist({ useless: 3, skips: 6 }, d({ tab: 'videos', listed: 4, inWindow: 0 })), { useless: 4, skips: 0 }, 'quét lại -> đếm lại số lượt bỏ');
+  assert.deepEqual(nextVideoTabHist({ useless: 1, skips: 0 }, d({ tab: 'videos', listed: 0, error: 'Timeout' })), { useless: 1, skips: 0 }, 'tab lỗi -> giữ nguyên');
+});
+
+test('v1.1.5: nghỉ giữa Page dao động ±30%', () => {
+  assert.equal(jitterDelay(10_000, () => 0), 7_000);
+  assert.equal(jitterDelay(10_000, () => 1), 13_000);
+  assert.equal(jitterDelay(0), 0);
+});
+
+test('v1.1.5: đổi tab mới giữ trình duyệt; trình duyệt giả không có ctx -> giữ tab cũ', async () => {
+  let closed = 0;
+  const b = { page: { close: async () => closed++ }, ctx: { newPage: async () => ({ id: 'moi' }) } };
+  assert.equal(await recycleTab(b), true);
+  assert.equal(b.page.id, 'moi');
+  assert.equal(closed, 1);
+  assert.equal(await recycleTab({ page: {} }), false);
+});
+
+test('v1.1.5: Page đọc THIẾU (tab Video lỗi / bài viết lỗi) -> gửi chế độ cập nhật + gửi follower riêng; Page đủ -> ghi đè như cũ', async () => {
+  const payloads = [];
+  const followerCalls = [];
+  const at = new Date(kpiWindow('2026-11-29').start.getTime() + 3600_000).toISOString();
+  const api = {
+    listPages: async () => twoPages,
+    ingest: async (payload) => (payloads.push(payload), { isFinal: true, pages: [{ fanpageId: payload.pages[0].fanpageId, clips: payload.pages[0].clips.length }] }),
+    sendFollowers: async (b) => (followerCalls.push(b), { followers: 'saved' }),
+  };
+  const clip = { externalId: '7', publishedAt: at, views: 1, likes: 0, comments: 0 };
+  const scanPage = async (_p, url) =>
+    url.endsWith('a')
+      ? { clips: [clip], followers: 11, diag: diag({ tabs: [{ tab: 'reels', listed: 4 }, { tab: 'videos', listed: 0, error: 'page.goto: Timeout' }], partial: true }) }
+      : { clips: [clip], followers: 22, diag: diag() };
+  const logs = [];
+  await runScan({ api, mode: 'date', date: '2026-11-29', log: (m) => logs.push(m), deps: { ...fakeBrowser, scanPage } });
+  assert.equal(payloads.length, 2);
+  assert.equal(payloads[0].mode, 'merge', 'Page A thiếu tab Video -> cập nhật, không xoá clip cũ');
+  assert.equal(payloads[1].mode, undefined, 'Page B đọc đủ -> ghi đè như cũ');
+  assert.deepEqual(followerCalls, [{ fanpageId: twoPages[0].id, followers: 11 }]);
+  assert.ok(logs.some((l) => /gửi chế độ cập nhật/.test(l)));
+});
+
+test('v1.1.5: tên Page trên Facebook khác tên trong Workbase -> cảnh báo trong nhật ký + Chi tiết', async () => {
+  const at = new Date(kpiWindow('2026-11-29').start.getTime() + 3600_000).toISOString();
+  const scanPage = async (_p, url) => ({ clips: [{ externalId: '1', publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 1, diag: diag({ fbName: url.endsWith('a') ? 'Tiệm Vàng Thịnh Phát' : 'page b' }) });
+  const logs = [];
+  const r = await runScan({ api: okApi([]), mode: 'date', date: '2026-11-29', log: (m) => logs.push(m), deps: { ...fakeBrowser, scanPage } });
+  const names = twoPages.map((p) => p.name);
+  assert.match(r.pages[0].diag, /^⚠ Tên trên Facebook: "Tiệm Vàng Thịnh Phát"/, `${names}`);
+  assert.doesNotMatch(r.pages[1].diag, /⚠/);
+  assert.equal(r.pages[0].nameMismatch, undefined, 'không gửi field mới (backend chặn field lạ)');
+  assert.ok(logs.some((l) => /Tiệm Vàng Thịnh Phát.*kiểm tra lại link Page/.test(l)));
+});
+
+test('v1.1.5: describeDiag ghi tab bỏ qua, số lần thử lại, ngắt mở reel, quá giới hạn', () => {
+  const t = describeDiag(diag({ tabs: [{ tab: 'reels', listed: 4 }, { tab: 'videos', listed: 0, skipped: 'auto' }], nav: { retries: 2 }, openBreaker: true, budgetHit: true, ms: 95_000 }));
+  assert.match(t, /Video bỏ qua/);
+  assert.match(t, /thử lại 2 lần/);
+  assert.match(t, /ngừng mở reel/);
+  assert.match(t, /quá giới hạn thời gian/);
+  assert.match(t, /95 giây/);
 });
