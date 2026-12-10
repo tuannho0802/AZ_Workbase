@@ -20,6 +20,7 @@ import GrowthSection from './GrowthSection';
 import KpiDateFilter from './KpiDateFilter';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 import { EXEMPT, KpiLegend, LifecycleTag } from '@/components/fanpage/kpi-status';
+import { scrollXOf } from '@/lib/utils/table-scroll';
 
 const { Title, Text } = Typography;
 
@@ -141,7 +142,7 @@ function FanpageKpiReportPageContent() {
       key: 'page',
       title: 'Link Page',
       dataIndex: 'pageName',
-      width: 150,
+      width: 220, // tên Page dài (tới 150 ký tự) trước đây gãy 6 dòng ở 150px
       render: (name: string, r) => (
         <Space orientation="vertical" size={0}>
           <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>{name}</a>
@@ -177,13 +178,13 @@ function FanpageKpiReportPageContent() {
           ),
           key: 'reelCount',
           align: 'right',
-          width: 80,
+          width: 86,
           render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.count),
         },
-        { title: 'Lượt xem', key: 'reelViews', align: 'right', width: 90, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.views) },
-        { title: 'Cảm xúc', key: 'reelLikes', align: 'right', width: 80, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.likes) },
+        { title: 'Lượt xem', key: 'reelViews', align: 'right', width: 96, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.views) },
+        { title: 'Cảm xúc', key: 'reelLikes', align: 'right', width: 86, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.likes) },
         { title: 'Bình luận', key: 'reelComments', align: 'right', width: 84, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.comments) },
-        { title: 'Chia sẻ', key: 'reelShares', align: 'right', width: 76, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.shares) },
+        { title: 'Chia sẻ', key: 'reelShares', align: 'right', width: 84, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.shares) },
       ],
     },
     {
@@ -193,10 +194,10 @@ function FanpageKpiReportPageContent() {
         </Tooltip>
       ),
       children: [
-        { title: 'Số bài', key: 'postCount', align: 'right', width: 70, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).posts.count) },
-        { title: 'Cảm xúc', key: 'postLikes', align: 'right', width: 80, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).posts.likes) },
+        { title: 'Số bài', key: 'postCount', align: 'right', width: 80, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).posts.count) },
+        { title: 'Cảm xúc', key: 'postLikes', align: 'right', width: 86, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).posts.likes) },
         { title: 'Bình luận', key: 'postComments', align: 'right', width: 84, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).posts.comments) },
-        { title: 'Chia sẻ', key: 'postShares', align: 'right', width: 76, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).posts.shares) },
+        { title: 'Chia sẻ', key: 'postShares', align: 'right', width: 84, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).posts.shares) },
       ],
     },
     { title: 'Follower mới', dataIndex: 'newFollowers', align: 'right', width: 96, render: fmt },
@@ -390,7 +391,7 @@ function FanpageKpiReportPageContent() {
           dataSource={filterRows(report?.rows ?? [], statusFilter, ownerFilter, search)}
           columns={columns}
           pagination={false}
-          scroll={{ x: 1400 }}
+          scroll={{ x: scrollXOf(columns, { extra: 48 }) }}
           mobileHeaderKey="page"
           mobileHideKeys={['date']}
           locale={{ emptyText: <Empty description="Chưa có Page Facebook nào trong module Fanpage" /> }}

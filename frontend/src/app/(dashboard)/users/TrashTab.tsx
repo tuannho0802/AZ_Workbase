@@ -119,7 +119,7 @@ export const TrashTab = ({ onCountChange, onRestored }: Props) => {
     },
     // Tối thiểu 170px: màn tablet (bảng cuộn ngang) tên không bị gãy 3-4 dòng.
     { title: 'Họ tên', dataIndex: 'name', key: 'name', width: 170 },
-    { title: 'Email', dataIndex: 'email', key: 'email' },
+    { title: 'Email', dataIndex: 'email', key: 'email', width: 220, ellipsis: { showTitle: true } },
     {
       title: 'Chức vụ',
       dataIndex: 'role',

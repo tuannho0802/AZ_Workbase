@@ -14,6 +14,7 @@ import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
+import { scrollXOf } from '@/lib/utils/table-scroll';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -121,14 +122,16 @@ export default function SecurityActivityPage() {
       render: (a: string) => { const m = getActionMeta(a); return <Tag color={m.color}>{m.label}</Tag>; },
     },
     {
-      title: 'Tài khoản / Email', key: 'who',
+      // Độ rộng cố định + scroll.x = tổng: trước đây cột này không có width + 'max-content' -> tên + email dài nằm
+      // 1 dòng, bảng rộng ~2.600px. Email xuống dòng riêng dưới tên.
+      title: 'Tài khoản / Email', key: 'who', width: 280,
       render: (_: unknown, r) =>
         r.user ? (
-          <span>{r.user.name} <Text type="secondary">({r.user.email})</Text></span>
+          <span style={{ overflowWrap: 'anywhere' }}>{r.user.name}<br /><Text type="secondary" style={{ fontSize: 12 }}>{r.user.email}</Text></span>
         ) : (
           <span>
             <Text type="secondary">Không xác định (email chưa có trong hệ thống)</Text>
-            {r.newData?.email ? <div><Text code>{r.newData.email}</Text></div> : null}
+            {r.newData?.email ? <div style={{ overflowWrap: 'anywhere' }}><Text code>{r.newData.email}</Text></div> : null}
           </span>
         ),
     },
@@ -136,7 +139,7 @@ export default function SecurityActivityPage() {
       title: 'IP', dataIndex: 'ipAddress', width: 200,
       render: (v: string | null, r) => <IpWithFlag ip={v} countryCode={r.countryCode} ipKind={r.ipKind} geoSource={r.geoSource} onChanged={() => void events.refetch()} />,
     },
-    { title: 'Thiết bị', dataIndex: 'userAgent', ellipsis: true, render: (v: string | null) => v || '-' },
+    { title: 'Thiết bị', dataIndex: 'userAgent', width: 260, ellipsis: { showTitle: true }, render: (v: string | null) => v || '-' },
   ];
 
   return (
@@ -181,7 +184,7 @@ export default function SecurityActivityPage() {
         </div>
         <ResponsiveTable<SecurityEvent>
           rowKey="id" columns={columns} dataSource={events.data?.data ?? []} loading={events.isLoading}
-          scroll={{ x: 'max-content' }}
+          scroll={{ x: scrollXOf(columns) }}
           // Mobile: cột "Sự kiện" (dataIndex 'action') làm tiêu đề thẻ, KHÔNG phải hàng nút thao tác.
           mobileHeaderKey="action"
           mobileSubKey="createdAt"

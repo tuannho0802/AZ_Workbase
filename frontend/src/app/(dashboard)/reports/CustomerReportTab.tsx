@@ -104,6 +104,8 @@ export default function CustomerReportTab({ query, onQueryChange }: Props) {
     {
       title: 'Nhân viên (Sales chính)',
       key: 'userName',
+      // Tối thiểu 200px: tên + tag phòng ban dài không bị bóp thành cột hẹp cao 5-10 dòng.
+      width: 200,
       render: (_, r) => <ReportUserName name={r.userName} departmentName={r.departmentName} departmentColor={r.departmentColor} />,
     },
     countCol('Tổng data', 'totalCustomers', 'total', { defaultSortOrder: 'descend' }),

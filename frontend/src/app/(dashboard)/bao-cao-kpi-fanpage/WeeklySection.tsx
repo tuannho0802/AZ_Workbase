@@ -10,6 +10,7 @@ import { fanpageKpiApi, type FanpageKpiWeeklyDay, type FanpageKpiWeeklyRow, type
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
 import { hasGlobalErrorToast, getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { addDaysKpi, dmy, fmtNum, updatesText, vnClock, WEEKDAY_LABEL } from './kpi-format';
+import { scrollXOf } from '@/lib/utils/table-scroll';
 
 const { Text } = Typography;
 
@@ -86,7 +87,7 @@ export default function WeeklySection({ canManage, currentKpiDate, selectedDate 
       key: 'page',
       title: 'Page',
       dataIndex: 'pageName',
-      width: 170,
+      width: 200,
       fixed: 'left',
       render: (name: string, r) => (
         <Space orientation="vertical" size={0}>
@@ -248,7 +249,7 @@ export default function WeeklySection({ canManage, currentKpiDate, selectedDate 
           dataSource={w?.rows ?? []}
           columns={columns}
           pagination={false}
-          scroll={{ x: 1500 }}
+          scroll={{ x: scrollXOf(columns) }}
           mobileHeaderKey="page"
           locale={{ emptyText: <Empty description="Chưa có Page Facebook nào" /> }}
         />

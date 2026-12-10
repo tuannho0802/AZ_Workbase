@@ -47,6 +47,7 @@ import { ListFilterBar } from '@/components/common/ListFilterBar';
 import { LoginLockTag } from '@/components/users/LoginLockTag';
 import { UserSessionsModal } from '@/components/sessions/UserSessionsModal';
 import { themeText } from '@/lib/user-settings/themed-colors';
+import { scrollXOf } from '@/lib/utils/table-scroll';
 
 
 /**
@@ -544,12 +545,15 @@ export default function UsersPage() {
     },
     // Tối thiểu 170px: màn tablet (bảng cuộn ngang) tên không bị gãy 3-4 dòng.
     { title: 'Họ tên', dataIndex: 'name', key: 'name', width: 170 },
-    { title: 'Email', dataIndex: 'email', key: 'email' },
+    // Độ rộng cố định cho mọi cột (+ scroll.x = tổng): trước đây Email / Phòng ban / Vị trí / Thao tác không có width
+    // -> 1 email hay tên phòng ban dài chiếm 500px, cột Họ tên bị bóp còn ~80px (tên gãy mỗi chữ 1 dòng).
+    { title: 'Email', dataIndex: 'email', key: 'email', width: 220, ellipsis: { showTitle: true } },
     {
       title: 'Chức vụ',
       dataIndex: 'role',
+      width: 150,
       render: (role: string, record: any) => (
-        <Space size={4}>
+        <Space size={4} wrap>
           <Tag color={getRoleColor(role)}>{roleMap.get(role) || role?.toUpperCase()}</Tag>
           {record.isRootAdmin && (
             <Tag color="gold" icon={<CrownOutlined />}>Root Admin</Tag>
@@ -560,18 +564,21 @@ export default function UsersPage() {
     {
       title: 'Phòng ban',
       dataIndex: ['department', 'name'],
+      width: 160,
       render: (val: any, record: any) =>
         val ? <Tag color={resolveEntityColor(record.department?.color)}>{val}</Tag> : '-'
     },
     {
       title: 'Vị trí',
       dataIndex: ['position', 'name'],
+      width: 130,
       render: (val: any, record: any) =>
         val ? <Tag color={resolveEntityColor(record.position?.color)}>{val}</Tag> : '-'
     },
     {
       title: 'Trạng thái',
       key: 'status',
+      width: 140,
       render: (_: unknown, record: any) => (
         <Space size={4} wrap>
           {renderUserStatusTag(record)}
@@ -590,20 +597,21 @@ export default function UsersPage() {
     {
       title: 'Thao tác',
       key: 'action',
+      width: 300,
       render: (_: any, record: any) => (
-        <Space>
-          {canManage && <Button icon={<EditOutlined />} onClick={() => openEdit(record)}>Sửa</Button>}
+        <Space size={[8, 6]} wrap>
+          {canManage && <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(record)}>Sửa</Button>}
           {canViewSessionsOf(record) && (
-            <Button icon={<DesktopOutlined />} onClick={() => setSessionsUser(record)}>Thiết bị</Button>
+            <Button size="small" icon={<DesktopOutlined />} onClick={() => setSessionsUser(record)}>Thiết bị</Button>
           )}
           {canManage && record.loginLockSeconds > 0 && (
-            <Button type="primary" icon={<UnlockOutlined />} onClick={() => handleUnlockLogin(record)}>Mở khoá</Button>
+            <Button size="small" type="primary" icon={<UnlockOutlined />} onClick={() => handleUnlockLogin(record)}>Mở khoá</Button>
           )}
-          {canManage && <Button icon={<KeyOutlined />} onClick={() => openResetPass(record)}>Reset Pass</Button>}
+          {canManage && <Button size="small" icon={<KeyOutlined />} onClick={() => openResetPass(record)}>Reset Pass</Button>}
           {/* ⚠️ MỚI (isRootAdmin) - ẩn nút xoá với record là Root Admin, xem
               chú thích ở UserMobileCard bên trên. */}
           {canDelete && record.id !== user?.id && !record.isRootAdmin && (
-            <Button danger icon={<DeleteOutlined />} onClick={() => handleSoftDelete(record)}>Xoá</Button>
+            <Button size="small" danger icon={<DeleteOutlined />} onClick={() => handleSoftDelete(record)}>Xoá</Button>
           )}
         </Space>
       ),
@@ -708,6 +716,7 @@ export default function UsersPage() {
         dataSource={users}
         rowKey="id"
         loading={loading}
+        scroll={{ x: scrollXOf(columns) }}
         pagination={{
           current: page,
           total: total,

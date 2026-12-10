@@ -122,6 +122,8 @@ export default function QualityReportTab({ query, onQueryChange }: Props) {
     {
       title: 'Nhân viên (Sales chính)',
       key: 'userName',
+      // Tối thiểu 200px: tên + tag phòng ban dài không bị bóp thành cột hẹp cao 5-10 dòng.
+      width: 200,
       fixed: 'left',
       render: (_, r) => <ReportUserName name={r.userName} departmentName={r.departmentName} departmentColor={r.departmentColor} />,
     },

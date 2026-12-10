@@ -640,34 +640,32 @@ function AdminProfileManager() {
     });
   }, [users, filterDeptId, filterRole, searchText]);
 
+  // Danh sách bên trái (desktop) chỉ rộng ~400px: trước đây nhồi 7 cột (ID, Họ tên, Email, Chức vụ, Phòng ban, Vị trí)
+  // -> email dài chiếm 500px, cột Họ tên còn ~70px (tên gãy từng chữ), phải cuộn ngang. Gộp email + phòng ban · vị trí
+  // xuống dưới tên; chi tiết đầy đủ xem ở khung "Profile chi tiết" bên phải.
   const columns: any[] = [
-    { title: 'ID', dataIndex: 'id', key: 'id', width: 60 },
-    { title: 'Họ tên', dataIndex: 'name', key: 'name' },
-    { title: 'Email', dataIndex: 'email', key: 'email' },
+    { title: 'ID', dataIndex: 'id', key: 'id', width: 52 },
     {
-      title: 'Chức vụ',
-      dataIndex: 'role',
-      render: (role: string) => (
-        <Tag color={getRoleColor(role)}>{role?.toUpperCase()}</Tag>
+      title: 'Nhân viên',
+      key: 'name',
+      render: (_: unknown, r: any) => (
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 500, overflowWrap: 'anywhere' }}>{r.name}</div>
+          <Text type="secondary" ellipsis={{ tooltip: r.email }} style={{ fontSize: 12, display: 'block' }}>
+            {r.email}
+          </Text>
+          <Text type="secondary" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>
+            {[r.department?.name, r.position?.name].filter(Boolean).join(' · ') || '—'}
+          </Text>
+        </div>
       ),
     },
     {
-      title: 'Phòng ban',
-      dataIndex: ['department', 'name'],
-      render: (val: any) => val || '-',
-    },
-    {
-      title: 'Vị trí',
-      dataIndex: ['position', 'name'],
-      render: (val: any) => val || '-',
-    },
-    {
-      title: 'Thao tác',
-      key: 'action',
-      render: (_: any, record: any) => (
-        <Button icon={<EyeOutlined />} onClick={() => handleSelectUser(record.id)}>
-          Xem Profile
-        </Button>
+      title: 'Chức vụ',
+      dataIndex: 'role',
+      width: 104,
+      render: (role: string) => (
+        <Tag color={getRoleColor(role)}>{role?.toUpperCase()}</Tag>
       ),
     },
   ];
@@ -795,11 +793,12 @@ function AdminProfileManager() {
             </Row>
           </div>
           <Table
-            columns={columns.filter((c) => c.key !== 'action').concat([
+            tableLayout="fixed"
+            columns={columns.concat([
               {
                 title: '',
                 key: 'action',
-                width: 40,
+                width: 48,
                 render: (_: any, record: any) => (
                   <Button
                     type={selectedUserId === record.id ? 'primary' : 'default'}

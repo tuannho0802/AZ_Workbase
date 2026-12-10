@@ -14,6 +14,7 @@ import { GroupManagersModal } from '@/components/link-groups/GroupManagersModal'
 import { GroupCustomersModal } from '@/components/link-groups/GroupCustomersModal';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
+import { scrollXOf } from '@/lib/utils/table-scroll';
 
 const { Title, Text } = Typography;
 
@@ -108,13 +109,18 @@ export default function MyManagedLinkGroupsPage() {
       title: 'Tên nhóm',
       dataIndex: 'groupName',
       key: 'groupName',
+      // Độ rộng cố định + scroll.x = tổng: trước đây cột Tên nhóm / URL không có width + 'max-content' -> 1 tên nhóm
+      // dài chiếm ~800px trên 1 dòng, URL bị đẩy ra ngoài khung.
+      width: 260,
     },
     {
       title: 'URL',
       key: 'url',
+      width: 240,
+      ellipsis: true,
       render: (_: unknown, row: (typeof rows)[number]) =>
         row.url ? (
-          <a href={row.url} target="_blank" rel="noopener noreferrer">
+          <a href={row.url} target="_blank" rel="noopener noreferrer" title={row.url}>
             <LinkOutlined /> {row.url}
           </a>
         ) : (
@@ -135,6 +141,7 @@ export default function MyManagedLinkGroupsPage() {
     {
       title: 'Quản lý phụ',
       key: 'secondaryManagers',
+      width: 180,
       render: (_: unknown, row: (typeof rows)[number]) =>
         row.secondaryManagers.length > 0 ? (
           <Space size={4} wrap>
@@ -257,7 +264,7 @@ export default function MyManagedLinkGroupsPage() {
       ) : (
       <Table
         rowKey="groupId"
-        scroll={{ x: 'max-content' }}
+        scroll={{ x: scrollXOf(columns) }}
         loading={isLoading || loadingAll}
         columns={columns}
         dataSource={filteredRows}

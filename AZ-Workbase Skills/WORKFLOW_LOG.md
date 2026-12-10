@@ -9159,3 +9159,28 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Ghi chú môi trường: migration không chạy được từ DB trống (`DROP INDEX` index không tồn tại ở 1 migration cũ) - không ảnh hưởng production.
 
 ---
+
+## [2026-12-10 15:30] | Rà soát + sửa giao diện Desktop: bảng cân đối khi dữ liệu dài/ngắn | [Status: Success]
+
+**Actor:** Agent
+**Cách rà:** build production, Playwright desktop 1440px + laptop 1280px, seed dữ liệu cực dài (tên 60+ ký tự, email 70 ký tự, tên phòng ban/vị trí/fanpage/nhóm/status dài, URL dài, user-agent dài); đo cho mọi bảng: bề rộng bảng so với khung, layout fixed/auto, bề rộng từng cột, chiều cao dòng, phần tử tràn/đè sang cột khác.
+
+**Nguyên nhân gốc:** `scroll={{ x: 'max-content' }}` + cột `ellipsis` -> antd bật `table-layout: fixed`, bảng rộng theo max-content của chuỗi dài nhất rồi chia phần dư cho MỌI cột -> 1 dòng dữ liệu dài làm cả bảng phình (Khách hàng 1608 -> 2641px, Nhóm tôi quản lý 2676px, Bảo mật 2660px). Ở layout auto thì Tag `nowrap`/email không gãy ép cột rộng, cột tên bị bóp (Users: email 521px, họ tên 83px, dòng cao 363px).
+
+**Files Changed:**
+- `lib/utils/table-scroll.ts` (+ test) — MỚI `scrollXOf(columns)`: `scroll.x` = tổng `width` đã khai báo (hỗ trợ cột nhóm `children`), thay `'max-content'` để bảng giữ đúng tỉ lệ cột bất kể dữ liệu
+- `globals.css` — Tag trong ô **body** bảng được xuống dòng (`overflow-wrap: break-word`), không tràn đè cột bên cạnh (Fanpage: tag người phụ trách đè 314px; Status khách: đè cột Mã 173px)
+- `customers/page.tsx` — `scrollXOf`, STT 52px (tiêu đề gãy "ST/T"), Ngày nhập đủ 1 dòng, icon ⓘ đi liền tên khi tên xuống dòng
+- `users/page.tsx`, `users/TrashTab.tsx` — đặt width mọi cột, Email ellipsis + tooltip, Chức vụ cho tag xuống dòng (Admin + Root Admin), nút Thao tác wrap
+- `profile/page.tsx` — danh sách nhân viên trong panel 410px: gộp tên/email/phòng ban vào 1 cột, `tableLayout="fixed"` (trước rộng 884px)
+- `nhom-toi-quan-ly/page.tsx` — width cột, URL ellipsis + title
+- `components/fanpage/FanpagePostsTab.tsx` — cột Bài đăng 300px, bảng vừa drawer hơn (1216 -> 1056px)
+- `bao-cao-kpi-fanpage/page.tsx`, `GrowthSection.tsx`, `WeeklySection.tsx` — cột Page rộng hơn (tên page không còn gãy 5-6 dòng), cột số gọn lại, `scrollXOf`
+- `reports/CustomerReportTab.tsx`, `QualityReportTab.tsx`, `RevenueReportTab.tsx` — cột Nhân viên 200px
+- `security-activity/page.tsx` — Tài khoản/Email 2 dòng gãy được, Thiết bị ellipsis + tooltip, `scrollXOf`
+
+**Kết quả đo (1440px):** Khách hàng 2641 -> 1620px, Users 2288 -> 1510px (dòng cao nhất 363 -> 165px), Profile 884 -> 410px (vừa panel), Nhóm tôi QL 2676 -> 1400px, Bảo mật 2660 -> 1130px, KPI dòng cao nhất 253 -> 165px, Tăng trưởng 149 -> 105px. Không còn phần tử đè cột.
+
+> Không migration, không đổi API. tsc sạch, vitest FE 218 file / 1763 test pass.
+
+---

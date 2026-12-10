@@ -213,6 +213,20 @@ body {
 }
 
 /*
+ * Tag trong ô bảng: cho XUỐNG DÒNG thay vì nowrap. Tag nowrap có chữ dài (tên người phụ trách, trạng thái khách tuỳ chỉnh,
+ * phòng ban / vị trí dài...) hoặc tràn ra đè lên cột bên cạnh (bảng fixed), hoặc ép cả cột rộng ra vài trăm px (bảng
+ * auto) làm bảng lệch, các cột khác bị bóp.
+ */
+.ant-table-tbody .ant-table-cell .ant-tag {
+  white-space: normal;
+  max-width: 100%;
+  /* break-word (không phải anywhere): chỉ bẻ giữa chữ khi 1 từ dài hơn cả ô - tag ngắn ("Admin", "N/A") không bị
+     bóp thành từng ký tự. */
+  overflow-wrap: break-word;
+  height: auto;
+}
+
+/*
  * Chỉ dẫn cuộn ngang cho bảng bị tràn (lib/ui/horizontal-scroll-hint.ts đặt data-hscroll khi bảng rộng hơn khung).
  * Hiện ở góc phải TRÊN bảng; chừa 26px phía trên để không đè lên tiêu đề cột.
  */

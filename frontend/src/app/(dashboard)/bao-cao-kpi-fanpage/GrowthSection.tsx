@@ -21,6 +21,7 @@ import { dmy, fmtNum } from './kpi-format';
 import { GroupTable, QualityCell, TopClips } from './GrowthInsights';
 import { KpiLegend } from '@/components/fanpage/kpi-status';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
+import { scrollXOf } from '@/lib/utils/table-scroll';
 
 const { Text } = Typography;
 
@@ -145,7 +146,7 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
       title: 'Page',
       dataIndex: 'pageName',
       fixed: 'left',
-      width: 170,
+      width: 240,
       render: (name: string, p) => (
         <Space orientation="vertical" size={0}>
           <a href={p.url} target="_blank" rel="noopener noreferrer">{name}</a>
@@ -302,7 +303,7 @@ export default function GrowthSection({ currentKpiDate }: { currentKpiDate?: str
             dataSource={data?.pages ?? []}
             columns={columns}
             pagination={false}
-            scroll={{ x: 1600 }}
+            scroll={{ x: scrollXOf(columns) }}
             locale={{ emptyText: <Empty description="Chưa có Page Facebook nào" /> }}
           />
         ) : (

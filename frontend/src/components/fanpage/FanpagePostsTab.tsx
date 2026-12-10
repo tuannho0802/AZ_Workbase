@@ -12,6 +12,7 @@ import { fmtNum } from '@/lib/utils/fanpageMetrics';
 import { useFanpagePosts, useUpdateFanpagePostNote } from '@/lib/hooks/useFanpages';
 import { toastApiError } from '@/lib/utils/error-message.util';
 import { PostTitle } from './PostTitle';
+import { scrollXOf } from '@/lib/utils/table-scroll';
 
 const { Text } = Typography;
 const NOTE_MAX = 5000;
@@ -139,6 +140,8 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
         {
             title: 'Bài đăng',
             key: 'post',
+            // Có width + scroll.x = tổng: tiêu đề bài dài (200 ký tự) trước đây nằm 1 dòng, kéo bảng rộng gấp đôi khung.
+            width: 300,
             render: (_: unknown, p) => (
                 <Space orientation="vertical" size={0}>
                     {(p.title || p.source === 'bot') && (
@@ -263,7 +266,7 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
                         />
                     ),
                 }}
-                scroll={{ x: 'max-content' }}
+                scroll={{ x: scrollXOf(columns) }}
             />
         </Space>
     );

@@ -127,6 +127,8 @@ export default function RevenueReportTab({ query, onQueryChange }: Props) {
     {
       title: 'Nhân viên',
       key: 'userName',
+      // Tối thiểu 200px: tên + tag phòng ban dài không bị bóp thành cột hẹp cao 5-10 dòng.
+      width: 200,
       render: (_: unknown, r: RevenuePersonalRow) => (
         <ReportUserName name={r.userName} departmentName={r.departmentName} departmentColor={r.departmentColor} />
       ),

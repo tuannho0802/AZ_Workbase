@@ -35,6 +35,7 @@ import { StatusTag } from '@/components/customers/StatusTag';
 import { UtmTag } from '@/components/utms/UtmTag';
 import { renderSalesTag, renderMarketingTag, renderJoinedGroupsTag } from '@/components/customers/CustomerCells';
 import { themeText } from '@/lib/user-settings/themed-colors';
+import { scrollXOf } from '@/lib/utils/table-scroll';
 
 const { Text } = Typography;
 
@@ -676,7 +677,7 @@ function CustomersPageContent() {
     {
       title: 'STT',
       key: 'stt',
-      width: 40,
+      width: 52, // 40px (trừ padding) không đủ chữ "STT" -> tiêu đề gãy "ST / T".
       align: 'center',
       render: (_, __, index) => (page - 1) * pageSize + index + 1,
     },
@@ -690,7 +691,7 @@ function CustomersPageContent() {
       // "S..."). Đổi sang width px cố định đúng bằng nhu cầu hiển thị thật +
       // bật `scroll={{ x: 'max-content' }}` ở <Table> bên dưới để khi
       // viewport không đủ rộng, bảng cuộn ngang thay vì bóp chữ.
-      width: isLaptop ? 90 : 100,
+      width: isLaptop ? 100 : 110, // đủ "Ngày nhập" + nút sắp xếp trên 1 dòng
       render: (date) => dayjs(date).format('DD/MM/YYYY'),
     },
     {
@@ -700,12 +701,13 @@ function CustomersPageContent() {
       width: isLaptop ? 160 : 190,
       onCell: () => ({ className: 'col-name' }),
       render: (text, record) => (
-        <Space size={4}>
-          <Text strong style={{ color: '#1890ff' }}>{text}</Text>
+        // Inline (không dùng Space/flex): tên dài xuống dòng thì icon ⓘ đi liền sau chữ cuối, không bị đẩy ra giữa ô.
+        <span style={{ overflowWrap: 'anywhere' }}>
+          <Text strong style={{ color: '#1890ff' }}>{text}</Text>{' '}
           <Tooltip title={renderAuditTrail(record)} mouseEnterDelay={0.3}>
             <InfoCircleOutlined style={{ color: '#1890ff', cursor: 'pointer', fontSize: '12px' }} />
           </Tooltip>
-        </Space>
+        </span>
       ),
     },
     {
@@ -1151,7 +1153,9 @@ function CustomersPageContent() {
               // x: 'max-content' }` cho antd biết: nếu tổng width các cột lớn
               // hơn container, hãy giữ nguyên width khai báo và cho cuộn ngang
               // thay vì bóp nhỏ - đảm bảo hiển thị đủ 100% nội dung.
-              scroll={{ x: 'max-content' }}
+              // Dùng TỔNG width các cột thay vì 'max-content': 'max-content' lấy cả chữ dài nhất (tên / UTM / ghi chú)
+              // làm bề rộng bảng rồi chia phần dư cho mọi cột -> 1 khách tên dài là cả bảng phình, cột lệch nhau.
+              scroll={{ x: scrollXOf(columns, { extra: canAssign || canEditCustomer ? 32 : 0 }) }}
           columns={columns.map(col => ({
             ...col,
             sorter: ['name', 'phone', 'status', 'inputDate', 'createdAt', 'totalDeposit30Days'].includes(col.key as string),
