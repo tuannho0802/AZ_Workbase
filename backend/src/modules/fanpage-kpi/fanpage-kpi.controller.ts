@@ -21,12 +21,14 @@ import { RequirePermission } from '../../common/decorators/require-permission.de
 import { GetUser } from '../../common/decorators/get-user.decorator';
 import { FanpageKpiBotControlService } from './fanpage-kpi-bot-control.service';
 import { FanpageKpiService } from './fanpage-kpi.service';
+import { kpiDateOf, weekDates } from './fanpage-kpi-window';
 import {
   BotRunsQueryDto,
   DeleteBotRunsQueryDto,
   FanpageKpiExportQueryDto,
   FanpageKpiReportQueryDto,
   FanpageKpiTrendQueryDto,
+  FanpageKpiWeeklyQueryDto,
   RequestBotScanDto,
   UpdateFanpageKpiSettingsDto,
   UpdateAlertRecipientsDto,
@@ -156,6 +158,16 @@ export class FanpageKpiController {
   }
 
   @RequirePermission('fanpage_kpi.view')
+  @Get('weekly')
+  @ApiOperation({
+    summary:
+      'Tổng kết tuần: số liệu T2-T7 của tuần chứa `date` (mặc định tuần hiện tại), tách reel/video và bài viết, kèm kết quả lượt Tổng kết tuần gần nhất (reel / bài viết được cập nhật hay không).',
+  })
+  weekly(@Query() query: FanpageKpiWeeklyQueryDto) {
+    return this.service.getWeekly(query.date);
+  }
+
+  @RequirePermission('fanpage_kpi.view')
   @Get('pages/last-scans')
   @ApiOperation({ summary: 'Lần bot quét gần nhất của từng Page (trang Fanpage hiện cột "Bot quét").' })
   lastScans() {
@@ -252,9 +264,19 @@ export class FanpageKpiController {
       throw new BadRequestException(dto.mode === 'backfill' ? 'Chọn ngày KPI cần quét bù số liệu' : 'Chọn ngày KPI cần quét lại');
     if (dto.mode === 'page' && !dto.fanpageId) throw new BadRequestException('Chọn Page cần quét');
     if (dto.verify && dto.mode !== 'page') throw new BadRequestException('Xác minh chỉ dùng khi quét riêng 1 Page');
+    // Tổng kết tuần: tuần chưa có ngày nào đã bắt đầu (T2 chưa tới 9:00) -> không có gì để quét.
+    if (dto.mode === 'weekly') {
+      const current = kpiDateOf(new Date());
+      const week = weekDates(dto.date ?? current);
+      if (week[0] >= current) throw new BadRequestException('Tuần này chưa có ngày KPI nào kết thúc để tổng kết');
+    }
     const page = dto.mode === 'page' ? await this.service.botPage(dto.fanpageId!) : null;
     return this.botControl.requestScan(
-      { mode: dto.mode, ...(page ? { fanpageId: page.id, pageName: page.name, ...(dto.verify ? { verify: true } : {}) } : {}), ...(needsDate ? { date: dto.date } : {}) },
+      {
+        mode: dto.mode,
+        ...(page ? { fanpageId: page.id, pageName: page.name, ...(dto.verify ? { verify: true } : {}) } : {}),
+        ...(needsDate || (dto.mode === 'weekly' && dto.date) ? { date: dto.date } : {}),
+      },
       user ? { id: user.id, name: user.name ?? '' } : null,
     );
   }

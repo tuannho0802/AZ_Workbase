@@ -9117,3 +9117,23 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Bài viết KHÔNG vào lượt xem / tương tác / Top bài (không có lượt xem). Bài viết chỉ có sau khi bot quét. Lọc kỳ: SQL khoanh theo `report_date` (±1 ngày vì ngày KPI bắt đầu 9:00) rồi lọc đúng ngày VN ở code. `fanpages.service#remove` vẫn chỉ đếm `fanpage_posts` trong audit (không ảnh hưởng dữ liệu). jest fanpages 458/458, vitest components/fanpage pass, tsc sạch (BE); FE chỉ còn lỗi logo.png có sẵn.
 
 ---
+
+## [2026-12-10 10:30] | Bot v1.2.0: link chia sẻ /share/, Tổng kết tuần, liên kết + thống kê riêng Bài viết | [Status: Success]
+
+**Actor:** Agent
+**Files Changed:**
+- `bot-kpi-fanpage/src/share-link.mjs` (+ test) — MỚI: nhận link chia sẻ (`/share/...`, `fb.me`), mở ra link Page thật, báo web sửa link
+- `bot-kpi-fanpage/src/run.mjs`, `follower-watch.mjs`, `api.mjs` — quét bằng link thật; mode `weekly` (merge, không follower, tổng hợp mới / cập nhật / không đổi); `fixPageUrl`
+- `bot-kpi-fanpage/src/schedule.mjs` (+ test), `agent.mjs`, `common.mjs`, `ui/index.html`, `.env.example`, `installer/bot.env.example` — lịch Tổng kết tuần (mặc định CN 23:59, chạy bù 36 giờ), nút chạy tay, nhận lệnh `weekly` từ web; version 1.2.0
+- `backend/src/modules/fanpage-kpi/*` — `POST /fanpage-kpi-bot/page-url`, `GET /fanpage-kpi/weekly`, mode `weekly` (bot >= 1.2.0), `diffUpdatesByKind` / `kindTotals`, `ingest` trả `updates`, báo cáo ngày thêm `reels` / `posts`
+- `backend/src/modules/fanpages/fanpage-kpi-posts.service.ts`, `fanpage-posts.service.ts`, `helpers/fanpage-url.helper.ts` — bỏ trùng bài viết nằm ở 2 ngày KPI, trả tương tác + ngày KPI, `isFacebookShareUrl` / `isFacebookPageUrl`
+- `frontend/.../bao-cao-kpi-fanpage/*` — tab Tổng kết tuần (`WeeklySection`), cột / thẻ / bảng chi tiết tách Reels-Video và Bài viết, Chi tiết lượt quét hiện sửa link + cập nhật
+- `frontend/src/components/fanpage/FanpagePostsTab.tsx`, `FanpageDetailDrawer.tsx` — bài viết hiện tương tác như KPI + link sang Báo cáo KPI
+
+**Root Cause:**
+> (1) Link `facebook.com/share/<mã>` không chứa tên / id Page -> bot ghép tab `/share/<mã>/reels/` ra trang lỗi. (2) Bài viết ở tab Bài đăng (Fanpage) để trống tương tác trong khi KPI có số; 1 bài nằm ở 2 ngày KPI (giờ đăng đọc lệch) bị trang Fanpage đếm 2 lần. (3) Báo cáo KPI gộp tương tác bài viết vào reel.
+
+**Notes:**
+> Không migration. `mode` của `fanpage_kpi_bot_runs` varchar(10) đủ cho 'weekly'. jest BE toàn bộ pass, vitest FE pass, bot `npm test` 104/104.
+
+---

@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Empty, Input, Row, Segmented, Select, Space, Statistic, Tabs, Tooltip, Typography } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
-import { DownloadOutlined, LineChartOutlined, ReloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
+import { CalendarOutlined, DownloadOutlined, LineChartOutlined, ReloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { fanpageKpiApi, type FanpageKpiClip, type FanpageKpiRow } from '@/lib/api/fanpage-kpi.api';
@@ -14,7 +14,8 @@ import { PostTitle } from '@/components/fanpage/PostTitle';
 import KpiSettingsModal from './KpiSettingsModal';
 import KpiExportModal from './KpiExportModal';
 import BotPanel from './BotPanel';
-import { filterRows, isPostItem, postsSuffix, reliabilityText, ROW_FILTERS, reportStatusText, workDaysText, type RowFilter } from './kpi-format';
+import { filterRows, isPostItem, reliabilityText, ROW_FILTERS, reportStatusText, splitKinds, workDaysText, type RowFilter } from './kpi-format';
+import WeeklySection from './WeeklySection';
 import GrowthSection from './GrowthSection';
 import KpiDateFilter from './KpiDateFilter';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
@@ -51,7 +52,11 @@ const clipColumns: ColumnsType<FanpageKpiClip> = [
     align: 'right',
     width: 90,
     render: (v: number | null | undefined, c) =>
-      c.missingEngagement || v == null ? (
+      isPostItem(c) && v == null ? (
+        <Tooltip title="Bot chưa đọc được số chia sẻ của bài viết này">
+          <Text type="secondary">—</Text>
+        </Tooltip>
+      ) : c.missingEngagement || v == null ? (
         <Tooltip title="Bot chưa đọc được số tương tác của reel này (dữ liệu quét bằng bot cũ). Bấm &quot;Quét bù số liệu&quot; ở thẻ Bot.">
           <Tag color="warning" style={{ marginInlineEnd: 0 }}>thiếu</Tag>
         </Tooltip>
@@ -76,6 +81,11 @@ const clipColumns: ColumnsType<FanpageKpiClip> = [
   },
 ];
 
+/** Bảng chi tiết tách riêng: Reels / Video (đủ cột) và Bài viết (bỏ Loại / Lượt xem / So với KPI - bài viết không có). */
+const colKey = (c: ColumnsType<FanpageKpiClip>[number]) => ('dataIndex' in c ? String(c.dataIndex) : '');
+const reelColumns = clipColumns.filter((c) => colKey(c) !== 'kind');
+const postColumns = clipColumns.filter((c) => !['kind', 'views', 'meetsViews'].includes(colKey(c)));
+
 function FanpageKpiReportPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -96,7 +106,7 @@ function FanpageKpiReportPageContent() {
   const [ownerFilter, setOwnerFilter] = useState<string | undefined>(undefined);
   const [search, setSearch] = useState('');
   const [expandedKeys, setExpandedKeys] = useState<number[]>(focusPageId ? [focusPageId] : []);
-  const [tab, setTab] = useState<'daily' | 'growth'>('daily');
+  const [tab, setTab] = useState<'daily' | 'growth' | 'weekly'>('daily');
 
   // Chỉ là lớp ẩn UI - chặn thật ở BE (PermissionGuard trên /fanpage-kpi/*). Đợi tải xong quyền rồi mới đẩy ra, tránh đá nhầm khi vừa mở trang.
   useEffect(() => {
@@ -156,32 +166,39 @@ function FanpageKpiReportPageContent() {
       ),
     },
     {
+      // Thống kê TÁCH RIÊNG reel/video (tính KPI) và bài viết (ảnh / chữ / link, không có lượt xem, không tính KPI).
+      title: 'Reels / Video',
+      children: [
+        {
+          title: (
+            <Tooltip title="Số reel / video đăng trong khung ngày KPI 9:00 → 9:00 hôm sau (bot quét). Khác cột Nhịp đăng ở trang Fanpage (đếm mọi bài đăng theo ngày lịch).">
+              <span>Số clip</span>
+            </Tooltip>
+          ),
+          key: 'reelCount',
+          align: 'right',
+          width: 80,
+          render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.count),
+        },
+        { title: 'Lượt xem', key: 'reelViews', align: 'right', width: 90, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.views) },
+        { title: 'Cảm xúc', key: 'reelLikes', align: 'right', width: 80, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.likes) },
+        { title: 'Bình luận', key: 'reelComments', align: 'right', width: 84, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.comments) },
+        { title: 'Chia sẻ', key: 'reelShares', align: 'right', width: 76, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).reels.shares) },
+      ],
+    },
+    {
       title: (
-        <Tooltip title="Số reel / video đăng trong khung ngày KPI 9:00 → 9:00 hôm sau (bot quét). Khác cột Nhịp đăng ở trang Fanpage (đếm mọi bài đăng theo ngày lịch).">
-          <span>Số lượng clip</span>
+        <Tooltip title="Bài viết (ảnh / chữ / link) bot quét trên dòng thời gian Page. Không có lượt xem, KHÔNG tính vào số clip / KPI - thống kê riêng.">
+          <span>Bài viết</span>
         </Tooltip>
       ),
-      dataIndex: 'clipCount',
-      align: 'right',
-      width: 96,
-      // Bài viết (ảnh/chữ/link) không tính vào số clip / KPI -> hiện riêng dưới số clip.
-      render: (v: number, r) => (
-        <span>
-          {fmt(v)}
-          {(r.postCount ?? 0) > 0 && (
-            <div>
-              <Tooltip title="Bài viết (ảnh / chữ / link) bot quét thêm - không tính vào số clip và KPI.">
-                <Text type="secondary" style={{ fontSize: 11 }}>{postsSuffix(r.postCount)}</Text>
-              </Tooltip>
-            </div>
-          )}
-        </span>
-      ),
+      children: [
+        { title: 'Số bài', key: 'postCount', align: 'right', width: 70, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).posts.count) },
+        { title: 'Cảm xúc', key: 'postLikes', align: 'right', width: 80, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).posts.likes) },
+        { title: 'Bình luận', key: 'postComments', align: 'right', width: 84, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).posts.comments) },
+        { title: 'Chia sẻ', key: 'postShares', align: 'right', width: 76, render: (_: unknown, r: FanpageKpiRow) => fmt(splitKinds(r).posts.shares) },
+      ],
     },
-    { title: 'Lượt xem', dataIndex: 'totalViews', align: 'right', width: 96, render: fmt },
-    { title: 'Cảm xúc', dataIndex: 'totalLikes', align: 'right', width: 96, render: fmt },
-    { title: 'Lượt bình luận', dataIndex: 'totalComments', align: 'right', width: 96, render: fmt },
-    { title: 'Lượt chia sẻ', dataIndex: 'totalShares', align: 'right', width: 96, render: fmt },
     { title: 'Follower mới', dataIndex: 'newFollowers', align: 'right', width: 96, render: fmt },
     {
       title: 'KPI',
@@ -263,15 +280,18 @@ function FanpageKpiReportPageContent() {
 
       <Tabs
         activeKey={tab}
-        onChange={(k) => setTab(k as 'daily' | 'growth')}
+        onChange={(k) => setTab(k as 'daily' | 'growth' | 'weekly')}
         items={[
           { key: 'daily', label: <span><TableOutlined /> Báo cáo theo ngày</span> },
+          { key: 'weekly', label: <span><CalendarOutlined /> Tổng kết tuần</span> },
           { key: 'growth', label: <span><LineChartOutlined /> Thống kê tăng trưởng</span> },
         ]}
       />
 
       {tab === 'growth' ? (
         <GrowthSection currentKpiDate={datesQuery.data?.currentKpiDate} />
+      ) : tab === 'weekly' ? (
+        <WeeklySection canManage={canManage} currentKpiDate={datesQuery.data?.currentKpiDate} selectedDate={selectedDate ?? report?.date} />
       ) : (
       <>
 
@@ -296,11 +316,33 @@ function FanpageKpiReportPageContent() {
         </Col>
         <Col xs={12} md={6}>
           <Card size="small">
-            <Statistic title="Tổng số clip" value={report?.summary.totalClips ?? '—'} />
-            {(report?.summary.totalPosts ?? 0) > 0 && <Text type="secondary" style={{ fontSize: 12 }}>{postsSuffix(report?.summary.totalPosts)} (không tính KPI)</Text>}
+            <Statistic title="Reels / Video" value={report?.summary.totalClips ?? '—'} suffix={report ? 'clip' : undefined} />
+            {report && (
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                ≈ {fmt(report.summary.totalViews)} lượt xem
+                {report.summary.reels ? ` · ${fmt(report.summary.reels.likes)} cảm xúc · ${fmt(report.summary.reels.comments)} bình luận · ${fmt(report.summary.reels.shares)} chia sẻ` : ''}
+              </Text>
+            )}
           </Card>
         </Col>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Tổng lượt xem (≈)" value={report ? fmt(report.summary.totalViews) : '—'} /></Card></Col>
+        <Col xs={12} md={6}>
+          <Card size="small">
+            <Statistic
+              title={
+                <Tooltip title="Bài viết (ảnh / chữ / link): không có lượt xem, không tính KPI - thống kê riêng.">
+                  <span>Bài viết ⓘ</span>
+                </Tooltip>
+              }
+              value={report ? (report.summary.posts?.count ?? report.summary.totalPosts ?? 0) : '—'}
+              suffix={report ? 'bài' : undefined}
+            />
+            {report?.summary.posts && (
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {fmt(report.summary.posts.likes)} cảm xúc · {fmt(report.summary.posts.comments)} bình luận · {fmt(report.summary.posts.shares)} chia sẻ
+              </Text>
+            )}
+          </Card>
+        </Col>
         <Col xs={12} md={6}>
           <Card size="small">
             <Statistic title="Trạng thái" value={reportStatusText(report)} />
@@ -347,7 +389,7 @@ function FanpageKpiReportPageContent() {
           dataSource={filterRows(report?.rows ?? [], statusFilter, ownerFilter, search)}
           columns={columns}
           pagination={false}
-          scroll={{ x: 1180 }}
+          scroll={{ x: 1400 }}
           mobileHeaderKey="page"
           mobileHideKeys={['date']}
           locale={{ emptyText: <Empty description="Chưa có Page Facebook nào trong module Fanpage" /> }}
@@ -359,14 +401,33 @@ function FanpageKpiReportPageContent() {
             onExpandedRowsChange: (keys) => setExpandedKeys(keys as number[]),
             expandRowByClick: true,
             rowExpandable: (r) => r.clips.length > 0,
-            expandedRowRender: (r) => (
-              <ResponsiveTable<FanpageKpiClip> size="small" rowKey="externalId" columns={clipColumns} dataSource={r.clips} pagination={false} scroll={{ x: 800 }} />
-            ),
+            expandedRowRender: (r) => {
+              // Tách 2 bảng: Reels / Video (tính KPI) và Bài viết (thống kê riêng, không có lượt xem).
+              const reels = r.clips.filter((c) => !isPostItem(c));
+              const posts = r.clips.filter((c) => isPostItem(c));
+              return (
+                <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+                  {reels.length > 0 && (
+                    <div>
+                      <Text strong>Reels / Video ({reels.length})</Text>
+                      <ResponsiveTable<FanpageKpiClip> size="small" rowKey="externalId" columns={reelColumns} dataSource={reels} pagination={false} scroll={{ x: 760 }} />
+                    </div>
+                  )}
+                  {posts.length > 0 && (
+                    <div>
+                      <Text strong>Bài viết ({posts.length})</Text>
+                      <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>không có lượt xem, không tính KPI</Text>
+                      <ResponsiveTable<FanpageKpiClip> size="small" rowKey="externalId" columns={postColumns} dataSource={posts} pagination={false} scroll={{ x: 640 }} />
+                    </div>
+                  )}
+                </Space>
+              );
+            },
           }}
         />
         <div style={{ padding: '10px 16px' }}>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            Bấm vào một dòng để xem chi tiết từng clip / bài viết. Bài viết (ảnh, chữ, link) không có lượt xem và không tính KPI, chỉ cộng vào cảm xúc / bình luận / chia sẻ. Lượt xem Facebook chỉ hiện số làm tròn (ví dụ 1,8K), nên tổng lượt xem là số gần đúng.
+            Bấm vào một dòng để xem chi tiết từng clip / bài viết. Bài viết (ảnh, chữ, link) không có lượt xem và không tính KPI - được thống kê riêng ở nhóm cột &quot;Bài viết&quot;. Lượt xem Facebook chỉ hiện số làm tròn (ví dụ 1,8K), nên tổng lượt xem là số gần đúng.
             Follower mới cần dữ liệu của ngày trước để so sánh. Cảm xúc / bình luận / chia sẻ bot đọc trên trang từng reel; reel
             &quot;thiếu&quot; số liệu (quét bằng bot cũ) được cập nhật khi bấm &quot;Quét bù số liệu&quot;.
           </Text>

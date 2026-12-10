@@ -121,3 +121,38 @@ export function detectPlatformByUrl(url: string, platforms: ReadonlyArray<Platfo
     }
     return matched.size === 1 ? [...matched][0] : null;
 }
+/**
+ * Link CHIA SẺ / rút gọn của Facebook (`facebook.com/share/<mã>`, `/share/p|r|v/<mã>`, `fb.me/<mã>`): KHÔNG chứa tên / id
+ * Page nên bot không ghép được tab Reels / Video từ link này. Bot quét Facebook (v1.2.0) tự mở link ra Page thật rồi sửa lại.
+ */
+export function isFacebookShareUrl(raw: string | null | undefined): boolean {
+    let u: URL;
+    try {
+        u = new URL(String(raw ?? '').trim());
+    } catch {
+        return false;
+    }
+    const host = u.hostname.toLowerCase();
+    if (host === 'fb.me' || host === 'www.fb.me') return true;
+    return /^(?:facebook\.com|fb\.com)$/.test(normalizeHost(host)) && /^\/share(?:\/|$)/i.test(u.pathname);
+}
+
+/**
+ * Link Page Facebook "gốc" bot dùng để ghép tab được: profile.php?id=<số>, /people/<tên>/<id>/ hoặc /<slug> trên
+ * facebook.com (không phải link chia sẻ, link bài / reel / trang hệ thống).
+ */
+export function isFacebookPageUrl(raw: string | null | undefined): boolean {
+    let u: URL;
+    try {
+        u = new URL(String(raw ?? '').trim());
+    } catch {
+        return false;
+    }
+    if (!/^https?:$/.test(u.protocol) || !/^(?:facebook\.com|fb\.com)$/.test(normalizeHost(u.hostname))) return false;
+    if (isFacebookShareUrl(raw)) return false;
+    const segs = u.pathname.split('/').filter(Boolean);
+    const first = (segs[0] ?? '').toLowerCase();
+    if (first === 'profile.php') return /^\d{5,}$/.test(u.searchParams.get('id') ?? '');
+    if (first === 'people') return !!segs[1] && /^\d{5,}$/.test(segs[2] ?? '');
+    return segs.length === 1 && /^[\w.-]{2,}$/.test(segs[0]) && !first.endsWith('.php') && !['reel', 'reels', 'watch', 'groups', 'login', 'share'].includes(first);
+}

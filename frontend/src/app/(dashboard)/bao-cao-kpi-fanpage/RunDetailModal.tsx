@@ -5,7 +5,7 @@ import { Alert, Descriptions, Empty, Modal, Skeleton, Space, Table, Tabs, Typogr
 import { Tag } from '@/components/common/ThemedTag';
 import type { ColumnsType } from 'antd/es/table';
 import { fanpageKpiApi, type BotRun, type RunBotPage, type RunIngestPage, type RunPageSnapshot } from '@/lib/api/fanpage-kpi.api';
-import { botRunTypeLabel, dmy, fmtNum, sourceLabel, vnClock } from './kpi-format';
+import { botRunTypeLabel, dmy, fmtNum, sourceLabel, updatesText, vnClock } from './kpi-format';
 import { KpiPageLink } from './KpiPageLink';
 
 const { Text } = Typography;
@@ -34,6 +34,15 @@ function Change({ before, after, field }: { before: RunPageSnapshot | null; afte
   );
 }
 
+/** Bot v1.2.0: Page lưu link CHIA SẺ (facebook.com/share/...) -> bot mở ra link Page thật. */
+function UrlFixedNote({ f }: { f: NonNullable<RunBotPage['urlFixed']> }) {
+  return (
+    <Text type={f.saved ? 'secondary' : 'warning'} style={{ fontSize: 12, wordBreak: 'break-all' }}>
+      {f.saved ? 'Đã sửa link chia sẻ' : 'Link chia sẻ (web chưa sửa được)'}: {f.from} → {f.to}
+    </Text>
+  );
+}
+
 const botPageColumns: ColumnsType<RunBotPage> = [
   { title: 'Page', dataIndex: 'name', width: 180, render: (name: string, p) => <KpiPageLink id={Number(p.fanpageId)} name={name} /> },
   {
@@ -49,11 +58,20 @@ const botPageColumns: ColumnsType<RunBotPage> = [
         <Space orientation="vertical" size={0}>
           <Tag color="success">Quét OK</Tag>
           {p.firstReelDate && <Text type="secondary" style={{ fontSize: 12 }}>Reel đầu tiên: {dmy(p.firstReelDate)} (ngày trước đó không kéo bù)</Text>}
+          {p.updates && (
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              Reel: {updatesText(p.updates.clips)}
+              <br />
+              Bài viết: {updatesText(p.updates.posts)}
+            </Text>
+          )}
+          {p.urlFixed && <UrlFixedNote f={p.urlFixed} />}
         </Space>
       ) : (
         <Space orientation="vertical" size={0}>
           <Tag color="error">Lỗi</Tag>
           {p.error && <Text type="danger" style={{ fontSize: 12 }}>{p.error}</Text>}
+          {p.urlFixed && <UrlFixedNote f={p.urlFixed} />}
         </Space>
       ),
   },
@@ -104,6 +122,8 @@ const ingestColumns: ColumnsType<RunIngestPage> = [
           </Text>
         )}
         {p.skippedOutsideWindow > 0 && <Text type="secondary" style={{ fontSize: 12 }}>bỏ {p.skippedOutsideWindow} clip ngoài khung giờ</Text>}
+        {p.updates && <Text type="secondary" style={{ fontSize: 12 }}>Reel gửi lên: {updatesText(p.updates.clips)}</Text>}
+        {p.merged && <Tag style={{ marginTop: 2 }}>Cập nhật, không ghi đè</Tag>}
       </Space>
     ),
   },
@@ -119,6 +139,7 @@ const ingestColumns: ColumnsType<RunIngestPage> = [
             {(p.postsRemoved ?? 0) > 0 ? `${p.postsRemoved} bài không còn thấy` : ''}
           </Text>
         )}
+        {p.updates && <Text type="secondary" style={{ fontSize: 12 }}>Bài gửi lên: {updatesText(p.updates.posts)}</Text>}
       </Space>
     ),
   },

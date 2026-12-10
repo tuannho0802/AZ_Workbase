@@ -5,6 +5,7 @@
  *  2. Bot, lúc báo kết thúc lượt (`finish` kèm `pages`, `logs`): Page nào quét OK/lỗi, clip theo ngày, nhật ký bước.
  */
 import type { KpiSyncResult } from './fanpage-kpi-sync';
+import type { KindUpdateCounts } from './fanpage-kpi-clips';
 
 export const RUN_LOGS_MAX = 400;
 
@@ -38,6 +39,10 @@ export interface RunIngestPage {
   sync: KpiSyncResult;
   /** true = bot gửi 0 clip đè lên ngày đang có clip -> server GIỮ NGUYÊN số liệu cũ (không ghi đè). */
   keptExisting?: boolean;
+  /** Reel / bài viết gửi lên lần này: mới, được cập nhật số liệu hay không đổi (lượt quét cũ không có). */
+  updates?: { clips: KindUpdateCounts; posts: KindUpdateCounts };
+  /** true = gửi chế độ cập nhật (merge): không xoá mục khác của ngày (quét bù, tổng kết tuần). */
+  merged?: boolean;
 }
 
 export interface RunIngest {
@@ -69,6 +74,10 @@ export interface RunBotPage {
   noReels?: boolean;
   /** Ngày KPI của reel đầu tiên Page đăng (bot đã cuộn hết danh sách) -> ngày trước đó không có số liệu (bot v1.0.7+). */
   firstReelDate?: string;
+  /** Bot v1.2.0: link Page là link CHIA SẺ -> bot mở ra link thật (`saved` = web đã sửa link trong module Fanpage). */
+  urlFixed?: { from: string; to: string; saved: boolean };
+  /** Bot v1.2.0 (Tổng kết tuần): reel / bài viết của Page: mới - cập nhật - không đổi. */
+  updates?: { clips: KindUpdateCounts; posts: KindUpdateCounts };
 }
 
 export interface RunLogLine {

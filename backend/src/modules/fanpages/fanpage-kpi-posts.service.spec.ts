@@ -1,4 +1,4 @@
-import { FanpageKpiPostsService, countKpiPostsByPageDate } from './fanpage-kpi-posts.service';
+import { FanpageKpiPostsService, countKpiPostsByPageDate, dedupeKpiPosts } from './fanpage-kpi-posts.service';
 import { FanpageStatsService } from './fanpage-stats.service';
 import { FanpagePostsService } from './fanpage-posts.service';
 import { FanpageRankingsService } from './fanpage-rankings.service';
@@ -54,6 +54,23 @@ describe('FanpageKpiPostsService - đọc bài viết bot quét (kind=post)', ()
         );
         const rows = await new FanpageKpiPostsService({ createQueryBuilder: jest.fn(() => qb) } as never).load([5], undefined, undefined, { limit: 1 });
         expect(rows.map((r) => r.id)).toEqual([2]);
+    });
+
+    it('bỏ trùng bài nằm ở 2 ngày KPI (giờ đăng đọc lệch): giữ bản ngày KPI muộn hơn, ngày đăng theo bản đó; kèm tương tác + ngày KPI', async () => {
+        const qb = chainQb(
+            [
+                { id: 1, fanpageId: 5, externalId: 'a', title: 'cũ', url: null, publishedAt: new Date('2026-11-10T03:00:00Z'), reportDate: '2026-11-09', likes: 1, comments: 0, shares: null },
+                { id: 9, fanpageId: 5, externalId: 'a', title: 'mới', url: null, publishedAt: new Date('2026-11-10T04:00:00Z'), reportDate: '2026-11-10', likes: '7', comments: '2', shares: '1' },
+                { id: 3, fanpageId: 6, externalId: 'a', title: 'Page khác', url: null, publishedAt: new Date('2026-11-10T04:00:00Z'), reportDate: new Date(2026, 10, 10), likes: 0, comments: 0, shares: 0 },
+            ],
+            KPI_METHODS,
+        );
+        const rows = await new FanpageKpiPostsService({ createQueryBuilder: jest.fn(() => qb) } as never).load([5, 6]);
+        expect(rows.map((r) => [r.id, r.fanpageId, r.kpiDate, r.likes, r.comments, r.shares])).toEqual([
+            [9, 5, '2026-11-10', 7, 2, 1],
+            [3, 6, '2026-11-10', 0, 0, 0],
+        ]);
+        expect(dedupeKpiPosts([{ id: 2, fanpageId: 1, externalId: 'x', kpiDate: '2026-11-10' }, { id: 5, fanpageId: 1, externalId: 'x', kpiDate: '2026-11-10' }]).map((r) => r.id)).toEqual([5]);
     });
 
     it('countKpiPostsByPageDate đếm theo (Page, ngày)', () => {
@@ -127,7 +144,7 @@ describe('Màn Fanpage gộp bài viết bot quét', () => {
         ]);
         const kpi = {
             load: jest.fn().mockResolvedValue([
-                { id: 7, fanpageId: 5, externalId: 'x1', title: 'Bài viết', url: null, publishedAt: new Date('2026-11-11T05:00:00Z'), date: '2026-11-11' },
+                { id: 7, fanpageId: 5, externalId: 'x1', title: 'Bài viết', url: null, publishedAt: new Date('2026-11-11T05:00:00Z'), date: '2026-11-11', kpiDate: '2026-11-10', likes: 12, comments: 3, shares: null },
                 { id: 8, fanpageId: 5, externalId: 'x2', title: null, url: 'https://f/x2', publishedAt: new Date('2026-11-10T05:00:00Z'), date: '2026-11-10' },
             ]),
         };
@@ -136,6 +153,8 @@ describe('Màn Fanpage gộp bài viết bot quét', () => {
         const items = await svc.list(5, user);
         expect(items.map((i) => i.id)).toEqual([-7, 11, -8, 12]); // 11/11 bài viết, 10/11 reel rồi bài viết, 01/11 reel
         expect(items[0]).toMatchObject({ kind: 'post', source: 'bot', url: '', views: null, note: null, postedDate: '2026-11-11', externalId: 'x1' });
+        // Liên kết với trang KPI: cùng số tương tác bên KPI + ngày KPI để mở đúng ngày.
+        expect(items[0]).toMatchObject({ likes: 12, comments: 3, shares: null, kpiDate: '2026-11-10' });
         expect(kpi.load).toHaveBeenCalledWith([5], undefined, undefined, { limit: expect.any(Number) });
     });
 

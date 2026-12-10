@@ -1,4 +1,4 @@
-import type { BotRun, BotRunMode, FanpageKpiRow } from '@/lib/api/fanpage-kpi.api';
+import type { BotRun, BotRunMode, FanpageKpiClip, FanpageKpiRow, KpiKindTotals, KpiUpdateCounts } from '@/lib/api/fanpage-kpi.api';
 
 /** Định dạng dùng chung cho trang Báo cáo KPI Fanpage (giờ VN = UTC+7, không có giờ mùa hè). */
 export const fmtNum = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('vi-VN'));
@@ -38,6 +38,10 @@ export function botRunTypeLabel(r: { mode: BotRunMode; date?: string; dates?: st
   if (r.mode === 'range') return `Quét lại ${r.dates?.length ?? ''} ngày: ${days || (r.date ? dmy(r.date) : '')}`.replace('  ', ' ');
   if (r.mode === 'page') return `Quét riêng 1 Page${days ? `: ${days}` : ''}`;
   if (r.mode === 'newpages') return `Kéo số liệu Page mới${days ? `: ${days}` : ''}`;
+  if (r.mode === 'weekly') {
+    const ds = r.dates?.length ? r.dates : [];
+    return ds.length ? `Tổng kết tuần ${dmy(ds[0])} – ${dmy(ds[ds.length - 1])}` : 'Tổng kết tuần';
+  }
   return days ? `Quét bù ngày đã chốt: ${days}` : 'Quét bù ngày đã chốt (không còn ngày thiếu)';
 }
 
@@ -114,3 +118,28 @@ export const isPostItem = (c: { kind?: 'clip' | 'post' | null }) => c.kind === '
 
 /** "+3 bài viết" (ẩn khi 0 / backend cũ không có số bài viết). */
 export const postsSuffix = (n: number | null | undefined) => (n && n > 0 ? `+${n.toLocaleString('vi-VN')} bài viết` : '');
+
+/**
+ * Thống kê TÁCH RIÊNG reel/video và bài viết của 1 dòng. Backend mới trả sẵn `reels` / `posts`; backend cũ -> tự tính từ
+ * danh sách clip (bài viết không có lượt xem).
+ */
+export function splitKinds(r: { reels?: KpiKindTotals; posts?: KpiKindTotals; clips: FanpageKpiClip[] }): { reels: KpiKindTotals; posts: KpiKindTotals } {
+  if (r.reels && r.posts) return { reels: r.reels, posts: r.posts };
+  const zero = (): KpiKindTotals => ({ count: 0, views: 0, likes: 0, comments: 0, shares: 0 });
+  const out = { reels: zero(), posts: zero() };
+  for (const c of r.clips) {
+    const t = isPostItem(c) ? out.posts : out.reels;
+    t.count++;
+    if (t === out.reels) t.views += c.views;
+    t.likes += c.likes;
+    t.comments += c.comments;
+    t.shares += c.shares ?? 0;
+  }
+  return out;
+}
+
+/** "+2 mới · 5 cập nhật · 3 không đổi" (null = chưa có lượt tổng kết). */
+export function updatesText(u: KpiUpdateCounts | null | undefined): string {
+  if (!u) return '—';
+  return `+${u.added} mới · ${u.updated} cập nhật · ${u.unchanged} không đổi`;
+}

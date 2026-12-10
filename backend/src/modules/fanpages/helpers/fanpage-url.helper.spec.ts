@@ -1,4 +1,4 @@
-import { detectPlatformByUrl, normalizeHost, normalizePostUrl, normalizeUrlDomains, postUrlKey } from './fanpage-url.helper';
+import { detectPlatformByUrl, isFacebookPageUrl, isFacebookShareUrl, normalizeHost, normalizePostUrl, normalizeUrlDomains, postUrlKey } from './fanpage-url.helper';
 
 describe('normalizePostUrl', () => {
     it('hạ chữ thường host, bỏ www., bỏ # và / cuối', () => {
@@ -83,5 +83,26 @@ describe('detectPlatformByUrl', () => {
     });
     it('URL hỏng -> null', () => {
         expect(detectPlatformByUrl('khong phai url', platforms)).toBeNull();
+    });
+});
+describe('isFacebookShareUrl / isFacebookPageUrl (bot v1.2.0 sửa link chia sẻ)', () => {
+    it('nhận link chia sẻ /share/ và fb.me', () => {
+        expect(isFacebookShareUrl('https://www.facebook.com/share/14vxauHXcuS/?mibextid=wwXIfr')).toBe(true);
+        expect(isFacebookShareUrl('https://m.facebook.com/share/p/1Ab/')).toBe(true);
+        expect(isFacebookShareUrl('https://fb.me/abc')).toBe(true);
+        expect(isFacebookShareUrl('https://www.facebook.com/shareholders')).toBe(false);
+        expect(isFacebookShareUrl('https://www.facebook.com/giavang')).toBe(false);
+        expect(isFacebookShareUrl('rác')).toBe(false);
+    });
+
+    it('link Page gốc ghép tab được', () => {
+        expect(isFacebookPageUrl('https://www.facebook.com/profile.php?id=61550000000000')).toBe(true);
+        expect(isFacebookPageUrl('https://www.facebook.com/people/Gia-Vang/61550000000000/')).toBe(true);
+        expect(isFacebookPageUrl('https://www.facebook.com/giavang.online')).toBe(true);
+        expect(isFacebookPageUrl('https://www.facebook.com/share/14vxauHXcuS/')).toBe(false);
+        expect(isFacebookPageUrl('https://www.facebook.com/reel/123')).toBe(false);
+        expect(isFacebookPageUrl('https://www.facebook.com/giavang/posts/1')).toBe(false);
+        expect(isFacebookPageUrl('https://www.facebook.com/profile.php')).toBe(false);
+        expect(isFacebookPageUrl('https://example.com/giavang')).toBe(false);
     });
 });

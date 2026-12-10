@@ -17,8 +17,10 @@ import { FanpagePost } from '../../database/entities/fanpage-post.entity';
 import { FanpageActivityLog } from '../../database/entities/fanpage-activity-log.entity';
 import { Setting } from '../../database/entities/setting.entity';
 import { User } from '../../database/entities/user.entity';
+import { isFacebookPageUrl, isFacebookShareUrl, postUrlKey } from '../fanpages/helpers/fanpage-url.helper';
 import {
   BotFollowersDto,
+  BotPageUrlDto,
   BotPostMetricsDto,
   IngestFanpageKpiDto,
   UpdateFanpageKpiSettingsDto,
@@ -31,7 +33,9 @@ import {
   kpiForPage,
   parseKpiConfig,
 } from './fanpage-kpi-evaluate';
-import { kpiDateOf, kpiWindow, previousDate } from './fanpage-kpi-window';
+import { kpiDateOf, kpiWindow, previousDate, weekDates } from './fanpage-kpi-window';
+import { buildWeekly } from './fanpage-kpi-weekly';
+import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
 import { addDaysStr, buildTrend, dateRange, TREND_MAX_DAYS } from './fanpage-kpi-trend';
 import { FollowerReview, recordHeldFollowers, reviewFollowers, saveFollowers } from './fanpage-kpi-followers';
 import { emptyWatch, flagFromHistory, nextWatch, pageAgeDays, recheckReason, WatchRow } from './fanpage-kpi-follower-watch';
@@ -39,7 +43,7 @@ import { planCorrections, recomputeNewFollowers, resolvedWatch, VERIFY_WINDOW_DA
 import { vnDateOf } from './fanpage-kpi-sync.plan';
 import { FanpageFollowerWatch } from '../../database/entities/fanpage-follower-watch.entity';
 import { applyKpiSync, KpiSyncResult, planPostMetrics, videoIdOf } from './fanpage-kpi-sync';
-import { clipTotals, diffItemsByKind, isClipMissingEngagement, KpiClipRow, mergeKpiClips } from './fanpage-kpi-clips';
+import { clipTotals, diffItemsByKind, diffUpdatesByKind, isClipMissingEngagement, KindTotals, KindUpdateCounts, kindTotals, KpiClipRow, mergeKpiClips } from './fanpage-kpi-clips';
 import { backupRetentionDays, dailyToBackup, kpiDataChanged, parseBackupClips } from './fanpage-kpi-backups';
 
 /** Ngày MySQL (chuỗi 'YYYY-MM-DD' hoặc Date theo cấu hình driver) -> 'YYYY-MM-DD'. */
@@ -64,6 +68,16 @@ export interface CoveragePage {
   /** Ngày đã chốt còn THIẾU số liệu (cũ -> mới). */
   missingDates: string[];
 }
+
+/** Cộng dồn thống kê reel / bài viết của nhiều Page. */
+const sumKind = (list: KindTotals[]): KindTotals =>
+  list.reduce((a, t) => ({ count: a.count + t.count, views: a.views + t.views, likes: a.likes + t.likes, comments: a.comments + t.comments, shares: a.shares + t.shares }), {
+    count: 0,
+    views: 0,
+    likes: 0,
+    comments: 0,
+    shares: 0,
+  });
 
 const EMPTY_SYNC: KpiSyncResult = { postsCreated: 0, postsUpdated: 0, postsSkipped: 0, followers: 'none' };
 import {
@@ -195,7 +209,9 @@ export class FanpageKpiService {
           qb
             .where('LOWER(p.name) LIKE :fb', { fb: '%facebook%' })
             .orWhere('LOWER(f.url) LIKE :fbUrl', { fbUrl: '%facebook.com%' })
-            .orWhere('LOWER(f.url) LIKE :fbShort', { fbShort: '%fb.com%' }),
+            .orWhere('LOWER(f.url) LIKE :fbShort', { fbShort: '%fb.com%' })
+            // Link rút gọn fb.me (bot v1.2.0 tự mở ra link Page thật rồi sửa lại).
+            .orWhere('LOWER(f.url) LIKE :fbMe', { fbMe: '%fb.me/%' }),
         ),
       );
     return onlyActiveHealth(qb);
@@ -461,6 +477,8 @@ export class FanpageKpiService {
       sync: KpiSyncResult;
       /** true = bot gửi 0 clip đè lên ngày đang có clip -> GIỮ NGUYÊN số liệu cũ (không ghi). */
       keptExisting?: boolean;
+      /** Bot v1.2.0 (Tổng kết tuần): reel / bài viết gửi lên lần này là mới, được cập nhật số liệu hay không đổi. */
+      updates?: { clips: KindUpdateCounts; posts: KindUpdateCounts };
     }[] = [];
 
     const logPages: RunIngestPage[] = [];
@@ -590,11 +608,13 @@ export class FanpageKpiService {
           followersHeld,
           scannedAt: now,
         });
+        const updates = diffUpdatesByKind(beforeClips, merged.touched);
         result.push({
           fanpageId: page.fanpageId,
           clips: merged.clips.length,
           skippedOutsideWindow: page.clips.length - clips.length,
           sync,
+          updates,
         });
         const diff = diffItemsByKind(beforeClips, merged.clips);
         logPages.push({
@@ -609,6 +629,8 @@ export class FanpageKpiService {
           postsRemoved: diff.postsRemoved,
           skippedOutsideWindow: page.clips.length - clips.length,
           sync,
+          updates,
+          ...(mode === 'merge' ? { merged: true } : {}),
         });
       }
 
@@ -892,6 +914,39 @@ export class FanpageKpiService {
     return { id: p.id, name: p.name };
   }
 
+  /**
+   * Bot v1.2.0: Page đang lưu LINK CHIA SẺ (facebook.com/share/<mã>, fb.me/...) -> bot mở link ra Page thật rồi gửi lên đây
+   * để SỬA LẠI link trong module Fanpage (lần quét sau ghép tab Reels / Video đúng, khỏi mở lại link chia sẻ).
+   * An toàn: chỉ sửa khi link trên web VẪN là link chia sẻ bot đã đọc (`from`, người dùng chưa sửa khác), link mới là link
+   * Page Facebook hợp lệ và không trùng Page khác. Ghi Nhật ký cập nhật của Page (nguồn: bot).
+   */
+  async fixPageUrl(dto: BotPageUrlDto): Promise<{ updated: boolean; url?: string; reason?: 'changed' | 'not_share' | 'duplicate'; duplicateOf?: { id: number; name: string } }> {
+    const page = await this.fanpageRepo.findOne({ where: { id: dto.fanpageId }, select: ['id', 'name', 'url'] });
+    if (!page) throw new BadRequestException(`Không tìm thấy Page id: ${dto.fanpageId}`);
+    const url = dto.url.trim();
+    if (!isFacebookPageUrl(url)) throw new BadRequestException('Link mới không phải link Page Facebook hợp lệ (profile.php?id=, /people/<tên>/<id> hoặc /<tên Page>)');
+    if (page.url.trim() !== dto.from.trim()) return { updated: false, reason: 'changed', url: page.url };
+    if (!isFacebookShareUrl(page.url)) return { updated: false, reason: 'not_share', url: page.url };
+    // Trùng Page khác (so theo khoá chuẩn hoá: bỏ www / m., http(s), tham số theo dõi, dấu / cuối) -> không sửa, để người xử lý.
+    const key = postUrlKey(url);
+    const others = await this.fanpageRepo.find({ select: ['id', 'name', 'url'] });
+    const dup = others.find((o) => o.id !== page.id && postUrlKey(o.url) === key);
+    if (dup) return { updated: false, reason: 'duplicate', duplicateOf: { id: dup.id, name: dup.name } };
+    await this.dataSource.transaction(async (em) => {
+      await em.update(Fanpage, { id: page.id }, { url });
+      await em.getRepository(FanpageActivityLog).save({
+        fanpageId: page.id,
+        source: 'bot',
+        action: 'BOT_FIX_URL',
+        userId: null,
+        summary: `Bot sửa link Page: link chia sẻ ${page.url.slice(0, 150)} → ${url.slice(0, 200)}.`.slice(0, 500),
+        data: { from: page.url, to: url },
+      });
+    });
+    this.logger.log(`Bot sửa link Page ${page.id} "${page.name}": ${page.url} -> ${url}`);
+    return { updated: true, url };
+  }
+
   /** QUÉT BÙ (bot): ghi số liệu bot đọc được cho bài đăng nằm NGOÀI khung giờ của ngày (không phải clip KPI). */
   async applyPostMetrics(dto: BotPostMetricsDto) {
     const page = await this.fanpageRepo.findOne({ where: { id: dto.fanpageId }, select: ['id'] });
@@ -1116,6 +1171,8 @@ export class FanpageKpiService {
         : p.owner
           ? [p.owner.name]
           : [];
+      // Thống kê TÁCH RIÊNG reel/video và bài viết (tổng totalLikes / totalComments / totalShares cũ vẫn gộp cả hai).
+      const split = kindTotals(clips);
       return {
         fanpageId: p.id,
         pageName: p.name,
@@ -1123,6 +1180,10 @@ export class FanpageKpiService {
         ownerId: p.ownerId,
         ownerNames,
         scanned: !!d,
+        /** Reel / video: số clip, lượt xem, cảm xúc, bình luận, chia sẻ (chỉ của clip). */
+        reels: split.reels,
+        /** Bài viết (ảnh / chữ / link): số bài, cảm xúc, bình luận, chia sẻ (không có lượt xem, không tính KPI). */
+        posts: split.posts,
         isFinal: d?.isFinal ?? false,
         scannedAt: d?.scannedAt ?? null,
         clipCount: d?.clipCount ?? 0,
@@ -1186,6 +1247,9 @@ export class FanpageKpiService {
         totalPosts: rows.reduce((a, r) => a + r.postCount, 0),
         totalViews: rows.reduce((a, r) => a + r.totalViews, 0),
         totalShares: rows.reduce((a, r) => a + r.totalShares, 0),
+        /** Tổng TÁCH RIÊNG reel/video và bài viết của ngày. */
+        reels: sumKind(rows.map((r) => r.reels)),
+        posts: sumKind(rows.map((r) => r.posts)),
         missing: {
           clips: rows.reduce((a, r) => a + r.missingClips, 0),
           posts: rows.reduce((a, r) => a + r.missingPosts, 0),
@@ -1193,6 +1257,83 @@ export class FanpageKpiService {
         },
       },
       rows,
+    };
+  }
+
+  /**
+   * TỔNG KẾT TUẦN (bot v1.2.0): số liệu T2 -> T7 của tuần chứa `date` (mặc định tuần hiện tại), TÁCH reel/video và bài viết,
+   * bỏ trùng mục nằm ở 2 ngày, kèm kết quả lượt "Tổng kết tuần" gần nhất của tuần đó (reel / bài viết mới - được cập nhật -
+   * không đổi, Page lỗi). Lượt tổng kết chạy tự động 23:59 Chủ nhật (đổi được ở giao diện bot) hoặc bấm trên web.
+   */
+  async getWeekly(date?: string) {
+    const current = kpiDateOf(new Date());
+    const anchor = date && date <= current ? date : current;
+    const days = weekDates(anchor);
+    const pages = await this.facebookPagesQuery()
+      .leftJoinAndSelect('f.owner', 'owner')
+      .leftJoinAndSelect('f.owners', 'owners')
+      .orderBy('owner.name', 'ASC')
+      .addOrderBy('f.name', 'ASC')
+      .getMany();
+    const ids = pages.map((p) => p.id);
+    const dailies = ids.length
+      ? await this.dailyRepo.find({ where: { reportDate: In(days), fanpageId: In(ids) }, relations: { clips: true } })
+      : [];
+    // Lượt tổng kết gần nhất có quét ngày trong tuần này (bảng lịch sử lượt quét; chưa migrate -> bỏ qua).
+    let run: FanpageKpiBotRun | null = null;
+    try {
+      const candidates = await this.dataSource.getRepository(FanpageKpiBotRun).find({ where: { mode: 'weekly' }, order: { startedAt: 'DESC' }, take: 20 });
+      run =
+        candidates.find((r) => {
+          let ds: string[] = [];
+          try {
+            ds = r.dates ? (JSON.parse(r.dates) as string[]) : [];
+          } catch {}
+          return ds.some((d) => days.includes(d)) || (!!r.reportDate && days.includes(r.reportDate));
+        }) ?? null;
+    } catch (e) {
+      this.logger.warn(`Không đọc được lượt Tổng kết tuần: ${(e as Error).message}`);
+    }
+    const detail = run ? await this.dataSource.getRepository(FanpageKpiRunDetail).findOne({ where: { runId: run.id } }).catch(() => null) : null;
+    const built = buildWeekly({
+      pageIds: ids,
+      days,
+      dailies: dailies.map((d) => ({
+        fanpageId: d.fanpageId,
+        date: toYmd(d.reportDate as unknown as string)!,
+        isFinal: d.isFinal,
+        scannedAt: d.scannedAt,
+        items: (d.clips ?? []).map((c) => ({ kind: c.kind, externalId: c.externalId, url: c.url, views: c.views, likes: c.likes, comments: c.comments, shares: c.shares })),
+      })),
+      run: detail ? parseRunDetails(detail.details) : null,
+    });
+    const byId = new Map(pages.map((p) => [p.id, p]));
+    return {
+      weekStart: days[0],
+      weekEnd: days[days.length - 1],
+      days,
+      currentKpiDate: current,
+      run: run
+        ? {
+            id: run.id,
+            source: run.source,
+            status: run.status,
+            startedAt: run.startedAt,
+            finishedAt: run.finishedAt,
+            message: run.message,
+            pagesOk: run.pagesOk,
+          }
+        : null,
+      summary: built.summary,
+      rows: built.rows.map((r) => {
+        const p = byId.get(r.fanpageId)!;
+        return {
+          ...r,
+          pageName: p.name,
+          url: p.url,
+          ownerNames: p.owners?.length ? p.owners.map((o) => o.name) : p.owner ? [p.owner.name] : [],
+        };
+      }),
     };
   }
 

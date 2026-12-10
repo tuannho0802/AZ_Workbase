@@ -179,6 +179,17 @@
           <button id="btn-sched-save">Lưu giờ</button>
         </div>
         <div class="small muted">Mặc định 09:00 và 18:00. Bỏ trống 1 ô = tắt lượt đó. Ngày KPI tính từ 9:00 -> 9:00 hôm sau, nên giờ sáng nên từ 09:00 trở đi.</div>
+        <div class="actions" style="align-items:center;margin-top:10px">
+          <b class="small">Tổng kết tuần</b>
+          <label class="small">Thứ <select id="sched-weekly-day" style="width:auto">
+            <option value="0">Chủ nhật</option><option value="1">Thứ 2</option><option value="2">Thứ 3</option><option value="3">Thứ 4</option>
+            <option value="4">Thứ 5</option><option value="5">Thứ 6</option><option value="6">Thứ 7</option>
+          </select></label>
+          <label class="small">Giờ <input type="time" id="sched-weekly" style="width:auto"></label>
+          <button id="btn-weekly-now" title="Quét lại T2 -> T7 của tuần hiện tại ngay (cập nhật, không ghi đè)">Tổng kết tuần ngay</button>
+        </div>
+        <div class="small muted" id="sched-weekly-note">Mặc định 23:59 Chủ nhật: quét lại T2 -> T7 của tuần (từng Page lần lượt), chỉ CẬP NHẬT / thêm reel, bài viết (không xoá, không ghi đè follower). Web ghi nhận reel / bài viết nào được cập nhật. Bỏ trống giờ = tắt. Lỡ giờ thì chạy bù trong 36 giờ.</div>
+        <div class="small" id="sched-weekly-next"></div>
       </div>
     </div>
     <div class="toggle">
@@ -403,7 +414,12 @@ function render(s) {
           (pg.queue.length > 6 ? `<div class="small muted">… +${pg.queue.length - 6} Page</div>` : '')
         : `<div class="small muted">Mọi Page đủ ngày đã chốt${pg.coverageAt ? ` (kiểm tra ${esc(ago(pg.coverageAt))})` : ''}</div>`);
   const sc = s.schedule || {};
-  if (document.activeElement !== $('sched-morning') && document.activeElement !== $('sched-evening') && !schedDirty) { $('sched-morning').value = s.config.scheduleMorning || ''; $('sched-evening').value = s.config.scheduleEvening || ''; }
+  if (document.activeElement !== $('sched-morning') && document.activeElement !== $('sched-evening') && document.activeElement !== $('sched-weekly') && document.activeElement !== $('sched-weekly-day') && !schedDirty) {
+    $('sched-morning').value = s.config.scheduleMorning || ''; $('sched-evening').value = s.config.scheduleEvening || '';
+    $('sched-weekly').value = s.config.scheduleWeekly || ''; $('sched-weekly-day').value = String(s.config.scheduleWeeklyDay ?? 0);
+  }
+  $('sched-weekly-next').textContent = `${sc.weeklyDone ? `Lần gần nhất: mốc ${sc.weeklyDone}. ` : ''}${sc.nextWeeklyAt ? `Lần tới: ${new Date(sc.nextWeeklyAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}.` : sc.weekly ? '' : 'Đang TẮT tổng kết tuần.'}`;
+  $('btn-weekly-now').disabled = s.busy || s.pendingLocal || !!s.missing.length || !fb.loggedIn;
   $('t-schedule-note').dataset.done = JSON.stringify(sc.done || {});
   $('btn-newpages').disabled = !fb.loggedIn || !!s.missing.length;
   document.querySelectorAll('#pl-body button').forEach((x) => (x.disabled = s.busy || s.pendingLocal || !fb.loggedIn));
@@ -574,10 +590,14 @@ $('btn-range-backfill').onclick = () => busy($('btn-range-backfill'), async () =
   refresh();
 });
 let schedDirty = false;
-$('sched-morning').oninput = $('sched-evening').oninput = () => (schedDirty = true);
+$('sched-morning').oninput = $('sched-evening').oninput = $('sched-weekly').oninput = $('sched-weekly-day').onchange = () => (schedDirty = true);
 $('btn-sched-save').onclick = () => busy($('btn-sched-save'), async () => {
-  await call('/api/config', { scheduleMorning: $('sched-morning').value, scheduleEvening: $('sched-evening').value });
-  schedDirty = false; toast('Đã lưu giờ quét sáng / tối'); refresh();
+  await call('/api/config', { scheduleMorning: $('sched-morning').value, scheduleEvening: $('sched-evening').value, scheduleWeekly: $('sched-weekly').value, scheduleWeeklyDay: Number($('sched-weekly-day').value) });
+  schedDirty = false; toast('Đã lưu giờ quét sáng / tối + tổng kết tuần'); refresh();
+});
+$('btn-weekly-now').onclick = () => busy($('btn-weekly-now'), async () => {
+  await call('/api/scan', { mode: 'weekly' });
+  toast('Đã xếp lượt Tổng kết tuần (T2 -> T7 tuần hiện tại)'); refresh();
 });
 $('range-from').onchange = () => { if (!$('range-to').value || $('range-to').value < $('range-from').value) $('range-to').value = $('range-from').value; };
 $('btn-newpages').onclick = () => busy($('btn-newpages'), async () => {

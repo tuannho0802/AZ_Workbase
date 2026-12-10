@@ -38,6 +38,25 @@ export interface FanpageKpiClip {
   meetsViews: boolean;
 }
 
+/** Thống kê 1 loại mục: reel/video (có lượt xem) hoặc bài viết (views luôn 0). */
+export interface KpiKindTotals {
+  count: number;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+}
+/** Reel / bài viết của 1 lần gửi: mới - được cập nhật số liệu - không đổi (Tổng kết tuần, bot v1.2.0). */
+export interface KpiUpdateCounts {
+  added: number;
+  updated: number;
+  unchanged: number;
+}
+export interface KpiUpdates {
+  clips: KpiUpdateCounts;
+  posts: KpiUpdateCounts;
+}
+
 export interface FanpageKpiRow {
   fanpageId: number;
   pageName: string;
@@ -71,6 +90,9 @@ export interface FanpageKpiRow {
   qualifiedClips: number;
   reason: string;
   clips: FanpageKpiClip[];
+  /** Thống kê TÁCH RIÊNG reel/video và bài viết. Backend cũ không có -> FE tự tính từ `clips`. */
+  reels?: KpiKindTotals;
+  posts?: KpiKindTotals;
 }
 
 export interface FanpageKpiReport {
@@ -97,8 +119,52 @@ export interface FanpageKpiReport {
     totalShares?: number;
     /** Phát hiện thiếu số liệu tương tác (cảm xúc / bình luận / chia sẻ) của ngày. Backend cũ không có. */
     missing?: { clips: number; posts: number; pages: number };
+    /** Tổng TÁCH RIÊNG reel/video và bài viết của ngày. Backend cũ không có. */
+    reels?: KpiKindTotals;
+    posts?: KpiKindTotals;
   };
   rows: FanpageKpiRow[];
+}
+
+// ===== Tổng kết tuần (bot v1.2.0) =====
+export interface FanpageKpiWeeklyDay {
+  date: string;
+  scanned: boolean;
+  isFinal: boolean;
+  clips: number;
+  posts: number;
+  views: number;
+}
+export interface FanpageKpiWeeklyRow {
+  fanpageId: number;
+  pageName: string;
+  url: string;
+  ownerNames: string[];
+  days: FanpageKpiWeeklyDay[];
+  scannedDays: number;
+  reels: KpiKindTotals;
+  posts: KpiKindTotals;
+  /** Lượt tổng kết gần nhất đã cập nhật gì cho Page (null = chưa có lượt tổng kết gửi số liệu Page này). */
+  updates: KpiUpdates | null;
+  scanError?: string;
+  urlFixed?: { from: string; to: string; saved: boolean };
+}
+export interface FanpageKpiWeekly {
+  weekStart: string;
+  weekEnd: string;
+  days: string[];
+  currentKpiDate: string;
+  run: { id: string; source: string; status: string; startedAt: string; finishedAt: string | null; message: string | null; pagesOk: number | null } | null;
+  summary: {
+    pages: number;
+    fullPages: number;
+    reels: KpiKindTotals;
+    posts: KpiKindTotals;
+    updates: KpiUpdates | null;
+    updatedPages: number;
+    errorPages: number;
+  };
+  rows: FanpageKpiWeeklyRow[];
 }
 
 export interface FanpageKpiDates {
@@ -171,7 +237,8 @@ export interface KpiBackupList {
 // ===== Bot quét Facebook (agent chạy trên máy văn phòng, gọi ra backend bằng heartbeat) =====
 /** backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI. */
 /** newpages = kéo số liệu các ngày gần nhất cho Page mới thêm / còn thiếu ngày (bot v1.0.5+). */
-export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill' | 'newpages' | 'page';
+/** weekly = Tổng kết tuần: quét lại T2-T7 của tuần (cập nhật, không ghi đè) - bot v1.2.0+. */
+export type BotScanMode = 'catchup' | 'today' | 'date' | 'backfill' | 'newpages' | 'page' | 'weekly';
 /** Lượt chạy: thêm `range` (quét lại khoảng ngày bấm ở giao diện bot) - bot v1.0.5+. */
 export type BotRunMode = BotScanMode | 'range';
 /** Page còn thiếu số liệu so với các Page khác (mốc = ngày đã chốt mới nhất có số liệu). */
@@ -263,7 +330,7 @@ export interface FanpageKpiBotStatus {
     /** Số Page bot đang biết (đồng bộ từ web qua heartbeat, bot v1.0.5+). */
     pageCount?: number;
     /** Lịch 2 lượt chính của bot (v1.0.6): sáng chốt hôm qua, tối tạm tính hôm nay. */
-    schedule?: { enabled: boolean; morning?: string; evening?: string };
+    schedule?: { enabled: boolean; morning?: string; evening?: string; weekly?: string; weeklyDay?: number };
     /** Bot v1.0.7+: mã lượt đang chạy (null = rảnh) -> web phát hiện lượt treo ngay. */
     runTracking?: boolean;
     activeRunId?: string | null;
@@ -322,6 +389,10 @@ export interface RunIngestPage {
   sync: { postsCreated: number; postsUpdated: number; postsSkipped: number; postsFilled?: number; followers: 'saved' | 'skipped_manual' | 'held' | 'none' };
   /** true = bot gửi 0 clip đè lên ngày đang có clip -> server GIỮ NGUYÊN số liệu cũ. */
   keptExisting?: boolean;
+  /** Reel / bài viết gửi lên lần này: mới - cập nhật - không đổi (backend mới). */
+  updates?: KpiUpdates;
+  /** Gửi chế độ cập nhật (quét bù / tổng kết tuần): không xoá mục khác. */
+  merged?: boolean;
 }
 export interface RunIngest {
   date: string;
@@ -344,6 +415,10 @@ export interface RunBotPage {
   noReels?: boolean;
   /** Ngày KPI reel đầu tiên của Page (bot v1.0.7). */
   firstReelDate?: string;
+  /** Bot v1.2.0: link Page là link CHIA SẺ -> bot mở ra link thật (`saved` = đã sửa trong module Fanpage). */
+  urlFixed?: { from: string; to: string; saved: boolean };
+  /** Bot v1.2.0 (Tổng kết tuần): reel / bài viết mới - cập nhật - không đổi. */
+  updates?: KpiUpdates;
 }
 export interface BotRunDetail {
   run: BotRun | null;
@@ -476,6 +551,11 @@ export interface BotRunsPage {
 export const fanpageKpiApi = {
   getReport: async (date?: string): Promise<FanpageKpiReport> => {
     const response = await axiosInstance.get<FanpageKpiReport>('/fanpage-kpi/report', { params: date ? { date } : undefined });
+    return response.data;
+  },
+  /** Tổng kết tuần (T2-T7 của tuần chứa `date`, mặc định tuần hiện tại). */
+  getWeekly: async (date?: string): Promise<FanpageKpiWeekly> => {
+    const response = await axiosInstance.get<FanpageKpiWeekly>('/fanpage-kpi/weekly', { params: date ? { date } : undefined });
     return response.data;
   },
   getDates: async (): Promise<FanpageKpiDates> => {

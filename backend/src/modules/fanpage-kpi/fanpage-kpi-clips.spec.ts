@@ -1,6 +1,8 @@
 import {
   clipTotals,
   diffItemsByKind,
+  diffUpdatesByKind,
+  kindTotals,
   isClipMissingEngagement,
   kindOf,
   KpiClipRow,
@@ -162,5 +164,29 @@ describe('diffItemsByKind - bài viết không lẫn vào clip mới / mất', (
   it('clipTotals: postCount riêng, clipCount / totalViews chỉ tính clip', () => {
     const t = clipTotals([row('c1', { views: 500 }), row('p1', { kind: 'post', views: 0, likes: 7 })]);
     expect([t.clipCount, t.postCount, t.totalViews, t.totalLikes]).toEqual([1, 1, 500, 8]);
+  });
+});
+
+describe('diffUpdatesByKind / kindTotals (Tổng kết tuần + thống kê riêng bài viết)', () => {
+  it('đếm mục mới / được cập nhật / không đổi, tách reel và bài viết', () => {
+    const before = [row('c1', { views: 100 }), row('c2', { views: 50 }), row('p1', { kind: 'post', likes: 3 })];
+    const touched = [
+      row('c1', { views: 180 }), // cập nhật
+      row('c2', { views: 50 }), // không đổi
+      row('c9'), // mới
+      row('p1', { kind: 'post', likes: 5 }), // bài viết cập nhật
+      row('p2', { kind: 'post' }), // bài viết mới
+    ];
+    expect(diffUpdatesByKind(before, touched)).toEqual({ clips: { added: 1, updated: 1, unchanged: 1 }, posts: { added: 1, updated: 1, unchanged: 0 } });
+  });
+
+  it('chia sẻ chưa đọc được (null) không tính là đổi', () => {
+    expect(diffUpdatesByKind([row('c1', { shares: 4 })], [row('c1', { shares: null })]).clips).toEqual({ added: 0, updated: 0, unchanged: 1 });
+  });
+
+  it('kindTotals: bài viết tính riêng, không cộng lượt xem', () => {
+    const t = kindTotals([row('c1', { views: 500, likes: 2, comments: 1, shares: 1 }), row('p1', { kind: 'post', views: 0, likes: 7, comments: 3, shares: null })]);
+    expect(t.reels).toEqual({ count: 1, views: 500, likes: 2, comments: 1, shares: 1 });
+    expect(t.posts).toEqual({ count: 1, views: 0, likes: 7, comments: 3, shares: 0 });
   });
 });

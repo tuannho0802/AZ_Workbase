@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Alert, App, Button, Empty, Input, Popover, Space, Table, Tooltip, Typography } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { EditOutlined, LinkOutlined, LockOutlined, RobotOutlined } from '@ant-design/icons';
@@ -24,6 +25,8 @@ interface Props {
     /** Lọc theo 1 ngày đăng (từ bấm ô heatmap). */
     dateFilter?: string | null;
     onClearDateFilter?: () => void;
+    /** Có quyền `fanpage_kpi.view` -> bài viết bot quét có link mở Báo cáo KPI Fanpage đúng ngày + Page. */
+    canViewKpi?: boolean;
 }
 
 /** Số liệu bài do bot quét reel (Báo cáo KPI Fanpage) - CHỈ XEM. */
@@ -110,7 +113,7 @@ function PostNoteCell({ post, editable, saving, onSave }: { post: FanpagePost; e
  * Ngoại lệ: ghi chú của từng bài sửa nhanh được (quyền ghi chú của Page).
  * Bài và số liệu (lượt xem, cảm xúc, bình luận, chia sẻ) do bot quét Facebook tạo / cập nhật để thông tin minh bạch.
  */
-export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, onClearDateFilter }: Props) {
+export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, onClearDateFilter, canViewKpi = false }: Props) {
     const { message } = App.useApp();
     const { posts: allPosts, isLoading } = useFanpagePosts(fanpageId);
     const noteMut = useUpdateFanpagePostNote(fanpageId);
@@ -142,7 +145,7 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
                         <span>
                             {p.title && <PostTitle text={p.title} strong />}
                             {p.kind === 'post' && (
-                                <Tooltip title="Bài viết (ảnh / chữ / link) do bot quét Facebook. Không có lượt xem, cảm xúc, bình luận, chia sẻ.">
+                                <Tooltip title="Bài viết (ảnh / chữ / link) do bot quét Facebook. Không có lượt xem; cảm xúc / bình luận / chia sẻ cùng số với Báo cáo KPI Fanpage.">
                                     <Tag color="blue" style={{ marginInlineStart: p.title ? 6 : 0 }}>Bài viết</Tag>
                                 </Tooltip>
                             )}
@@ -160,6 +163,11 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
                     ) : (
                         <Text type="secondary">Bot chưa đọc được link bài</Text>
                     )}
+                    {p.kind === 'post' && p.kpiDate && canViewKpi && (
+                        <Link href={`/bao-cao-kpi-fanpage?date=${p.kpiDate}&page=${p.fanpageId}`} style={{ fontSize: 12 }}>
+                            Xem trong Báo cáo KPI ({dayjs(p.kpiDate).format('DD/MM')})
+                        </Link>
+                    )}
                 </Space>
             ),
         },
@@ -174,7 +182,9 @@ export function FanpagePostsTab({ fanpageId, canEditNote = false, dateFilter, on
                     <Tooltip
                         title={
                             p.kind === 'post'
-                                ? 'Bài viết không có số liệu lượt xem / tương tác.'
+                                ? c.key === 'views'
+                                    ? 'Bài viết không có lượt xem trên Facebook.'
+                                    : 'Bot chưa đọc được số này của bài viết.'
                                 : 'Bot chưa quét được số này (bài không có link reel, hoặc chưa chạy Quét bù số liệu ở Báo cáo KPI Fanpage).'
                         }
                     >

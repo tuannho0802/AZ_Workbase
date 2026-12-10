@@ -95,6 +95,12 @@ function buildConfig(env) {
     /** Lịch 2 lượt chính (giờ VN, 'off' = tắt lượt đó): sáng chốt ngày hôm qua, tối tạm tính hôm nay. */
     scheduleMorning: notBeforeStart(hhmm(env.SCHEDULE_MORNING, '09:00'), num(env.KPI_START_HOUR, 9)),
     scheduleEvening: hhmm(env.SCHEDULE_EVENING, '18:00'),
+    /**
+     * v1.2.0 - TỔNG KẾT TUẦN: thứ (0 = CN ... 6 = T7) + giờ VN chạy lượt quét lại T2 -> T7 của tuần (chế độ cập nhật, không
+     * ghi đè). Mặc định 23:59 Chủ nhật; giờ 'off' = tắt. Lỡ giờ (máy tắt / đang bận) -> chạy bù trong 36 giờ sau đó.
+     */
+    scheduleWeekly: hhmm(env.SCHEDULE_WEEKLY, '23:59'),
+    scheduleWeeklyDay: clamp(num(env.SCHEDULE_WEEKLY_DAY, 0), [0, 6]),
     /** false = agent KHÔNG tự quét theo lịch, chỉ chạy khi bấm "Quét ngay" (web hoặc giao diện). */
     scheduleEnabled: env.SCHEDULE_ENABLED !== 'false',
     /** Cổng giao diện quản lý cục bộ (127.0.0.1). Trùng cổng thì agent tự lấy cổng rảnh kế tiếp. */

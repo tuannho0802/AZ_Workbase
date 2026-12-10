@@ -44,11 +44,11 @@ import { checkFacebookSession, NotLoggedInError } from './facebook.mjs';
 import { addDays, kpiDateOf, kpiWindow } from './kpi-time.mjs';
 import { HOW_TO_LOGIN, IS_INSTALLED, IS_LEGACY_WINDOWS, IS_SERVICE, MODE, ROOT, STOP_FLAG_FILE, UI_PORT_FILE } from './paths.mjs';
 import { checkForUpdate, cleanupUpdateTask, compareVersions, downloadUpdate, launchInstaller } from './updater.mjs';
-import { dateRange, planDates, runScan, sessionStatusText } from './run.mjs';
+import { dateRange, describeUpdates, planDates, runScan, sessionStatusText } from './run.mjs';
 import { planPageBackfill } from './page-sync.mjs';
 import { runFollowerWatch } from './follower-watch.mjs';
 import { buildQueue, describeDates, mergeQueue, nextItem } from './coverage-queue.mjs';
-import { dueSlot, fmtHHMM, nextSlotAt, parseHHMM, vnClock } from './schedule.mjs';
+import { dueSlot, fmtHHMM, nextSlotAt, nextWeeklyAt, parseHHMM, vnClock, WEEKDAY_LABEL, weeklyDue, weeklyScanDates, weekDatesOf } from './schedule.mjs';
 import { startUiServer, UiError } from './ui-server.mjs';
 
 const RETRY_AFTER_FAIL_MS = 60 * 60 * 1000;
@@ -95,6 +95,9 @@ const COVERAGE_REFRESH_MS = 30 * 60 * 1000;
 // LỊCH 2 LƯỢT (v1.0.6): ngày lịch VN đã chạy xong từng lượt + lúc lỗi gần nhất (thử lại sau 60 phút).
 const slotFailAt = {};
 const schedCfg = () => ({ enabled: config.scheduleEnabled, morning: config.scheduleMorning, evening: config.scheduleEvening });
+// TỔNG KẾT TUẦN (v1.2.0): mặc định 23:59 Chủ nhật quét lại T2 -> T7 (cập nhật, không ghi đè). Lỗi -> 60 phút sau thử lại.
+const weeklyCfg = () => ({ enabled: config.scheduleEnabled, weekly: config.scheduleWeekly, weeklyDay: config.scheduleWeeklyDay });
+let weeklyFailAt = 0;
 let fbChecking = false;
 
 // Ngủ có thể bị đánh thức (lưu cấu hình / bấm Quét ngay ở giao diện thì chạy ngay, không chờ hết chu kỳ).
@@ -133,10 +136,16 @@ const msUntilUpdateCheck = () => (config.autoUpdate ? Math.max(0, lastUpdateChec
 /** Mốc lịch kế tiếp: lượt sáng / tối gần nhất chưa chạy (đã qua giờ mà chưa chạy -> ngay bây giờ). */
 function nextScheduledAt(now = new Date()) {
   if (!config.scheduleEnabled || !hasSession()) return undefined;
-  return nextSlotAt(now, schedCfg(), readState().slotDone ?? {})?.toISOString();
+  return nextAnyAt(now)?.toISOString();
+}
+/** Mốc gần nhất trong 2 lượt ngày + lượt tổng kết tuần. */
+function nextAnyAt(now = new Date()) {
+  const st = readState();
+  const list = [nextSlotAt(now, schedCfg(), st.slotDone ?? {}), nextWeeklyAt(now, weeklyCfg(), st.weeklyDone ?? null)].filter(Boolean);
+  return list.length ? new Date(Math.min(...list.map((d) => d.getTime()))) : null;
 }
 const msUntilNextSlot = (now = new Date()) => {
-  const t = nextSlotAt(now, schedCfg(), readState().slotDone ?? {});
+  const t = nextAnyAt(now);
   return t ? Math.max(0, t.getTime() - now.getTime()) : Infinity;
 };
 
@@ -176,6 +185,7 @@ function hbPayload(status) {
       enabled: config.scheduleEnabled,
       ...(config.scheduleMorning ? { morning: config.scheduleMorning } : {}),
       ...(config.scheduleEvening ? { evening: config.scheduleEvening } : {}),
+      ...(config.scheduleWeekly ? { weekly: config.scheduleWeekly, weeklyDay: config.scheduleWeeklyDay } : {}),
     },
   };
 }
@@ -388,6 +398,31 @@ async function runSlot(slot) {
 }
 
 /**
+ * TỔNG KẾT TUẦN theo lịch (v1.2.0): quét lại T2 -> T7 của tuần (từng Page lần lượt), gửi chế độ cập nhật (không ghi đè),
+ * web ghi nhận reel / bài viết nào được cập nhật. Xong -> nhớ mốc (state.weeklyDone) để không chạy lại.
+ */
+async function runWeekly(cycle) {
+  const dates = weeklyScanDates(cycle, kpiDateOf(new Date(), config.startHour));
+  if (!dates.length) {
+    writeState({ weeklyDone: cycle });
+    return { status: 'success', message: 'Tuần chưa có ngày KPI nào để tổng kết' };
+  }
+  const r = await execute({ mode: 'weekly', dates, source: 'schedule' });
+  if (r.stopped) {
+    log('Tổng kết tuần đã dừng bằng tay - chạy lại sau khi hết tạm dừng tự quét.');
+    return r;
+  }
+  if (r.status === 'success') {
+    writeState({ weeklyDone: cycle });
+    weeklyFailAt = 0;
+  } else {
+    weeklyFailAt = Date.now();
+    log('Tổng kết tuần chưa xong (xem lỗi ở trên), 60 phút nữa thử lại.');
+  }
+  return r;
+}
+
+/**
  * Ghi kết quả kiểm tra phiên đang dùng. Trạng thái ĐỔI (vd ok -> bị bắt xác minh) -> báo web NGAY (không đợi chu kỳ liên lạc)
  * để trang Báo cáo KPI Fanpage hiện cảnh báo + gửi thông báo cho người quản lý.
  */
@@ -477,7 +512,9 @@ async function execute({ mode, date, dates, pageIds, pageName, verify = false, s
   if (viewerOpen()) await stopViewer({ reason: 'bắt đầu lượt quét', log });
   const pageNames = pageName ? ` "${pageName}"` : pageIds?.length ? ` cho ${pageIds.length} Page` : '';
   const label =
-    mode === 'page'
+    mode === 'weekly'
+      ? `TỔNG KẾT TUẦN: quét lại ${dates?.length ?? 0} ngày ${describeDates(dates ?? [])} (cập nhật, không ghi đè)`
+      : mode === 'page'
       ? `${verify ? 'xác minh nghi ngờ + quét đè' : 'quét riêng'} Page${pageNames}${dates?.length ? ` (${describeDates(dates)})` : ' (hôm qua + hôm nay)'}`
       : mode === 'morning'
       ? `quét sáng: chốt ngày ${addDays(kpiDateOf(new Date(), config.startHour), -1)} (+ ngày đã chốt còn thiếu)`
@@ -680,7 +717,12 @@ async function loop() {
         lastLoggedError = '';
         if (job) {
           if (job.mode === 'newpages') await queueFromWeb(job.id);
-          else if (job.mode === 'page') await execute({ mode: 'page', pageIds: [job.fanpageId], pageName: job.pageName, verify: job.verify === true, source: 'web', runId: job.id });
+          else if (job.mode === 'weekly') {
+            // Web gửi sẵn các ngày T2-T7; backend cũ / thiếu -> tự tính theo ngày web chọn (hoặc tuần hiện tại).
+            const cur = kpiDateOf(new Date(), config.startHour);
+            const dates = job.dates?.length ? job.dates : weekDatesOf(job.date ?? cur).filter((d) => d < cur);
+            await execute({ mode: 'weekly', dates, date: job.date, source: 'web', runId: job.id });
+          } else if (job.mode === 'page') await execute({ mode: 'page', pageIds: [job.fanpageId], pageName: job.pageName, verify: job.verify === true, source: 'web', runId: job.id });
           else await execute({ mode: job.mode, date: job.date, source: 'web', runId: job.id });
           continue;
         }
@@ -702,6 +744,13 @@ async function loop() {
     const slot = loggedIn && !viewerOpen() && !autoPaused() ? dueSlot(new Date(), schedCfg(), readState().slotDone ?? {}, slotFailAt, RETRY_AFTER_FAIL_MS) : null;
     if (slot) {
       await runSlot(slot);
+      continue;
+    }
+
+    // TỔNG KẾT TUẦN (v1.2.0): mặc định 23:59 Chủ nhật; lỡ giờ thì chạy bù trong 36 giờ.
+    const wk = loggedIn && !viewerOpen() && !autoPaused() ? weeklyDue(new Date(), weeklyCfg(), readState().weeklyDone ?? null, weeklyFailAt, RETRY_AFTER_FAIL_MS) : null;
+    if (wk) {
+      await runWeekly(wk);
       continue;
     }
 
@@ -870,6 +919,8 @@ const routes = {
       backfillMaxDays: config.backfillMaxDays,
       scheduleMorning: config.scheduleMorning,
       scheduleEvening: config.scheduleEvening,
+      scheduleWeekly: config.scheduleWeekly,
+      scheduleWeeklyDay: config.scheduleWeeklyDay,
     },
     limits: POLL_LIMITS,
     contact: {
@@ -921,7 +972,15 @@ const routes = {
       queue: fillQueue.map((q) => ({ id: q.id, name: q.name, days: q.dates.length, dates: describeDates(q.dates), source: q.source, failAt: q.failAt || null })),
       coverageAt: coverageAt ? new Date(coverageAt).toISOString() : null,
     },
-    schedule: { ...schedCfg(), done: readState().slotDone ?? {} },
+    schedule: {
+      ...schedCfg(),
+      done: readState().slotDone ?? {},
+      weekly: config.scheduleWeekly,
+      weeklyDay: config.scheduleWeeklyDay,
+      weeklyDayLabel: WEEKDAY_LABEL[config.scheduleWeeklyDay],
+      weeklyDone: readState().weeklyDone ?? null,
+      nextWeeklyAt: nextWeeklyAt(new Date(), weeklyCfg(), readState().weeklyDone ?? null)?.toISOString() ?? null,
+    },
     currentKpiDate: kpiDateOf(new Date(), config.startHour),
     autostart: { supported: autostartSupported() },
   }),
@@ -962,6 +1021,7 @@ const routes = {
     for (const [key, envKey, label] of [
       ['scheduleMorning', 'SCHEDULE_MORNING', 'Giờ quét sáng'],
       ['scheduleEvening', 'SCHEDULE_EVENING', 'Giờ quét tối'],
+      ['scheduleWeekly', 'SCHEDULE_WEEKLY', 'Giờ tổng kết tuần'],
     ]) {
       if (b[key] === undefined || b[key] === null) continue;
       const v = String(b[key]).trim();
@@ -969,6 +1029,11 @@ const routes = {
       if (key === 'scheduleMorning' && v && notBeforeStart(fmtHHMM(parseHHMM(v)), config.startHour) !== fmtHHMM(parseHHMM(v)))
         throw new UiError(400, `Giờ quét sáng phải từ ${String(config.startHour).padStart(2, '0')}:00 trở đi: ngày KPI kết thúc lúc ${config.startHour}:00, quét sớm hơn sẽ chưa chốt được ngày hôm qua và bỏ sót bài đăng`);
       patch[envKey] = v ? fmtHHMM(parseHHMM(v)) : 'off';
+    }
+    if (b.scheduleWeeklyDay !== undefined && b.scheduleWeeklyDay !== null && b.scheduleWeeklyDay !== '') {
+      const d = Number(b.scheduleWeeklyDay);
+      if (!Number.isInteger(d) || d < 0 || d > 6) throw new UiError(400, 'Thứ tổng kết tuần phải từ 0 (Chủ nhật) đến 6 (Thứ 7)');
+      patch.SCHEDULE_WEEKLY_DAY = d;
     }
     for (const [key, envKey, label] of [
       ['pageDelaySeconds', 'PAGE_DELAY_SECONDS', 'Nghỉ giữa 2 Page (giây)'],
@@ -1026,7 +1091,7 @@ const routes = {
   },
 
   'POST /api/scan': async (b) => {
-    const mode = ['catchup', 'today', 'date', 'backfill', 'range', 'newpages', 'fill'].includes(b.mode) ? b.mode : 'catchup';
+    const mode = ['catchup', 'today', 'date', 'backfill', 'range', 'newpages', 'fill', 'weekly'].includes(b.mode) ? b.mode : 'catchup';
     const needsDate = mode === 'date' || mode === 'backfill';
     if (needsDate && !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '')) throw new UiError(400, 'Chọn ngày KPI');
     if (mode === 'newpages' || mode === 'fill') {
@@ -1057,6 +1122,13 @@ const routes = {
     if (mode === 'date') {
       const current = kpiDateOf(new Date(), config.startHour);
       if (b.date > current) throw new UiError(400, `Ngày KPI ${b.date} chưa bắt đầu (ngày KPI hiện tại là ${current})`);
+    }
+    if (mode === 'weekly') {
+      // Tổng kết tuần chứa ngày chọn (bỏ trống = tuần hiện tại): T2 -> T7, chỉ ngày đã chốt.
+      const current = kpiDateOf(new Date(), config.startHour);
+      const anchor = /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : current;
+      dates = weekDatesOf(anchor).filter((d) => d < current);
+      if (!dates.length) throw new UiError(400, 'Tuần này chưa có ngày KPI nào đã chốt để tổng kết');
     }
     if (missingConfig().length) throw new UiError(400, 'Chưa cấu hình địa chỉ API + mã bí mật');
     if (!hasSession()) throw new UiError(400, `Chưa đăng nhập Facebook. ${HOW_TO_LOGIN}`);

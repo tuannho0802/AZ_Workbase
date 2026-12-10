@@ -391,3 +391,69 @@ test('v1.1.0: không bật verify -> không gửi verify, vẫn như v1.0.9', as
   await runScan({ api, mode: 'page', pageIds: [2], log: () => {}, deps: { ...fakeBrowser, scanPage, readPageInfo: async () => ({ followers: 7, createdDate: '2026-12-04' }) } });
   assert.ok(sentF.every((b) => !('verify' in b)));
 });
+
+test('v1.2.0 TỔNG KẾT TUẦN: quét T2-T7, gửi merge (không ghi đè), không gửi follower, tổng hợp reel / bài viết được cập nhật', async () => {
+  const { weekDatesOf } = await import('./schedule.mjs');
+  const today = kpiDateOf(new Date());
+  const dates = weekDatesOf(addDays(today, -7)); // tuần trước: mọi ngày đã chốt
+  const sent = [];
+  const api = {
+    listPages: async () => [{ id: 1, name: 'A', url: 'https://www.facebook.com/a', noReels: true }],
+    ingest: async (payload) => {
+      sent.push(payload);
+      return {
+        isFinal: true,
+        pages: [{ fanpageId: 1, clips: payload.pages[0].clips.length, updates: { clips: { added: 0, updated: payload.pages[0].clips.length, unchanged: 0 }, posts: { added: 1, updated: 0, unchanged: 2 } } }],
+      };
+    },
+  };
+  const scanPage = async (_p, _u, from) => {
+    const at = (d) => new Date(kpiWindow(d).start.getTime() + 3600_000).toISOString();
+    assert.ok(from <= kpiWindow(dates[0]).start);
+    return { clips: [{ externalId: 'r1', publishedAt: at(dates[0]), views: 10, likes: 1, comments: 0 }], followers: 999, diag: diag() };
+  };
+  const r = await runScan({ api, mode: 'weekly', dates, runId: 'w1', log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(sent.map((p) => p.date), dates, 'Page "chưa có reel" vẫn được tổng kết, đủ 6 ngày T2-T7');
+  assert.ok(sent.every((p) => p.mode === 'merge'), 'chế độ cập nhật, không ghi đè');
+  assert.ok(sent.every((p) => p.pages[0].followers === undefined), 'không ghi đè follower');
+  assert.equal(r.status, 'success');
+  assert.deepEqual(r.updates, { clips: { added: 0, updated: 1, unchanged: 0 }, posts: { added: 6, updated: 0, unchanged: 12 } });
+  assert.match(r.message, /^Tổng kết tuần .*1\/1 Page OK; reel: \+0 mới, 1 cập nhật, 0 không đổi; bài viết: \+6 mới, 0 cập nhật, 12 không đổi/);
+  assert.deepEqual(r.pages[0].updates, r.updates);
+});
+
+test('planDates weekly: thiếu ngày -> tuần hiện tại, chỉ ngày đã bắt đầu', async () => {
+  const now = new Date('2026-12-03T05:00:00Z'); // T5 12:00 VN
+  assert.deepEqual(planDates({ mode: 'weekly' }, now), { finals: ['2026-11-30', '2026-12-01', '2026-12-02'], provisional: '2026-12-03' });
+  assert.deepEqual(planDates({ mode: 'weekly', dates: ['2026-11-30', '2026-12-01'] }, now).finals, ['2026-11-30', '2026-12-01']);
+  assert.throws(() => planDates({ mode: 'weekly', date: '2026-12-10' }, now), /chưa có ngày KPI/);
+});
+
+test('v1.2.0 link CHIA SẺ: mở ra link Page thật, quét bằng link đó, báo web sửa link; lỗi mở link -> Page lỗi, Page khác vẫn quét', async () => {
+  const pages = [
+    { id: 1, name: 'Share', url: 'https://www.facebook.com/share/14vxauHXcuS/?mibextid=wwXIfr' },
+    { id: 2, name: 'Hỏng', url: 'https://www.facebook.com/share/broken/' },
+    { id: 3, name: 'Thường', url: 'https://www.facebook.com/c' },
+  ];
+  const fixed = [];
+  const api = {
+    listPages: async () => pages,
+    fixPageUrl: async (b) => (fixed.push(b), { updated: true }),
+    ingest: async (payload) => ({ isFinal: true, pages: [{ fanpageId: payload.pages[0].fanpageId, clips: 0 }] }),
+  };
+  const scanned = [];
+  const scanPage = async (_p, url) => (scanned.push(url), { clips: [], followers: null, diag: diag({ inWindow: 0 }) });
+  const { pageUrlForScan } = await import('./share-link.mjs');
+  const resolve = async (_page, u) => {
+    if (u.includes('broken')) throw new Error('Link chia sẻ không mở ra Page nào');
+    return { url: 'https://www.facebook.com/profile.php?id=61550000000000' };
+  };
+  const pageUrl = (page, p, opts) => pageUrlForScan(page, p, { ...opts, cache: null, resolve });
+  const r = await runScan({ api, mode: 'date', date: '2026-11-29', log: () => {}, deps: { ...fakeBrowser, scanPage, pageUrl } });
+  assert.deepEqual(scanned, ['https://www.facebook.com/profile.php?id=61550000000000', 'https://www.facebook.com/c']);
+  assert.deepEqual(fixed, [{ fanpageId: 1, from: pages[0].url, url: 'https://www.facebook.com/profile.php?id=61550000000000' }]);
+  assert.deepEqual(r.pagesFailed, ['Hỏng']);
+  assert.match(r.pages.find((x) => x.fanpageId === 2).error, /^Link Page lỗi/);
+  assert.deepEqual(r.pages.find((x) => x.fanpageId === 1).urlFixed, { from: pages[0].url, to: 'https://www.facebook.com/profile.php?id=61550000000000', saved: true });
+  assert.match(r.message, /sửa 1 link chia sẻ/);
+});

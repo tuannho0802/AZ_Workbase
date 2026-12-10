@@ -7,7 +7,7 @@ import { Tag } from '@/components/common/ThemedTag';
 import { BellOutlined, CloudSyncOutlined, FacebookOutlined, HistoryOutlined, SaveOutlined, SyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { fanpageKpiApi, type BotFacebookStatus, type BotRun, type BotScanMode } from '@/lib/api/fanpage-kpi.api';
 import { hasGlobalErrorToast, getApiErrorMessage } from '@/lib/utils/error-message.util';
-import { botRunTypeLabel, dmy, vnClock } from './kpi-format';
+import { botRunTypeLabel, dmy, vnClock, WEEKDAY_LABEL } from './kpi-format';
 import BotRunHistory from './BotRunHistory';
 import RunDetailModal from './RunDetailModal';
 import KpiBackupsModal from './KpiBackupsModal';
@@ -107,6 +107,7 @@ export default function BotPanel({
       void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'dates'] });
       void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'trend'] });
       void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'pages-missing'] });
+      void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'weekly'] });
     }
     seenFinished.current = lastFinished;
   }, [lastFinished, queryClient]);
@@ -224,10 +225,16 @@ export default function BotPanel({
             </Text>
           )}
           {hb?.schedule && (
-            <Tooltip title="Lịch 2 lượt chính của bot: sáng chốt ngày KPI hôm qua, tối tạm tính hôm nay (đổi giờ trong giao diện bot).">
+            <Tooltip title="Lịch 2 lượt chính của bot: sáng chốt ngày KPI hôm qua, tối tạm tính hôm nay; Tổng kết tuần quét lại T2-T7 (cập nhật, không ghi đè). Đổi giờ trong giao diện bot.">
               <Text type="secondary" style={{ fontSize: 12, fontWeight: 'normal' }}>
-                {hb.schedule.enabled && (hb.schedule.morning || hb.schedule.evening)
-                  ? `Lịch: ${[hb.schedule.morning && `sáng ${hb.schedule.morning}`, hb.schedule.evening && `tối ${hb.schedule.evening}`].filter(Boolean).join(' · ')}`
+                {hb.schedule.enabled && (hb.schedule.morning || hb.schedule.evening || hb.schedule.weekly)
+                  ? `Lịch: ${[
+                      hb.schedule.morning && `sáng ${hb.schedule.morning}`,
+                      hb.schedule.evening && `tối ${hb.schedule.evening}`,
+                      hb.schedule.weekly && `tổng kết tuần ${WEEKDAY_LABEL[hb.schedule.weeklyDay ?? 0]} ${hb.schedule.weekly}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}`
                   : 'Lịch: tắt'}
               </Text>
             </Tooltip>

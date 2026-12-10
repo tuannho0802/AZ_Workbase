@@ -237,6 +237,18 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage' } 
     },
     /** Page cần kiểm tra lại follower / tuổi Page lúc rảnh (v1.0.9). */
     followerWatch: () => call('/fanpage-kpi-bot/follower-watch').then((b) => b.items ?? []),
+    /**
+     * v1.2.0: Page đang lưu LINK CHIA SẺ (facebook.com/share/...) -> báo web sửa thành link Page thật bot vừa mở ra.
+     * Trả { updated, reason?, duplicateOf? }. Backend cũ chưa có API (404) -> { updated: false, reason: 'unsupported' }.
+     */
+    fixPageUrl: async (body) => {
+      try {
+        return await post('/fanpage-kpi-bot/page-url', body);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return { updated: false, reason: 'backend chưa hỗ trợ sửa link (cần deploy backend mới)' };
+        throw e;
+      }
+    },
     /** Chỉ cập nhật follower / ngày tạo Page (không đụng số liệu clip). */
     sendFollowers: (body) => post('/fanpage-kpi-bot/followers', body),
     startRun: (input) => post('/fanpage-kpi-bot/runs', input).then((b) => b.id),

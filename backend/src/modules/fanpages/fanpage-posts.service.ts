@@ -10,7 +10,7 @@ import { FanpageKpiPostsService } from './fanpage-kpi-posts.service';
 export const FANPAGE_POSTS_TAB_KPI_LIMIT = 500;
 
 /** Mục của tab Bài đăng: reel (`FanpagePost`) hoặc BÀI VIẾT bot quét (`kind = 'post'`, id ÂM = `-fanpage_kpi_clips.id`, chỉ xem). */
-export type FanpagePostListItem = FanpagePost & { kind?: 'post' };
+export type FanpagePostListItem = FanpagePost & { kind?: 'post'; kpiDate?: string | null };
 
 /**
  * Bài đăng của Page - CHỈ ĐỌC trên web: không ai (kể cả Admin) thêm / sửa / xoá bài hay số liệu bài. Bài và số liệu
@@ -59,10 +59,13 @@ export class FanpagePostsService {
                     url: k.url ?? '',
                     postedDate: k.date,
                     note: null,
+                    // Bài viết không có lượt xem; cảm xúc / bình luận / chia sẻ lấy đúng số trang KPI đang hiện.
                     views: null,
-                    likes: null,
-                    comments: null,
-                    shares: null,
+                    likes: k.likes,
+                    comments: k.comments,
+                    shares: k.shares,
+                    // Ngày KPI chứa bài -> FE mở thẳng Báo cáo KPI Fanpage đúng ngày + Page.
+                    kpiDate: k.kpiDate,
                     source: 'bot',
                     externalId: k.externalId,
                     createdBy: null,

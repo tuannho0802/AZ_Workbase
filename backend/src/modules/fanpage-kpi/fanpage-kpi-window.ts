@@ -26,3 +26,20 @@ export function previousDate(date: string): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d) - DAY_MS).toISOString().slice(0, 10);
 }
+
+/** Tổng kết tuần (bot v1.2.0): số ngày KPI quét lại trong 1 tuần = T2 -> T7 (Chủ nhật không quét). */
+export const WEEKLY_SCAN_DAYS = 6;
+
+/** Thứ 2 của tuần chứa `date` (tuần = T2 -> CN, ngày Chủ nhật thuộc tuần kết thúc hôm đó). */
+export function weekStartOf(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const t = Date.UTC(y, m - 1, d);
+  const dow = new Date(t).getUTCDay(); // 0 = CN
+  return new Date(t - ((dow + 6) % 7) * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Các ngày KPI T2 -> T7 (mặc định) của tuần chứa `date`. */
+export function weekDates(date: string, days = WEEKLY_SCAN_DAYS): string[] {
+  const start = Date.parse(`${weekStartOf(date)}T00:00:00Z`);
+  return Array.from({ length: days }, (_, i) => new Date(start + i * DAY_MS).toISOString().slice(0, 10));
+}

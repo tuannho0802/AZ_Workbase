@@ -183,3 +183,31 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 
 - `GET /fanpage-kpi/trend` thêm `insights`: chất lượng từng Page (lượt xem trung vị / clip, tỷ lệ tương tác, view giảm >= 50% 7 ngày cuối, follower giảm >= 1%), tổng hợp theo người phụ trách / Team (team = Fanpage Team của người phụ trách) so với kỳ trước cùng độ dài, top 5 clip. Báo cáo ngày thêm `summary.finalPages / provisionalPages / unscannedPages` (độ tin cậy số liệu). Excel thêm sheet "Theo người". Không cần migration.
 - Web: bộ lọc nhanh bảng báo cáo (trạng thái / người phụ trách / tìm tên), độ tin cậy số liệu dưới ô Trạng thái, cảnh báo thiếu số tương tác gọn 1 dòng (ẩn khi bot đang quét), Thống kê tăng trưởng đổi Theo Page / Theo người phụ trách / Theo Team + Top 5 clip.
+
+## 14. Bot v1.2.0: link chia sẻ `/share/`, Tổng kết tuần, thống kê riêng Bài viết
+
+**Không cần migration.** Thứ tự deploy: backend -> frontend -> phát hành bot `bot-v1.2.0` (VPS tự cập nhật). Bot 1.2.0 chạy được với backend cũ (không sửa được link, không có Chi tiết "cập nhật"); web gửi "Tổng kết tuần" cho bot < 1.2.0 sẽ bị chặn với lời nhắn cập nhật bot.
+
+### 14.1 Link chia sẻ Facebook (`https://www.facebook.com/share/14vxauHXcuS/?mibextid=wwXIfr`, `fb.me/...`)
+- Trước đây bot ghép tab từ link này thành `/share/14vxauHXcuS/reels/` -> trang lỗi, đọc sai / 0 clip.
+- Bot 1.2.0: trước khi quét 1 Page có link chia sẻ, bot MỞ link bằng Chromium đã đăng nhập, chờ Facebook chuyển hướng (kể cả chuyển bằng JS, hoặc đọc `<link rel="canonical">` / `og:url`), lấy link gốc của Page (`profile.php?id=...`, `/people/<tên>/<id>/`, `/<tên Page>`), quét bằng link đó và gọi `POST /fanpage-kpi-bot/page-url` để **web tự sửa link trong module Fanpage** (ghi Nhật ký cập nhật của Page, nguồn bot, hành động `BOT_FIX_URL`).
+- Web chỉ sửa khi: link trên web VẪN là link chia sẻ bot đã đọc (người dùng chưa sửa khác), link mới là link Page Facebook hợp lệ, và không trùng Page khác (so sau khi bỏ www / m., http(s), tham số theo dõi). Trùng -> không sửa, bot vẫn quét bằng link thật và nhớ link đó (`state.json`, `shareLinks`).
+- Mở link không ra Page -> Page đó báo lỗi "Link Page lỗi: ..." trong Chi tiết lượt quét, các Page khác vẫn quét. Danh sách Page cho bot nay gồm cả link `fb.me/...`.
+- Chi tiết lượt quét (tab từng Page) hiện "Đã sửa link chia sẻ: cũ -> mới".
+
+### 14.2 Tổng kết tuần
+- Mặc định **23:59 Chủ nhật** (giao diện bot > Tự quét theo lịch > Tổng kết tuần: đổi thứ + giờ; bỏ trống giờ = tắt; `SCHEDULE_WEEKLY_DAY` 0 = CN ... 6 = T7, `SCHEDULE_WEEKLY` HH:MM hoặc `off`). Lỡ giờ (máy tắt / đang bận) -> chạy bù trong 36 giờ; lỗi -> 60 phút sau thử lại.
+- Lượt tổng kết quét lại **T2 -> T7** của tuần, **từng Page lần lượt**, gửi `ingest` chế độ `merge`: chỉ cập nhật / thêm reel và bài viết đọc được, **không xoá, không ghi đè follower**. Mốc đặt T2-T6 -> tổng kết tuần vừa xong; T7 / CN -> tuần đó (chỉ ngày đã bắt đầu).
+- Backend so từng reel / bài viết gửi lên với số đã lưu: **mới / được cập nhật (lượt xem, cảm xúc, bình luận, chia sẻ đổi) / không đổi**, tách reel và bài viết (`ingest` trả `pages[].updates`, ghi vào Chi tiết lượt quét).
+- Web: tab **Tổng kết tuần** ở Báo cáo KPI Fanpage (`GET /fanpage-kpi/weekly?date=`): từng Page theo từng ngày T2-T7, tổng cả tuần reel/video và bài viết RIÊNG (đã bỏ trùng mục nằm ở 2 ngày), cột "Cập nhật khi tổng kết", nút **Chạy tổng kết tuần này** (`POST /fanpage-kpi/bot/scan { mode: 'weekly', date? }`, quyền manage). Thẻ Bot hiện lịch tổng kết tuần.
+
+### 14.3 Bài viết: thống kê riêng + liên kết Fanpage <-> KPI
+- Báo cáo ngày: cột tách 2 nhóm **Reels / Video** (số clip, lượt xem, cảm xúc, bình luận, chia sẻ) và **Bài viết** (số bài, cảm xúc, bình luận, chia sẻ); thẻ thống kê riêng Bài viết; bung dòng ra 2 bảng riêng. API báo cáo thêm `rows[].reels / posts` và `summary.reels / posts` (các tổng cũ giữ nguyên để tương thích).
+- Trang Fanpage > tab Bài đăng: bài viết bot quét nay hiện **cảm xúc / bình luận / chia sẻ đúng số bên KPI** (trước để trống) + link **Xem trong Báo cáo KPI** mở đúng ngày KPI + Page (người có `fanpage_kpi.view`).
+- Bỏ trùng bài viết nằm ở 2 ngày KPI (giờ đăng đọc lệch giữa 2 lần quét) ở mọi màn Fanpage (heatmap, Thống kê, tab Bài đăng, xếp hạng, export): giữ bản ở ngày KPI muộn hơn.
+
+| Method | Đường dẫn | Ai gọi | Việc |
+|---|---|---|---|
+| POST | `/api/fanpage-kpi-bot/page-url` | bot | Sửa link chia sẻ của Page thành link Page thật `{ fanpageId, from, url }` -> `{ updated, reason?: changed \| not_share \| duplicate }` |
+| GET | `/api/fanpage-kpi/weekly?date=` | Admin (view) | Tổng kết tuần T2-T7 của tuần chứa `date` |
+| POST | `/api/fanpage-kpi/bot/scan` | Admin (manage) | thêm `mode: 'weekly'` (bot v1.2.0+) |

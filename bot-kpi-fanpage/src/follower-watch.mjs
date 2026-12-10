@@ -2,12 +2,13 @@
 // từng Page đọc lại follower + tuổi Page rồi gửi web. Web quyết định giữ / gỡ cờ "Nghi ngờ".
 import { readPageInfo } from './facebook.mjs';
 import { NotLoggedInError } from './facebook.mjs';
-import { openVerifiedBrowser } from './run.mjs';
+import { openVerifiedBrowser, shareLinkCache } from './run.mjs';
+import { pageUrlForScan } from './share-link.mjs';
 
 /** Mỗi đợt tối đa bấy nhiêu Page (đợt ngắn, không chặn lệnh quét của người dùng lâu). */
 export const WATCH_BATCH = 3;
 
-const DEFAULT_DEPS = { open: openVerifiedBrowser, readPageInfo };
+const DEFAULT_DEPS = { open: openVerifiedBrowser, readPageInfo, pageUrl: pageUrlForScan };
 
 /** Trả số Page đã kiểm tra xong. Lỗi 1 Page không làm hỏng các Page khác; phiên Facebook hỏng thì dừng cả đợt (ném lỗi). */
 export async function runFollowerWatch({ api, items, delay, log = console.log, onSession = () => {}, onProgress = () => {}, shouldStop = () => false, deps: depsIn = {} }) {
@@ -22,7 +23,9 @@ export async function runFollowerWatch({ api, items, delay, log = console.log, o
       if (shouldStop()) break;
       onProgress(`Kiểm tra follower + tuổi Page "${p.name}" (${i + 1}/${list.length})`);
       try {
-        const info = await deps.readPageInfo(browser.page, p.url, { confirm: p.reason === 'flag' });
+        // Link chia sẻ (/share/...) -> đọc bằng link Page thật (v1.2.0), báo web sửa link.
+        const { url } = await deps.pageUrl(browser.page, p, { api, log, cache: shareLinkCache });
+        const info = await deps.readPageInfo(browser.page, url, { confirm: p.reason === 'flag' });
         // Gửi cả khi không đọc được: web ghi "đã kiểm tra" để không hỏi lại liên tục.
         const r = await api.sendFollowers({
           fanpageId: p.id,

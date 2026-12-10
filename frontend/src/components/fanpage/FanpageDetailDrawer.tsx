@@ -35,6 +35,8 @@ export function FanpageDetailDrawer({ fanpageId, onClose, onEdit }: Props) {
     const { can } = useMyPermissions();
     const canViewCustomers = can('customers.view');
     const canCreateCustomers = can('customers.create');
+    // Bài viết bot quét -> mở thẳng Báo cáo KPI Fanpage đúng ngày (chỉ khi có quyền xem trang đó).
+    const canViewKpi = can('fanpage_kpi.view');
     // Cùng tham số mặc định với tab (trang 1, không tìm kiếm) -> dùng chung cache: số trên nhãn == tổng trong bảng (X32).
     const { leads } = useFanpageLeads(fanpageId, { page: 1, limit: 10 }, canViewCustomers && fanpage != null);
     // Tab gắn với id Page: mở Page khác tự về "Tổng quan" mà không cần setState trong effect.
@@ -144,6 +146,7 @@ export function FanpageDetailDrawer({ fanpageId, onClose, onEdit }: Props) {
                                 <FanpagePostsTab
                                     fanpageId={fanpage.id}
                                     canEditNote={!!fanpage.flags?.canManageNotes}
+                                    canViewKpi={canViewKpi}
                                     dateFilter={postDate}
                                     onClearDateFilter={() => setDateState({ id: fanpageId, date: null })}
                                 />

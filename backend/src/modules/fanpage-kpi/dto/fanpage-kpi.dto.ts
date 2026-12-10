@@ -282,7 +282,7 @@ export class IngestFanpageKpiDto {
 
 // ===== Cầu nối web <-> bot (heartbeat, Quét ngay, lịch sử chạy) =====
 
-const SCAN_MODES = ['catchup', 'today', 'date', 'backfill', 'newpages', 'page'] as const;
+const SCAN_MODES = ['catchup', 'today', 'date', 'backfill', 'newpages', 'page', 'weekly'] as const;
 /** Lượt chạy bot tự tạo có thêm `range` (quét lại khoảng ngày, bấm ở giao diện bot). */
 const RUN_MODES = [...SCAN_MODES, 'range'] as const;
 
@@ -290,10 +290,10 @@ export class RequestBotScanDto {
   @ApiProperty({
     enum: [...SCAN_MODES],
     description:
-      'catchup = quét các ngày đã chốt còn thiếu (như lịch 9:00); today = số tạm tính từ 9:00 hôm nay tới giờ; date = quét lại đúng 1 ngày KPI; backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI; newpages = kéo số liệu các ngày gần nhất cho Page mới thêm / còn thiếu ngày (bot v1.0.5+)',
+      'catchup = quét các ngày đã chốt còn thiếu (như lịch 9:00); today = số tạm tính từ 9:00 hôm nay tới giờ; date = quét lại đúng 1 ngày KPI; backfill = quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI; newpages = kéo số liệu các ngày gần nhất cho Page mới thêm / còn thiếu ngày (bot v1.0.5+); weekly = TỔNG KẾT TUẦN: quét lại T2-T7 của tuần chứa `date` (bỏ trống = tuần hiện tại), chế độ cập nhật không ghi đè (bot v1.2.0+)',
   })
   @IsIn([...SCAN_MODES])
-  mode: 'catchup' | 'today' | 'date' | 'backfill' | 'newpages' | 'page';
+  mode: 'catchup' | 'today' | 'date' | 'backfill' | 'newpages' | 'page' | 'weekly';
 
   @ApiPropertyOptional({ example: 12, description: 'Bắt buộc khi mode = page: quét riêng Page này (bot v1.0.9+)' })
   @IsOptional()
@@ -303,7 +303,7 @@ export class RequestBotScanDto {
 
   @ApiPropertyOptional({
     example: '2026-11-29',
-    description: 'Bắt buộc khi mode = date / backfill',
+    description: 'Bắt buộc khi mode = date / backfill; mode = weekly: 1 ngày bất kỳ trong tuần cần tổng kết',
   })
   @IsOptional()
   @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
@@ -375,6 +375,18 @@ export class BotScheduleDto {
   @IsOptional()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Giờ HH:MM' })
   evening?: string;
+
+  @ApiPropertyOptional({ example: '23:59', description: 'Bot v1.2.0 - Tổng kết tuần: giờ chạy (bỏ trống = tắt)' })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Giờ HH:MM' })
+  weekly?: string;
+
+  @ApiPropertyOptional({ example: 0, description: 'Bot v1.2.0 - Tổng kết tuần: thứ chạy (0 = CN ... 6 = T7)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(6)
+  weeklyDay?: number;
 }
 
 export class BotProgressDto {
@@ -485,7 +497,7 @@ export class BotStartRunDto {
 
   @ApiProperty({ enum: [...RUN_MODES] })
   @IsIn([...RUN_MODES])
-  mode: 'catchup' | 'today' | 'date' | 'backfill' | 'range' | 'newpages' | 'page';
+  mode: 'catchup' | 'today' | 'date' | 'backfill' | 'range' | 'newpages' | 'page' | 'weekly';
 
   @ApiPropertyOptional({ example: '2026-11-29' })
   @IsOptional()
@@ -561,6 +573,19 @@ export class BotRunPageDateDto {
   views: number;
 }
 
+export class BotUrlFixedDto {
+  @IsString()
+  @MaxLength(500)
+  from: string;
+
+  @IsString()
+  @MaxLength(500)
+  to: string;
+
+  @IsBoolean()
+  saved: boolean;
+}
+
 export class BotRunPageDto {
   @IsInt()
   @Min(1)
@@ -618,6 +643,38 @@ export class BotRunPageDto {
   @IsOptional()
   @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
   firstReelDate?: string;
+
+  @ApiPropertyOptional({ type: () => BotUrlFixedDto, description: 'Bot v1.2.0: link Page là link CHIA SẺ -> bot đã mở ra link Page thật' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BotUrlFixedDto)
+  urlFixed?: BotUrlFixedDto;
+
+  @ApiPropertyOptional({
+    description: 'Bot v1.2.0 (Tổng kết tuần): reel / bài viết của Page được gửi là mới, cập nhật số liệu hay không đổi',
+    example: { clips: { added: 1, updated: 4, unchanged: 2 }, posts: { added: 0, updated: 1, unchanged: 3 } },
+  })
+  @IsOptional()
+  @IsObject()
+  updates?: { clips: { added: number; updated: number; unchanged: number }; posts: { added: number; updated: number; unchanged: number } };
+}
+
+/** Bot v1.2.0: Page đang lưu link CHIA SẺ (facebook.com/share/...) -> sửa thành link Page thật bot vừa mở ra. */
+export class BotPageUrlDto {
+  @ApiProperty({ example: 12 })
+  @IsInt()
+  @Min(1)
+  fanpageId: number;
+
+  @ApiProperty({ example: 'https://www.facebook.com/share/14vxauHXcuS/?mibextid=wwXIfr', description: 'Link đang lưu (bot đọc từ /pages)' })
+  @IsString()
+  @MaxLength(500)
+  from: string;
+
+  @ApiProperty({ example: 'https://www.facebook.com/profile.php?id=61550000000000', description: 'Link Page thật' })
+  @IsString()
+  @MaxLength(500)
+  url: string;
 }
 
 export class BotRunLogDto {
@@ -769,4 +826,11 @@ export class BotPostMetricsDto {
   @ValidateNested({ each: true })
   @Type(() => BotPostMetricItemDto)
   items: BotPostMetricItemDto[];
+}
+
+export class FanpageKpiWeeklyQueryDto {
+  @ApiPropertyOptional({ example: '2026-12-07', description: '1 ngày bất kỳ trong tuần (bỏ trống = tuần của ngày KPI hiện tại)' })
+  @IsOptional()
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  date?: string;
 }

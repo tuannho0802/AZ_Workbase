@@ -119,3 +119,63 @@ export function diffItemsByKind(
   const post = diff('post');
   return { clipsAdded: clip.added, clipsRemoved: clip.removed, postsAdded: post.added, postsRemoved: post.removed };
 }
+
+/** Số liệu đổi giữa 2 lần đọc cùng 1 mục (lượt xem, cảm xúc, bình luận, chia sẻ - chia sẻ null = chưa đọc được, không tính đổi). */
+function metricsChanged(a: Pick<KpiClipRow, 'views' | 'likes' | 'comments' | 'shares'>, b: Pick<KpiClipRow, 'views' | 'likes' | 'comments' | 'shares'>): boolean {
+  return a.views !== b.views || a.likes !== b.likes || a.comments !== b.comments || (b.shares != null && a.shares !== b.shares);
+}
+
+export interface KindUpdateCounts {
+  /** Mục lần này mới thấy (trước đó chưa có trong ngày). */
+  added: number;
+  /** Mục đã có, lần này đọc lại thấy số liệu ĐỔI (được cập nhật). */
+  updated: number;
+  /** Mục đã có, đọc lại số liệu y như cũ. */
+  unchanged: number;
+}
+
+/**
+ * Reel / bài viết của 1 lần gửi có được CẬP NHẬT không (Tổng kết tuần, bot v1.2.0): so các mục bot gửi lên (`touched`, đã gộp
+ * số cũ) với số đã lưu trước đó (`before`), TÁCH clip và bài viết. Mục không gửi lên lần này không tính (chế độ merge giữ nguyên).
+ */
+export function diffUpdatesByKind(before: KpiClipRow[], touched: KpiClipRow[]): { clips: KindUpdateCounts; posts: KindUpdateCounts } {
+  const prev = new Map(before.map((c) => [c.externalId, c]));
+  const out = { clips: { added: 0, updated: 0, unchanged: 0 }, posts: { added: 0, updated: 0, unchanged: 0 } };
+  for (const c of touched) {
+    const bucket = kindOf(c) === 'post' ? out.posts : out.clips;
+    const p = prev.get(c.externalId);
+    if (!p) bucket.added++;
+    else if (metricsChanged(p, c)) bucket.updated++;
+    else bucket.unchanged++;
+  }
+  return out;
+}
+
+export interface KindTotals {
+  count: number;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+}
+
+/**
+ * Thống kê TÁCH RIÊNG reel/video và bài viết (bài viết không có lượt xem; cảm xúc / bình luận / chia sẻ tính riêng thay vì
+ * gộp chung như `clipTotals`). Dùng cho báo cáo ngày + tổng kết tuần.
+ */
+export function kindTotals(items: Array<{ kind?: string | null; url?: string | null; views: number; likes: number; comments: number; shares: number | null }>): {
+  reels: KindTotals;
+  posts: KindTotals;
+} {
+  const zero = (): KindTotals => ({ count: 0, views: 0, likes: 0, comments: 0, shares: 0 });
+  const out = { reels: zero(), posts: zero() };
+  for (const c of items) {
+    const t = kindOf(c) === 'post' ? out.posts : out.reels;
+    t.count++;
+    if (t === out.reels) t.views += c.views;
+    t.likes += c.likes;
+    t.comments += c.comments;
+    t.shares += c.shares ?? 0;
+  }
+  return out;
+}

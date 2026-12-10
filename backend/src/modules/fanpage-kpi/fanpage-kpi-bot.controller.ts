@@ -18,6 +18,7 @@ import {
   BotBackfillTargetsQueryDto,
   BotFinishRunDto,
   BotFollowersDto,
+  BotPageUrlDto,
   BotPostMetricsDto,
   BotHeartbeatDto,
   BotStartRunDto,
@@ -141,6 +142,20 @@ export class FanpageKpiBotController {
   ) {
     this.assertSecret(secret);
     return this.service.applyFollowers(dto);
+  }
+
+  @Post('page-url')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Bot v1.2.0: Page đang lưu LINK CHIA SẺ (facebook.com/share/...) -> sửa thành link Page thật bot vừa mở ra (chỉ khi link trên web chưa bị sửa khác, không trùng Page khác).',
+  })
+  pageUrl(
+    @Headers('x-bot-secret') secret: string | undefined,
+    @Body() dto: BotPageUrlDto,
+  ) {
+    this.assertSecret(secret);
+    return this.service.fixPageUrl(dto);
   }
 
   @Get('ping')

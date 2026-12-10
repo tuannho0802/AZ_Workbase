@@ -169,6 +169,10 @@ Web tự phát hiện ngày KPI có clip / bài đăng **thiếu số chia sẻ*
 
 Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 
+### Link chia sẻ + Tổng kết tuần (từ v1.2.0)
+- Page lưu **link chia sẻ** (`facebook.com/share/<mã>`, `fb.me/<mã>`): bot mở link ra Page thật, quét bằng link đó và báo web sửa lại link trong module Fanpage (web không sửa được -> bot nhớ link thật trong `state.json`).
+- **Tổng kết tuần**: mặc định 23:59 Chủ nhật quét lại T2 -> T7 của tuần, từng Page lần lượt, chế độ cập nhật (không xoá, không ghi đè follower). Đổi thứ / giờ trong giao diện (`SCHEDULE_WEEKLY_DAY`, `SCHEDULE_WEEKLY`), nút "Tổng kết tuần ngay" chạy tay. Web có tab Tổng kết tuần cho biết reel / bài viết nào được cập nhật.
+
 ## Lỗi hay gặp (npm run check sẽ chỉ ra)
 
 | Thông báo | Cách sửa |
