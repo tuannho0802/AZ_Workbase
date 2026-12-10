@@ -364,6 +364,7 @@ function FanpageKpiReportPageContent() {
             <KpiLegend />
           </Space>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+            {/* Mobile: 5 lựa chọn dài hơn màn hình -> tự cuộn ngang (quy tắc .ant-segmented trong globals.css). */}
             <Segmented<RowFilter>
               size="small"
               value={statusFilter}
@@ -375,12 +376,12 @@ function FanpageKpiReportPageContent() {
               allowClear
               showSearch
               placeholder="Người phụ trách"
-              style={{ minWidth: 180 }}
+              style={{ flex: '1 1 180px', minWidth: 0 }}
               value={ownerFilter}
               onChange={setOwnerFilter}
               options={[...new Set((report?.rows ?? []).flatMap((r) => r.ownerNames))].sort((a, b) => a.localeCompare(b, 'vi')).map((n) => ({ value: n, label: n }))}
             />
-            <Input.Search size="small" allowClear placeholder="Tìm tên Page" style={{ width: 200 }} value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input.Search size="small" allowClear placeholder="Tìm tên Page" style={{ flex: '1 1 200px', minWidth: 0 }} value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
         </div>
         <ResponsiveTable<FanpageKpiRow>

@@ -13,6 +13,7 @@ import { IpWithFlag } from '@/components/security/IpWithFlag';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -97,6 +98,9 @@ export default function SecurityActivityPage() {
   const allowed = can('audit.manage');
 
   const summary = useQuery({ queryKey: ['security-summary'], queryFn: securityApi.getSummary, enabled: allowed, staleTime: 30_000 });
+  const isMobile = useIsMobile();
+  /** Ô lọc: desktop giữ độ rộng cố định, mobile chiếm trọn dòng. */
+  const fw = (n: number) => (isMobile ? '100%' : n);
   const actions = useQuery({ queryKey: ['security-actions'], queryFn: securityApi.getActions, enabled: allowed, staleTime: 300_000 });
   const events = useQuery({
     queryKey: ['security-events', filters, page, pageSize],
@@ -137,7 +141,7 @@ export default function SecurityActivityPage() {
 
   return (
     <Space orientation={'vertical' as never} size="middle" style={{ width: '100%' }}>
-      <Row gutter={16}>
+      <Row gutter={[16, 16]}>
         <Col xs={12} md={6}><Card><Statistic title="Lần khoá hôm nay" value={summary.data?.lockedToday ?? 0} loading={summary.isLoading} /></Card></Col>
         <Col xs={12} md={6}><Card><Statistic title="Lần đăng nhập sai hôm nay" value={summary.data?.failedToday ?? 0} loading={summary.isLoading} /></Card></Col>
         <Col xs={12} md={6}><Card><Statistic title="IP đang bị khoá" value={summary.data?.blockedIpsNow ?? 0} loading={summary.isLoading} /></Card></Col>
@@ -151,29 +155,30 @@ export default function SecurityActivityPage() {
       </Row>
 
       <Card title="Hoạt động bảo mật">
-        <Space wrap style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
           <Select
-            allowClear placeholder="Loại sự kiện" style={{ width: 260 }}
+            allowClear placeholder="Loại sự kiện" style={{ width: fw(260) }}
             options={(actions.data ?? []).map((a) => ({ value: a, label: getActionMeta(a).label }))}
             onChange={(v) => { setFilters((f) => ({ ...f, action: v })); setPage(1); }}
           />
           <Input.Search
-            allowClear placeholder="IP (tiền tố)" style={{ width: 160 }}
+            allowClear placeholder="IP (tiền tố)" style={{ width: fw(160) }}
             onSearch={(v) => { setFilters((f) => ({ ...f, ip: v || undefined })); setPage(1); }}
           />
           <Input.Search
-            allowClear placeholder="Email / tên tài khoản" style={{ width: 220 }}
+            allowClear placeholder="Email / tên tài khoản" style={{ width: fw(220) }}
             onSearch={(v) => { setFilters((f) => ({ ...f, search: v || undefined })); setPage(1); }}
           />
           <RangePicker
             format="DD/MM/YYYY"
+            style={isMobile ? { width: '100%' } : undefined}
             onChange={(r) => {
               setFilters((f) => ({ ...f, fromDate: r?.[0]?.format('YYYY-MM-DD'), toDate: r?.[1]?.format('YYYY-MM-DD') }));
               setPage(1);
             }}
           />
           <Button onClick={() => { void events.refetch(); void summary.refetch(); }} loading={events.isFetching}>Làm mới</Button>
-        </Space>
+        </div>
         <ResponsiveTable<SecurityEvent>
           rowKey="id" columns={columns} dataSource={events.data?.data ?? []} loading={events.isLoading}
           scroll={{ x: 'max-content' }}

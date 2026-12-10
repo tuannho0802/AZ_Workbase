@@ -315,6 +315,9 @@ export default function SentBroadcastsPage() {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          // Mobile: tiêu đề + nút không đủ chỗ 1 dòng -> xuống dòng thay vì nút đè lên tiêu đề.
+          flexWrap: 'wrap',
+          gap: 8,
           marginBottom: 16,
         }}
       >
@@ -329,7 +332,7 @@ export default function SentBroadcastsPage() {
       </div>
 
       <Card style={{ marginBottom: 16 }}>
-        <Row gutter={16}>
+        <Row gutter={[16, 8]}>
           <Col xs={24} sm={12} md={6}>
             <Input.Search
               placeholder="Tìm theo tiêu đề..."

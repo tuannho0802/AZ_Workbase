@@ -21,7 +21,7 @@ export function NotificationPanel({ onClose }: { onClose: () => void }) {
   const items = list.data?.pages.flatMap((p) => p.data) ?? [];
 
   return (
-    <div style={{ width: 380, maxWidth: '86vw' }}>
+    <div style={{ width: 380, maxWidth: 'calc(100vw - 40px)' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 8 }}>
         <Segmented<Tab>
           size="small"

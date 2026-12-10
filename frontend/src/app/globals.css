@@ -355,6 +355,19 @@ body {
 .m-hscroll::-webkit-scrollbar {
   display: none;
 }
+/* Mọi Segmented trên mobile: nhiều lựa chọn dài hơn màn hình -> cuộn ngang trong chính nó (trước đây bị cắt mất lựa
+   chọn cuối, vd "Hôm nay" ở Quản lý Fanpage, bộ lọc trạng thái ở Báo cáo KPI). */
+@media (max-width: 767px) {
+  .ant-segmented {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ant-segmented::-webkit-scrollbar {
+    display: none;
+  }
+}
 
 /* Radio.Button nhiều lựa chọn: mobile xếp thành lưới đều nhau thay vì gãy dòng lệch (vd "Người nhận" ở Gửi thông báo). */
 @media (max-width: 767px) {

@@ -9137,3 +9137,25 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Không migration. `mode` của `fanpage_kpi_bot_runs` varchar(10) đủ cho 'weekly'. jest BE toàn bộ pass, vitest FE pass, bot `npm test` 104/104.
 
 ---
+
+## [2026-12-10 15:00] | Rà soát + sửa giao diện Mobile toàn bộ trang | [Status: Success]
+
+**Actor:** Agent
+**Cách rà:** build production, Playwright giả lập iPhone 360/390px + tablet 768px, đăng nhập Root Admin với dữ liệu mẫu; chụp 37 trang (màn đầu + cả trang) và 39 trạng thái tương tác (menu, popover, modal, drawer, tab), dò phần tử tràn/cắt bằng script.
+
+**Files Changed:**
+- `components/notifications/NotificationBell.tsx`, `NotificationPanel.tsx` — popover chuông bị lệch trái, mép trái bị cắt (x = -25px): mobile dùng `placement="bottom"` (antd tự dịch ngang), bề rộng `calc(100vw - 40px)`
+- `components/customers/CustomerForm.tsx`, `DepositForm.tsx`, `WithdrawalForm.tsx`, `duyet-phep/LeaveStatsTab.tsx` — `Col span` cố định -> `xs={24} sm=...` (modal Thêm/Sửa khách hàng chia 2-3 cột, ô nhập cụt chữ)
+- `components/periodic-tasks/PeriodicTasksCalendarView.tsx` (+ test) — lịch mobile hiện số ngày 2 lần (cellRender trả lại originNode)
+- `chia-data/page.tsx` — thẻ thống kê 25% quá hẹp, ô lọc độ rộng cố định so le, badge số đè chữ tab, Row thiếu khoảng dọc
+- `thong-bao/da-gui/page.tsx` — nút "Soạn thông báo mới" đè tiêu đề
+- `trash-can/page.tsx`, `security-activity/page.tsx`, `components/utms/UtmStatsQuickFilters.tsx`, `bao-cao-kpi-fanpage/page.tsx` — ô lọc độ rộng cố định -> full dòng trên mobile / tự giãn
+- `bao-cao-kpi-fanpage/BotRunHistory.tsx` — cột "Chi tiết" ghim phải che bảng trên mobile
+- `globals.css` — mọi Segmented trên mobile cuộn ngang thay vì bị cắt
+- `attendance-device/AttendanceMonthlyTab.tsx`, `quan-ly-phu-trach/page.tsx` — Tag dài xuống dòng; `customers/reports/invalid-data/page.tsx` — tiêu đề thẻ bị tag đè; `users/*` — cột Họ tên tối thiểu 170px
+
+**Notes:**
+> Không đổi giao diện desktop (chỉ nhánh mobile / breakpoint). tsc sạch, vitest frontend pass.
+> Ghi chú môi trường: migration không chạy được từ DB trống (`DROP INDEX` index không tồn tại ở 1 migration cũ) - không ảnh hưởng production.
+
+---

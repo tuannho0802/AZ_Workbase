@@ -396,35 +396,24 @@ export default function TrashCanPage() {
   if (permissionsLoading) return null;
   if (user && !canAccessTrash) return null;
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Stats Bar */}
-      <Card variant="outlined" styles={{ body: { padding: '16px 20px' } }}>
-        <Space size={16}>
-          <Text style={{ fontSize: 16, fontWeight: 500 }}>📁 Thùng rác khách hàng</Text>
-          <Badge count={total} overflowCount={9999} showZero color="#ff4d4f" style={{ fontSize: 13 }} />
-        </Space>
-      </Card>
-
-      {/* Main Container */}
-      <Card
-        title="Danh sách đã xóa mềm"
-        extra={
-          <Space wrap>
+  /** Ô lọc: desktop giữ độ rộng cố định, mobile chiếm trọn dòng. */
+  const fw = (n: number) => (isMobile ? '100%' : n);
+  const filters = (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <Input
               prefix={<SearchOutlined />}
               placeholder="Tìm tên, SĐT..."
               value={search}
               onChange={e => setSearch(e.target.value)}
               allowClear
-              style={{ width: 200 }}
+              style={{ width: fw(200) }}
             />
             <Select
               placeholder="Nguồn"
               value={filterSource}
               onChange={setFilterSource}
               allowClear
-              style={{ width: 140 }}
+              style={{ width: fw(140) }}
               options={mediaSources.map(s => ({ value: s.name, label: <SourceTag source={s.name} /> }))}
             />
             <Select
@@ -434,7 +423,7 @@ export default function TrashCanPage() {
               allowClear
               showSearch
               optionFilterProp="label"
-              style={{ width: 200 }}
+              style={{ width: fw(200) }}
               options={salesOptions.map(u => ({ value: u.id, label: u.name, user: u }))}
               optionRender={(option) => {
                 const u = (option.data as { user: { name: string; role?: string } }).user;
@@ -460,7 +449,7 @@ export default function TrashCanPage() {
               allowClear
               showSearch
               optionFilterProp="label"
-              style={{ width: 200 }}
+              style={{ width: fw(200) }}
               options={salesOptions.map(u => ({ value: u.id, label: u.name, user: u }))}
               optionRender={(option) => {
                 const u = (option.data as { user: { name: string; role?: string } }).user;
@@ -484,15 +473,32 @@ export default function TrashCanPage() {
               value={deletedRange}
               onChange={v => setDeletedRange(v as [Dayjs | null, Dayjs | null] | null)}
               format="DD/MM/YYYY"
-              style={{ width: 240 }}
+              style={{ width: fw(240) }}
             />
             <Button onClick={handleResetFilters}>Xóa bộ lọc</Button>
             <Button icon={<ReloadOutlined />} onClick={fetchTrash} loading={loading}>
               Làm mới
             </Button>
-          </Space>
-        }
+          </div>
+  );
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Stats Bar */}
+      <Card variant="outlined" styles={{ body: { padding: '16px 20px' } }}>
+        <Space size={16}>
+          <Text style={{ fontSize: 16, fontWeight: 500 }}>📁 Thùng rác khách hàng</Text>
+          <Badge count={total} overflowCount={9999} showZero color="#ff4d4f" style={{ fontSize: 13 }} />
+        </Space>
+      </Card>
+
+      {/* Main Container */}
+      <Card
+        title="Danh sách đã xóa mềm"
+        // Mobile: bộ lọc nằm trong thân thẻ, mỗi ô 1 dòng (đặt ở `extra` thì đẩy mất tiêu đề + ô so le).
+        extra={isMobile ? undefined : filters}
       >
+        {isMobile && <div style={{ marginBottom: 12 }}>{filters}</div>}
         {isMobile ? (
           <div>
             {data.length === 0 ? (

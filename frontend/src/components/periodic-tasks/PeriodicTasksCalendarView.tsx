@@ -191,24 +191,23 @@ export function PeriodicTasksCalendarView({ tasks, onSelectTask, chains, resolve
                     value={selectedDay}
                     onSelect={(d) => setSelectedDay(d)}
                     onPanelChange={(d) => onPanelChange?.(d)}
+                    // antd v6: kết quả cellRender được CHÈN THÊM dưới số ngày (ô `-date-content`), không thay ô.
+                    // Trước đây trả `info.originNode` (chính số ngày) -> mỗi ngày hiện số 2 lần. Chỉ vẽ chấm xanh
+                    // cho ngày có Công việc.
                     cellRender={(date, info) =>
                         info.type === 'date' && tasksByDate.has(date.format('YYYY-MM-DD')) ? (
-                            <div style={{ position: 'relative' }}>
-                                {info.originNode}
-                                <span
-                                    style={{
-                                        position: 'absolute',
-                                        left: '50%',
-                                        bottom: -2,
-                                        width: 5,
-                                        height: 5,
-                                        marginLeft: -2.5,
-                                        borderRadius: '50%',
-                                        background: '#1677ff',
-                                    }}
-                                />
-                            </div>
-                        ) : (
+                            <span
+                                aria-hidden
+                                style={{
+                                    display: 'block',
+                                    width: 5,
+                                    height: 5,
+                                    margin: '1px auto 0',
+                                    borderRadius: '50%',
+                                    background: '#1677ff',
+                                }}
+                            />
+                        ) : info.type === 'date' ? null : (
                             info.originNode
                         )
                     }

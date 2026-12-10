@@ -462,12 +462,12 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({ open, customer, onCl
         style={{ marginTop: 16 }}
       >
         <Row gutter={16}>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item name="name" label="Họ tên" rules={[{ required: true, message: 'Vui lòng nhập họ tên' }]}>
               <Input placeholder="Nguyễn Văn A" />
             </Form.Item>
           </Col>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item 
               name="phone" 
               label="Số điện thoại (Tuỳ chọn)" 
@@ -481,12 +481,12 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({ open, customer, onCl
         </Row>
 
         <Row gutter={16}>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item name="email" label="Email" rules={[{ type: 'email', message: 'Email không hợp lệ' }]}>
               <Input placeholder="example@gmail.com" />
             </Form.Item>
           </Col>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item name="source" label="Nguồn" rules={[{ required: true }]}>
               <Select options={sourceOptions} placeholder="Chọn nguồn" />
             </Form.Item>
@@ -494,13 +494,13 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({ open, customer, onCl
         </Row>
 
         <Row gutter={16}>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item name="utmId" label="UTM">
               {/* fallback: UTM hiện tại của khách (có thể đang khoá/riêng tư nên không nằm trong danh sách được chọn) */}
               <UtmSelect fallback={customer?.utm ?? null} placeholder="Chọn hoặc tạo UTM..." />
             </Form.Item>
           </Col>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item
               label="Tham gia nhóm"
               tooltip="Chọn TỰ DO trong mọi nhóm đang hoạt động, không cần trùng Category với Nguồn đã chọn ở trên. Quản lý Category/Group tại 'Quản lý nhóm liên kết'."
@@ -570,14 +570,14 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({ open, customer, onCl
         {(!hideSalesField || !hideMarketingField) && (
           <Row gutter={16}>
             {!hideSalesField && (
-              <Col span={hideMarketingField ? 24 : 12}>
+              <Col xs={24} sm={hideMarketingField ? 24 : 12}>
                 <Form.Item name="salesUserId" label="Sales phụ trách">
                   <SalesUserSelect users={salesCandidates} />
                 </Form.Item>
               </Col>
             )}
             {!hideMarketingField && (
-              <Col span={hideSalesField ? 24 : 12}>
+              <Col xs={24} sm={hideSalesField ? 24 : 12}>
                 <Form.Item name="marketingUserId" label="Marketing phụ trách">
                   <SalesUserSelect placeholder="Chọn Marketing đang hoạt động..." users={marketingCandidates} />
                 </Form.Item>
@@ -587,7 +587,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({ open, customer, onCl
         )}
 
         <Row gutter={16}>
-          <Col span={8}>
+          <Col xs={24} sm={8}>
             <Form.Item
               name="inputDate"
               label="Ngày nhập data"
@@ -611,12 +611,12 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({ open, customer, onCl
               />
             </Form.Item>
           </Col>
-          <Col span={8}>
+          <Col xs={24} sm={8}>
             <Form.Item name="assignedDate" label="Ngày nhận KH">
               <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" placeholder="Chưa nhận" />
             </Form.Item>
           </Col>
-          <Col span={8}>
+          <Col xs={24} sm={8}>
             <Form.Item name="closedDate" label="Ngày chốt">
               <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" placeholder="Chưa chốt" />
             </Form.Item>

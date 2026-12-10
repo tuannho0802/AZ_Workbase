@@ -56,7 +56,7 @@ export const DepositForm = ({ customerId, onSuccess }: Props) => {
     <Card size="small" title="Nạp thêm tiền (ADMIN/MANAGER)" style={{ marginBottom: 16 }}>
       <Form form={form} onFinish={handleSubmit} layout="vertical">
         <Row gutter={16}>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item name="amount" label="Số tiền (USD)" rules={[{ required: true, message: 'Nhập số tiền' }]}>
               <InputNumber 
                 style={{ width: '100%' }} 
@@ -69,7 +69,7 @@ export const DepositForm = ({ customerId, onSuccess }: Props) => {
               />
             </Form.Item>
           </Col>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item name="depositDate" label="Ngày nạp" rules={[{ required: true }]} initialValue={dayjs()}>
               <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
             </Form.Item>

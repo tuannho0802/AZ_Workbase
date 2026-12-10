@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useAppBadge } from '@/lib/hooks/useAppBadge';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { Badge, Button, Popover } from 'antd';
 import { BellOutlined } from '@ant-design/icons';
 import { useNotificationPoll } from '@/lib/hooks/useNotificationPoll';
@@ -15,11 +16,14 @@ export function NotificationBell() {
   const { unread } = useNotificationPoll();
   useAppBadge(unread); // số chưa đọc trên biểu tượng app đã cài (thông báo đẩy GĐ 5)
   const [open, setOpen] = useState(false);
+  const isMobile = useIsMobile();
 
   return (
     <Popover
       trigger="click"
-      placement="bottomRight"
+      // Mobile: chuông sát mép phải, popover gần rộng bằng màn hình. 'bottomRight' chỉ "lật" chứ không "đẩy"
+      // vào trong nên mép trái bị cắt (x âm); 'bottom' được antd tự dịch ngang cho vừa màn hình.
+      placement={isMobile ? 'bottom' : 'bottomRight'}
       open={open}
       onOpenChange={setOpen}
       content={<NotificationPanel onClose={() => setOpen(false)} />}

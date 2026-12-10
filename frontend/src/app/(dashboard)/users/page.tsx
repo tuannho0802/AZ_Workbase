@@ -542,7 +542,8 @@ export default function UsersPage() {
       width: 90,
       render: (val: string | null) => val || <Text type="secondary">—</Text>,
     },
-    { title: 'Họ tên', dataIndex: 'name', key: 'name' },
+    // Tối thiểu 170px: màn tablet (bảng cuộn ngang) tên không bị gãy 3-4 dòng.
+    { title: 'Họ tên', dataIndex: 'name', key: 'name', width: 170 },
     { title: 'Email', dataIndex: 'email', key: 'email' },
     {
       title: 'Chức vụ',

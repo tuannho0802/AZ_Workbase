@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Select, Space } from 'antd';
+import { Button, Select } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import type { SelectProps } from 'antd';
 import { ClearOutlined } from '@ant-design/icons';
@@ -78,12 +78,13 @@ export function UtmStatsQuickFilters({ utms, value, onChange, disabled }: Props)
     onChange(pruneUtmSelection(utms, { ...value, ...patch }));
 
   return (
-    <Space size={[8, 8]} wrap>
+    // Ô lọc tự giãn theo dòng (desktop vài ô / dòng, mobile mỗi ô 1 dòng đủ rộng) thay vì độ rộng tối thiểu cố định.
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
       <Select
         allowClear
         showSearch
         disabled={disabled}
-        style={{ minWidth: 190 }}
+        style={{ flex: '1 1 190px', minWidth: 0, maxWidth: 360 }}
         placeholder="Quản lý chính"
         aria-label="Lọc theo Quản lý chính"
         value={value.primaryManagerId}
@@ -96,7 +97,7 @@ export function UtmStatsQuickFilters({ utms, value, onChange, disabled }: Props)
         allowClear
         showSearch
         disabled={disabled}
-        style={{ minWidth: 190 }}
+        style={{ flex: '1 1 190px', minWidth: 0, maxWidth: 360 }}
         placeholder="Quản lý phụ"
         aria-label="Lọc theo Quản lý phụ"
         value={value.secondaryManagerId}
@@ -110,7 +111,7 @@ export function UtmStatsQuickFilters({ utms, value, onChange, disabled }: Props)
         allowClear
         showSearch
         disabled={disabled}
-        style={{ minWidth: 220, maxWidth: 360 }}
+        style={{ flex: '1 1 220px', minWidth: 0, maxWidth: 360 }}
         maxTagCount="responsive"
         placeholder="UTM hoạt động"
         aria-label="Lọc theo UTM hoạt động"
@@ -126,7 +127,7 @@ export function UtmStatsQuickFilters({ utms, value, onChange, disabled }: Props)
         allowClear
         showSearch
         disabled={disabled}
-        style={{ minWidth: 220, maxWidth: 360 }}
+        style={{ flex: '1 1 220px', minWidth: 0, maxWidth: 360 }}
         maxTagCount="responsive"
         placeholder="UTM đã khoá"
         aria-label="Lọc theo UTM đã khoá"
@@ -142,6 +143,6 @@ export function UtmStatsQuickFilters({ utms, value, onChange, disabled }: Props)
           Xoá lọc
         </Button>
       )}
-    </Space>
+    </div>
   );
 }

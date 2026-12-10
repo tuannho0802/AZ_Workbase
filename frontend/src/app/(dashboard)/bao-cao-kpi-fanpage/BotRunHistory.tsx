@@ -10,6 +10,7 @@ import { fanpageKpiApi, type BotRun, type RunLogSettings } from '@/lib/api/fanpa
 import { getApiErrorMessage, hasGlobalErrorToast } from '@/lib/utils/error-message.util';
 import { botRunTypeLabel, dmy, sourceLabel, vnClock } from './kpi-format';
 import { groupRuns, groupSummary, type HistoryRow, type RunGroup } from './run-groups';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 
 const { Text } = Typography;
 
@@ -133,6 +134,7 @@ export default function BotRunHistory({
 }) {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
   const [page, setPage] = useState(1);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -201,7 +203,8 @@ export default function BotRunHistory({
     {
       title: 'Chi tiết',
       width: canManage ? 140 : 100,
-      fixed: 'right',
+      // Mobile: khung bảng chỉ ~300px, cột ghim phải 140px che gần hết các cột khác -> chỉ ghim trên desktop.
+      fixed: isMobile ? undefined : 'right',
       render: (_, r) =>
         isGroup(r) ? (
           <Text type="secondary" style={{ fontSize: 12 }}>Bấm để xem {r.runs.length} lượt</Text>

@@ -330,6 +330,8 @@ export default function ChiaDataPage() {
     window.addEventListener('resize', check);
     return () => window.removeEventListener('resize', check);
   }, []);
+  /** Ô lọc: desktop giữ độ rộng cố định; mobile chiếm trọn 1 dòng (tránh ô so le lệch nhau). */
+  const fx = (w: string) => (isMobile ? '1 1 100%' : w);
   const qc = useQueryClient();
   const { message: antdMessage } = App.useApp();
 
@@ -983,11 +985,11 @@ export default function ChiaDataPage() {
   }
 
   return (
-    <div style={{ padding: 24 }}>
+    <div style={{ padding: isMobile ? 0 : 24 }}>
       
       {/* HEADER STATS */}
-      <Row gutter={16} style={{ marginBottom: 24 }}>
-        <Col span={6}>
+      <Row gutter={[12, 12]} style={{ marginBottom: isMobile ? 12 : 24 }}>
+        <Col xs={12} md={6}>
           <div style={{ 
             background: themeBg('#fff'), padding: 20, borderRadius: 8,
             border: `1px solid ${themeBorder('#f0f0f0')}` 
@@ -1000,7 +1002,7 @@ export default function ChiaDataPage() {
             />
           </div>
         </Col>
-        <Col span={6}>
+        <Col xs={12} md={6}>
           <div style={{ 
             background: themeBg('#fff'), padding: 20, borderRadius: 8,
             border: `1px solid ${themeBorder('#f0f0f0')}` 
@@ -1022,19 +1024,17 @@ export default function ChiaDataPage() {
           {
             key: 'unassigned',
             label: (
-              <Badge 
-                count={unassignedData?.pagination?.total ?? 0}
-                overflowCount={9999}
-                color="#faad14"
-              >
-                <span style={{ paddingRight: 8 }}>📋 Có thể chia</span>
-              </Badge>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                📋 Có thể chia
+                {/* Badge đứng cạnh chữ (không bọc chữ) - bọc thì số bị đè lên chữ tab, nhất là trên mobile. */}
+                <Badge count={unassignedData?.pagination?.total ?? 0} overflowCount={9999} color="#faad14" />
+              </span>
             ),
             children: (
               <>
                 {/* FILTER ROW */}
-                <Row gutter={12} style={{ marginBottom: 16 }} align="middle">
-                  <Col flex="280px">
+                <Row gutter={[12, 8]} style={{ marginBottom: 16 }} align="middle">
+                  <Col flex={fx('280px')}>
                     <Input
                       prefix={<SearchOutlined />}
                       placeholder="Tên, SĐT..."
@@ -1046,7 +1046,7 @@ export default function ChiaDataPage() {
                       }}
                     />
                   </Col>
-                  <Col flex="180px">
+                  <Col flex={fx('180px')}>
                     <Select
                       allowClear
                       placeholder="Nguồn"
@@ -1061,7 +1061,7 @@ export default function ChiaDataPage() {
                     />
                   </Col>
                   {viewScopeUsers.length > 0 && (
-                    <Col flex="220px">
+                    <Col flex={fx('220px')}>
                       <Select
                         allowClear
                         placeholder="Data Owner"
@@ -1078,7 +1078,7 @@ export default function ChiaDataPage() {
                       />
                     </Col>
                   )}
-                  <Col flex="160px">
+                  <Col flex={fx('160px')}>
                     <Select
                       allowClear
                       placeholder="Trạng thái"
@@ -1090,7 +1090,7 @@ export default function ChiaDataPage() {
                         .map(s => ({ value: s.code, label: <Tag color={s.color} style={{ marginInlineEnd: 0 }}>{s.name}</Tag> }))}
                     />
                   </Col>
-                  <Col flex="260px">
+                  <Col flex={fx('260px')}>
                     <Tooltip title="Lọc theo Ngày nhập (inputDate - ngày người nhập tự chọn)">
                       <DatePicker.RangePicker
                         style={{ width: '100%' }}
@@ -1105,7 +1105,7 @@ export default function ChiaDataPage() {
                       />
                     </Tooltip>
                   </Col>
-                  <Col flex="260px">
+                  <Col flex={fx('260px')}>
                     <Tooltip title="Lọc theo Ngày nhập THỰC TẾ (createdAt - lúc tạo bản ghi, có giờ:phút)">
                       <DatePicker.RangePicker
                         style={{ width: '100%' }}
@@ -1255,19 +1255,17 @@ export default function ChiaDataPage() {
           {
             key: 'assigned',
             label: (
-              <Badge
-                count={assignedData?.pagination?.total ?? 0}
-                overflowCount={9999}
-                color="#52c41a"
-              >
-                <span style={{ paddingRight: 8 }}>✅ Đã assign</span>
-              </Badge>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                ✅ Đã assign
+                {/* Badge đứng cạnh chữ (không bọc chữ) - bọc thì số bị đè lên chữ tab, nhất là trên mobile. */}
+                <Badge count={assignedData?.pagination?.total ?? 0} overflowCount={9999} color="#52c41a" />
+              </span>
             ),
             children: (
               <>
                 {/* FILTER */}
-                <Row gutter={12} style={{ marginBottom: 16 }}>
-                  <Col flex="280px">
+                <Row gutter={[12, 8]} style={{ marginBottom: 16 }}>
+                  <Col flex={fx('280px')}>
                     <Input
                       prefix={<SearchOutlined />}
                       placeholder="Tên, SĐT khách..."
@@ -1280,7 +1278,7 @@ export default function ChiaDataPage() {
                     />
                   </Col>
                   {viewScopeUsers.length > 0 && (
-                    <Col flex="220px">
+                    <Col flex={fx('220px')}>
                       <Tooltip title="Lọc theo người phụ trách chính (Sales HOẶC Marketing)">
                         <Select
                           allowClear
@@ -1300,7 +1298,7 @@ export default function ChiaDataPage() {
                     </Col>
                   )}
                   {viewScopeUsers.length > 0 && (
-                    <Col flex="220px">
+                    <Col flex={fx('220px')}>
                       <Tooltip title="Lọc theo Sales được chia (shared, không tính Primary)">
                         <Select
                           allowClear
@@ -1319,7 +1317,7 @@ export default function ChiaDataPage() {
                       </Tooltip>
                     </Col>
                   )}
-                  <Col flex="160px">
+                  <Col flex={fx('160px')}>
                     <Select
                       allowClear
                       placeholder="Trạng thái"
@@ -1331,7 +1329,7 @@ export default function ChiaDataPage() {
                         .map(s => ({ value: s.code, label: <Tag color={s.color} style={{ marginInlineEnd: 0 }}>{s.name}</Tag> }))}
                     />
                   </Col>
-                  <Col flex="260px">
+                  <Col flex={fx('260px')}>
                     <Tooltip title="Lọc theo Ngày nhập (inputDate - ngày người nhập tự chọn)">
                       <DatePicker.RangePicker
                         style={{ width: '100%' }}
@@ -1346,7 +1344,7 @@ export default function ChiaDataPage() {
                       />
                     </Tooltip>
                   </Col>
-                  <Col flex="260px">
+                  <Col flex={fx('260px')}>
                     <Tooltip title="Lọc theo Ngày nhập THỰC TẾ (createdAt - lúc tạo bản ghi, có giờ:phút)">
                       <DatePicker.RangePicker
                         style={{ width: '100%' }}

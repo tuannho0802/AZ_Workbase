@@ -714,14 +714,12 @@ export default function InvalidDataReportPage() {
 
   const listCard = (
     <Card
+      // Tiêu đề + 2 tag đếm chung 1 hàng, cho xuống dòng: trước đây tag nằm ở `extra` nên trên màn hẹp đè / cắt mất tiêu đề.
+      styles={{ title: { whiteSpace: 'normal', padding: '10px 0' } }}
       title={
-        <Space size={8}>
+        <Space size={8} wrap>
           <span style={{ fontSize: 16 }}>{activeMeta?.emoji}</span>
           <span>{activeMeta?.label}</span>
-        </Space>
-      }
-      extra={
-        <Space size={8} wrap>
           <Tag color="blue" style={{ marginInlineEnd: 0 }}>{affectedCustomerCount} khách hàng</Tag>
           {isDuplicateView && duplicateGroupCount !== undefined && (
             <Tag color="orange" style={{ marginInlineEnd: 0 }}>{duplicateGroupCount} nhóm trùng</Tag>

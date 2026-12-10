@@ -201,7 +201,8 @@ export default function AssignmentGroupsPage() {
             ))}
           </Space>
         ) : (
-          <Tag color="red">Chưa cấu hình - dropdown sẽ rỗng</Tag>
+          // Màn hẹp: cho chữ xuống dòng trong Tag thay vì tràn khỏi thẻ.
+          <Tag color="red" style={{ whiteSpace: 'normal', marginInlineEnd: 0 }}>Chưa cấu hình - dropdown sẽ rỗng</Tag>
         ),
     },
     {

@@ -812,7 +812,8 @@ export default function AttendanceMonthlyTab() {
 
         <Space size={4} wrap>
           {(Object.keys(MARK_LABEL) as DayMark[]).map((mark) => (
-            <Tag key={mark} color={MARK_COLOR[mark]} style={{ marginRight: 0 }}>
+            // Chú thích dài (vd "CT: Chưa tính công ...") xuống dòng trong Tag thay vì bị cắt mép phải trên mobile.
+            <Tag key={mark} color={MARK_COLOR[mark]} style={{ marginRight: 0, whiteSpace: 'normal', maxWidth: '100%' }}>
               {mark}: {MARK_LABEL[mark]}
             </Tag>
           ))}

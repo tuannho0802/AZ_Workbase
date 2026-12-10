@@ -451,7 +451,7 @@ export default function LeaveStatsTab({ allowed, canExport = false }: Props) {
                       { id: 'status', data: statusSlices },
                       { id: 'type', data: typeSliceData },
                     ].map((chart) => (
-                      <Col span={12} key={chart.id}>
+                      <Col xs={24} md={12} key={chart.id}>
                         <ResponsiveContainer width="100%" height={260}>
                           <PieChart>
                             <Pie data={chart.data} dataKey="value" nameKey="name" cursor="pointer" onClick={(d) => drillSlice(chart.id, payloadOf<{ key?: 'approved' | 'pending' | 'rejected'; code?: string; name: string }>(d))} innerRadius="50%" outerRadius="80%" paddingAngle={2} isAnimationActive={false}>

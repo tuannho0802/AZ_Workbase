@@ -60,7 +60,7 @@ export const WithdrawalForm = ({ customerId, onSuccess }: Props) => {
     <Card size="small" title="Ghi nhận rút tiền" style={{ marginBottom: 16 }}>
       <Form form={form} onFinish={handleSubmit} layout="vertical">
         <Row gutter={16}>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item
               name="amount"
               label="Số tiền rút (USD)"
@@ -79,7 +79,7 @@ export const WithdrawalForm = ({ customerId, onSuccess }: Props) => {
               />
             </Form.Item>
           </Col>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item
               name="withdrawalDate"
               label="Ngày rút"

@@ -156,7 +156,8 @@ export const PendingApprovalsTab = ({ onCountChange }: Props) => {
       width: 90,
       render: (val: string | null) => val || '—',
     },
-    { title: 'Họ tên', dataIndex: 'name', key: 'name' },
+    // Tối thiểu 170px: màn tablet (bảng cuộn ngang) tên không bị gãy 3-4 dòng.
+    { title: 'Họ tên', dataIndex: 'name', key: 'name', width: 170 },
     {
       title: 'Liên hệ',
       key: 'contact',
