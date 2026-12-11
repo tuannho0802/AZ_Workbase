@@ -72,7 +72,7 @@ describe('Trang Thông báo - thao tác hàng loạt (v1.2.1)', () => {
         expect(within(screen.getByTestId('bulk-bar')).getByText('Chọn tất cả')).toBeInTheDocument();
         fireEvent.click(within(screen.getByTestId('bulk-bar')).getByRole('button', { name: /Xoá tất cả/ }));
         fireEvent.click(await screen.findByRole('button', { name: 'Xoá tất cả' }));
-        expect(bulkMutate.mock.calls.at(-1)[0]).toEqual({ action: 'hide', all: true, category: 'task' });
+        expect(bulkMutate.mock.lastCall?.[0]).toEqual({ action: 'hide', all: true, category: 'task' });
     });
 
     it('tab Đã ẩn: Khôi phục / Xoá vĩnh viễn mục chọn, Xoá tất cả = xoá vĩnh viễn mọi mục đã ẩn', async () => {
@@ -81,9 +81,9 @@ describe('Trang Thông báo - thao tác hàng loạt (v1.2.1)', () => {
         fireEvent.click(screen.getByLabelText('chọn Thông báo 2'));
         const bar = screen.getByTestId('bulk-bar');
         fireEvent.click(within(bar).getByRole('button', { name: /Khôi phục mục đã chọn/ }));
-        expect(bulkMutate.mock.calls.at(-1)[0]).toEqual({ action: 'restore', ids: [2] });
+        expect(bulkMutate.mock.lastCall?.[0]).toEqual({ action: 'restore', ids: [2] });
         fireEvent.click(within(bar).getByRole('button', { name: /^delete Xoá tất cả$|Xoá tất cả/ }));
         fireEvent.click(await screen.findByRole('button', { name: 'Xoá vĩnh viễn tất cả' }));
-        expect(bulkMutate.mock.calls.at(-1)[0]).toEqual({ action: 'purge', all: true });
+        expect(bulkMutate.mock.lastCall?.[0]).toEqual({ action: 'purge', all: true });
     });
 });
