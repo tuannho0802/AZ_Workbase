@@ -171,6 +171,31 @@ export function reloadConfig() {
   return config;
 }
 
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/**
+ * Đổi tên `tmp` -> `dest` (ghi đè). WINDOWS: phần mềm diệt virus / lập chỉ mục hay giữ file vừa ghi -> rename ném EPERM / EBUSY /
+ * EACCES (CI windows-latest treo vì lỗi này giữa lượt quét song song). Thử lại vài lần (chờ 20-100 ms), vẫn bị giữ thì ghi thẳng.
+ */
+export function replaceFileSync(tmp, dest, { rename = fs.renameSync, attempts = 5 } = {}) {
+  let last;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      rename(tmp, dest);
+      return;
+    } catch (e) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(e?.code)) throw e;
+      last = e;
+      sleepSync(20 * (i + 1));
+    }
+  }
+  try {
+    fs.writeFileSync(dest, fs.readFileSync(tmp));
+    fs.rmSync(tmp, { force: true });
+  } catch {
+    throw last;
+  }
+}
+
 /** Ghi các khoá vào file cấu hình (giữ nguyên dòng khác + chú thích), UTF-8 không BOM, rồi nạp lại. */
 export function updateEnvFile(patch) {
   let lines = [];
@@ -193,7 +218,7 @@ export function updateEnvFile(patch) {
   fs.mkdirSync(path.dirname(ENV_FILE), { recursive: true });
   const tmp = `${ENV_FILE}.tmp`;
   fs.writeFileSync(tmp, lines.join('\r\n') + '\r\n');
-  fs.renameSync(tmp, ENV_FILE);
+  replaceFileSync(tmp, ENV_FILE);
   return reloadConfig();
 }
 
@@ -225,7 +250,7 @@ export const readState = () => {
 export const writeState = (patch) => {
   const tmp = `${STATE_FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify({ ...readState(), ...patch }, null, 2));
-  fs.renameSync(tmp, STATE_FILE);
+  replaceFileSync(tmp, STATE_FILE);
 };
 
 /** Khoá để 2 tiến trình bot (agent + chạy tay) không quét chồng nhau. Khoá cũ hơn 3 giờ coi như hỏng. */

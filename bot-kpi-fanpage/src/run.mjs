@@ -678,8 +678,15 @@ export async function runScan({
       }
       if (parallel && reopens === 0) baseLog(`Quét song song ${slots.length} tab (mỗi tab nghỉ ${config.pageDelaySeconds} giây giữa 2 Page; tự giảm số tab khi Facebook chặn tạm).`);
       sessionError = null;
-      const halt = () => !!(sessionError || throttledOut);
-      const worker = async (slot) => {
+      let fatal = null;
+      const halt = () => !!(sessionError || throttledOut || fatal);
+      // Lỗi BẤT NGỜ ở 1 tab -> dừng mọi tab rồi mới ném lỗi (trước đây Promise.all dừng ngay, tab khác đang chờ điều tốc lặp mãi
+      // -> tiến trình không thoát: CI windows treo 30 phút).
+      const worker = (slot) =>
+        workerBody(slot).catch((e) => {
+          fatal ??= e;
+        });
+      const workerBody = async (slot) => {
         // Tab sau bắt đầu lệch nhau một chút (không mở cùng lúc nhiều Page).
         if (slot.id > 1) await deps.pageDelay(Math.min(config.pageDelaySeconds * 1000, 8000) * (slot.id - 1) / slots.length, shouldStop);
         while (queue.length && !halt()) {
@@ -765,6 +772,10 @@ export async function runScan({
       };
       emit(slots);
       await Promise.all(slots.map(worker));
+      if (fatal) {
+        for (const sl of slots.slice(1)) await sl.page?.close?.().catch(() => {});
+        throw fatal;
+      }
       for (const sl of slots.slice(1)) await sl.page?.close?.().catch(() => {});
       if (stoppedAt != null || !queue.length || throttledOut) break;
       if (sessionError) {

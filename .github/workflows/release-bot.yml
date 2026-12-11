@@ -41,6 +41,8 @@ jobs:
           cache-dependency-path: bot-kpi-fanpage/package-lock.json
 
       - name: Cài thư viện + test
+        # Bình thường ~1-2 phút. Có test treo thì dừng sau 10 phút (không chờ hết 30 phút của cả job).
+        timeout-minutes: 10
         run: |
           npm ci --no-audit --no-fund
           npm test

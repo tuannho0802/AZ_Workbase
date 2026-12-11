@@ -9272,3 +9272,20 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Bot `npm test` 155/155 (thêm 3 test: trạng thái song song, lưu N Page, đổi tab đúng sau N Page). Chụp giao diện thật (trạng thái giả lập 3 tab, điều tốc còn 2) + lưu 5 Page từ giao diện -> bot.env TAB_RECYCLE_PAGES=5.
 
 ---
+
+## [2026-12-10 19:20] | Sửa CI build bot treo 30 phút (windows-latest) - v1.1.7 | [Status: Success]
+
+**Actor:** Agent
+**Hiện tượng:** workflow "Bot KPI Fanpage - bo cai Windows", bước `npm test` chạy tới `posts.test` rồi đứng, hết 30 phút job bị huỷ ("The operation was canceled").
+**Nguyên nhân:** (1) v1.1.7 ghi `state.json` qua file tạm + `renameSync`; trên Windows diệt virus / lập chỉ mục giữ file vừa ghi -> rename ném EPERM / EBUSY ngay TRONG 1 tab quét song song (mỗi Page xong đều ghi thời gian quét). (2) Lỗi bất ngờ ở 1 tab làm `Promise.all` dừng ngay nhưng tab kia (đang chờ vì điều tốc) lặp `setTimeout` mãi -> tiến trình test không thoát -> CI treo. Trên máy bot Windows thật lỗi này cũng có thể làm lượt quét đứng giữa chừng.
+
+**Files Changed:**
+- `bot-kpi-fanpage/src/common.mjs` — `replaceFileSync`: rename lỗi EPERM / EBUSY / EACCES -> thử lại 5 lần (20-100 ms), vẫn bị giữ thì ghi thẳng; dùng cho state.json + bot.env
+- `src/run.mjs` — lỗi bất ngờ ở 1 tab -> đặt `fatal`, mọi tab dừng (vòng chờ điều tốc cũng thoát), đóng tab phụ rồi mới ném lỗi
+- `package.json` — `node --test --test-timeout=120000` (test treo -> báo tên test, không treo cả job)
+- `.github/workflows/release-bot.yml` — bước test `timeout-minutes: 10`
+- test: replaceFileSync (EPERM rồi OK / luôn EBUSY / lỗi khác) + lỗi bất ngờ khi song song có tab đang chờ điều tốc (code cũ: treo, phải giết sau 40 giây; code mới: báo lỗi < 1 giây, không tab nào chạy tiếp)
+
+> Bot `npm test` 157/157, ~69 giây, chạy 2 lần liền ổn định.
+
+---

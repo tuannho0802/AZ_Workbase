@@ -880,3 +880,40 @@ test('v1.1.7: mở tab mới sau đúng N Page của mỗi tab', async () => {
     cfg.tabRecyclePages = oldR;
   }
 });
+
+test('v1.1.7: lỗi BẤT NGỜ ở 1 tab khi song song -> mọi tab dừng, runScan báo lỗi, KHÔNG để tab khác chạy mãi (CI windows treo)', async () => {
+  const old = cfg.scanConcurrency;
+  cfg.scanConcurrency = 2;
+  try {
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const pages6 = Array.from({ length: 6 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
+    let calls = 0;
+    let delays = 0;
+    let blocked = false;
+    const scanPage = async (_t, url) => {
+      calls++;
+      await new Promise((r) => setTimeout(r, 15));
+      // Tab bị chặn tạm -> điều tốc còn 1 tab: tab 2 phải ĐỨNG CHỜ (đúng tình huống bị treo trước đây)
+      if (!blocked && url.endsWith('p2')) {
+        blocked = true;
+        throw new ThrottledError('Facebook tạm chặn');
+      }
+      return { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+    };
+    // Lỗi bất ngờ trong tab 1 (vd ghi file bị Windows giữ) ở lần nghỉ thứ 2
+    const pageDelay = async () => {
+      if (++delays === 3) throw Object.assign(new Error('EPERM: operation not permitted, rename state.json'), { code: 'EPERM' });
+    };
+    const t0 = Date.now();
+    await assert.rejects(
+      runScan({ api: { ...okApi([]), listPages: async () => pages6 }, mode: 'date', date: '2026-12-01', log: () => {}, deps: { ...parallelBrowser([]), scanPage, pageDelay, throttleCooldownMs: 30 } }),
+      /EPERM/,
+    );
+    assert.ok(Date.now() - t0 < 10_000, 'không treo');
+    const after = calls;
+    await new Promise((r) => setTimeout(r, 600));
+    assert.equal(calls, after, 'không tab nào còn quét sau khi lượt đã báo lỗi');
+  } finally {
+    cfg.scanConcurrency = old;
+  }
+});
