@@ -51,9 +51,33 @@ import { runFollowerWatch } from './follower-watch.mjs';
 import { buildQueue, describeDates, mergeQueue, nextItem } from './coverage-queue.mjs';
 import { dueSlot, fmtHHMM, nextSlotAt, nextWeeklyAt, parseHHMM, vnClock, WEEKDAY_LABEL, weeklyDue, weeklyScanDates, weekDatesOf } from './schedule.mjs';
 import { startUiServer, UiError } from './ui-server.mjs';
+import { adoptServerName, agentFields, cleanName, loadAgentIdentity, setAgentName } from './agent-id.mjs';
 
 const RETRY_AFTER_FAIL_MS = 60 * 60 * 1000;
-const makeApi = () => createApi(config.apiUrl, config.secret, { userAgent: `az-bot-kpi-fanpage/${VERSION} (${HOST})` });
+// v1.1.9 - CHẠY NHIỀU MÁY: mã + tên máy (A4, A12...) gửi web để web biết có mấy máy và chia Page cho từng máy.
+let agentIdent = loadAgentIdentity({ host: HOST });
+/** Phần Page của máy này do web chia: { count, total } (null = máy này quét tất cả - 1 máy / backend cũ). */
+let fleet = null;
+const agentLabel = () => (agentIdent.name ? `${agentIdent.name} (${HOST})` : HOST);
+const noteScope = (sc) => {
+  const next = sc && Number.isInteger(sc.count) && Number.isInteger(sc.total) && sc.count < sc.total ? { count: sc.count, total: sc.total } : null;
+  if ((next?.count ?? null) !== (fleet?.count ?? null) || (next?.total ?? null) !== (fleet?.total ?? null))
+    log(next ? `Web chia Page cho nhiều máy: máy này phụ trách ${next.count}/${next.total} Page.` : fleet ? 'Web không còn chia Page (chỉ còn 1 máy) - máy này quét tất cả Page.' : '');
+  fleet = next;
+};
+/** Web trả tên máy đã đồng bộ (đổi ở web -> Tool nhận). */
+const noteAgent = (a) => {
+  const next = adoptServerName(agentIdent, a);
+  if (!next) return;
+  log(`Web đổi tên máy này thành "${next.name ?? '(không tên)'}".`);
+  agentIdent = next;
+};
+const makeApi = () =>
+  createApi(config.apiUrl, config.secret, {
+    userAgent: `az-bot-kpi-fanpage/${VERSION} (${HOST})`,
+    agentId: () => agentIdent.id,
+    onScope: noteScope,
+  });
 let api = makeApi();
 
 let progress = '';
@@ -184,6 +208,10 @@ function hbPayload(status) {
     activeRunId: currentRunId ?? null,
     ...(!holdingLock && lockHeld() ? { lockedElsewhere: true } : {}),
     ...(progressCount() ? { progress: progressCount() } : {}),
+    // v1.1.9: mã / tên máy (nhiều VPS) + số tab thật sự dùng.
+    ...agentFields(agentIdent),
+    tabs: Math.max(1, Math.min(config.scanConcurrency, tabCapForRam())),
+    ignoreRam: config.scanIgnoreRam,
     schedule: {
       enabled: config.scheduleEnabled,
       ...(config.scheduleMorning ? { morning: config.scheduleMorning } : {}),
@@ -210,8 +238,10 @@ function syncPages(info, source = 'heartbeat', { force = false } = {}) {
   // force (người bấm "Kéo số liệu Page mới" ở web / giao diện bot): thử lại cả Page đã thử tới mốc này.
   const plan = planPageBackfill(info, { known, end: pageBackfillEnd(), days: config.backfillMaxDays, attempted: force ? {} : (st.pageBackfillAttempted ?? {}) });
   if (plan.newIds.length || plan.removedIds.length) pagesChanged = true;
-  if (plan.newIds.length) log(`Web có thêm ${plan.newIds.length} Page mới (id ${plan.newIds.join(', ')}).`);
-  if (plan.removedIds.length) log(`Web bỏ ${plan.removedIds.length} Page (id ${plan.removedIds.join(', ')}) - không quét nữa.`);
+  // v1.1.9 nhiều máy: Page "mới" / "bỏ" có thể chỉ là web chia lại Page giữa các máy.
+  const split = Number.isInteger(info.total) || (known && fleet);
+  if (plan.newIds.length) log(split ? `Máy này nhận thêm ${plan.newIds.length} Page (id ${plan.newIds.join(', ')}) - web chia lại Page giữa các máy / Page mới.` : `Web có thêm ${plan.newIds.length} Page mới (id ${plan.newIds.join(', ')}).`);
+  if (plan.removedIds.length) log(split ? `${plan.removedIds.length} Page (id ${plan.removedIds.join(', ')}) chuyển cho máy khác quét / bị bỏ trên web.` : `Web bỏ ${plan.removedIds.length} Page (id ${plan.removedIds.join(', ')}) - không quét nữa.`);
   pagePlan = plan; // chỉ dùng khi backend chưa có /coverage (bản cũ)
   pageSync = { ids: info.ids.map(Number), count: info.ids.length, at: new Date().toISOString(), source, lastDates: info.lastDates ?? null };
   writeState({ pageSync: { ids: pageSync.ids, count: pageSync.count, at: pageSync.at, source } });
@@ -491,11 +521,20 @@ async function periodicFbCheck() {
   }
 }
 
+/** Kết quả 1 lần liên lạc: danh sách Page (phần của máy này khi nhiều máy) + tên máy đã đồng bộ. */
+function noteContact(r) {
+  if (r?.agent) noteAgent(r.agent);
+  if (r?.pages) {
+    syncPages(r.pages);
+    noteScope(Number.isInteger(r.pages.total) ? { count: r.pages.count ?? r.pages.ids?.length, total: r.pages.total } : null);
+  }
+}
+
 async function beat(status) {
   try {
     const r = await api.heartbeat(hbPayload(status));
     lastHeartbeat = { at: new Date().toISOString(), ok: true, error: '' };
-    if (r?.pages) syncPages(r.pages);
+    noteContact(r);
     return r;
   } catch (e) {
     lastHeartbeat = { at: new Date().toISOString(), ok: false, error: String(e.message) };
@@ -555,7 +594,7 @@ async function execute({ mode, date, dates, pageIds, pageName, verify = false, s
     if (!runId) runId = await api.startRun({ source: source === 'schedule' ? 'schedule' : 'manual', mode: mode === 'morning' ? 'catchup' : mode === 'evening' ? 'today' : mode, ...(runDate ? { date: runDate } : {}) }).catch(() => null);
     currentRunId = runId;
     if (config.pollMode !== 'off') void beat('running').catch(() => {}); // báo web ngay: đang chạy lượt nào, chu kỳ ngắn
-    runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${HOST}, bot v${VERSION}`);
+    runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${agentLabel()}, bot v${VERSION}${fleet ? ` - máy này phụ trách ${fleet.count}/${fleet.total} Page` : ''}`);
     stopRequested = false;
     result = await runScan({ api, mode, date, dates, pageIds, verify, runId, log: runLog, onProgress: (m) => (progress = m), onScanState: (st) => (scanState = st), report, onSession: setFbCheck, shouldStop: () => stopRequested || stopping });
     stickyError = '';
@@ -608,7 +647,7 @@ async function contactWeb() {
   try {
     const r = await api.wait(hbPayload('idle'), signalWait(), waitAbort.signal);
     lastHeartbeat = { at: new Date().toISOString(), ok: true, error: '' };
-    if (r?.pages) syncPages(r.pages);
+    noteContact(r);
     return r.job ?? null;
   } catch (e) {
     if (e instanceof ApiError && e.status === 0) return null; // tự huỷ (có việc mới) - không phải lỗi
@@ -687,7 +726,9 @@ async function afterUpdateStartup() {
 }
 
 async function loop() {
-  log(`Agent bot KPI Fanpage v${VERSION} trên máy ${HOST} -> ${api.base || '(chưa cấu hình)'}${IS_SERVICE ? ' (chạy nền bằng tác vụ Windows)' : ''}`);
+  log(`Agent bot KPI Fanpage v${VERSION} trên máy ${agentLabel()} -> ${api.base || '(chưa cấu hình)'}${IS_SERVICE ? ' (chạy nền bằng tác vụ Windows)' : ''}`);
+  if (agentIdent.cloned)
+    log(`Thư mục bot được chép từ máy ${agentIdent.previousHost ?? 'khác'} -> tạo mã máy mới cho máy này (web sẽ thấy là 1 máy riêng). Đặt "Tên máy (VPS)" ở giao diện bot.`);
   log(
     `${describeContact()} ` +
       `Quét: nghỉ ${config.pageDelaySeconds} giây giữa 2 Page, ${config.scanConcurrency} tab song song. Tự quét theo lịch: ${config.scheduleEnabled ? `BẬT (sáng ${config.scheduleMorning || 'tắt'}, tối ${config.scheduleEvening || 'tắt'}, tổng kết tuần ${config.scheduleWeekly ? `${WEEKDAY_LABEL[config.scheduleWeeklyDay]} ${config.scheduleWeekly}` : 'tắt'})` : 'TẮT (chỉ quét khi bấm Quét ngay)'}. ` +
@@ -898,6 +939,9 @@ const routes = {
   'GET /api/status': async () => ({
     version: VERSION,
     host: HOST,
+    // v1.1.9 nhiều máy: mã + tên máy, phần Page web chia cho máy này (null = quét tất cả).
+    agent: { id: agentIdent.id, name: agentIdent.name ?? null },
+    fleet,
     mode: MODE,
     service: IS_SERVICE,
     legacyWindows: IS_LEGACY_WINDOWS,
@@ -927,6 +971,8 @@ const routes = {
       scanConcurrency: config.scanConcurrency,
       tabCap: tabCapForRam(),
       ramGb: ramGb(),
+      scanIgnoreRam: config.scanIgnoreRam,
+      agentName: agentIdent.name ?? '',
       tabRecyclePages: config.tabRecyclePages,
       engagementOpen: config.engagementOpen,
       fbBackupMax: config.fbBackupMax,
@@ -1036,6 +1082,15 @@ const routes = {
     if (['', 'true', 'false'].includes(b.headless)) patch.HEADLESS = b.headless;
     if (typeof b.autoSwitchSession === 'boolean') patch.FB_AUTO_SWITCH = String(b.autoSwitchSession);
     if (typeof b.newPageBackfill === 'boolean') patch.NEW_PAGE_BACKFILL = String(b.newPageBackfill);
+    // v1.1.9: bỏ giới hạn số tab theo RAM (chạy tối đa 3 tab kể cả VPS 2 GB).
+    if (typeof b.scanIgnoreRam === 'boolean') patch.SCAN_IGNORE_RAM = b.scanIgnoreRam ? '1' : '0';
+    // v1.1.9: tên máy (VPS) - lưu ở máy này (data/state.json), đồng bộ lên web ở lần liên lạc kế tiếp.
+    let renamed = false;
+    if (b.agentName !== undefined && b.agentName !== null && cleanName(b.agentName) !== (agentIdent.name ?? null)) {
+      agentIdent = setAgentName(agentIdent, b.agentName);
+      renamed = true;
+      log(`Đã đặt tên máy: ${agentIdent.name ?? '(bỏ tên)'}.`);
+    }
     for (const [key, envKey, label] of [
       ['scheduleMorning', 'SCHEDULE_MORNING', 'Giờ quét sáng'],
       ['scheduleEvening', 'SCHEDULE_EVENING', 'Giờ quét tối'],
@@ -1069,7 +1124,7 @@ const routes = {
     updateEnvFile(patch);
     api = makeApi();
     lastLoggedError = '';
-    log(`Đã lưu cấu hình từ giao diện (${Object.keys(patch).join(', ') || 'không đổi gì'}).`);
+    log(`Đã lưu cấu hình từ giao diện (${[...Object.keys(patch), ...(renamed ? ['tên máy'] : [])].join(', ') || 'không đổi gì'}).`);
     const test = missingConfig().length ? null : await testConnection();
     wake();
     return { ok: true, test };

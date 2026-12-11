@@ -889,8 +889,12 @@ export class FanpageKpiService {
   }
 
   /** Bot (lúc rảnh): Page cần đọc lại follower + ngày tạo. Page đang treo cờ trước, tối đa 10 Page / lần. */
-  async followerWatchItems() {
-    const pages = await this.facebookPagesQuery().select(['f.id', 'f.name', 'f.url']).orderBy('f.id', 'ASC').getMany();
+  async followerWatchItems(onlyIds?: number[] | null) {
+    const scope = onlyIds ? new Set(onlyIds) : null;
+    // Nhiều máy bot (v1.1.9): mỗi máy chỉ đọc lại follower của Page mình phụ trách.
+    const pages = (await this.facebookPagesQuery().select(['f.id', 'f.name', 'f.url']).orderBy('f.id', 'ASC').getMany()).filter(
+      (p) => !scope || scope.has(p.id),
+    );
     const watches = await this.followerWatches(pages.map((p) => p.id));
     const now = new Date();
     const repo = this.dataSource.getRepository(FanpageFollowerWatch);

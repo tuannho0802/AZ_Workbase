@@ -1038,3 +1038,43 @@ test('v1.1.8: cài 2 tab trên máy 2 GB -> chỉ chạy 1 tab, nhật ký báo 
     cfg.scanConcurrency = old;
   }
 });
+
+// ===== v1.1.9 =====
+test('v1.1.9: bỏ quét bài viết khi 3 lần liền không có bài, quét lại sau 3 lượt bỏ, chỉ ở lượt hằng ngày', async () => {
+  const { shouldSkipPosts, nextPostsHist } = await import('./run.mjs');
+  assert.equal(shouldSkipPosts(null, 'morning'), false);
+  assert.equal(shouldSkipPosts({ useless: 2, skips: 0 }, 'morning'), false);
+  assert.equal(shouldSkipPosts({ useless: 3, skips: 0 }, 'morning'), true);
+  assert.equal(shouldSkipPosts({ useless: 3, skips: 2 }, 'evening'), true);
+  assert.equal(shouldSkipPosts({ useless: 3, skips: 3 }, 'morning'), false, 'tới lượt quét lại');
+  for (const m of ['weekly', 'date', 'range', 'page', 'newpages']) assert.equal(shouldSkipPosts({ useless: 9, skips: 0 }, m), false, m);
+  const d = (posts) => ({ posts });
+  assert.deepEqual(nextPostsHist(null, d({ enabled: true, inWindow: 0 })), { useless: 1, skips: 0 });
+  assert.deepEqual(nextPostsHist({ useless: 5, skips: 0 }, d({ enabled: true, inWindow: 1 })), { useless: 0, skips: 0 }, 'có bài -> về 0');
+  assert.deepEqual(nextPostsHist({ useless: 3, skips: 1 }, d({ enabled: true, skipped: 'auto' })), { useless: 3, skips: 2 });
+  assert.deepEqual(nextPostsHist({ useless: 3, skips: 3 }, d({ enabled: true, inWindow: 0 })), { useless: 4, skips: 0 });
+  assert.deepEqual(nextPostsHist({ useless: 2, skips: 0 }, d({ enabled: true, error: 'Timeout' })), { useless: 2, skips: 0 }, 'lỗi -> giữ nguyên');
+});
+
+test('v1.1.9: Page bỏ quét bài viết -> runScan truyền skipPosts, gửi chế độ cập nhật (không xoá bài viết đã có)', async () => {
+  const { writeState } = await import('./common.mjs');
+  writeState({ postsHist: { 1: { useless: 5, skips: 0 }, 2: { useless: 1, skips: 0 } } });
+  const at = new Date(kpiWindow(kpiDateOf(new Date())).start.getTime() + 60_000).toISOString();
+  const got = {};
+  const payloads = [];
+  const api = { ...okApi([]), ingest: async (pl) => (payloads.push(pl), { isFinal: true, pages: [{ fanpageId: pl.pages[0].fanpageId, clips: 1 }] }) };
+  const scanPage = async (_t, url, _f, _to, opts) => {
+    const id = url.endsWith('a') ? 1 : 2;
+    got[id] = opts.skipPosts;
+    const skipped = opts.skipPosts;
+    return { clips: [{ externalId: String(id), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag({ partial: skipped || undefined, posts: skipped ? { enabled: true, skipped: 'auto' } : { enabled: true, inWindow: 0 } }) };
+  };
+  const logs = [];
+  await runScan({ api, mode: 'today', log: (m) => logs.push(m), deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(got, { 1: true, 2: false });
+  assert.equal(payloads.find((p) => p.pages[0].fanpageId === 1).mode, 'merge');
+  assert.equal(payloads.find((p) => p.pages[0].fanpageId === 2).mode, undefined);
+  assert.ok(logs.some((l) => /bỏ qua phần không cần quét -> gửi chế độ cập nhật/.test(l)));
+  assert.deepEqual(readState().postsHist[1], { useless: 5, skips: 1 });
+  assert.deepEqual(readState().postsHist[2], { useless: 2, skips: 0 });
+});

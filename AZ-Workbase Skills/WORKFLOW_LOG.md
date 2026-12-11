@@ -9311,3 +9311,24 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Bot `npm test` 168/168. Ghi chú: nhật ký có lượt tự cập nhật v1.1.6 -> v1.1.7 giữa lượt quét (lượt quét chạy lại từ đầu); code chặn cập nhật khi đang quét ở cả 2 đường (tự động / nút), nhật ký gửi không đủ để xác định - theo dõi thêm.
 
 ---
+
+## [2026-12-11 14:00] | Bot v1.1.9: chạy nhiều VPS (tự chia Page), tên máy, bỏ giới hạn RAM, quét nhanh hơn | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** (1) nhật ký 11/12 12:17 -> 12:58 mới 19 Page: tìm nguyên nhân + xử lý; (2) chạy nhiều VPS, web phát hiện từng máy, tên máy tự đặt (A4, A12) sửa ở cả web lẫn Tool, chia Page 2/3/4 máy (tự chia hoặc chia tay bằng nút), 1 máy giữ nguyên; (3) bỏ giới hạn RAM để chạy 3 tab trên VPS 2 GB; (4) bỏ cảnh báo giờ quét sáng 06:00.
+
+**Phân tích nhật ký (v1.1.8, 1 tab):** trung bình 107 giây / Page + 15 giây nghỉ. Bước bài viết 35% thời gian (37 giây / Page) dù 11/17 Page không có bài trong khung; mở reel lấy cảm xúc 35% (57 lần, 11,2 giây / lần).
+
+**Files Changed:**
+- `backend/src/database/migrations/1786541000000-CreateFanpageKpiBotAgents.ts` + entity `fanpage-kpi-bot-agent.entity.ts` (2 bảng) + cột `fanpage_kpi_bot_runs.agent_id`
+- `backend/.../fanpage-kpi-bot-agents.ts` (mới, hàm thuần): máy đang làm việc (30 phút), chia đều theo tên máy, gán tay, "Chia đều lại"
+- `fanpage-kpi-bot-state.ts`: `agents` (heartbeat từng máy), `requests[]` (mỗi máy 1 yêu cầu), lượt có `agentId`; `reconcileRuns` / dừng giữa chừng chỉ xét lượt của chính máy; đồng bộ tên (bên đổi sau thắng); bot cũ cùng máy nâng cấp -> gộp vào mã mới
+- `fanpage-kpi-bot-watch.ts`: offline / online lại / lỡ lịch theo từng máy; tên máy trong thông báo
+- `fanpage-kpi-bot-control.service.ts`, 2 controller, DTO: API chia Page, phạm vi Page theo `agentId`
+- `frontend/.../BotAgentsSection.tsx` (mới) + BotPanel / BotRunHistory / api: khung Máy quét (VPS); bỏ cảnh báo giờ sáng < 9:00
+- `bot-kpi-fanpage/src/agent-id.mjs` (mới): mã máy theo tên máy Windows (chép sang máy khác -> mã mới), tên máy; `api.mjs`: `agentId` (query + body, tự bỏ khi backend cũ); `agent.mjs` + `ui/index.html`: ô Tên máy, "phụ trách N/37 Page", ô Bỏ giới hạn RAM
+- `src/run.mjs` / `src/facebook.mjs`: bỏ bước bài viết khi 3 lượt liền vô ích (quét lại sau 3 lượt bỏ), mở reel nhanh (6 giây, không thử lại), sửa trình duyệt chết lúc đọc bài viết
+
+**Kiểm thử:** backend jest fanpage-kpi 207/207; frontend vitest Báo cáo KPI 40/40; bot `npm test` 177/177. Migration chạy / revert / chạy lại trên MySQL thật. Backend thật + 2 bot giả lập (api.mjs thật): chia 19 + 18 không trùng, coverage theo máy, Quét ngay -> 2 yêu cầu mỗi máy nhận đúng 1, lượt máy A12 không bị A4 đánh lỗi, Lịch sử ghi máy, đổi tên web -> Tool nhận, chia đều / gán tay / quét 1 Page tới đúng máy / chia tự động, máy tắt -> máy còn lại quét đủ 37, bot cũ 37. Chạy `agent.mjs` thật: "máy này phụ trách 18/37 Page", lưu tên + bỏ giới hạn RAM, web đổi tên -> nhật ký Tool "Web đổi tên máy này thành ...".
+
+---

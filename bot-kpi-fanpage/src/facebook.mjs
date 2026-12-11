@@ -305,10 +305,12 @@ export async function readVideosTab(page, tabUrl, scrollRounds = 4, { collector 
  * (Thích / Bình luận / Chia sẻ) -> chữ hiển thị cạnh nút trên thanh tương tác của reel. Không dựa class CSS.
  * Trả thêm `likes/comments/shares` dạng số (null = không đọc được) và `loaded` = trang reel đã tải đúng (có giờ đăng / số).
  */
-export async function readVideo(page, id, { url = null, lenient = false, log = null, navStats = null } = {}) {
-  await openUrl(page, url || `https://www.facebook.com/reel/${id}/`, { log, label: lenient ? `Bài ${id}` : `Reel ${id}`, readyMs: 8000, stats: navStats });
+export async function readVideo(page, id, { url = null, lenient = false, log = null, navStats = null, quick = false } = {}) {
+  // v1.1.9 - quick: chỉ mở để lấy THÊM số (giờ đăng đã có) -> chờ tối đa 6 giây, không thử lại; lỗi thì người gọi dùng số trong danh sách
+  // (nhật ký 11/12: mở reel TB 11 giây, có lần 40 giây vì chờ + tải lại).
+  await openUrl(page, url || `https://www.facebook.com/reel/${id}/`, { log, label: lenient ? `Bài ${id}` : `Reel ${id}`, readyMs: quick ? 6000 : 8000, retries: quick ? 0 : 1, stats: navStats });
   // v1.1.5: chờ tới khi script của trang có id reel (thường < 1 giây sau khi có nội dung) thay vì nghỉ cứng 3 giây.
-  for (let waited = 0; waited < 4000; waited += 400) {
+  for (let waited = 0; waited < (quick ? 2400 : 4000); waited += 400) {
     const has = await page.evaluate((vid) => [...document.scripts].some((s) => (s.textContent || '').includes(vid)), id).catch(() => null);
     if (has !== false && waited >= 400) break;
     await sleep(400);
@@ -696,7 +698,7 @@ export async function scanPostsFeed(
     if (openForEngagement && info.likes == null && (d.likes == null || d.comments == null || d.shares == null) && canOpen()) {
       await humanPause();
       try {
-        const more = await readVideo(page, openId, { url: link, lenient: true, navStats });
+        const more = await readVideo(page, openId, { url: link, lenient: true, navStats, quick: true });
         stats.opened++;
         onOpenResult(true);
         info = { ...more, publishTime: info.publishTime };
@@ -755,6 +757,8 @@ export async function scanPage(
     maxOpenFails = 2,
     /** v1.1.6: (id, Date đăng) => true nếu KHÔNG cần mở reel lấy số chia sẻ (web đã có số - lượt tạm tính / Tổng kết tuần). */
     skipEngagement = null,
+    /** v1.1.9: bỏ quét bài viết (Page nhiều lần liền không có bài viết - người gọi quyết định theo lịch sử, xem run.mjs). */
+    skipPosts = false,
   } = {},
 ) {
   const fast = mode !== 'full';
@@ -819,7 +823,7 @@ export async function scanPage(
         const reelsOk = reels && !reels.error && reels.listed > 0;
         if (skipVideoTab && reelsOk) {
           diag.tabs.push({ tab: tab.key, listed: 0, skipped: 'auto' });
-          log('  Tab Video: bỏ qua (3 lần gần nhất tab Video không thêm clip nào trong khung giờ - Tổng kết tuần vẫn quét).');
+          log('  Tab Video: bỏ qua (các lần gần nhất tab Video không thêm clip nào trong khung giờ - Tổng kết tuần vẫn quét).');
           continue;
         }
         if (overBudget() && reelsOk) {
@@ -915,7 +919,7 @@ export async function scanPage(
         if (data && !knownOnWeb && openForEngagement && (data.likes == null || data.comments == null || data.shares == null) && info.likes == null && canOpen()) {
           await humanPause();
           try {
-            const more = await timed(() => readVideo(page, v.id, { navStats: diag.nav }));
+            const more = await timed(() => readVideo(page, v.id, { navStats: diag.nav, quick: true }));
             diag.opened++;
             onOpenResult(true);
             info = { ...more, publishTime: info.publishTime };
@@ -945,7 +949,11 @@ export async function scanPage(
     // v1.1.1: BÀI VIẾT (Post) - quét sau Reels / Video. Lỗi đọc bài (không phải đăng xuất) KHÔNG làm hỏng số liệu video.
     if (scanPosts && anyTabOk) {
       diag.posts = { enabled: true, listed: 0, fromData: 0, opened: 0, inWindow: 0, older: 0, newer: 0, noTime: 0, readErrors: 0 };
-      if (overBudget()) {
+      if (skipPosts) {
+        diag.posts.skipped = 'auto';
+        diag.partial = true; // không đọc bài viết -> gửi chế độ cập nhật để KHÔNG xoá bài viết đã có
+        log('  Bài viết: bỏ qua (các lần gần nhất Page không có bài viết nào ngoài reel - Tổng kết tuần vẫn quét).');
+      } else if (overBudget()) {
         markBudget('quét bài viết');
         diag.posts.error = 'bỏ qua vì Page đã quét quá giới hạn thời gian';
       } else {
@@ -957,7 +965,7 @@ export async function scanPage(
           for (const c of r.clips) if (!done.has(c.externalId)) clips.push(c);
           log(`  Bài viết: ${r.stats.inWindow} bài trong khung giờ.`);
         } catch (e) {
-          if (e instanceof NotLoggedInError) throw e;
+          rethrowFatal(e); // v1.1.9: trình duyệt chết lúc quét bài viết -> mở lại trình duyệt (v1.1.8 sót chỗ này)
           diag.posts.error = shortError(e);
           log(`  ! Không quét được bài viết: ${diag.posts.error}`);
         } finally {
@@ -1003,7 +1011,7 @@ export function describeDiag(d) {
   if (d.readErrors) parts.push(`${d.readErrors} lỗi mở video`);
   if (d.posts?.enabled) {
     const p = d.posts;
-    parts.push(p.error ? `bài viết: lỗi (${p.error})` : `bài viết: thấy ${p.listed}, ${p.inWindow} trong khung giờ${p.noTime ? `, ${p.noTime} không có giờ đăng` : ''}${p.readErrors ? `, ${p.readErrors} lỗi mở bài` : ''}`);
+    parts.push(p.skipped ? 'bài viết: bỏ qua' : p.error ? `bài viết: lỗi (${p.error})` : `bài viết: thấy ${p.listed}, ${p.inWindow} trong khung giờ${p.noTime ? `, ${p.noTime} không có giờ đăng` : ''}${p.readErrors ? `, ${p.readErrors} lỗi mở bài` : ''}`);
   }
   if (d.openSkippedKnown) parts.push(`${d.openSkippedKnown} reel web đã có số chia sẻ (không mở lại)`);
   if (d.nav?.retries) parts.push(`mở trang thử lại ${d.nav.retries} lần`);

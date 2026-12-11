@@ -70,6 +70,7 @@ export class FanpageKpiBotController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('days') days?: string,
+    @Query('agentId') agentId?: string,
   ) {
     this.assertSecret(secret);
     const ok = (d?: string) => !d || /^\d{4}-\d{2}-\d{2}$/.test(d);
@@ -79,7 +80,29 @@ export class FanpageKpiBotController {
     } catch (e) {
       throw new HttpException((e as Error).message, HttpStatus.BAD_REQUEST);
     }
-    return this.service.coverage({ from: from || undefined, to: to || undefined, maxDays: days ? Number(days) || 60 : 60 });
+    return this.scoped(agentId, async (only) => {
+      const cov = await this.service.coverage({ from: from || undefined, to: to || undefined, maxDays: days ? Number(days) || 60 : 60 });
+      if (!only) return cov;
+      // Nhiều máy (v1.1.9): chỉ Page máy này phụ trách (mốc ngày vẫn tính trên mọi Page để các máy kéo bù khớp nhau).
+      return {
+        ...cov,
+        total: only.size,
+        pages: cov.pages.filter((p) => only.has(p.id)),
+        noReels: cov.noReels.filter((p) => only.has(p.id)),
+        suspectHidden: cov.suspectHidden.filter((p) => only.has(p.id)),
+      };
+    });
+  }
+
+  /**
+   * Bot v1.1.9 chạy nhiều máy: gửi `agentId` (query) -> chỉ trả phần Page của máy đó. Không gửi / 1 máy -> tất cả như cũ.
+   * Backend bản cũ bỏ qua tham số lạ -> bot mới vẫn chạy được (quét hết).
+   */
+  private async scoped<T extends object>(agentId: string | undefined, fn: (only: Set<number> | null) => Promise<T>): Promise<T & { scope?: { agentId: string; count: number; total: number } }> {
+    const ids = agentId ? await this.service.botPageIds() : null;
+    const mine = ids ? await this.control.pageScope(agentId, ids) : null;
+    const r = await fn(mine ? new Set(mine) : null);
+    return mine && ids ? { ...r, scope: { agentId: agentId!, count: mine.length, total: ids.length } } : r;
   }
 
   @Get('pages')
@@ -87,9 +110,12 @@ export class FanpageKpiBotController {
     summary:
       'Danh sách Page Facebook (chưa lưu trữ) trong module Fanpage để bot quét.',
   })
-  pages(@Headers('x-bot-secret') secret?: string) {
+  pages(@Headers('x-bot-secret') secret?: string, @Query('agentId') agentId?: string) {
     this.assertSecret(secret);
-    return this.service.listPagesForBot();
+    return this.scoped(agentId, async (only) => {
+      const r = await this.service.listPagesForBot();
+      return only ? { ...r, pages: r.pages.filter((p) => only.has(p.id)) } : r;
+    });
   }
 
   @Post('ingest')
@@ -134,9 +160,9 @@ export class FanpageKpiBotController {
 
   @Get('follower-watch')
   @ApiOperation({ summary: 'Bot v1.0.9 (lúc rảnh): Page cần đọc lại follower + ngày tạo (đang treo cờ nghi ngờ / chưa biết tuổi Page).' })
-  followerWatch(@Headers('x-bot-secret') secret?: string) {
+  followerWatch(@Headers('x-bot-secret') secret?: string, @Query('agentId') agentId?: string) {
     this.assertSecret(secret);
-    return this.service.followerWatchItems();
+    return this.scoped(agentId, (only) => this.service.followerWatchItems(only ? [...only] : null));
   }
 
   @Post('followers')
@@ -185,7 +211,7 @@ export class FanpageKpiBotController {
     @Body() dto: BotHeartbeatDto,
   ) {
     this.assertSecret(secret);
-    return this.withPages(this.control.heartbeat(dto));
+    return this.withPages(this.control.heartbeat(dto), dto.agentId);
   }
 
   /**
@@ -194,9 +220,25 @@ export class FanpageKpiBotController {
    */
   private async withPages<T extends object>(
     p: Promise<T>,
-  ): Promise<T & { pages?: { count: number; ids: number[]; lastDates: Record<string, string | null> } }> {
-    const [r, pages] = await Promise.all([p, this.service.botPagesSync().catch(() => null)]);
-    return pages ? { ...r, pages } : r;
+    agentId?: string,
+  ): Promise<T & { pages?: { count: number; ids: number[]; lastDates: Record<string, string | null>; total?: number } }> {
+    // Heartbeat trước (máy vừa liên lạc được tính vào việc chia), rồi mới lấy phần Page của máy.
+    const r = await p;
+    const pages = await this.service.botPagesSync().catch(() => null);
+    if (!pages) return r;
+    const mine = agentId ? await this.control.pageScope(agentId, pages.ids) : null;
+    if (!mine) return { ...r, pages };
+    const set = new Set(mine);
+    return {
+      ...r,
+      // Nhiều máy (v1.1.9): bot chỉ "biết" Page của mình -> chỉ kéo bù / đếm Page của mình; `total` = tổng Page trên web.
+      pages: {
+        count: mine.length,
+        ids: mine,
+        lastDates: Object.fromEntries(Object.entries(pages.lastDates).filter(([id]) => set.has(Number(id)))),
+        total: pages.ids.length,
+      },
+    };
   }
 
   @Post('wait')
@@ -211,7 +253,7 @@ export class FanpageKpiBotController {
   ) {
     this.assertSecret(secret);
     const { waitSeconds, ...hb } = dto;
-    return this.withPages(this.control.waitForJob(hb, waitSeconds));
+    return this.withPages(this.control.waitForJob(hb, waitSeconds), hb.agentId);
   }
 
   @Post('runs')

@@ -241,3 +241,14 @@ Gợi ý sau khi cập nhật: giao diện bot > Cài đặt > "Nghỉ giữa 2 
 
 **Chỉ phát hành bot** `bot-v1.1.8` (không đổi backend / frontend, không migration). Nguyên nhân Page mất 3-10 phút (nhật ký 11/12/2026): điều kiện "trang đã có nội dung" chỉ nhìn chữ -> tab Reels / Video (lưới ảnh) bị coi là chưa tải -> chờ 12 giây + tải lại 2-5 lần / Page. Thêm: trình duyệt chết giữa lượt -> mở lại + quét lại Page dở (trước: 33 Page lỗi liền); reel không xếp mới -> cũ không làm dừng đọc sớm; số tab tối đa theo RAM máy (VPS 2 GB -> 1 tab). Chi tiết: README bot, mục "Bản v1.1.8".
 
+## 19. Bot v1.1.9: chạy nhiều VPS (tự chia Page), tên máy, bỏ giới hạn RAM
+
+**Cần deploy cả 3 + migration** (theo thứ tự):
+1. **Migration** `CreateFanpageKpiBotAgents1786541000000` (`npm run migration:run` trong `backend/`): tạo bảng `fanpage_kpi_bot_agents` (máy + tên), `fanpage_kpi_bot_page_agents` (Page gán tay cho máy), thêm cột `fanpage_kpi_bot_runs.agent_id`. Idempotent, có `down`.
+2. **Backend**: trạng thái bot theo TỪNG máy (heartbeat, lượt chạy, yêu cầu Quét, báo offline / lỡ lịch riêng từng máy - máy này không còn đánh dấu lỗi lượt của máy kia); `/fanpage-kpi-bot/pages|coverage|follower-watch?agentId=` chỉ trả phần Page của máy; API web `GET bot/agents`, `PATCH|DELETE bot/agents/:agentId`, `POST bot/agents/assign`, `POST bot/agents/rebalance`; `GET bot` kèm `fleet`.
+3. **Frontend**: khung **Máy quét (VPS)** trong Báo cáo KPI Fanpage (tên sửa được, trạng thái, số Page từng máy, nút Chia đều lại / Chia tự động / Gán Page cho máy); Lịch sử chạy ghi tên máy; bỏ cảnh báo "giờ quét sáng sớm hơn 9:00".
+4. **Phát hành bot** `bot-v1.1.9` -> cập nhật TỪNG VPS. Bot cũ (< 1.1.9) vẫn chạy được nhưng quét TẤT CẢ Page (không tham gia chia) - cập nhật hết các máy trước khi bật thêm VPS.
+
+**Thêm VPS mới**: cài bot như máy đầu (cùng địa chỉ API + mã bí mật bot), đăng nhập Facebook (nên dùng tài khoản Facebook KHÁC cho mỗi VPS để giảm rủi ro bị chặn), đặt **Tên máy (VPS)** -> trong ~1 phút web thấy 2 máy và tự chia Page. Chép thư mục bot từ máy cũ cũng được (bot tự tạo mã máy mới theo tên máy Windows).
+
+Backend mới + bot cũ / chưa migration: chạy như 1 máy (không chia). Bot mới + backend cũ: bot tự bỏ các trường mới, quét tất cả.

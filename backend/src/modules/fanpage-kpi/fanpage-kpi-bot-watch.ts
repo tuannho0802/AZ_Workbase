@@ -9,7 +9,8 @@
  * Kiểm tra offline / lỡ lịch cần có người gọi định kỳ: cron `GET /api/fanpage-kpi-cron/bot-watchdog` (Uptime 10-15 phút),
  * và mỗi lần có người mở trang Báo cáo KPI Fanpage.
  */
-import { BotHeartbeat, BotRun, BotState } from './fanpage-kpi-bot-state';
+import { BotHeartbeat, BotRun, BotState, agentKey } from './fanpage-kpi-bot-state';
+import { LEGACY_AGENT, sortAgents } from './fanpage-kpi-bot-agents';
 
 export const BOT_OFFLINE_ALERT_MS = 30 * 60 * 1000;
 /** Khung gom sự cố lượt quét thành 1 thông báo. */
@@ -28,23 +29,53 @@ export interface BotAlert {
   /** Khoá chống trùng (dedupeSuffix của thông báo). */
   key: string;
   params: Record<string, string | number>;
+  /** v1.1.9 nhiều máy: máy gặp sự cố (để nhớ đã báo theo từng máy). */
+  agent?: string;
 }
 
 export const offlineAfterMs = (hb: BotHeartbeat) => Math.max(BOT_OFFLINE_ALERT_MS, (hb.pollSeconds ?? 60) * 2500);
 
-/** Bot mất liên lạc đủ lâu để báo (chưa báo cho đợt này). Bot TẮT bằng nút nguồn cũng tính (chủ động tắt thì vẫn nên biết). */
-export function offlineAlert(state: BotState, now: Date): BotAlert | null {
-  const hb = state.heartbeat;
-  if (!hb) return null;
-  const silentMs = now.getTime() - new Date(hb.at).getTime();
-  if (hb.status !== 'stopped' && silentMs <= offlineAfterMs(hb)) return null;
-  if (state.alerts?.offlineHbAt === hb.at) return null;
-  return {
-    kind: 'offline',
-    key: `offline:${hb.at}`,
-    params: { minutes: Math.max(0, Math.round(silentMs / 60000)), ...(hb.status === 'stopped' ? { stopped: 1 } : {}), ...hostParam(hb) },
-  };
+/** Mốc heartbeat lúc đã báo "offline" cho máy `key` (máy bot cũ dùng trường cũ `offlineHbAt`). */
+export function offlineMark(state: BotState, key: string): string | undefined {
+  return key === LEGACY_AGENT ? state.alerts?.offlineHbAt : state.alerts?.offlineAgents?.[key];
 }
+
+/** Máy liên lạc lại: quên mốc "đã báo offline", trả mốc cũ (để báo "hoạt động lại" 1 lần). */
+export function clearOfflineMark(state: BotState, key: string): string | undefined {
+  const at = offlineMark(state, key);
+  if (!at || !state.alerts) return at;
+  if (key === LEGACY_AGENT) delete state.alerts.offlineHbAt;
+  else if (state.alerts.offlineAgents) delete state.alerts.offlineAgents[key];
+  return at;
+}
+
+/**
+ * Máy bot mất liên lạc đủ lâu để báo (chưa báo cho đợt này). Bot TẮT bằng nút nguồn cũng tính (chủ động tắt thì vẫn nên biết).
+ * Nhiều máy (v1.1.9): xét TỪNG máy - 1 VPS chết vẫn báo dù VPS kia vẫn chạy.
+ */
+export function offlineAlerts(state: BotState, now: Date): BotAlert[] {
+  const entries = Object.keys(state.agents ?? {}).length
+    ? sortAgents(Object.entries(state.agents).map(([id, hb]) => ({ id, name: hb.name, hb })))
+    : state.heartbeat
+      ? [{ id: agentKey(state.heartbeat), name: state.heartbeat.name, hb: state.heartbeat }]
+      : [];
+  const out: BotAlert[] = [];
+  for (const { id, hb } of entries) {
+    const silentMs = now.getTime() - new Date(hb.at).getTime();
+    if (hb.status !== 'stopped' && silentMs <= offlineAfterMs(hb)) continue;
+    if (offlineMark(state, id) === hb.at) continue;
+    out.push({
+      kind: 'offline',
+      key: id === LEGACY_AGENT ? `offline:${hb.at}` : `offline:${id}:${hb.at}`,
+      agent: id,
+      params: { minutes: Math.max(0, Math.round(silentMs / 60000)), ...(hb.status === 'stopped' ? { stopped: 1 } : {}), ...hostParam(hb) },
+    });
+  }
+  return out;
+}
+
+/** Như `offlineAlerts` nhưng chỉ 1 cảnh báo đầu tiên (giữ cho chỗ gọi cũ). */
+export const offlineAlert = (state: BotState, now: Date): BotAlert | null => offlineAlerts(state, now)[0] ?? null;
 
 /** 'HH:MM' -> phút trong ngày (null = trống / sai). */
 function hhmmMinutes(v?: string): number | null {
@@ -61,10 +92,23 @@ const SLOT_MODE: Record<'morning' | 'evening', BotRun['mode']> = { morning: 'cat
  * hỏng (đã có báo riêng) và chưa báo lượt đó.
  */
 export function missedSlotAlerts(state: BotState, now: Date, online: boolean): BotAlert[] {
-  const hb = state.heartbeat;
-  if (!hb || !online || !hb.schedule?.enabled || BAD_FB.has(hb.facebook?.status ?? '')) return [];
+  if (!online) return [];
+  const entries = Object.keys(state.agents ?? {}).length
+    ? Object.entries(state.agents)
+    : state.heartbeat
+      ? [[agentKey(state.heartbeat), state.heartbeat] as const]
+      : [];
+  // Nhiều máy (v1.1.9): mỗi máy có lịch riêng, chỉ xét lượt của chính máy đó. Máy đã mất liên lạc: có báo offline riêng.
+  return entries.flatMap(([key, hb]) =>
+    now.getTime() - new Date(hb.at).getTime() > offlineAfterMs(hb) ? [] : agentMissedSlots(state, key, hb, now),
+  );
+}
+
+function agentMissedSlots(state: BotState, agent: string, hb: BotHeartbeat, now: Date): BotAlert[] {
+  if (hb.status === 'stopped' || !hb.schedule?.enabled || BAD_FB.has(hb.facebook?.status ?? '')) return [];
+  const runs = state.runs.filter((r) => agentKey(r) === agent);
   // Bot đang bận lượt khác -> lượt lịch sẽ chạy ngay sau đó (bot tự chạy bù trong ngày), chưa phải lỡ.
-  if (hb.status === 'running' || state.runs.some((r) => r.status === 'running')) return [];
+  if (hb.status === 'running' || runs.some((r) => r.status === 'running')) return [];
   const vn = new Date(now.getTime() + VN_OFFSET_MS);
   const date = vn.toISOString().slice(0, 10);
   const dayStartUtc = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()) - VN_OFFSET_MS;
@@ -74,11 +118,11 @@ export function missedSlotAlerts(state: BotState, now: Date, online: boolean): B
     if (min == null) continue;
     const at = dayStartUtc + min * 60000;
     if (now.getTime() < at + BOT_SLOT_GRACE_MS) continue;
-    const key = `${date}:${slot}`;
+    const key = agent === LEGACY_AGENT ? `${date}:${slot}` : `${date}:${slot}:${agent}`;
     if (state.alerts?.missedSlots?.includes(key)) continue;
-    const ran = state.runs.some((r) => r.mode === SLOT_MODE[slot] && new Date(r.startedAt).getTime() >= at - 5 * 60000);
+    const ran = runs.some((r) => r.mode === SLOT_MODE[slot] && new Date(r.startedAt).getTime() >= at - 5 * 60000);
     if (ran) continue;
-    out.push({ kind: 'missed_slot', key: `missed:${key}`, params: { slot, time: hb.schedule[slot]!, ...hostParam(hb) } });
+    out.push({ kind: 'missed_slot', key: `missed:${key}`, agent, params: { slot, time: hb.schedule[slot]!, ...hostParam(hb) } });
   }
   return out;
 }
@@ -117,17 +161,27 @@ export const stalledAlert = (run: BotRun, hb: BotHeartbeat | null): BotAlert => 
   params: { mode: run.mode, ...(run.message ? { message: run.message.slice(0, 200) } : {}), ...hostParam(hb) },
 });
 
-function hostParam(hb: BotHeartbeat | null | undefined): { host?: string } {
-  return hb?.host ? { host: String(hb.host).slice(0, 60) } : {};
+/** Máy bot trong thông báo: "A4 (WIN165377)" khi đã đặt tên, không thì tên máy Windows. */
+export function hostParam(hb: BotHeartbeat | null | undefined): { host?: string } {
+  const host = hb?.host ? String(hb.host).slice(0, 60) : '';
+  const name = hb?.name ? String(hb.name).slice(0, 40) : '';
+  const label = name && host && name !== host ? `${name} (${host})` : name || host;
+  return label ? { host: label } : {};
 }
 
-/** Ghi nhớ đã báo (để lần kiểm tra sau không tính lại). Giữ tối đa 10 khoá lượt lịch gần nhất. */
+/** Ghi nhớ đã báo (để lần kiểm tra sau không tính lại). Giữ tối đa 20 khoá lượt lịch gần nhất. */
 export function rememberAlerts(state: BotState, alerts: BotAlert[]): void {
   if (!alerts.length) return;
   const mem = { ...(state.alerts ?? {}) };
   for (const a of alerts) {
-    if (a.kind === 'offline' && state.heartbeat) mem.offlineHbAt = state.heartbeat.at;
-    if (a.kind === 'missed_slot') mem.missedSlots = [...(mem.missedSlots ?? []), a.key.replace(/^missed:/, '')].slice(-10);
+    if (a.kind === 'offline') {
+      const key = a.agent ?? (state.heartbeat ? agentKey(state.heartbeat) : LEGACY_AGENT);
+      const hb = state.agents?.[key] ?? state.heartbeat;
+      if (!hb) continue;
+      if (key === LEGACY_AGENT) mem.offlineHbAt = hb.at;
+      else mem.offlineAgents = { ...(mem.offlineAgents ?? {}), [key]: hb.at };
+    }
+    if (a.kind === 'missed_slot') mem.missedSlots = [...(mem.missedSlots ?? []), a.key.replace(/^missed:/, '')].slice(-20);
   }
   state.alerts = mem;
 }

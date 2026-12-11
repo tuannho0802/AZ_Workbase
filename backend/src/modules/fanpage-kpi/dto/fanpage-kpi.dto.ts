@@ -488,6 +488,35 @@ export class BotHeartbeatDto {
   @ValidateNested()
   @Type(() => BotProgressDto)
   progress?: BotProgressDto;
+
+  @ApiPropertyOptional({ example: 'k3f9a2b7c1d0', description: 'Bot v1.1.9: mã máy (Tool tự sinh) - chạy nhiều VPS thì mỗi máy 1 mã.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  agentId?: string;
+
+  @ApiPropertyOptional({ example: 'A4', description: 'Bot v1.1.9: tên máy đặt ở Tool (rỗng = chưa đặt).' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  agentName?: string | null;
+
+  @ApiPropertyOptional({ description: 'Bot v1.1.9: lúc đặt tên máy ở Tool (bên đổi sau - web / Tool - thắng).' })
+  @IsOptional()
+  @IsDateString()
+  agentNameAt?: string;
+
+  @ApiPropertyOptional({ example: 3, description: 'Bot v1.1.9: số tab quét song song đang dùng.' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  tabs?: number;
+
+  @ApiPropertyOptional({ description: 'Bot v1.1.9: bỏ giới hạn số tab theo RAM.' })
+  @IsOptional()
+  @IsBoolean()
+  ignoreRam?: boolean;
 }
 
 export class BotStartRunDto {
@@ -503,6 +532,12 @@ export class BotStartRunDto {
   @IsOptional()
   @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
   date?: string;
+
+  @ApiPropertyOptional({ example: 'k3f9a2b7c1d0', description: 'Bot v1.1.9: mã máy (Tool tự sinh) - chạy nhiều VPS thì mỗi máy 1 mã.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  agentId?: string;
 }
 
 export class BotFinishRunDto {
@@ -833,4 +868,43 @@ export class FanpageKpiWeeklyQueryDto {
   @IsOptional()
   @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
   date?: string;
+}
+
+/** Đổi tên máy bot (VPS) từ web - v1.1.9. Rỗng = bỏ tên (hiện theo tên máy Windows). */
+export class RenameBotAgentDto {
+  @ApiPropertyOptional({ example: 'A12' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  name?: string | null;
+}
+
+export class BotPageAssignmentDto {
+  @ApiProperty({ example: 12 })
+  @IsInt()
+  @Min(1)
+  fanpageId: number;
+
+  @ApiPropertyOptional({ example: 'k3f9a2b7c1d0', description: 'null = Page về chia tự động' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  agentId?: string | null;
+}
+
+/** Gán Page cho máy bot - v1.1.9. */
+export class AssignBotPagesDto {
+  @ApiProperty({ type: [BotPageAssignmentDto] })
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @ValidateNested({ each: true })
+  @Type(() => BotPageAssignmentDto)
+  items: BotPageAssignmentDto[];
+}
+
+/** "Chia đều lại" (mode even) / "Chia tự động" (mode auto) - v1.1.9. */
+export class RebalanceBotPagesDto {
+  @ApiProperty({ enum: ['even', 'auto'] })
+  @IsIn(['even', 'auto'])
+  mode: 'even' | 'auto';
 }

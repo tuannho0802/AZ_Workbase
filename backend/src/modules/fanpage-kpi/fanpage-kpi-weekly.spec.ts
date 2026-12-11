@@ -103,12 +103,12 @@ describe('Quét ngay: Tổng kết tuần', () => {
     const s = emptyBotState();
     s.heartbeat = { status: 'idle', at: 'x', version: '1.2.0' } as never;
     // 23:59 CN 06/12/2026 giờ VN = 16:59 UTC: ngày KPI hiện tại là CN -> T2..T7 đều đã chốt.
-    const req = queueScan(s, { mode: 'weekly', date: '2026-12-06', requestedBy: null }, new Date('2026-12-06T16:59:00Z'));
+    const req = queueScan(s, { mode: 'weekly', date: '2026-12-06', requestedBy: null }, new Date('2026-12-06T16:59:00Z'))[0];
     expect(req).toMatchObject({ mode: 'weekly', date: '2026-12-06', dates: weekDates('2026-12-06') });
     // Giữa tuần: chỉ các ngày đã qua
     const s2 = emptyBotState();
     s2.heartbeat = { status: 'idle', at: 'x', version: '1.2.0' } as never;
-    const mid = queueScan(s2, { mode: 'weekly', requestedBy: null }, new Date('2026-12-03T05:00:00Z')); // T5 12:00 VN
+    const mid = queueScan(s2, { mode: 'weekly', requestedBy: null }, new Date('2026-12-03T05:00:00Z'))[0]; // T5 12:00 VN
     expect(mid.dates).toEqual(['2026-11-30', '2026-12-01', '2026-12-02']);
   });
 });

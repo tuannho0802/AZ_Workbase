@@ -72,8 +72,20 @@ function explain(status, body, contentType, url, headers) {
 /**
  * `timeoutMs` / `retryDelayMs`: thời gian chờ mỗi lần gọi + nghỉ giữa các lần thử lại (mặc định 90 giây / 3-6 giây; test đặt nhỏ).
  */
-export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage', timeoutMs: defaultTimeoutMs = TIMEOUT_MS, retryDelayMs = 3000 } = {}) {
+export function createApi(
+  baseUrl,
+  secret,
+  { userAgent = 'az-bot-kpi-fanpage', timeoutMs: defaultTimeoutMs = TIMEOUT_MS, retryDelayMs = 3000, agentId = null, onScope = null } = {},
+) {
   const { base } = normalizeApiUrl(baseUrl);
+  // v1.1.9 nhiều máy: mã máy gửi kèm (query) -> web chỉ trả phần Page của máy này. Backend cũ bỏ qua tham số lạ -> quét hết như cũ.
+  const aid = () => (typeof agentId === 'function' ? agentId() : agentId) || null;
+  const scoped = (path) => (aid() ? `${path}${path.includes('?') ? '&' : '?'}agentId=${encodeURIComponent(aid())}` : path);
+  /** Web báo phần Page của máy này ({ agentId, count, total }) - null = máy này quét tất cả (1 máy / backend cũ). */
+  const seeScope = (b) => {
+    if (onScope) onScope(b?.scope ?? null);
+    return b;
+  };
 
   async function once(path, init) {
     const url = base + path;
@@ -162,7 +174,8 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage', t
   const stripMarks = ({ noReels, firstReelDate, ...p }) => p;
 
   // Backend bản cũ chưa nhận các field mới trong heartbeat (`facebook` v1.0.3, `pageCount` v1.0.5, theo dõi lượt v1.0.7) -> nhớ lại, bỏ field đó.
-  const HB_OPTIONAL = ['facebook', 'pageCount', 'schedule', 'runTracking', 'activeRunId', 'lockedElsewhere', 'progress'];
+  // v1.1.9: mã / tên máy + số tab - backend cũ không nhận thì bỏ (máy đó quét tất cả như 1 máy).
+  const HB_OPTIONAL = ['facebook', 'pageCount', 'schedule', 'runTracking', 'activeRunId', 'lockedElsewhere', 'progress', 'agentId', 'agentName', 'agentNameAt', 'tabs', 'ignoreRam'];
   const unsupported = new Set();
   const hbBody = (hb) => {
     if (!hb || !unsupported.size) return hb;
@@ -183,11 +196,11 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage', t
   return {
     base,
     ping: () => call('/fanpage-kpi-bot/ping'),
-    listPages: () => call('/fanpage-kpi-bot/pages').then((b) => b.pages),
+    listPages: () => call(scoped('/fanpage-kpi-bot/pages')).then((b) => seeScope(b).pages),
     /** Độ phủ số liệu đã chốt (v1.0.6): Page còn thiếu ngày trong [from | mốc cũ nhất, to | ngày chốt mới nhất]. 404 = backend cũ. */
     coverage: ({ from, to, days } = {}) => {
       const q = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}), ...(days ? { days: String(days) } : {}) });
-      return call(`/fanpage-kpi-bot/coverage${q.toString() ? `?${q}` : ''}`);
+      return call(scoped(`/fanpage-kpi-bot/coverage${q.toString() ? `?${q}` : ''}`));
     },
     ingest: async (payload) => {
       // v1.1.2: gửi `kind` ('post' / 'clip') để backend (v1.1.1+) tách bài viết khỏi clip - link bài có ẢNH (/photo/?fbid=) không suy
@@ -233,15 +246,17 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage', t
       ),
     /** Báo web "bot đã TẮT bằng nút nguồn". Backend bản cũ chưa biết trạng thái 'stopped' -> gửi 'idle' kèm lời nhắn. */
     reportStopped: async (hb) => {
+      // Field backend cũ không nhận (vd mã máy v1.1.9) được bỏ như heartbeat thường.
+      const send = (extra) => withFbCompat((b) => once('/fanpage-kpi-bot/heartbeat', { method: 'POST', body: JSON.stringify({ ...b, ...extra }), timeoutMs: 15_000 }), hb);
       try {
-        return await once('/fanpage-kpi-bot/heartbeat', { method: 'POST', body: JSON.stringify({ ...hb, status: 'stopped' }), timeoutMs: 15_000 });
+        return await send({ status: 'stopped' });
       } catch (e) {
         if (!(e instanceof ApiError) || e.status !== 400) throw e;
-        return once('/fanpage-kpi-bot/heartbeat', { method: 'POST', body: JSON.stringify({ ...hb, status: 'idle', claim: false }), timeoutMs: 15_000 });
+        return send({ status: 'idle', claim: false });
       }
     },
     /** Page cần kiểm tra lại follower / tuổi Page lúc rảnh (v1.0.9). */
-    followerWatch: () => call('/fanpage-kpi-bot/follower-watch').then((b) => b.items ?? []),
+    followerWatch: () => call(scoped('/fanpage-kpi-bot/follower-watch')).then((b) => b.items ?? []),
     /**
      * v1.2.0: Page đang lưu LINK CHIA SẺ (facebook.com/share/...) -> báo web sửa thành link Page thật bot vừa mở ra.
      * Trả { updated, reason?, duplicateOf? }. Backend cũ chưa có API (404) -> { updated: false, reason: 'unsupported' }.
@@ -256,7 +271,8 @@ export function createApi(baseUrl, secret, { userAgent = 'az-bot-kpi-fanpage', t
     },
     /** Chỉ cập nhật follower / ngày tạo Page (không đụng số liệu clip). */
     sendFollowers: (body) => post('/fanpage-kpi-bot/followers', body),
-    startRun: (input) => post('/fanpage-kpi-bot/runs', input).then((b) => b.id),
+    // v1.1.9: kèm mã máy (lượt của máy nào) - backend cũ từ chối field lạ -> gửi lại không kèm.
+    startRun: (input) => postCompat('/fanpage-kpi-bot/runs', { ...input, ...(aid() ? { agentId: aid() } : {}) }, ['agentId']).then((b) => b.id),
     finishRun: async (id, r) => {
       const body = () => ({
         status: r.status === 'success' ? 'success' : 'failed',

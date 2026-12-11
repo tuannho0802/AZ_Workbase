@@ -6,7 +6,8 @@ const NOW = new Date('2026-12-08T11:45:00.000Z');
 const ago = (min: number) => new Date(NOW.getTime() - min * 60000).toISOString();
 const base = (over: Partial<BotState['heartbeat']> = {}, runs: BotState['runs'] = []): BotState => ({
   heartbeat: { at: ago(1), status: 'idle', host: 'VPS', pollSeconds: 400, schedule: { enabled: true, morning: '09:00', evening: '18:00' }, ...over },
-  request: null,
+  requests: [],
+  agents: {},
   runs,
 });
 

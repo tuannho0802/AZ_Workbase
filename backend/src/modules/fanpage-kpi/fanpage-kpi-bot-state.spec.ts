@@ -29,12 +29,12 @@ describe('fanpage-kpi-bot-state', () => {
 
   it('Quét ngay -> heartbeat lúc bot RẢNH nhận job, yêu cầu chuyển thành lượt chạy running', () => {
     const s = emptyBotState();
-    const req = queueScan(s, { mode: 'today', requestedBy: admin }, T0);
-    expect(s.request?.id).toBe(req.id);
+    const req = queueScan(s, { mode: 'today', requestedBy: admin }, T0)[0];
+    expect((s.requests[0] ?? null)?.id).toBe(req.id);
 
     const { job } = applyHeartbeat(s, { status: 'idle', pollSeconds: 60 }, later(30_000));
     expect(job?.id).toBe(req.id);
-    expect(s.request).toBeNull();
+    expect((s.requests[0] ?? null)).toBeNull();
     expect(s.runs[0]).toMatchObject({ id: req.id, source: 'web', mode: 'today', status: 'running' });
     expect(s.heartbeat?.status).toBe('running');
   });
@@ -44,7 +44,7 @@ describe('fanpage-kpi-bot-state', () => {
     queueScan(s, { mode: 'catchup', requestedBy: admin }, T0);
     const { job } = applyHeartbeat(s, { status: 'running' }, later(1000));
     expect(job).toBeNull();
-    expect(s.request).not.toBeNull();
+    expect((s.requests[0] ?? null)).not.toBeNull();
   });
 
   it('heartbeat claim=false (npm run check) chỉ báo Online, không lấy mất yêu cầu', () => {
@@ -52,7 +52,7 @@ describe('fanpage-kpi-bot-state', () => {
     queueScan(s, { mode: 'catchup', requestedBy: admin }, T0);
     const { job } = applyHeartbeat(s, { status: 'idle' }, later(1000), false);
     expect(job).toBeNull();
-    expect(s.request).not.toBeNull();
+    expect((s.requests[0] ?? null)).not.toBeNull();
     expect(viewBotState(s, later(2000)).online).toBe(true);
   });
 
@@ -66,9 +66,9 @@ describe('fanpage-kpi-bot-state', () => {
 
   it('mode date giữ ngày, mode khác bỏ ngày', () => {
     const s = emptyBotState();
-    expect(queueScan(s, { mode: 'date', date: '2026-11-28', requestedBy: null }, T0).date).toBe('2026-11-28');
+    expect(queueScan(s, { mode: 'date', date: '2026-11-28', requestedBy: null }, T0)[0].date).toBe('2026-11-28');
     cancelScan(s);
-    expect(queueScan(s, { mode: 'today', date: '2026-11-28', requestedBy: null }, T0).date).toBeUndefined();
+    expect(queueScan(s, { mode: 'today', date: '2026-11-28', requestedBy: null }, T0)[0].date).toBeUndefined();
   });
 
   it('startRun + finishRun ghi kết quả, giới hạn số lượt lưu', () => {
@@ -106,7 +106,7 @@ describe('fanpage-kpi-bot-state', () => {
     queueScan(s, { mode: 'catchup', requestedBy: admin }, T0);
     const { job } = applyHeartbeat(s, { status: 'idle' }, later(25 * 3600_000));
     expect(job).toBeNull();
-    expect(s.request).toBeNull();
+    expect((s.requests[0] ?? null)).toBeNull();
   });
 });
 
@@ -122,7 +122,7 @@ describe('nút nguồn (stopped)', () => {
     const s = emptyBotState();
     queueScan(s, { mode: 'today', requestedBy: null }, T0);
     expect(applyHeartbeat(s, { status: 'stopped' }, T0).job).toBeNull();
-    expect(s.request).not.toBeNull();
+    expect((s.requests[0] ?? null)).not.toBeNull();
   });
 });
 
@@ -179,18 +179,18 @@ describe('queueScan verify (xác minh cờ Nghi ngờ, bot v1.1.0+)', () => {
 
   it('bot đủ mới: yêu cầu quét Page mang cờ verify', () => {
     const s = withBot('1.1.0');
-    const req = queueScan(s, { mode: 'page', fanpageId: 5, pageName: 'A', verify: true, requestedBy: admin }, T0);
+    const req = queueScan(s, { mode: 'page', fanpageId: 5, pageName: 'A', verify: true, requestedBy: admin }, T0)[0];
     expect(req).toMatchObject({ mode: 'page', fanpageId: 5, verify: true });
   });
 
   it('không verify -> không có cờ verify', () => {
     const s = withBot('1.1.0');
-    expect(queueScan(s, { mode: 'page', fanpageId: 5, pageName: 'A', requestedBy: admin }, T0).verify).toBeUndefined();
+    expect(queueScan(s, { mode: 'page', fanpageId: 5, pageName: 'A', requestedBy: admin }, T0)[0].verify).toBeUndefined();
   });
 
   it('bot cũ (1.0.9) -> từ chối, không giao việc (tránh quét thường mà cờ vẫn treo)', () => {
     const s = withBot('1.0.9');
     expect(() => queueScan(s, { mode: 'page', fanpageId: 5, pageName: 'A', verify: true, requestedBy: admin }, T0)).toThrow(BotRequestConflictError);
-    expect(s.request).toBeFalsy();
+    expect((s.requests[0] ?? null)).toBeFalsy();
   });
 });

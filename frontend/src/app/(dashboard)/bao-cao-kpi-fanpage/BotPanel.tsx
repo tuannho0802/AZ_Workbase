@@ -13,6 +13,7 @@ import RunDetailModal from './RunDetailModal';
 import KpiBackupsModal from './KpiBackupsModal';
 import AlertRecipientsModal from './AlertRecipientsModal';
 import PagesMissingModal from './PagesMissingModal';
+import BotAgentsSection, { agentLabel } from './BotAgentsSection';
 import { KpiPageLink } from './KpiPageLink';
 
 const { Text } = Typography;
@@ -30,12 +31,6 @@ const nextDay = (d: string) => {
   const [y, m, day] = d.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, day + 1)).toISOString().slice(0, 10);
 };
-/** Giờ quét sáng 'HH:MM' sớm hơn 9:00 (đầu ngày KPI) -> lượt sáng không chốt được ngày hôm qua. */
-const morningTooEarly = (hhmm?: string) => {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm ?? '');
-  return !!m && Number(m[1]) * 60 + Number(m[2]) < 9 * 60;
-};
-
 /** "09:00 30/11 → 09:00 01/12" - khung giờ của 1 ngày KPI. */
 const windowText = (d: string) => `09:00 ${dmy(d)} → 09:00 ${dmy(nextDay(d))}`;
 
@@ -88,6 +83,12 @@ export default function BotPanel({
     refetchInterval: (q) => (q.state.data?.request || q.state.data?.status === 'running' ? 10_000 : 60_000),
   });
   const bot = statusQuery.data;
+  // v1.1.9: nhiều máy (VPS) - cách chia Page + tên máy cho Lịch sử chạy.
+  const fleet = bot?.fleet;
+  const splitCount = fleet?.split ? Object.keys(fleet.assignments).length : 0;
+  const splitCovered = !!fleet?.split && splitCount === bot?.pagesTotal;
+  const agentNames =
+    fleet && fleet.agents.length > 1 ? Object.fromEntries(fleet.agents.map((a) => [a.id, agentLabel(a)])) : undefined;
   // Page mới thêm / còn thiếu ngày so với các Page khác -> nhắc + nút kéo số liệu (bot v1.0.5+ xử lý `newpages`).
   const missingPagesQuery = useQuery({
     queryKey: ['fanpage-kpi', 'pages-missing'],
@@ -239,7 +240,15 @@ export default function BotPanel({
               </Text>
             </Tooltip>
           )}
-          {hb?.pageCount != null && bot?.pagesTotal != null && (
+          {fleet?.split && bot?.pagesTotal != null && (
+            <Tooltip title="Web đang chia Page cho nhiều máy (VPS): mỗi máy chỉ quét phần của mình. Xem khung Máy quét (VPS) bên dưới.">
+              <Badge
+                status={splitCovered ? 'success' : 'warning'}
+                text={<Text style={{ fontSize: 12, fontWeight: 'normal' }}>Page: chia {fleet.agents.filter((a) => a.active && !a.legacy).length} máy · {splitCount}/{bot.pagesTotal}</Text>}
+              />
+            </Tooltip>
+          )}
+          {!fleet?.split && hb?.pageCount != null && bot?.pagesTotal != null && (
             <Tooltip title="Số Page bot đang biết / số Page Facebook cần quét trên web. Bot đồng bộ mỗi lần liên lạc; Page mới thêm được bot tự kéo số liệu các ngày gần nhất.">
               <Badge
                 status={hb.pageCount === bot.pagesTotal ? 'success' : 'warning'}
@@ -328,21 +337,13 @@ export default function BotPanel({
           </Text>
         </div>
       )}
-      {hb?.schedule?.enabled && morningTooEarly(hb.schedule.morning) && (
-        <Alert
-          type="warning"
-          showIcon
-          style={{ marginBottom: 12 }}
-          title={`Giờ quét sáng của bot (${hb.schedule.morning}) sớm hơn 9:00`}
-          description="Ngày KPI tính từ 9:00 tới 9:00 hôm sau, quét trước 9:00 chỉ được tính là tạm tính (chưa chốt) và bỏ sót bài đăng tới 9:00. Đổi giờ quét sáng trong giao diện bot thành 09:00 trở đi (bot v1.0.7 tự chuyển)."
-        />
-      )}
+      {fleet && fleet.agents.some((a) => !a.legacy) && <BotAgentsSection fleet={fleet} pagesTotal={bot?.pagesTotal} canManage={!!canManage} />}
       {bot?.request && (
         <Alert
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          title={`Đang chờ bot nhận: ${botRunTypeLabel(bot.request)}`}
+          title={`Đang chờ bot nhận: ${botRunTypeLabel(bot.request)}${(bot.requests?.length ?? 0) > 1 ? ` (gửi ${bot.requests!.length} máy, mỗi máy quét phần Page của mình)` : ''}`}
           description={`Yêu cầu lúc ${vn(bot.request.requestedAt)}${bot.request.requestedBy ? ` bởi ${bot.request.requestedBy.name}` : ''}.`}
           action={
             canManage ? (
@@ -525,6 +526,7 @@ export default function BotPanel({
 
       {!!bot && (
         <BotRunHistory
+          agentNames={agentNames}
           canManage={canManage}
           refreshKey={latestRun ? `${latestRun.id}:${latestRun.status}` : undefined}
           onOpenDetail={setDetailRun}

@@ -96,6 +96,7 @@ export function runToRow(run: BotRun): Partial<FanpageKpiBotRun> {
     pagesOk: run.pagesOk ?? null,
     pagesFailed: run.pagesFailed ? JSON.stringify(run.pagesFailed) : null,
     message: run.message ?? null,
+    agentId: run.agentId ?? null,
   };
 }
 
@@ -121,6 +122,7 @@ export function rowToRun(row: FanpageKpiBotRun, now = new Date()): BotRun {
       ? { pagesFailed: parseList(row.pagesFailed) }
       : {}),
     ...(row.message ? { message: row.message } : {}),
+    ...(row.agentId ? { agentId: row.agentId } : {}),
   };
   if (
     run.status === 'running' &&

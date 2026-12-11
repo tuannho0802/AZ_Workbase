@@ -127,10 +127,13 @@ export default function BotRunHistory({
   canManage,
   refreshKey,
   onOpenDetail,
+  agentNames,
 }: {
   canManage: boolean;
   refreshKey?: string;
   onOpenDetail: (run: BotRun) => void;
+  /** v1.1.9 nhiều máy: mã máy -> tên hiển thị (chỉ truyền khi có từ 2 máy). */
+  agentNames?: Record<string, string>;
 }) {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
@@ -183,7 +186,8 @@ export default function BotRunHistory({
       width: 160,
       render: (_, r) => {
         const x = isGroup(r) ? r.runs[0] : r;
-        return `${sourceLabel[x.source]}${x.requestedBy?.name ? ` (${x.requestedBy.name})` : ''}`;
+        const agent = x.agentId && agentNames ? agentNames[x.agentId] : undefined;
+        return `${sourceLabel[x.source]}${x.requestedBy?.name ? ` (${x.requestedBy.name})` : ''}${agent ? ` · máy ${agent}` : ''}`;
       },
     },
     {

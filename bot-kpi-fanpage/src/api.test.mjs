@@ -316,3 +316,46 @@ test('v1.1.7: lỗi 500 khác (không phải khoá chết) -> không gửi lại
   );
   assert.equal(calls, 1);
 });
+
+test('v1.1.9 nhiều máy: gửi mã máy (query + body), nhận phần Page; backend cũ từ chối field lạ -> tự bỏ, vẫn chạy', async () => {
+  const seen = [];
+  let old = true;
+  const OLD_FIELDS = ['agentId', 'agentName', 'agentNameAt', 'tabs', 'ignoreRam'];
+  await withServer(
+    (req, res) => {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        const body = raw ? JSON.parse(raw) : null;
+        seen.push({ url: req.url, body });
+        const send = (code, obj) => (res.writeHead(code, { 'content-type': 'application/json' }), res.end(JSON.stringify(obj)));
+        const extra = body ? OLD_FIELDS.filter((f) => f in body) : [];
+        if (old && extra.length) return send(400, { message: extra.map((f) => `property ${f} should not exist`) });
+        if (req.url.startsWith('/api/fanpage-kpi-bot/pages')) return send(200, { pages: [{ id: 1 }], ...(old ? {} : { scope: { agentId: 'abcd1234', count: 1, total: 2 } }) });
+        if (req.url === '/api/fanpage-kpi-bot/runs') return send(200, { id: 'r1' });
+        return send(200, { job: null, ...(old ? {} : { agent: { id: 'abcd1234', name: 'A4' } }) });
+      });
+    },
+    async (base) => {
+      const scopes = [];
+      const api = createApi(base, 's', { agentId: () => 'abcd1234', onScope: (s) => scopes.push(s), retryDelayMs: 1 });
+      // Backend cũ: bỏ qua query lạ, từ chối field lạ trong body -> gửi lại không kèm.
+      assert.deepEqual(await api.listPages(), [{ id: 1 }]);
+      assert.equal(seen.at(-1).url, '/api/fanpage-kpi-bot/pages?agentId=abcd1234');
+      assert.equal(await api.startRun({ source: 'schedule', mode: 'catchup' }), 'r1');
+      assert.equal(seen.at(-1).body.agentId, undefined);
+      assert.equal(seen.at(-2).body.agentId, 'abcd1234');
+      await api.heartbeat({ status: 'idle', agentId: 'abcd1234', agentName: 'A4', tabs: 3, ignoreRam: true });
+      assert.deepEqual(Object.keys(seen.at(-1).body), ['status']);
+      await api.coverage({ days: 30 });
+      assert.equal(seen.at(-1).url, '/api/fanpage-kpi-bot/coverage?days=30&agentId=abcd1234');
+      // Backend mới: nhận phần Page.
+      old = false;
+      await api.listPages();
+      assert.deepEqual(scopes, [null, { agentId: 'abcd1234', count: 1, total: 2 }]);
+      // Không có mã máy (bot cũ / test) -> đường dẫn như cũ.
+      await createApi(base, 's').listPages();
+      assert.equal(seen.at(-1).url, '/api/fanpage-kpi-bot/pages');
+    },
+  );
+});

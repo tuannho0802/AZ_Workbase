@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  Patch,
   Controller,
   Delete,
   Get,
@@ -33,6 +34,9 @@ import {
   UpdateFanpageKpiSettingsDto,
   UpdateAlertRecipientsDto,
   UpdateRunLogSettingsDto,
+  AssignBotPagesDto,
+  RebalanceBotPagesDto,
+  RenameBotAgentDto,
 } from './dto/fanpage-kpi.dto';
 
 /**
@@ -191,7 +195,10 @@ export class FanpageKpiController {
   async botStatus() {
     // Kèm số Page trên web -> so với số Page bot đang biết (`heartbeat.pageCount`) để thấy bot đã đồng bộ chưa.
     const [st, ids] = await Promise.all([this.botControl.getStatus(), this.service.botPageIds().catch(() => null)]);
-    return ids ? { ...st, pagesTotal: ids.length } : st;
+    if (!ids) return st;
+    // v1.1.9 nhiều máy (VPS): số Page từng máy phụ trách + cách chia. Lỗi (vd chưa migrate) -> không kèm, web vẫn hiện như 1 máy.
+    const fleet = await this.botControl.agentsOverview(ids).catch(() => null);
+    return { ...st, pagesTotal: ids.length, ...(fleet ? { fleet } : {}) };
   }
 
   @RequirePermission('fanpage_kpi.view')
@@ -286,5 +293,47 @@ export class FanpageKpiController {
   @ApiOperation({ summary: 'Huỷ yêu cầu "Quét ngay" đang chờ (bot chưa nhận).' })
   cancelScan() {
     return this.botControl.cancelScan();
+  }
+
+  // ===== Nhiều máy bot (VPS) - bot v1.1.9 =====
+
+  @RequirePermission('fanpage_kpi.view')
+  @Get('bot/agents')
+  @ApiOperation({ summary: 'Các máy (VPS) chạy bot: tên, trạng thái, số Page phụ trách, Page gán tay.' })
+  async botAgents() {
+    const { pages } = await this.service.listPagesForBot();
+    const overview = await this.botControl.agentsOverview(pages.map((p) => p.id));
+    // Kèm tên Page để chọn máy cho từng Page (hộp "Chia Page cho các máy").
+    return { ...overview, pages: pages.map((p) => ({ id: p.id, name: p.name })) };
+  }
+
+  @RequirePermission('fanpage_kpi.manage')
+  @Patch('bot/agents/:agentId')
+  @ApiOperation({ summary: 'Đổi tên máy bot (vd "A4"). Tool nhận tên mới ở lần liên lạc kế tiếp.' })
+  renameBotAgent(@Param('agentId') agentId: string, @Body() dto: RenameBotAgentDto) {
+    return this.botControl.renameAgent(agentId, dto.name ?? null);
+  }
+
+  @RequirePermission('fanpage_kpi.manage')
+  @Delete('bot/agents/:agentId')
+  @ApiOperation({ summary: 'Bỏ máy bot khỏi danh sách (VPS thôi dùng). Page gán cho máy đó về chia tự động.' })
+  forgetBotAgent(@Param('agentId') agentId: string) {
+    return this.botControl.forgetAgent(agentId);
+  }
+
+  @RequirePermission('fanpage_kpi.manage')
+  @Post('bot/agents/assign')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Gán Page cho máy bot (agentId null = Page về chia tự động).' })
+  assignBotPages(@Body() dto: AssignBotPagesDto) {
+    return this.botControl.assignPages(dto.items.map((i) => ({ fanpageId: i.fanpageId, agentId: i.agentId ?? null })));
+  }
+
+  @RequirePermission('fanpage_kpi.manage')
+  @Post('bot/agents/rebalance')
+  @HttpCode(200)
+  @ApiOperation({ summary: '"Chia đều lại" (even: gán tay đều cho các máy đang chạy) hoặc "Chia tự động" (auto: bỏ gán tay).' })
+  rebalanceBotPages(@Body() dto: RebalanceBotPagesDto) {
+    return this.botControl.rebalance(dto.mode === 'auto');
   }
 }

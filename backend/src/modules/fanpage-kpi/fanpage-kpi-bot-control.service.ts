@@ -12,6 +12,8 @@ import { Setting } from '../../database/entities/setting.entity';
 import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-detail.entity';
 import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
 import { FanpageKpiPageState } from '../../database/entities/fanpage-kpi-page-state.entity';
+import { FanpageKpiBotAgent, FanpageKpiBotPageAgent } from '../../database/entities/fanpage-kpi-bot-agent.entity';
+import { cleanAgentId, cleanAgentName, evenAssignments, LEGACY_AGENT, pagesOfAgent, splitPages } from './fanpage-kpi-bot-agents';
 import { conciseRunMessage, EMPTY_LIST_RE, nextPageStates, RECENT_CLIP_DAYS, resolveEmptyPages, toYmdStr } from './fanpage-kpi-page-states';
 import { FanpageKpiService } from './fanpage-kpi.service';
 import { User } from '../../database/entities/user.entity';
@@ -22,8 +24,10 @@ import { ALERT_RECIPIENTS_KEY, parseAlertRecipients } from './fanpage-kpi-alert-
 import {
   BotAlert,
   DEFAULT_ALERT_FAILED_PAGES,
+  clearOfflineMark,
+  hostParam,
   missedSlotAlerts,
-  offlineAlert,
+  offlineAlerts,
   addRunAlerts,
   flushRunDigest,
   isRunAlert,
@@ -48,6 +52,12 @@ import {
   setBotReport,
 } from './fanpage-kpi-run-details';
 import {
+  activeAgents,
+  agentKey,
+  claimableBy,
+  forgetAgent,
+  hbOf,
+  renameAgent,
   applyHeartbeat,
   BOT_RUN_STALE_MS,
   BOT_STATE_KEY,
@@ -161,8 +171,8 @@ export class FanpageKpiBotControlService {
 
   private watchdogDue(state: BotState, now: Date, online: boolean): boolean {
     return (
-      state.runs.some((r) => runStopReason(r, state.heartbeat, now) != null) ||
-      offlineAlert(state, now) != null ||
+      state.runs.some((r) => runStopReason(r, hbOf(state, agentKey(r)), now) != null) ||
+      offlineAlerts(state, now).length > 0 ||
       missedSlotAlerts(state, now, online).length > 0 ||
       runDigestDue(state, now)
     );
@@ -188,8 +198,8 @@ export class FanpageKpiBotControlService {
       const stopped = closeStoppedRuns(s, now);
       const online = viewBotState(s, now).online;
       const alerts: BotAlert[] = [
-        ...stopped.map((r) => stalledAlert(r, s.heartbeat)),
-        ...[offlineAlert(s, now)].filter((a): a is BotAlert => !!a),
+        ...stopped.map((r) => stalledAlert(r, hbOf(s, agentKey(r)))),
+        ...offlineAlerts(s, now),
         ...missedSlotAlerts(s, now, online),
       ];
       rememberAlerts(s, alerts);
@@ -233,10 +243,11 @@ export class FanpageKpiBotControlService {
     user: BotUserRef | null,
   ) {
     try {
-      const request = await this.mutate((s, now) =>
-        queueScan(s, { ...input, requestedBy: user }, now),
+      const targets = await this.scanTargets(input);
+      const requests = await this.mutate((s, now) =>
+        queueScan(s, { ...input, requestedBy: user, ...(targets ? { targets } : {}) }, now),
       );
-      return { request };
+      return { request: requests[0], requests };
     } catch (e) {
       if (e instanceof BotRequestConflictError)
         throw new ConflictException(e.message);
@@ -249,40 +260,280 @@ export class FanpageKpiBotControlService {
     return { cancelled };
   }
 
+  // ===== Nhiều máy bot (VPS) - v1.1.9 =====
+
+  private async readState(): Promise<BotState> {
+    const row = await this.settingRepo.findOne({ where: { key: BOT_STATE_KEY } });
+    return parseBotState(row?.value);
+  }
+
+  /** Page gán tay (fanpageId -> mã máy). Bảng chưa migrate / lỗi -> rỗng (chia tự động hết). */
+  private async manualAssignments(): Promise<Map<number, string>> {
+    try {
+      const rows = await this.dataSource.getRepository(FanpageKpiBotPageAgent).find();
+      return new Map(rows.map((r) => [Number(r.fanpageId), r.agentId]));
+    } catch {
+      return new Map();
+    }
+  }
+
+  private async allPageIds(): Promise<number[]> {
+    return this.kpi ? this.kpi.botPageIds() : [];
+  }
+
+  /**
+   * Page máy `agentId` phải quét. null = quét tất cả (1 máy / bot cũ không gửi mã máy). Lỗi đọc -> null (an toàn: quét hết
+   * còn hơn bỏ sót).
+   */
+  async pageScope(agentId: string | null | undefined, pageIds?: number[]): Promise<number[] | null> {
+    const id = cleanAgentId(agentId);
+    if (!id) return null;
+    try {
+      const [state, manual, ids] = await Promise.all([this.readState(), this.manualAssignments(), pageIds ? pageIds : this.allPageIds()]);
+      const active = activeAgents(state, new Date()).filter((a) => a.id !== LEGACY_AGENT);
+      return pagesOfAgent(id, ids, active, manual);
+    } catch (e) {
+      this.logger.warn(`Không tính được phần Page của máy ${id}: ${(e as Error).message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Máy nhận yêu cầu "Quét" từ web: 1 máy -> không chỉ định (như trước); nhiều máy -> mỗi máy 1 yêu cầu (quét phần của mình);
+   * quét 1 Page -> đúng máy đang phụ trách Page đó.
+   */
+  private async scanTargets(input: { mode: BotScanMode; fanpageId?: number }): Promise<string[] | null> {
+    const state = await this.readState();
+    const active = activeAgents(state, new Date());
+    if (active.length < 2) return null;
+    if (input.mode === 'page' && input.fanpageId != null) {
+      const real = active.filter((a) => a.id !== LEGACY_AGENT);
+      const split = splitPages(await this.allPageIds(), real, await this.manualAssignments());
+      const owner = split?.get(input.fanpageId);
+      return owner ? [owner] : null;
+    }
+    return active.map((a) => a.id);
+  }
+
+  /**
+   * Danh sách máy cho web: tên, máy, phiên bản, trạng thái, số Page đang phụ trách (+ số Page gán tay). Kèm cách chia hiện tại.
+   */
+  async agentsOverview(pageIds: number[]) {
+    const state = await this.readState();
+    const now = new Date();
+    const view = viewBotState(state, now);
+    const manual = await this.manualAssignments();
+    const active = activeAgents(state, now).filter((a) => a.id !== LEGACY_AGENT);
+    const split = splitPages(pageIds, active, manual);
+    const count = new Map<string, number>();
+    if (split) for (const a of split.values()) count.set(a, (count.get(a) ?? 0) + 1);
+    const pageSet = new Set(pageIds);
+    const manualCount = new Map<string, number>();
+    for (const [p, a] of manual) if (pageSet.has(p)) manualCount.set(a, (manualCount.get(a) ?? 0) + 1);
+    const lone = !split;
+    return {
+      /** auto = không có Page nào gán tay; manual = có Page gán tay. */
+      mode: [...manual.keys()].some((p) => pageSet.has(p)) ? ('manual' as const) : ('auto' as const),
+      split: !lone,
+      agents: view.agents.map((a) => ({
+        id: a.id,
+        name: a.name,
+        host: a.host,
+        version: a.version,
+        online: a.online,
+        status: a.status,
+        active: a.active,
+        lastSeenAt: a.heartbeat.at,
+        message: a.heartbeat.message ?? null,
+        progress: a.heartbeat.progress ?? null,
+        tabs: a.heartbeat.tabs ?? null,
+        ignoreRam: a.heartbeat.ignoreRam ?? false,
+        legacy: a.id === LEGACY_AGENT,
+        // 1 máy đang làm việc -> máy đó quét tất cả.
+        pageCount: lone ? (a.active ? pageIds.length : 0) : (count.get(a.id) ?? 0),
+        manualCount: manualCount.get(a.id) ?? 0,
+      })),
+      /** Page -> máy đang phụ trách (chỉ khi có từ 2 máy) + Page gán tay. */
+      assignments: split ? Object.fromEntries([...split.entries()].map(([p, a]) => [String(p), a])) : {},
+      manual: Object.fromEntries([...manual.entries()].filter(([p]) => pageSet.has(p)).map(([p, a]) => [String(p), a])),
+    };
+  }
+
+  /** Đổi tên máy từ web (Tool nhận tên mới ở lần liên lạc kế tiếp). */
+  async renameAgent(agentId: string, rawName: string | null | undefined) {
+    const name = cleanAgentName(rawName);
+    const ok = await this.mutate((s, now) => renameAgent(s, agentId, name, now));
+    try {
+      const repo = this.dataSource.getRepository(FanpageKpiBotAgent);
+      const exists = await repo.findOne({ where: { agentId } });
+      if (exists) await repo.update({ agentId }, { name, nameUpdatedAt: new Date() });
+      else if (ok) await repo.save(repo.create({ agentId, name, nameUpdatedAt: new Date() }));
+      else throw new NotFoundException(`Không thấy máy ${agentId}`);
+    } catch (e) {
+      if (e instanceof NotFoundException) throw e;
+      if (!ok) throw new NotFoundException(`Không thấy máy ${agentId}`);
+      this.logger.warn(`Không ghi được tên máy ${agentId}: ${(e as Error).message}`);
+    }
+    return { id: agentId, name };
+  }
+
+  /** Bỏ 1 máy khỏi danh sách (VPS thôi dùng): Page gán tay cho máy đó trở về chia tự động. */
+  async forgetAgent(agentId: string) {
+    const ok = await this.mutate((s) => forgetAgent(s, agentId));
+    if (!ok) throw new NotFoundException(`Không thấy máy ${agentId}`);
+    try {
+      await this.dataSource.getRepository(FanpageKpiBotPageAgent).delete({ agentId });
+    } catch (e) {
+      this.logger.warn(`Không xoá được Page gán cho máy ${agentId}: ${(e as Error).message}`);
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Gán Page cho máy: `agentId` = null -> Page về chia tự động. Máy phải có trong danh sách. Cần migration CreateFanpageKpiBotAgents.
+   */
+  async assignPages(items: Array<{ fanpageId: number; agentId: string | null }>) {
+    const state = await this.readState();
+    for (const it of items)
+      if (it.agentId && !state.agents[it.agentId]) throw new BadRequestException(`Không thấy máy ${it.agentId}`);
+    const repo = this.dataSource.getRepository(FanpageKpiBotPageAgent);
+    await this.ensureAgentRows(state, items.map((i) => i.agentId).filter((a): a is string => !!a));
+    const clear = items.filter((i) => !i.agentId).map((i) => i.fanpageId);
+    if (clear.length) await repo.delete({ fanpageId: In(clear) });
+    const set = items.filter((i) => i.agentId);
+    if (set.length) await repo.save(set.map((i) => repo.create({ fanpageId: i.fanpageId, agentId: i.agentId! })));
+    return this.agentsOverview(await this.allPageIds());
+  }
+
+  /** Máy có trong state nhưng chưa có dòng trong bảng (vd backend chạy migration sau khi bot đã liên lạc) -> tạo để khoá ngoại hợp lệ. */
+  private async ensureAgentRows(state: BotState, ids: string[]) {
+    const repo = this.dataSource.getRepository(FanpageKpiBotAgent);
+    const uniq = [...new Set(ids)];
+    if (!uniq.length) return;
+    const have = new Set((await repo.find({ where: { agentId: In(uniq) }, select: ['agentId'] })).map((r) => r.agentId));
+    const missing = uniq.filter((id) => !have.has(id));
+    if (missing.length)
+      await repo.save(
+        missing.map((id) => {
+          const hb = state.agents[id];
+          return repo.create({ agentId: id, name: hb?.name ?? null, host: hb?.host ?? null, version: hb?.version ?? null, lastSeenAt: hb ? new Date(hb.at) : null });
+        }),
+      );
+  }
+
+  /**
+   * Nút "Chia đều lại": gán tay lần lượt các Page cho các máy đang chạy (mỗi máy 1 phần bằng nhau, cố định). `auto` = true:
+   * nút "Chia tự động" - bỏ hết gán tay, các máy tự chia theo số máy đang chạy.
+   */
+  async rebalance(auto: boolean) {
+    const repo = this.dataSource.getRepository(FanpageKpiBotPageAgent);
+    const ids = await this.allPageIds();
+    if (auto) {
+      await repo.clear();
+      return this.agentsOverview(ids);
+    }
+    const state = await this.readState();
+    const active = activeAgents(state, new Date()).filter((a) => a.id !== LEGACY_AGENT);
+    if (active.length < 2) throw new BadRequestException('Cần ít nhất 2 máy (VPS) đang chạy Tool v1.1.9 để chia Page.');
+    const plan = evenAssignments(ids, active);
+    await this.ensureAgentRows(state, active.map((a) => a.id));
+    await repo.clear();
+    await repo.save([...plan.entries()].map(([fanpageId, agentId]) => repo.create({ fanpageId, agentId })));
+    return this.agentsOverview(ids);
+  }
+
   // ===== Phía bot (x-bot-secret) =====
 
   async heartbeat(input: Omit<BotHeartbeat, 'at'> & { claim?: boolean }) {
-    const { claim, ...hb } = input;
-    const { job, run, prevFb, stopped, alerts } = await this.mutate((s, now) => {
-      const prevFb = s.heartbeat?.facebook?.status ?? null;
-      const offlineHbAt = s.alerts?.offlineHbAt;
-      // Bot vừa liên lạc lại sau 1 quãng mất liên lạc: lượt lịch lỡ sẽ được bot chạy bù ngay, chưa kết luận "lỡ lịch" lần này.
-      const justBack = !s.heartbeat || now.getTime() - new Date(s.heartbeat.at).getTime() > lostAfterMs(s.heartbeat);
+    const { claim, agentId: rawId, ...raw } = input;
+    // Mã máy sai định dạng -> coi như bot cũ (1 máy), không làm hỏng heartbeat.
+    const id = cleanAgentId(rawId);
+    const hb: Omit<BotHeartbeat, 'at'> = { ...raw, ...(id ? { agentId: id } : {}) };
+    const key = agentKey(hb);
+    const { job, run, prevFb, stopped, alerts, agent, touch } = await this.mutate((s, now) => {
+      const prev = hbOf(s, key);
+      const prevFb = prev?.facebook?.status ?? null;
+      // Bot (máy này) vừa liên lạc lại sau 1 quãng mất liên lạc: lượt lịch lỡ sẽ được bot chạy bù ngay, chưa kết luận "lỡ lịch".
+      const justBack = !prev || now.getTime() - new Date(prev.at).getTime() > lostAfterMs(prev);
       const r = applyHeartbeat(s, hb, now, claim !== false);
-      const alerts: BotAlert[] = r.stopped.map((x) => stalledAlert(x, s.heartbeat));
-      // Đã báo "bot offline" -> bot liên lạc lại: báo đã hoạt động lại (1 lần) rồi quên mốc.
+      const cur = hbOf(s, key)!;
+      const alerts: BotAlert[] = r.stopped.map((x) => stalledAlert(x, cur));
+      // Đã báo "bot offline" -> máy đó liên lạc lại: báo đã hoạt động lại (1 lần) rồi quên mốc.
+      const offlineHbAt = clearOfflineMark(s, key);
       if (offlineHbAt) {
-        delete s.alerts!.offlineHbAt;
-        alerts.push({ kind: 'online', key: `online:${offlineHbAt}`, params: hb.host ? { host: String(hb.host).slice(0, 60) } : {} });
+        const k = key === LEGACY_AGENT ? `online:${offlineHbAt}` : `online:${key}:${offlineHbAt}`;
+        alerts.push({ kind: 'online', key: k, agent: key, params: hostParam(cur) });
       }
       // Bot đang liên lạc (heartbeat đều đặn) -> đây là lúc kiểm tra lượt lịch bị lỡ, không cần cron.
       const missed = justBack ? [] : missedSlotAlerts(s, now, true);
       rememberAlerts(s, missed);
       alerts.push(...missed);
+      // Ghi danh sách máy (bảng fanpage_kpi_bot_agents) khi máy mới / đổi tên / đổi bản / 10 phút 1 lần - không ghi mỗi heartbeat.
+      const touch =
+        key !== LEGACY_AGENT &&
+        (!prev ||
+          prev.name !== cur.name ||
+          prev.version !== cur.version ||
+          prev.host !== cur.host ||
+          now.getTime() - new Date(prev.at).getTime() > 10 * 60 * 1000)
+          ? { isNew: !prev, hb: { ...cur } }
+          : null;
       return {
         job: r.job,
         run: r.job ? s.runs.find((x) => x.id === r.job!.id) : null,
         prevFb,
         stopped: r.stopped.map((x) => ({ ...x })),
         alerts: this.routeAlerts(s, alerts, now),
+        agent: r.agent,
+        touch,
       };
     });
     if (run) await this.persistRun(run);
     for (const x of stopped) await this.persistRun(x);
+    const named = touch ? await this.saveAgent(key, touch.hb, touch.isNew) : null;
     const change = fbStatusChange(prevFb, hb.facebook?.status ?? null);
-    if (change) void this.notifyBotAccount(change, hb);
+    if (change) void this.notifyBotAccount(change, { ...hb, host: hostParam({ ...hb, name: agent.name, at: '' }).host ?? hb.host });
     if (alerts.length) await this.notifyBotAlerts(alerts);
-    return { job, serverTime: new Date().toISOString() };
+    const a = named ?? agent;
+    return {
+      job,
+      serverTime: new Date().toISOString(),
+      // v1.1.9: tên máy đã đồng bộ (web đổi tên -> Tool nhận tên mới ở lần liên lạc này).
+      ...(key !== LEGACY_AGENT ? { agent: { id: a.id, name: a.name, ...(a.nameAt ? { nameAt: a.nameAt } : {}) } } : {}),
+    };
+  }
+
+  /**
+   * Ghi / cập nhật máy vào bảng `fanpage_kpi_bot_agents`. Máy mới (state chưa có, vd sau khi trạng thái bị xoá) mà bảng đã có tên
+   * -> lấy lại tên đó cho máy. Phụ trợ: bảng chưa migrate / lỗi chỉ cảnh báo. Trả tên đã khôi phục (nếu có).
+   */
+  private async saveAgent(key: string, hb: BotHeartbeat, isNew: boolean): Promise<{ id: string; name: string | null; nameAt?: string } | null> {
+    try {
+      const repo = this.dataSource.getRepository(FanpageKpiBotAgent);
+      const row = await repo.findOne({ where: { agentId: key } });
+      if (isNew && row?.name && !hb.name) {
+        const nameAt = (row.nameUpdatedAt ?? new Date()).toISOString();
+        await this.mutate((s) => {
+          const a = s.agents[key];
+          if (a && !a.name) Object.assign(a, { name: row.name, nameAt });
+        });
+        await repo.update({ agentId: key }, { host: hb.host ?? null, version: hb.version ?? null, lastSeenAt: new Date(hb.at) });
+        return { id: key, name: row.name, nameAt };
+      }
+      await repo.save(
+        repo.create({
+          agentId: key,
+          name: hb.name ?? null,
+          nameUpdatedAt: hb.nameAt ? new Date(hb.nameAt) : null,
+          host: hb.host?.slice(0, 100) ?? null,
+          version: hb.version?.slice(0, 20) ?? null,
+          lastSeenAt: new Date(hb.at),
+        }),
+      );
+    } catch (e) {
+      this.logger.warn(`Không ghi được máy bot ${key}: ${(e as Error).message}`);
+    }
+    return null;
   }
 
   /**
@@ -376,7 +627,9 @@ export class FanpageKpiBotControlService {
       const row = await this.settingRepo.findOne({
         where: { key: BOT_STATE_KEY },
       });
-      if (parseBotState(row?.value).request) return this.heartbeat(input);
+      // Chỉ tỉnh dậy khi có yêu cầu MÁY NÀY nhận được (nhiều máy: yêu cầu của máy khác không đánh thức).
+      const key = cleanAgentId(input.agentId) ?? LEGACY_AGENT;
+      if (parseBotState(row?.value).requests.some((r) => claimableBy(r, key))) return this.heartbeat(input);
     }
     return { job: null, serverTime: new Date().toISOString() };
   }
@@ -385,9 +638,12 @@ export class FanpageKpiBotControlService {
     source: BotRunSource;
     mode: BotRunMode;
     date?: string;
+    agentId?: string;
   }) {
+    const { agentId, ...rest } = input;
+    const agent = cleanAgentId(agentId);
     const { id, run } = await this.mutate((s, now) => {
-      const runId = startRun(s, input, now);
+      const runId = startRun(s, { ...rest, ...(agent ? { agentId: agent } : {}) }, now);
       return { id: runId, run: s.runs.find((x) => x.id === runId) };
     });
     await this.persistRun(run);
@@ -414,7 +670,10 @@ export class FanpageKpiBotControlService {
     const { ok, run, hb } = await this.mutate((s, now) => ({
       ok: finishRun(s, id, summary, now),
       run: s.runs.find((x) => x.id === id),
-      hb: s.heartbeat,
+      hb: (() => {
+        const r = s.runs.find((x) => x.id === id);
+        return r ? hbOf(s, agentKey(r)) : s.heartbeat;
+      })(),
     }));
     if (!ok) throw new NotFoundException(`Không thấy lượt chạy ${id}`);
     await this.persistRun(run);

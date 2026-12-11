@@ -43,6 +43,30 @@ export async function recycleTab(holder, ctx = holder?.ctx ?? holder?.page?.cont
   }
 }
 
+/**
+ * v1.1.9 - LỊCH SỬ BÀI VIẾT từng Page (state.json `postsHist`): { useless, skips }. Nhật ký 11/12: quét bài viết TB 37 giây / Page
+ * (35% thời gian) nhưng 11/17 Page không có bài nào trong khung giờ (soi trực tiếp: các Page này chỉ đăng reel). Lượt hằng ngày bỏ
+ * quét bài viết khi 3 lần LIỀN không có bài trong khung giờ; cứ 3 lượt bỏ thì quét lại 1 lần; Tổng kết tuần / quét tay luôn quét.
+ */
+export const POSTS_USELESS_AFTER = 3;
+export const POSTS_RECHECK_EVERY = 3;
+export const postsStore = {
+  get: (id) => readState().postsHist?.[id] ?? null,
+  set: (id, v) => writeState({ postsHist: { ...(readState().postsHist ?? {}), [id]: v } }),
+};
+export function shouldSkipPosts(hist, mode) {
+  if (!VIDEO_SKIP_MODES.has(mode) || !hist) return false;
+  return (hist.useless ?? 0) >= POSTS_USELESS_AFTER && (hist.skips ?? 0) < POSTS_RECHECK_EVERY;
+}
+/** Lịch sử bài viết sau 1 lượt quét Page. Lỗi / quá giờ -> giữ nguyên. */
+export function nextPostsHist(hist, diag) {
+  const h = { useless: hist?.useless ?? 0, skips: hist?.skips ?? 0 };
+  const p = diag?.posts;
+  if (!p?.enabled || p.error) return h;
+  if (p.skipped === 'auto') return { ...h, skips: h.skips + 1 };
+  return { useless: p.inWindow > 0 ? 0 : h.useless + 1, skips: 0 };
+}
+
 /** Nghỉ `ms` nhưng thôi ngay khi được yêu cầu dừng (nút "Dừng quét" trên máy bot). */
 async function stoppableSleep(ms, shouldStop = () => false) {
   const until = Date.now() + ms;
@@ -500,10 +524,15 @@ export async function runScan({
     try {
       const vHist = videoTabStore.get(p.id);
       const skipVideoTab = shouldSkipVideoTab(vHist, mode);
+      const pHist = postsStore.get(p.id);
+      const skipPosts = shouldSkipPosts(pHist, mode);
       const known = knownShares.get(Number(p.id));
       const skipEngagement = known?.size ? (id, at) => known.has(String(id)) && smartDates.includes(kpiDateOf(at, h)) : null;
-      scanned = await deps.scanPage(slot.page, pageUrl, from, to, { scrollRounds, log, skipVideoTab, ...(skipEngagement ? { skipEngagement } : {}) });
-      if (!dryRun && scanned?.diag) videoTabStore.set(p.id, nextVideoTabHist(vHist, scanned.diag));
+      scanned = await deps.scanPage(slot.page, pageUrl, from, to, { scrollRounds, log, skipVideoTab, skipPosts, ...(skipEngagement ? { skipEngagement } : {}) });
+      if (!dryRun && scanned?.diag) {
+        videoTabStore.set(p.id, nextVideoTabHist(vHist, scanned.diag));
+        postsStore.set(p.id, nextPostsHist(pHist, scanned.diag));
+      }
       // Cả 2 tab trống -> kiểm tra phiên ngay: hỏng thì coi như bị đăng xuất (đổi phiên / dừng), KHÔNG ghi 0.
       if (scanned.diag?.emptyList) {
         const chk = await deps.checkSession(slot.page);
@@ -611,7 +640,10 @@ export async function runScan({
     // v1.1.5: đọc THIẾU (tab lỗi / bỏ qua, bài viết lỗi, quá giới hạn thời gian) -> gửi chế độ CẬP NHẬT để không xoá clip / bài
     // đã có mà lượt này không đọc tới. Chế độ cập nhật không ghi follower -> gửi follower riêng.
     const partial = !!(diag?.partial || diag?.posts?.error || diag?.tabs?.some((t) => t.error || t.skipped));
-    if (partial && !weekly) log(`  (đọc chưa đủ mọi phần của Page -> gửi chế độ cập nhật, giữ nguyên số liệu cũ không đọc tới)`);
+    if (partial && !weekly) {
+      const autoOnly = !diag?.posts?.error && !diag?.budgetHit && !diag?.tabs?.some((t) => t.error || t.skipped === 'budget');
+      log(autoOnly ? '  (bỏ qua phần không cần quét -> gửi chế độ cập nhật, giữ nguyên số liệu cũ của phần đó)' : '  (đọc chưa đủ mọi phần của Page -> gửi chế độ cập nhật, giữ nguyên số liệu cũ không đọc tới)');
+    }
     try {
       // Tổng kết tuần: luôn gửi chế độ CẬP NHẬT (merge) - không xoá reel / bài viết đã có, chỉ cập nhật / thêm mục đọc được.
       await sendPage(p, entries, { merge: weekly || partial, pageReport, log });
@@ -636,6 +668,8 @@ export async function runScan({
   const wantTabs = Math.max(1, Math.min(config.scanConcurrency, ramCap, pages.length));
   if (config.scanConcurrency > ramCap)
     baseLog(`Máy có ${ramGb()} GB RAM -> chỉ chạy ${ramCap} tab (cài ${config.scanConcurrency} tab): nhiều tab Facebook trên máy ít RAM làm Chromium sập giữa lượt.`);
+  else if (config.scanIgnoreRam && deps.tabCap == null && wantTabs > tabCapForRam(undefined, false))
+    baseLog(`Đã BỎ giới hạn theo RAM: chạy ${wantTabs} tab trên máy ${ramGb()} GB RAM (thiếu RAM thì bot tự mở lại trình duyệt và quét tiếp).`);
   const durations = pageDurationStore.get();
   let queue = pages.map((p, i) => ({ p, i }));
   let throttle = null;

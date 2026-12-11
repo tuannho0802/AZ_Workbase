@@ -138,3 +138,35 @@ test('v1.1.8: reel KHÔNG xếp mới -> cũ: video cũ có sẵn giờ đăng k
   assert.deepEqual(clips.map((c) => c.externalId), ['333333']);
   assert.equal(diag.older, 2);
 });
+
+test('v1.1.9: skipPosts -> không mở dòng thời gian, đánh dấu bỏ qua + gửi cập nhật', async () => {
+  const page = fakeFb();
+  const { diag } = await scanPage(page, 'https://www.facebook.com/abc', from, to, { ...opts, scanPosts: true, skipPosts: true, budgetMs: 0, maxOpenFails: 0 });
+  assert.equal(diag.posts.skipped, 'auto');
+  assert.equal(diag.partial, true);
+  assert.ok(!page.gotos.some((u) => /\/abc\/?$/.test(u)), 'không mở dòng thời gian');
+});
+
+test('v1.1.9: mở reel lấy thêm số (đã có giờ đăng) quá hạn -> KHÔNG thử lại, dùng số trong danh sách', async () => {
+  const page = fakeFb({ reelGoto: async () => { throw new Error('page.goto: Timeout 25000ms exceeded.'); } });
+  const t = Math.floor(new Date('2026-12-09T05:00:00Z').getTime() / 1000);
+  const json = JSON.stringify({ data: VIDEOS.map((id) => ({ video: { id, publish_time: t, play_count: 100, feedback: { reaction_count: { count: 5 }, total_comment_count: 2 } } })) });
+  const ev = page.evaluate;
+  page.evaluate = async (fn, arg) => (String(fn).includes('application/json') ? [json] : ev(fn, arg));
+  const { clips } = await scanPage(page, 'https://www.facebook.com/abc', from, to, { ...opts, openForEngagement: true, skipVideoTab: true, budgetMs: 0, maxOpenFails: 5 });
+  const reelOpens = page.gotos.filter((u) => u.includes('/reel/'));
+  assert.equal(reelOpens.length, 3, 'mỗi reel mở đúng 1 lần (bản cũ: 2 lần)');
+  assert.equal(clips.length, 3);
+  assert.ok(clips.every((c) => c.likes === 5 && c.comments === 2), 'dùng số trong danh sách');
+});
+
+test('v1.1.9: trình duyệt chết lúc quét BÀI VIẾT -> BrowserClosedError (v1.1.8 ghi nhầm thành lỗi bài viết)', async () => {
+  const { BrowserClosedError } = await import('./facebook.mjs');
+  const page = fakeFb();
+  const go = page.goto;
+  page.goto = async (url) => {
+    if (/\/abc\/?$/.test(url)) throw new Error('page.goto: Target page, context or browser has been closed');
+    return go(url);
+  };
+  await assert.rejects(scanPage(page, 'https://www.facebook.com/abc', from, to, { ...opts, scanPosts: true, skipVideoTab: true, budgetMs: 0, maxOpenFails: 0 }), BrowserClosedError);
+});

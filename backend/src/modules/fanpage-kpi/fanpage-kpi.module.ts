@@ -7,6 +7,7 @@ import { FanpageKpiRunDetail } from '../../database/entities/fanpage-kpi-run-det
 import { FanpageKpiBackup } from '../../database/entities/fanpage-kpi-backup.entity';
 import { FanpageKpiBotRun } from '../../database/entities/fanpage-kpi-bot-run.entity';
 import { FanpageKpiPageState } from '../../database/entities/fanpage-kpi-page-state.entity';
+import { FanpageKpiBotAgent, FanpageKpiBotPageAgent } from '../../database/entities/fanpage-kpi-bot-agent.entity';
 import { FanpageFollowerWatch } from '../../database/entities/fanpage-follower-watch.entity';
 import { Setting } from '../../database/entities/setting.entity';
 import { User } from '../../database/entities/user.entity';
@@ -28,6 +29,8 @@ import { FanpagesModule } from '../fanpages/fanpages.module';
       FanpageKpiBackup,
       FanpageKpiBotRun,
       FanpageKpiPageState,
+      FanpageKpiBotAgent,
+      FanpageKpiBotPageAgent,
       FanpageFollowerWatch,
       Setting,
       User,

@@ -171,6 +171,9 @@
       <button type="button" id="btn-eye" title="Hiện / ẩn">Hiện</button>
     </div>
     <div class="small muted" id="secret-hint"></div>
+    <label class="field" for="agent-name">Tên máy (VPS)</label>
+    <input type="text" id="agent-name" maxlength="40" placeholder="vd A4" autocomplete="off" spellcheck="false">
+    <div class="small muted" id="agent-name-hint">Đặt tên dễ nhận (vd A4, A12) khi chạy bot trên nhiều VPS. Đổi được cả ở đây lẫn trên web (Báo cáo KPI Fanpage) - bên đổi sau được giữ. Nhiều VPS cùng nối web thì web tự chia Page cho từng máy.</div>
     <div class="actions">
       <button id="btn-test">Thử kết nối</button>
       <button class="primary" id="btn-save">Lưu cấu hình</button>
@@ -260,6 +263,7 @@
     <div class="grid2" style="margin-top:8px">
       <div><label class="field" for="page-delay">Nghỉ giữa 2 Page khi quét (giây)</label><input type="number" id="page-delay" step="1"><div class="small muted" id="page-delay-hint"></div></div>
       <div><label class="field" for="scan-concurrency">Số tab quét song song</label><input type="number" id="scan-concurrency" step="1" min="1" max="3"><div class="small muted">1 = lần lượt từng Page (như bản cũ). 2 (mặc định) ~ nhanh gấp đôi. Bot tự giới hạn theo RAM máy: dưới 3,5 GB chỉ 1 tab, dưới 6 GB tối đa 2 tab. Tối đa 3: nhiều hơn dễ bị Facebook tạm chặn tài khoản quét. Mỗi tab tự nghỉ đúng số giây ở ô "Nghỉ giữa 2 Page" giữa 2 Page của nó; Facebook chặn tạm thì bot tự giảm số tab rồi tăng lại dần.</div></div>
+      <div style="grid-column:1/-1"><label class="small"><input type="checkbox" id="scan-ignore-ram"> <b>Bỏ giới hạn theo RAM</b> - cho chạy đủ số tab ở ô trên (tối đa 3) kể cả máy ít RAM (vd VPS 2 GB chỉ cài mỗi bot)</label><div class="small muted">Tự chịu rủi ro: thiếu RAM thì trình duyệt có thể bị tắt giữa lượt (bot tự mở lại và quét tiếp, các Page lỗi được quét lại ở lượt sau). Theo dõi nhật ký vài lượt đầu.</div></div>
       <div><label class="field" for="tab-recycle">Mở tab mới sau mỗi (Page)</label><input type="number" id="tab-recycle" step="1" min="0" max="100"><div class="small muted">Mỗi tab quét xong N Page thì bot đóng tab đó, mở tab mới (cùng phiên đăng nhập) cho nhẹ RAM - tab Facebook dùng lâu chậm dần. 0 = tắt. Mặc định 8. Page bị lỗi tải trang thì luôn mở tab mới.</div></div>
       <div><label class="field" for="fb-check-hours">Tự kiểm tra phiên mỗi (giờ, 0 = tắt)</label><input type="number" id="fb-check-hours" step="1"><div class="small muted">Khi bot rảnh. Luôn kiểm tra trước mỗi lượt quét.</div></div>
       <div><label class="field" for="fb-backup-max">Số phiên dự phòng tối đa</label><input type="number" id="fb-backup-max" step="1"></div>
@@ -416,7 +420,13 @@ function render(s) {
   S = s;
   const [label, cls] = MODE[s.mode] || MODE.dev;
   $('mode').textContent = label; $('mode').className = 'badge ' + cls;
-  $('meta').textContent = `v${s.version} · máy ${s.host}${s.legacyWindows ? ' · Windows cũ (Chromium 109)' : ''} · cấu hình: ${s.envFile}`;
+  const who = s.agent?.name ? `${s.agent.name} (${s.host})` : s.host;
+  // v1.1.9 nhiều máy: phần Page web chia cho máy này.
+  const share = s.fleet ? ` · phụ trách ${s.fleet.count}/${s.fleet.total} Page (chia với máy khác)` : '';
+  $('meta').textContent = `v${s.version} · máy ${who}${share}${s.legacyWindows ? ' · Windows cũ (Chromium 109)' : ''} · cấu hình: ${s.envFile}`;
+  $('agent-name-hint').textContent = s.fleet
+    ? `Web đang chia Page cho nhiều máy: máy này quét ${s.fleet.count}/${s.fleet.total} Page. Đổi cách chia ở web (Báo cáo KPI Fanpage > Máy quét).`
+    : 'Đặt tên dễ nhận (vd A4, A12) khi chạy bot trên nhiều VPS. Đổi được cả ở đây lẫn trên web (Báo cáo KPI Fanpage) - bên đổi sau được giữ. Nhiều VPS cùng nối web thì web tự chia Page cho từng máy.';
   const b = $('banner');
   if (s.missing.length) { b.className = 'banner warn'; b.textContent = 'Chưa cấu hình: nhập Địa chỉ API backend và Mã bí mật bot ở khung bên phải rồi bấm Lưu.'; }
   else if (s.stickyError) { b.className = 'banner warn'; b.textContent = s.stickyError; }
@@ -480,6 +490,7 @@ function render(s) {
   if (!formLoaded) {
     formLoaded = true;
     $('api-url').value = s.config.apiUrl;
+    $('agent-name').value = s.agent?.name ?? '';
     $('t-schedule').checked = s.config.scheduleEnabled;
     $('t-provisional').checked = s.config.sendProvisional;
     $('t-fastscan').checked = s.config.scanMode !== 'full';
@@ -596,7 +607,7 @@ async function refreshAutostart() {
 function showTest(t) {
   $('test-result').innerHTML = !t ? '' : t.steps.map((x) => `<li class="${x.ok ? 'ok' : 'bad'}">${x.ok ? '✓' : '✗'} <b>${esc(x.name)}</b>: ${esc(x.detail)}</li>`).join('');
 }
-const formValues = () => ({ apiUrl: $('api-url').value.trim(), secret: $('secret').value.trim() });
+const formValues = () => ({ apiUrl: $('api-url').value.trim(), secret: $('secret').value.trim(), agentName: $('agent-name').value.trim() });
 
 $('btn-eye').onclick = () => { const i = $('secret'); i.type = i.type === 'password' ? 'text' : 'password'; $('btn-eye').textContent = i.type === 'password' ? 'Hiện' : 'Ẩn'; };
 $('btn-test').onclick = () => busy($('btn-test'), async () => { showTest({ steps: [{ ok: true, name: 'Đang thử', detail: '…' }] }); showTest(await call('/api/test', formValues())); });
@@ -725,13 +736,15 @@ function renderSessions(s) {
   if (!fbFormLoaded) {
     fbFormLoaded = true;
     $('t-newpages').checked = c.newPageBackfill !== false; $('newpage-days').value = c.backfillMaxDays ?? 60;
-    $('page-delay').value = c.pageDelaySeconds;  $('scan-concurrency').value = c.scanConcurrency ?? 2; $('tab-recycle').value = c.tabRecyclePages ?? 8; $('fb-check-hours').value = c.fbCheckHours; $('fb-backup-max').value = c.fbBackupMax; $('fb-auto-switch').checked = c.autoSwitchSession;
+    $('page-delay').value = c.pageDelaySeconds;  $('scan-concurrency').value = c.scanConcurrency ?? 2; $('tab-recycle').value = c.tabRecyclePages ?? 8; $('fb-check-hours').value = c.fbCheckHours; $('fb-backup-max').value = c.fbBackupMax; $('fb-auto-switch').checked = c.autoSwitchSession; $('scan-ignore-ram').checked = !!c.scanIgnoreRam;
     for (const [id, k] of [['page-delay', 'pageDelaySeconds'], ['fb-check-hours', 'fbCheckHours'], ['fb-backup-max', 'fbBackupMax']]) { $(id).min = s.limits[k][0]; $(id).max = s.limits[k][1]; }
     $('page-delay-hint').textContent = `Từ ${lim(s, 'pageDelaySeconds')} giây. Bot nghỉ ĐÚNG số này (nhật ký ghi đúng số). Gợi ý 15-30.`;
   }
   // v1.1.6: số ĐANG ÁP DỤNG (đọc từ file cấu hình) - ô nhập khác số này = chưa bấm Lưu.
-  const dirty = Number($('page-delay').value) !== c.pageDelaySeconds || Number($('scan-concurrency').value) !== (c.scanConcurrency ?? 2) || Number($('tab-recycle').value) !== (c.tabRecyclePages ?? 8);
-  const capNote = c.tabCap != null && (c.scanConcurrency ?? 2) > c.tabCap ? ` <span style="color:#c62828">(máy ${c.ramGb} GB RAM -> chạy ${c.tabCap} tab)</span>` : '';
+  const dirty = Number($('page-delay').value) !== c.pageDelaySeconds || Number($('scan-concurrency').value) !== (c.scanConcurrency ?? 2) || Number($('tab-recycle').value) !== (c.tabRecyclePages ?? 8) || $('scan-ignore-ram').checked !== !!c.scanIgnoreRam;
+  const capNote = c.scanIgnoreRam
+    ? ` <span style="color:#e65100">(đã bỏ giới hạn RAM - máy ${c.ramGb} GB)</span>`
+    : c.tabCap != null && (c.scanConcurrency ?? 2) > c.tabCap ? ` <span style="color:#c62828">(máy ${c.ramGb} GB RAM -> chạy ${c.tabCap} tab, bật "Bỏ giới hạn theo RAM" để chạy đủ)</span>` : '';
   $('scan-effective').innerHTML = `Bot đang dùng: nghỉ <b>${c.pageDelaySeconds} giây</b> · tối đa <b>${c.scanConcurrency ?? 2} tab</b> song song${capNote} · mở tab mới sau <b>${c.tabRecyclePages ? `${c.tabRecyclePages} Page` : 'không bao giờ (tắt)'}</b>${dirty ? ' · <span style="color:#c62828">có thay đổi CHƯA LƯU</span>' : ''}`;
   const lock = s.busy || fb.checking;
   const rows = fb.sessions.map((x) => {
@@ -771,7 +784,7 @@ $('btn-fb-check').onclick = () => busy($('btn-fb-check'), async () => { toast('�
 $('btn-check-all').onclick = () => busy($('btn-check-all'), async () => { toast('Đang kiểm tra lần lượt từng phiên…'); const r = await call('/api/sessions/check', { all: true }); toast(r.results.map((x) => `${x.id === 'active' ? 'Đang dùng' : 'Dự phòng'}: ${FB_ST[x.status] || x.status}`).join(' · '), r.results.some((x) => x.status !== 'ok')); refresh(); });
 $('btn-fb-save').onclick = () => busy($('btn-fb-save'), async () => {
   const n = (id) => ($(id).value === '' ? undefined : Number($(id).value));
-  await call('/api/config', { pageDelaySeconds: n('page-delay'), scanConcurrency: n('scan-concurrency'), tabRecyclePages: n('tab-recycle'), fbCheckHours: n('fb-check-hours'), fbBackupMax: n('fb-backup-max'), autoSwitchSession: $('fb-auto-switch').checked });
+  await call('/api/config', { pageDelaySeconds: n('page-delay'), scanConcurrency: n('scan-concurrency'), tabRecyclePages: n('tab-recycle'), fbCheckHours: n('fb-check-hours'), fbBackupMax: n('fb-backup-max'), autoSwitchSession: $('fb-auto-switch').checked, scanIgnoreRam: $('scan-ignore-ram').checked });
   const st = await call('/api/status');
   toast(`Đã lưu: nghỉ ${st.config.pageDelaySeconds} giây giữa 2 Page, tối đa ${st.config.scanConcurrency} tab song song, mở tab mới sau ${st.config.tabRecyclePages || 'không bao giờ'} Page. Thời gian nghỉ / mở tab mới áp dụng ngay; số tab áp dụng từ lượt quét sau.`); refresh();
 });

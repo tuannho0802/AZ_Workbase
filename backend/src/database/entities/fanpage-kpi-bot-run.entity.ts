@@ -58,6 +58,10 @@ export class FanpageKpiBotRun {
   })
   requestedByName: string | null;
 
+  /** v1.1.9: máy (VPS) chạy lượt này - null = bot cũ / 1 máy. */
+  @Column({ name: 'agent_id', type: 'varchar', length: 40, nullable: true, default: null })
+  agentId: string | null;
+
   @Column({ name: 'started_at', type: 'datetime', precision: 3 })
   startedAt: Date;
 

@@ -184,6 +184,18 @@ Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 - **Nghỉ giữa 2 Page** mặc định 15 giây (trước 30), dao động ±30%. Máy đã cài giữ số đang đặt trong `bot.env` - đổi ở giao diện bot nếu muốn.
 - **Cảnh báo link trỏ nhầm Page**: tên Page trên Facebook khác hẳn tên trong Workbase -> nhật ký + Chi tiết lượt quét ghi `⚠ Tên trên Facebook: "..."`.
 
+### Bản v1.1.9: chạy nhiều VPS (tự chia Page), bỏ giới hạn RAM, quét nhanh hơn
+- **Nhiều máy (VPS)**: mỗi máy chạy bot có MÃ MÁY riêng (tự sinh, lưu `data/state.json`) + **Tên máy (VPS)** tự đặt (vd A4, A12) ở khung "Kết nối web AZWorkbase". Tên sửa được cả ở web (Báo cáo KPI Fanpage > Máy quét (VPS)) lẫn ở bot - bên đổi sau được giữ, bot nhận tên mới ở lần liên lạc kế tiếp.
+- **Tự chia Page**: 2, 3, 4 máy cùng nối web -> web chia đều Page (theo thứ tự tên máy); mỗi máy chỉ quét / kéo bù / kiểm tra follower phần của mình. Giao diện bot hiện "phụ trách 19/37 Page (chia với máy khác)". Chỉ 1 máy -> quét tất cả như cũ.
+- Web có nút **Chia đều lại** (gán cố định đều cho các máy đang chạy), **Chia tự động** (bỏ gán tay) và **Gán Page cho máy** (chọn máy cho từng Page). Máy tắt bằng nút nguồn / mất liên lạc quá 30 phút -> Page của máy đó tự chuyển sang máy còn lại (không Page nào bị bỏ sót); máy bật lại thì nhận lại phần cũ.
+- "Quét" từ web gửi tới MỌI máy (mỗi máy quét phần của mình); quét 1 Page gửi đúng máy đang phụ trách Page đó. Lịch sử chạy hiện máy chạy lượt.
+- Chép nguyên thư mục bot / ảnh đĩa sang VPS khác: tên máy Windows khác -> bot tự tạo mã máy mới (web thấy là máy riêng), bỏ tên cũ.
+- **Bỏ giới hạn theo RAM** (ô chọn dưới "Số tab quét song song", `SCAN_IGNORE_RAM=1`): chạy đủ số tab đã đặt (tối đa 3) kể cả VPS 2 GB. Tự chịu rủi ro thiếu RAM (bot tự mở lại trình duyệt và quét tiếp).
+- **Bỏ bước bài viết vô ích**: Page 3 lượt liền không có bài viết (ngoài reel) trong khung giờ -> lượt sáng / tối bỏ bước đọc dòng thời gian (gửi chế độ cập nhật, không xoá bài cũ); cứ 3 lượt bỏ thì quét lại 1 lần. Tổng kết tuần / quét lại ngày / quét 1 Page luôn quét đủ. (Nhật ký 11/12: bước bài viết chiếm 35% thời gian, 11/17 Page 0 bài.)
+- **Mở reel lấy số nhanh hơn**: mở reel chỉ để đọc thêm cảm xúc / bình luận -> chờ tối đa 6 giây, không thử lại (không đọc được thì dùng số trong danh sách).
+- Sửa: trình duyệt chết đúng lúc đọc bài viết giờ cũng được nhận là "trình duyệt chết" (mở lại + quét lại), không còn ghi thành lỗi bài viết.
+- Giờ quét sáng sớm (vd 06:00): web không còn cảnh báo. Lượt 06:00 gửi ngay số liệu ngày KPI hôm qua tới 06:00, lượt tối tự cộng phần 06:00-09:00 và chốt hẳn.
+
 ### Bản v1.1.8: bỏ tải lại trang vô ích (nguyên nhân chính Page mất 3-10 phút)
 - Bot coi trang "sẵn sàng" khi có link reel / video / bài viết hoặc vùng chính có >= 4 link (bản cũ chỉ nhìn CHỮ: tab Reels / Video là lưới ảnh, ảnh bị chặn -> gần như không có chữ -> bot chờ 12 giây, xoá trang, tải lại; nhật ký 11/12: "tải chậm ... thử lại" 2-5 lần / Page). Giả lập lưới 12 reel trên Chromium thật: 26 giây + tải lại -> 30 ms, không tải lại.
 - Trang có nội dung nhưng chưa thấy dấu hiệu quen -> đọc luôn, không xoá trang tải lại; chỉ tải lại khi trang trắng hẳn / lỗi mạng.

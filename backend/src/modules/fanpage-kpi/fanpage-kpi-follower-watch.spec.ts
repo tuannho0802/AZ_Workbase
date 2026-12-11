@@ -54,6 +54,6 @@ describe('Quét riêng 1 Page từ web', () => {
     s.heartbeat = { at: now.toISOString(), status: 'idle', version: '1.0.8' };
     expect(() => queueScan(s, input, now)).toThrow(/1\.0\.9/);
     s.heartbeat.version = '1.0.9';
-    expect(queueScan(s, input, now)).toMatchObject({ mode: 'page', fanpageId: 7, pageName: 'Thị Trường Vàng' });
+    expect(queueScan(s, input, now)[0]).toMatchObject({ mode: 'page', fanpageId: 7, pageName: 'Thị Trường Vàng' });
   });
 });

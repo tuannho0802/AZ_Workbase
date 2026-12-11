@@ -280,6 +280,8 @@ export interface BotScanRequest {
   fanpageId?: number;
   /** mode page: xác minh cờ Nghi ngờ + quét đè (bot v1.1.0+). */
   verify?: boolean;
+  /** v1.1.9: yêu cầu dành cho máy này. */
+  agentId?: string;
   requestedAt: string;
   requestedBy: BotUserRef | null;
 }
@@ -312,6 +314,45 @@ export interface BotRun {
   pagesOk?: number;
   pagesFailed?: string[];
   message?: string;
+  /** v1.1.9: máy (VPS) chạy lượt này - thiếu = bot cũ / 1 máy. */
+  agentId?: string;
+}
+
+/** v1.1.9 - 1 máy (VPS) chạy bot. */
+export interface BotAgent {
+  id: string;
+  /** Tên tự đặt (vd "A4") - null = chưa đặt (hiện tên máy Windows). */
+  name: string | null;
+  host: string | null;
+  version: string | null;
+  online: boolean;
+  status: 'offline' | 'idle' | 'running' | 'stopped';
+  /** Còn được tính khi chia Page (liên lạc trong 30 phút, chưa tắt). */
+  active: boolean;
+  lastSeenAt: string;
+  message: string | null;
+  progress: { done: number; total: number } | null;
+  tabs: number | null;
+  ignoreRam: boolean;
+  /** Bot cũ (< v1.1.9) không gửi mã máy - quét tất cả Page. */
+  legacy: boolean;
+  /** Số Page máy này đang phụ trách. */
+  pageCount: number;
+  /** Trong đó số Page gán tay. */
+  manualCount: number;
+}
+export interface BotFleet {
+  /** auto = các máy tự chia đều; manual = có Page gán tay. */
+  mode: 'auto' | 'manual';
+  /** true = đang chia Page cho từ 2 máy trở lên. */
+  split: boolean;
+  agents: BotAgent[];
+  /** Page -> máy đang phụ trách (chỉ khi chia). */
+  assignments: Record<string, string>;
+  /** Page gán tay -> máy. */
+  manual: Record<string, string>;
+  /** Chỉ có ở GET /bot/agents: danh sách Page để gán. */
+  pages?: { id: number; name: string }[];
 }
 export interface FanpageKpiBotStatus {
   online: boolean;
@@ -336,8 +377,15 @@ export interface FanpageKpiBotStatus {
     activeRunId?: string | null;
     /** Bot v1.0.7+: tiến độ lượt đang chạy. */
     progress?: { done: number; total: number };
+    /** v1.1.9: mã + tên máy. */
+    agentId?: string;
+    name?: string | null;
   } | null;
   request: BotScanRequest | null;
+  /** v1.1.9: yêu cầu đang chờ (nhiều máy: mỗi máy 1 yêu cầu). */
+  requests?: BotScanRequest[];
+  /** v1.1.9: các máy (VPS) + cách chia Page. Backend cũ / chưa migrate: không có. */
+  fleet?: BotFleet;
   runs: BotRun[];
   serverTime: string;
   /** Số Page Facebook bot cần quét trên web. */
@@ -612,6 +660,26 @@ export const fanpageKpiApi = {
   /** `verify` (chỉ mode page, bot v1.1.0+): quét lại + xác minh follower, ghi đè số liệu đúng, gỡ cờ Nghi ngờ. */
   requestBotScan: async (payload: { mode: BotScanMode; date?: string; fanpageId?: number; verify?: boolean }): Promise<{ request: BotScanRequest }> => {
     const response = await axiosInstance.post<{ request: BotScanRequest }>('/fanpage-kpi/bot/scan', payload);
+    return response.data;
+  },
+  /** v1.1.9 - nhiều máy (VPS). */
+  getBotAgents: async (): Promise<BotFleet> => {
+    const response = await axiosInstance.get<BotFleet>('/fanpage-kpi/bot/agents');
+    return response.data;
+  },
+  renameBotAgent: async (agentId: string, name: string | null): Promise<{ id: string; name: string | null }> => {
+    const response = await axiosInstance.patch<{ id: string; name: string | null }>(`/fanpage-kpi/bot/agents/${encodeURIComponent(agentId)}`, { name });
+    return response.data;
+  },
+  forgetBotAgent: async (agentId: string): Promise<void> => {
+    await axiosInstance.delete(`/fanpage-kpi/bot/agents/${encodeURIComponent(agentId)}`);
+  },
+  assignBotPages: async (items: { fanpageId: number; agentId: string | null }[]): Promise<BotFleet> => {
+    const response = await axiosInstance.post<BotFleet>('/fanpage-kpi/bot/agents/assign', { items });
+    return response.data;
+  },
+  rebalanceBotPages: async (mode: 'even' | 'auto'): Promise<BotFleet> => {
+    const response = await axiosInstance.post<BotFleet>('/fanpage-kpi/bot/agents/rebalance', { mode });
     return response.data;
   },
   getBotRunDetail: async (id: string): Promise<BotRunDetail> => {

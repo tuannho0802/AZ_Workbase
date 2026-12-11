@@ -110,6 +110,8 @@ function buildConfig(env) {
      * ENGAGEMENT_OPEN: smart (mặc định) = lượt tạm tính / Tổng kết tuần không mở lại reel web đã có số chia sẻ; always = luôn mở.
      */
     scanConcurrency: clamp(num(env.SCAN_CONCURRENCY, 2), POLL_LIMITS.scanConcurrency),
+    // v1.1.9: bỏ giới hạn số tab theo RAM (vd chạy 3 tab trên VPS 2 GB chỉ cài mỗi Tool) - tự chịu rủi ro thiếu RAM.
+    scanIgnoreRam: env.SCAN_IGNORE_RAM === '1' || env.SCAN_IGNORE_RAM === 'true',
     engagementOpen: env.ENGAGEMENT_OPEN === 'always' ? 'always' : 'smart',
     /** Số phiên đăng nhập Facebook DỰ PHÒNG tối đa (tài khoản khác, dùng khi phiên chính bị đăng xuất / bắt xác minh). */
     fbBackupMax: clamp(num(env.FB_BACKUP_MAX, 3), POLL_LIMITS.fbBackupMax),
@@ -201,7 +203,7 @@ export function replaceFileSync(tmp, dest, { rename = fs.renameSync, attempts = 
  * tab + đổi tab -> Chromium sập, "Target page, context or browser has been closed") chỉ chạy được 1 tab an toàn.
  *  < 3,5 GB -> 1 tab · < 6 GB -> 2 tab · còn lại -> 3 tab. SCAN_IGNORE_RAM=1 = bỏ giới hạn này (tự chịu rủi ro).
  */
-export function tabCapForRam(totalBytes = os.totalmem(), ignore = process.env.SCAN_IGNORE_RAM === '1') {
+export function tabCapForRam(totalBytes = os.totalmem(), ignore = ['1', 'true'].includes(process.env.SCAN_IGNORE_RAM)) {
   if (ignore) return 3;
   const gb = totalBytes / 1024 ** 3;
   return gb < 3.5 ? 1 : gb < 6 ? 2 : 3;

@@ -163,7 +163,7 @@ describe('BotPanel', () => {
         expect(screen.getByText('Lịch: sáng 09:00 · tối 18:00')).toBeInTheDocument();
     });
 
-    it('giờ quét sáng < 9:00 -> cảnh báo; đang quét -> hiện tiến độ X/Y Page (bot v1.0.7)', async () => {
+    it('giờ quét sáng < 9:00 (vd 06:00) không còn cảnh báo; đang quét -> hiện tiến độ X/Y Page (bot v1.0.7)', async () => {
         const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
         vi.mocked(fanpageKpiApi.getBotStatus).mockResolvedValueOnce({
             ...status,
@@ -174,12 +174,13 @@ describe('BotPanel', () => {
                 status: 'running',
                 message: 'Đang quét Page A',
                 progress: { done: 12, total: 42 },
-                schedule: { enabled: true, morning: '08:00', evening: '18:00' },
+                schedule: { enabled: true, morning: '06:00', evening: '18:00' },
             },
         } as never);
         renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
-        expect(await screen.findByText('Giờ quét sáng của bot (08:00) sớm hơn 9:00')).toBeInTheDocument();
-        expect(screen.getByText('Đang quét Page A (12/42 Page)')).toBeInTheDocument();
+        expect(await screen.findByText('Đang quét Page A (12/42 Page)')).toBeInTheDocument();
+        // v1.1.9: giờ sáng trước 9:00 (vd 06:00) là lựa chọn hợp lệ -> không còn cảnh báo.
+        expect(screen.queryByText(/sớm hơn 9:00/)).not.toBeInTheDocument();
     });
 
     it('đang quét có tiến độ -> thanh tiến độ X/Y Page + ước lượng thời gian còn lại', async () => {
@@ -257,5 +258,26 @@ describe('BotPanel', () => {
         const ok = await screen.findAllByRole('button', { name: 'Kéo số liệu' });
         fireEvent.click(ok[ok.length - 1]);
         await vi.waitFor(() => expect(fanpageKpiApi.requestBotScan).toHaveBeenCalledWith({ mode: 'newpages' }));
+    });
+
+    it('v1.1.9 nhiều VPS: hiện khung Máy quét, huy hiệu chia Page, yêu cầu gửi nhiều máy', async () => {
+        const { fanpageKpiApi } = await import('@/lib/api/fanpage-kpi.api');
+        const ag = (id: string, name: string, pageCount: number) => ({
+            id, name, host: `WIN-${id}`, version: '1.1.9', online: true, status: 'idle' as const, active: true, lastSeenAt: '2026-12-01T02:35:00.000Z',
+            message: null, progress: null, tabs: 1, ignoreRam: false, legacy: false, pageCount, manualCount: 0,
+        });
+        const assignments = Object.fromEntries(Array.from({ length: 37 }, (_, i) => [String(i + 1), i % 2 ? 'a12' : 'a4']));
+        const req = { id: 'q1', mode: 'today' as const, requestedAt: '2026-12-01T02:35:00.000Z', requestedBy: null };
+        vi.mocked(fanpageKpiApi.getBotStatus).mockResolvedValueOnce({
+            ...status,
+            pagesTotal: 37,
+            request: req,
+            requests: [{ ...req, agentId: 'a4' }, { ...req, id: 'q2', agentId: 'a12' }],
+            fleet: { mode: 'auto', split: true, agents: [ag('a4', 'A4', 19), ag('a12', 'A12', 18)], assignments, manual: {} },
+        } as never);
+        renderPanel({ canManage: true, selectedDate: '2026-11-30', currentKpiDate: '2026-12-01' });
+        expect(await screen.findByText('Máy quét (VPS) · 2 máy')).toBeInTheDocument();
+        expect(screen.getByText('Page: chia 2 máy · 37/37')).toBeInTheDocument();
+        expect(screen.getByText(/gửi 2 máy, mỗi máy quét phần Page của mình/)).toBeInTheDocument();
     });
 });

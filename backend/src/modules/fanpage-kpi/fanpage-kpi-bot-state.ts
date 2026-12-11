@@ -11,6 +11,7 @@
  */
 import { randomUUID } from 'crypto';
 import { kpiDateOf, weekDates } from './fanpage-kpi-window';
+import { LEGACY_AGENT, isAgentActive, sortAgents } from './fanpage-kpi-bot-agents';
 
 export const BOT_STATE_KEY = 'fanpage_kpi.bot_state';
 export const BOT_RUNS_KEEP = 30;
@@ -56,6 +57,8 @@ export interface BotScanRequest {
   pageName?: string;
   /** mode = page: quét lại + XÁC MINH follower, ghi đè số đúng, gỡ cờ Nghi ngờ (bot v1.1.0+). */
   verify?: boolean;
+  /** v1.1.9 nhiều máy: yêu cầu dành cho máy này (thiếu = máy nào rảnh trước nhận). */
+  agentId?: string;
   requestedAt: string;
   requestedBy: BotUserRef | null;
 }
@@ -73,6 +76,8 @@ export interface BotRun {
   pagesOk?: number;
   pagesFailed?: string[];
   message?: string;
+  /** v1.1.9: máy chạy lượt này (thiếu = bot cũ / 1 máy). */
+  agentId?: string;
 }
 
 /** Trạng thái tài khoản Facebook của bot (bot v1.0.3+, từ lần KIỂM TRA THẬT gần nhất). */
@@ -123,12 +128,25 @@ export interface BotHeartbeat {
   lockedElsewhere?: boolean;
   /** v1.0.7+: tiến độ lượt đang chạy (vd 12/42 Page). */
   progress?: { done: number; total: number };
+  /** v1.1.9: mã máy (Tool tự sinh, cố định theo máy) - chạy nhiều VPS thì mỗi máy 1 mã. */
+  agentId?: string;
+  /** v1.1.9: tên máy đặt ở Tool (vd "A4") + lúc đặt - bên đổi sau (web / Tool) thắng. */
+  agentName?: string | null;
+  agentNameAt?: string;
+  /** Tên máy đang dùng (đã đồng bộ web <-> Tool) + lúc đổi. */
+  name?: string | null;
+  nameAt?: string;
+  /** v1.1.9: số tab quét song song Tool đang dùng / bỏ giới hạn theo RAM. */
+  tabs?: number;
+  ignoreRam?: boolean;
 }
 
 /** Bộ nhớ chống báo trùng của "Báo sự cố bot" (xem fanpage-kpi-bot-watch.ts). */
 export interface BotAlertMemory {
   /** `at` của heartbeat cuối cùng khi đã báo "bot offline" (bot online lại -> báo đã hoạt động lại rồi xoá). */
   offlineHbAt?: string;
+  /** v1.1.9 nhiều máy: như `offlineHbAt` cho từng máy (khoá = mã máy). */
+  offlineAgents?: Record<string, string>;
   /** Khoá lượt lịch đã báo lỡ ('YYYY-MM-DD:morning'). */
   missedSlots?: string[];
   /**
@@ -143,25 +161,48 @@ export interface BotAlertMemory {
 }
 
 export interface BotState {
+  /** Heartbeat gần nhất của BẤT KỲ máy nào (giữ cho web / code cũ). Từng máy: `agents`. */
   heartbeat: BotHeartbeat | null;
-  request: BotScanRequest | null;
+  /** v1.1.9: heartbeat gần nhất của TỪNG máy (khoá = mã máy, bot cũ = 'default'). */
+  agents: Record<string, BotHeartbeat>;
+  /** Yêu cầu "Quét" đang chờ (nhiều máy: mỗi máy 1 yêu cầu). */
+  requests: BotScanRequest[];
   runs: BotRun[];
   alerts?: BotAlertMemory;
 }
 
+/** Máy bot cũ (không gửi mã máy) không liên lạc quá 7 ngày -> bỏ khỏi danh sách. */
+export const BOT_AGENT_FORGET_MS = 7 * 24 * 60 * 60 * 1000;
+
 export const emptyBotState = (): BotState => ({
   heartbeat: null,
-  request: null,
+  agents: {},
+  requests: [],
   runs: [],
 });
+
+/** Khoá máy của 1 heartbeat / lượt / yêu cầu (bot cũ không gửi mã -> 'default'). */
+export const agentKey = (x?: { agentId?: string | null } | null): string => x?.agentId || LEGACY_AGENT;
+/** Heartbeat của máy chạy lượt / yêu cầu này. */
+export const hbOf = (state: BotState, key: string): BotHeartbeat | null => {
+  const a = state.agents?.[key];
+  if (a) return a;
+  // Trạng thái cũ (chưa có `agents`): heartbeat chung là của máy đó.
+  const hb = state.heartbeat;
+  return hb && !Object.keys(state.agents ?? {}).length && agentKey(hb) === key ? hb : null;
+};
 
 export function parseBotState(raw: string | null | undefined): BotState {
   if (!raw) return emptyBotState();
   try {
-    const v = JSON.parse(raw) as Partial<BotState>;
+    const v = JSON.parse(raw) as Partial<BotState> & { request?: BotScanRequest | null };
+    const hb = v.heartbeat ?? null;
+    const agents = v.agents && typeof v.agents === 'object' ? v.agents : hb ? { [agentKey(hb)]: hb } : {};
+    const requests = Array.isArray(v.requests) ? v.requests : v.request ? [v.request] : [];
     return {
-      heartbeat: v.heartbeat ?? null,
-      request: v.request ?? null,
+      heartbeat: hb,
+      agents,
+      requests,
       runs: Array.isArray(v.runs) ? v.runs.slice(0, BOT_RUNS_KEEP) : [],
       ...(v.alerts && typeof v.alerts === 'object' ? { alerts: v.alerts } : {}),
     };
@@ -181,31 +222,57 @@ function pushRun(state: BotState, run: BotRun): void {
 
 /** Bỏ yêu cầu quá hạn (không bot nào nhận sau 24h). */
 function expireRequest(state: BotState, now: Date): void {
-  if (
-    state.request &&
-    now.getTime() - new Date(state.request.requestedAt).getTime() >
-      BOT_REQUEST_EXPIRE_MS
-  ) {
-    state.request = null;
-  }
+  state.requests ??= [];
+  state.requests = state.requests.filter((r) => now.getTime() - new Date(r.requestedAt).getTime() <= BOT_REQUEST_EXPIRE_MS);
+}
+
+/** Yêu cầu máy `key` được nhận: yêu cầu dành riêng cho máy đó, hoặc yêu cầu chung (không chỉ định máy). */
+export const claimableBy = (r: BotScanRequest, key: string) => !r.agentId || r.agentId === key;
+
+/** Tên máy sau khi đồng bộ: Tool gửi tên MỚI hơn tên đang lưu (đổi ở web) -> lấy tên của Tool; ngược lại giữ tên đang lưu. */
+function resolveName(prev: BotHeartbeat | null, hb: Omit<BotHeartbeat, 'at'>, now: Date): { name: string | null; nameAt?: string } {
+  const sent = hb.agentName === undefined ? undefined : (String(hb.agentName ?? '').trim().slice(0, 40) || null);
+  if (sent === undefined) return { name: prev?.name ?? null, ...(prev?.nameAt ? { nameAt: prev.nameAt } : {}) };
+  const sentAt = hb.agentNameAt && !Number.isNaN(Date.parse(hb.agentNameAt)) ? new Date(hb.agentNameAt).toISOString() : null;
+  if (prev?.nameAt && (!sentAt || sentAt <= prev.nameAt)) return { name: prev.name ?? null, nameAt: prev.nameAt };
+  // Tool chưa từng đặt tên (gửi rỗng, không mốc) -> không xoá tên đã đặt ở web.
+  if (!sent && !sentAt && prev?.name) return { name: prev.name, ...(prev.nameAt ? { nameAt: prev.nameAt } : {}) };
+  return { name: sent, ...(sentAt || sent ? { nameAt: sentAt ?? now.toISOString() } : {}) };
 }
 
 /**
- * Bot báo "còn sống". Nếu bot đang RẢNH và có yêu cầu chờ -> giao việc (chuyển yêu cầu thành 1 lượt chạy "running").
+ * Bot báo "còn sống". Nếu bot đang RẢNH và có yêu cầu chờ cho máy này -> giao việc (chuyển yêu cầu thành 1 lượt "running").
+ * Nhiều máy (v1.1.9): mỗi máy 1 heartbeat riêng trong `agents`, lượt / yêu cầu theo máy.
  */
 export function applyHeartbeat(
   state: BotState,
   hb: Omit<BotHeartbeat, 'at'>,
   now: Date,
   claim = true,
-): { state: BotState; job: BotScanRequest | null; stopped: BotRun[] } {
+): { state: BotState; job: BotScanRequest | null; stopped: BotRun[]; agent: { id: string; name: string | null; nameAt?: string } } {
+  state.agents ??= {};
+  state.requests ??= [];
   expireRequest(state, now);
-  state.heartbeat = { ...hb, at: now.toISOString() };
+  const key = agentKey(hb);
+  const prev = hbOf(state, key);
+  const { agentName: _n, agentNameAt: _a, name: _x, nameAt: _y, ...rest } = hb;
+  const entry: BotHeartbeat = { ...rest, ...resolveName(prev, hb, now), at: now.toISOString() };
+  // Bot trên máy này vừa nâng cấp lên bản có mã máy: bỏ dòng "bot cũ" của cùng máy, lượt đang chạy của nó thuộc mã mới.
+  const legacy = state.agents[LEGACY_AGENT];
+  if (key !== LEGACY_AGENT && legacy && (!legacy.host || legacy.host === hb.host)) {
+    delete state.agents[LEGACY_AGENT];
+    for (const r of state.runs) if (r.status === 'running' && !r.agentId) r.agentId = key;
+    for (const r of state.requests) if (r.agentId === LEGACY_AGENT) r.agentId = key;
+  }
+  for (const [k, a] of Object.entries(state.agents))
+    if (k !== key && now.getTime() - new Date(a.at).getTime() > BOT_AGENT_FORGET_MS) delete state.agents[k];
+  state.agents[key] = entry;
+  state.heartbeat = entry;
   const stopped = reconcileRuns(state, hb, now);
   let job: BotScanRequest | null = null;
-  if (claim && hb.status === 'idle' && state.request) {
-    job = state.request;
-    state.request = null;
+  const idx = claim && hb.status === 'idle' ? state.requests.findIndex((r) => claimableBy(r, key)) : -1;
+  if (idx >= 0) {
+    job = state.requests.splice(idx, 1)[0];
     pushRun(state, {
       id: job.id,
       source: 'web',
@@ -214,10 +281,40 @@ export function applyHeartbeat(
       requestedBy: job.requestedBy,
       startedAt: now.toISOString(),
       status: 'running',
+      ...(hb.agentId ? { agentId: hb.agentId } : {}),
     });
-    state.heartbeat.status = 'running';
+    entry.status = 'running';
   }
-  return { state, job, stopped };
+  return { state, job, stopped, agent: { id: key, name: entry.name ?? null, ...(entry.nameAt ? { nameAt: entry.nameAt } : {}) } };
+}
+
+/** Đổi tên máy từ web (mốc thời gian = lúc đổi -> lần liên lạc kế tiếp Tool nhận tên mới). false = không có máy này. */
+export function renameAgent(state: BotState, key: string, name: string | null, now: Date): boolean {
+  const a = state.agents?.[key];
+  if (!a) return false;
+  a.name = name;
+  a.nameAt = now.toISOString();
+  if (state.heartbeat && agentKey(state.heartbeat) === key) Object.assign(state.heartbeat, { name, nameAt: a.nameAt });
+  return true;
+}
+
+/** Bỏ 1 máy khỏi danh sách (VPS đã thôi dùng). Lượt đang chạy của máy đó giữ nguyên để tự kết thúc / hết hạn. */
+export function forgetAgent(state: BotState, key: string): boolean {
+  if (!state.agents?.[key]) return false;
+  delete state.agents[key];
+  state.requests = state.requests.filter((r) => r.agentId !== key);
+  if (state.heartbeat && agentKey(state.heartbeat) === key)
+    state.heartbeat = Object.values(state.agents).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
+  return true;
+}
+
+/** Máy đang làm việc (liên lạc trong 30 phút, chưa tắt) - dùng để chia Page / gửi yêu cầu quét. */
+export function activeAgents(state: BotState, now: Date): Array<{ id: string; name: string | null; hb: BotHeartbeat }> {
+  return sortAgents(
+    Object.entries(state.agents ?? {})
+      .filter(([, hb]) => isAgentActive(hb, now))
+      .map(([id, hb]) => ({ id, name: hb.name ?? null, hb })),
+  );
 }
 
 /**
@@ -226,9 +323,11 @@ export function applyHeartbeat(
  */
 export function reconcileRuns(state: BotState, hb: Partial<BotHeartbeat>, now: Date): BotRun[] {
   if (!hb.runTracking || hb.lockedElsewhere) return [];
+  const key = agentKey(hb);
   const changed: BotRun[] = [];
   for (const r of state.runs) {
-    if (r.status !== 'running' || r.id === hb.activeRunId) continue;
+    // Nhiều máy: chỉ xét lượt của CHÍNH máy này (máy khác đang chạy lượt của nó).
+    if (r.status !== 'running' || r.id === hb.activeRunId || agentKey(r) !== key) continue;
     if (now.getTime() - new Date(r.startedAt).getTime() <= BOT_RUN_GRACE_MS) continue;
     Object.assign(r, { status: 'failed' as const, finishedAt: now.toISOString(), message: r.message ?? RUN_STOPPED_MSG });
     changed.push(r);
@@ -253,7 +352,7 @@ export function runStopReason(run: BotRun, hb: BotHeartbeat | null, now: Date): 
 export function closeStoppedRuns(state: BotState, now: Date): BotRun[] {
   const changed: BotRun[] = [];
   for (const r of state.runs) {
-    const why = runStopReason(r, state.heartbeat, now);
+    const why = runStopReason(r, hbOf(state, agentKey(r)), now);
     if (!why) continue;
     Object.assign(r, { status: 'failed' as const, finishedAt: now.toISOString(), message: r.message ?? why });
     changed.push(r);
@@ -264,7 +363,7 @@ export function closeStoppedRuns(state: BotState, now: Date): BotRun[] {
 /** Bot tự chạy (lịch 9:00 / chạy tay trên máy) -> ghi 1 lượt "running" để web thấy. */
 export function startRun(
   state: BotState,
-  input: { source: BotRunSource; mode: BotRunMode; date?: string },
+  input: { source: BotRunSource; mode: BotRunMode; date?: string; agentId?: string },
   now: Date,
 ): string {
   const id = newId();
@@ -275,8 +374,9 @@ export function startRun(
     ...(input.date ? { date: input.date } : {}),
     startedAt: now.toISOString(),
     status: 'running',
+    ...(input.agentId ? { agentId: input.agentId } : {}),
   });
-  if (state.heartbeat) state.heartbeat.status = 'running';
+  setAgentStatus(state, agentKey(input), 'running');
   return id;
 }
 
@@ -297,8 +397,15 @@ export function finishRun(
   // Lượt từng bị coi là dừng (mất liên lạc) mà bot vẫn báo kết thúc -> lấy kết quả thật của bot.
   if (run.message === RUN_LOST_MSG || run.message === RUN_STOPPED_MSG) delete run.message;
   Object.assign(run, result, { finishedAt: now.toISOString() });
-  if (state.heartbeat) state.heartbeat.status = 'idle';
+  setAgentStatus(state, agentKey(run), 'idle');
   return true;
+}
+
+function setAgentStatus(state: BotState, key: string, status: 'idle' | 'running'): void {
+  const a = state.agents?.[key];
+  if (a && a.status !== 'stopped') a.status = status;
+  if (state.heartbeat && agentKey(state.heartbeat) === key && state.heartbeat !== a && state.heartbeat.status !== 'stopped')
+    state.heartbeat.status = status;
 }
 
 export class BotRequestConflictError extends Error {}
@@ -325,25 +432,32 @@ export function supportsVerifyScan(version: string | undefined): boolean {
   return [a, b].every(Number.isInteger) && (a > 1 || (a === 1 && b >= 1));
 }
 
+/**
+ * Tạo yêu cầu "Quét" từ web. `targets` (v1.1.9 nhiều máy): các máy nhận yêu cầu - mỗi máy 1 yêu cầu riêng (mỗi máy quét phần
+ * Page của mình); không truyền / rỗng -> 1 yêu cầu chung, máy nào rảnh trước nhận (1 máy như trước). Trả các yêu cầu đã tạo.
+ */
 export function queueScan(
   state: BotState,
-  input: { mode: BotScanMode; date?: string; fanpageId?: number; pageName?: string; verify?: boolean; requestedBy: BotUserRef | null },
+  input: { mode: BotScanMode; date?: string; fanpageId?: number; pageName?: string; verify?: boolean; requestedBy: BotUserRef | null; targets?: string[] },
   now: Date,
-): BotScanRequest {
+): BotScanRequest[] {
   expireRequest(state, now);
+  const targets = [...new Set(input.targets ?? [])];
+  const versions = targets.length ? targets.map((k) => hbOf(state, k)?.version) : [state.heartbeat?.version];
+  const all = (ok: (v: string | undefined) => boolean) => versions.every(ok);
   // Bot cũ không hiểu "quét 1 Page" (sẽ hiểu nhầm thành quét tất cả) -> không giao việc.
-  if (input.mode === 'page' && !supportsPageScan(state.heartbeat?.version))
+  if (input.mode === 'page' && !all(supportsPageScan))
     throw new BotRequestConflictError('Cần bot v1.0.9 trở lên để quét riêng 1 Page. Cập nhật bot rồi thử lại.');
   // Bot cũ (< 1.1.0) bỏ qua `verify` -> chỉ quét thường, cờ không được giải quyết: báo rõ thay vì làm im lặng.
-  if (input.mode === 'page' && input.verify && !supportsVerifyScan(state.heartbeat?.version))
+  if (input.mode === 'page' && input.verify && !all(supportsVerifyScan))
     throw new BotRequestConflictError('Cần bot v1.1.0 trở lên để xác minh cờ Nghi ngờ và quét đè số liệu. Cập nhật bot rồi thử lại.');
-  if (input.mode === 'weekly' && !supportsWeeklyScan(state.heartbeat?.version))
+  if (input.mode === 'weekly' && !all(supportsWeeklyScan))
     throw new BotRequestConflictError('Cần bot v1.1.4 trở lên để chạy Tổng kết tuần. Cập nhật bot rồi thử lại.');
-  if (state.request)
+  if (state.requests.length)
     throw new BotRequestConflictError(
       'Đã có 1 yêu cầu quét đang chờ bot nhận. Huỷ yêu cầu đó trước nếu muốn đổi.',
     );
-  const req: BotScanRequest = {
+  const base = (): BotScanRequest => ({
     id: newId(),
     mode: input.mode,
     ...((input.mode === 'date' || input.mode === 'backfill' || input.mode === 'weekly') && input.date ? { date: input.date } : {}),
@@ -352,43 +466,62 @@ export function queueScan(
     ...(input.mode === 'page' ? { fanpageId: input.fanpageId, pageName: input.pageName, ...(input.verify ? { verify: true } : {}) } : {}),
     requestedAt: now.toISOString(),
     requestedBy: input.requestedBy,
-  };
-  state.request = req;
-  return req;
+  });
+  const list = targets.length ? targets.map((agentId) => ({ ...base(), agentId })) : [base()];
+  state.requests = list;
+  return list;
 }
 
 export function cancelScan(state: BotState): boolean {
-  const had = !!state.request;
-  state.request = null;
+  const had = (state.requests ?? []).length > 0;
+  state.requests = [];
   return had;
 }
 
-/** Dữ liệu cho web: Online khi heartbeat gần nhất còn trong ~2.5 chu kỳ poll (tối thiểu 3 phút). */
+const onlineOf = (hb: BotHeartbeat | null, now: Date) => {
+  if (!hb || hb.status === 'stopped') return false;
+  const ageMs = now.getTime() - new Date(hb.at).getTime();
+  return ageMs <= Math.max(MIN_ONLINE_MS, (hb.pollSeconds ?? 60) * 2500);
+};
+const statusOf = (hb: BotHeartbeat | null, now: Date) =>
+  hb?.status === 'stopped' ? 'stopped' : !onlineOf(hb, now) ? 'offline' : (hb?.status ?? 'idle');
+
+/**
+ * Dữ liệu cho web: Online khi heartbeat gần nhất còn trong ~2.5 chu kỳ poll (tối thiểu 3 phút).
+ * Nhiều máy (v1.1.9): Online khi có ÍT NHẤT 1 máy online; "đang quét" khi có máy đang quét; `agents` = từng máy.
+ */
 export function viewBotState(state: BotState, now: Date) {
-  const hb = state.heartbeat;
-  const ageMs = hb ? now.getTime() - new Date(hb.at).getTime() : null;
-  const onlineWindow = Math.max(
-    MIN_ONLINE_MS,
-    (hb?.pollSeconds ?? 60) * 2500,
-  );
-  const stopped = hb?.status === 'stopped';
-  const online = !stopped && ageMs != null && ageMs <= onlineWindow;
+  const list = sortAgents(Object.entries(state.agents ?? {}).map(([id, hb]) => ({ id, name: hb.name ?? null, hb })));
+  const agents = list.map(({ id, name, hb }) => ({
+    id,
+    name,
+    host: hb.host ?? null,
+    version: hb.version ?? null,
+    online: onlineOf(hb, now),
+    status: statusOf(hb, now),
+    active: isAgentActive(hb, now),
+    heartbeat: hb,
+  }));
+  const onlineAgents = agents.filter((a) => a.online);
+  const online = onlineAgents.length > 0 || (!agents.length && onlineOf(state.heartbeat, now));
+  // Heartbeat hiển thị chính: máy đang quét (nếu có), không thì máy liên lạc gần nhất.
+  const hb = onlineAgents.find((a) => a.status === 'running')?.heartbeat ?? state.heartbeat;
+  const allStopped = !online && agents.length > 0 && agents.every((a) => a.status === 'stopped');
+  const stopped = agents.length ? allStopped : state.heartbeat?.status === 'stopped';
+  const status = stopped ? 'stopped' : !online ? 'offline' : onlineAgents.some((a) => a.status === 'running') ? 'running' : (hb?.status === 'stopped' ? 'idle' : (hb?.status ?? 'idle'));
   const runs = state.runs.map((r) => {
-    const why = runStopReason(r, hb, now);
+    const why = runStopReason(r, hbOf(state, agentKey(r)), now);
     return why ? { ...r, status: 'failed' as const, message: r.message ?? why } : r;
   });
-  const request =
-    state.request &&
-    now.getTime() - new Date(state.request.requestedAt).getTime() <=
-      BOT_REQUEST_EXPIRE_MS
-      ? state.request
-      : null;
+  const requests = (state.requests ?? []).filter((r) => now.getTime() - new Date(r.requestedAt).getTime() <= BOT_REQUEST_EXPIRE_MS);
   return {
     online,
-    status: stopped ? 'stopped' : !online ? 'offline' : (hb?.status ?? 'idle'),
+    status,
     heartbeat: hb,
-    request,
+    request: requests[0] ?? null,
+    requests,
     runs,
+    agents,
     serverTime: now.toISOString(),
   };
 }
