@@ -9,6 +9,7 @@
 //      bật/tắt tự chạy khi khởi động máy, quét ngay, đăng nhập Facebook, xem nhật ký.
 // Chưa cấu hình (thiếu địa chỉ API/secret) agent vẫn chạy để mở giao diện cho bạn nhập.
 // Chạy:  npm run agent   (hoặc bấm đúp chay-bot.cmd; bộ cài thì tác vụ Windows tự chạy)
+import './safe-console.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,6 +53,10 @@ import { buildQueue, describeDates, mergeQueue, nextItem } from './coverage-queu
 import { dueSlot, fmtHHMM, nextSlotAt, nextWeeklyAt, parseHHMM, vnClock, WEEKDAY_LABEL, weeklyDue, weeklyScanDates, weekDatesOf } from './schedule.mjs';
 import { startUiServer, UiError } from './ui-server.mjs';
 import { adoptServerName, agentFields, cleanName, loadAgentIdentity, setAgentName } from './agent-id.mjs';
+import { manualWindowInfo } from './manual-window.mjs';
+/** v1.2.0: cửa sổ Chromium dùng tay (đăng nhập / lướt Facebook) đang mở -> tạm hoãn tự quét, không nhận lệnh quét. */
+const manualOpen = () => !!manualWindowInfo();
+const MANUAL_BUSY_MSG = 'Đang mở Chromium để dùng tay trên máy bot (đăng nhập / lướt Facebook) - bot tạm hoãn quét tới khi đóng cửa sổ.';
 
 const RETRY_AFTER_FAIL_MS = 60 * 60 * 1000;
 // v1.1.9 - CHẠY NHIỀU MÁY: mã + tên máy (A4, A12...) gửi web để web biết có mấy máy và chia Page cho từng máy.
@@ -192,7 +197,7 @@ function facebookReport() {
 }
 
 function hbPayload(status) {
-  const msg = (progress || stickyError).slice(0, 300);
+  const msg = (progress || stickyError || (manualOpen() ? MANUAL_BUSY_MSG : '')).slice(0, 300);
   const next = nextScheduledAt();
   return {
     status,
@@ -502,6 +507,7 @@ const fbCheckDue = () =>
   hasSession() &&
   !busy &&
   !viewerOpen() &&
+  !manualOpen() &&
   !fbChecking &&
   (sessionChangedSinceCheck() || (config.fbCheckHours > 0 && Date.now() - new Date(fbCheck?.at ?? 0).getTime() >= config.fbCheckHours * 3600_000));
 async function periodicFbCheck() {
@@ -642,6 +648,13 @@ function describeContact() {
 
 /** 1 lần liên lạc với web theo chế độ đang chọn. Trả `job` (lệnh quét từ web) hoặc null. */
 async function contactWeb() {
+  // v1.2.0: đang mở Chromium dùng tay -> chỉ báo Online, KHÔNG nhận lệnh quét (lệnh giữ ở web, đóng cửa sổ là bot nhận).
+  if (manualOpen()) {
+    const r = await api.heartbeat({ ...hbPayload('idle'), claim: false });
+    lastHeartbeat = { at: new Date().toISOString(), ok: true, error: '' };
+    noteContact(r);
+    return null;
+  }
   if (!useSignal()) return (await beat('idle')).job;
   waitAbort = new AbortController();
   try {
@@ -793,14 +806,14 @@ async function loop() {
     if (pageSyncDue()) await syncPagesFallback();
 
     // 2 LƯỢT CHÍNH theo lịch (sáng: chốt hôm qua, tối: tạm tính hôm nay). Đang mở trình duyệt xem -> chưa tự quét.
-    const slot = loggedIn && !viewerOpen() && !autoPaused() ? dueSlot(new Date(), schedCfg(), readState().slotDone ?? {}, slotFailAt, RETRY_AFTER_FAIL_MS) : null;
+    const slot = loggedIn && !viewerOpen() && !manualOpen() && !autoPaused() ? dueSlot(new Date(), schedCfg(), readState().slotDone ?? {}, slotFailAt, RETRY_AFTER_FAIL_MS) : null;
     if (slot) {
       await runSlot(slot);
       continue;
     }
 
     // TỔNG KẾT TUẦN (v1.2.0): mặc định 23:59 Chủ nhật; lỡ giờ thì chạy bù trong 36 giờ.
-    const wk = loggedIn && !viewerOpen() && !autoPaused() ? weeklyDue(new Date(), weeklyCfg(), readState().weeklyDone ?? null, weeklyFailAt, RETRY_AFTER_FAIL_MS) : null;
+    const wk = loggedIn && !viewerOpen() && !manualOpen() && !autoPaused() ? weeklyDue(new Date(), weeklyCfg(), readState().weeklyDone ?? null, weeklyFailAt, RETRY_AFTER_FAIL_MS) : null;
     if (wk) {
       await runWeekly(wk);
       continue;
@@ -808,13 +821,13 @@ async function loop() {
 
     // POLL BỔ SUNG: Page mới thêm / còn thiếu ngày đã chốt -> bù LẦN LƯỢT TỪNG PAGE (mỗi vòng 1 Page).
     if (coverageDue()) await refreshCoverage();
-    const item = loggedIn && !viewerOpen() && !autoPaused() ? nextItem(fillQueue, { autoEnabled: config.newPageBackfill, retryMs: RETRY_AFTER_FAIL_MS }) : null;
+    const item = loggedIn && !viewerOpen() && !manualOpen() && !autoPaused() ? nextItem(fillQueue, { autoEnabled: config.newPageBackfill, retryMs: RETRY_AFTER_FAIL_MS }) : null;
     if (item) {
       await runFillItem(item);
       continue;
     }
 
-    if (loggedIn && !viewerOpen() && !autoPaused() && watchDue() && (await followerWatch())) continue;
+    if (loggedIn && !viewerOpen() && !manualOpen() && !autoPaused() && watchDue() && (await followerWatch())) continue;
 
     if (updateDue()) {
       await checkUpdate();
@@ -825,8 +838,8 @@ async function loop() {
 
     // Chờ tín hiệu: kết nối lại ngay (chính lần chờ ở web đã giãn nhịp). Lỗi -> nghỉ 30 giây.
     // (web trả về quá nhanh - < 3 giây - thì nghỉ 5 giây, tránh gọi dồn dập)
-    if (useSignal() && !lastContactError && Date.now() - contactStarted >= 3000) continue;
-    const base = config.pollMode === 'off' ? 15 * 60 : useSignal() ? (lastContactError ? 30 : 5) : pollSeconds();
+    if (useSignal() && !manualOpen() && !lastContactError && Date.now() - contactStarted >= 3000) continue;
+    const base = config.pollMode === 'off' ? 15 * 60 : manualOpen() ? 30 : useSignal() ? (lastContactError ? 30 : 5) : pollSeconds();
     // Ngủ tới lần liên lạc kế tiếp, nhưng thức đúng lúc 9:00 / tới hạn kiểm tra bản mới nếu sớm hơn.
     await sleep(Math.min(base * 1000, msUntilNextSlot() + 5_000, msUntilUpdateCheck() + 1000));
   }
@@ -847,7 +860,7 @@ async function powerOff(by) {
   if (!missingConfig().length) {
     if (currentRunId) await api.finishRun(currentRunId, { status: 'failed', message: 'Bot bị tắt bằng nút nguồn giữa lượt quét.' }).catch(() => {});
     await api
-      .reportStopped({ host: HOST, version: VERSION, pollSeconds: reportedPoll(), message: 'Bot đã TẮT bằng nút nguồn trên máy bot (không tự chạy lại).', claim: false })
+      .reportStopped({ host: HOST, version: VERSION, pollSeconds: reportedPoll(), message: 'Bot đã TẮT bằng nút nguồn trên máy bot (không tự chạy lại).', claim: false, ...agentFields(agentIdent) })
       .catch(() => {});
   }
   try {
@@ -941,6 +954,8 @@ const routes = {
     host: HOST,
     // v1.1.9 nhiều máy: mã + tên máy, phần Page web chia cho máy này (null = quét tất cả).
     agent: { id: agentIdent.id, name: agentIdent.name ?? null },
+    // v1.2.0: cửa sổ Chromium dùng tay đang mở (null = không).
+    manualWindow: manualWindowInfo(),
     fleet,
     mode: MODE,
     service: IS_SERVICE,
@@ -1140,6 +1155,7 @@ const routes = {
     return loadPageList();
   },
   'POST /api/pages/scan': async (b) => {
+    if (manualOpen()) throw new UiError(409, MANUAL_BUSY_MSG);
     if (missingConfig().length) throw new UiError(400, 'Chưa cấu hình địa chỉ API + mã bí mật');
     if (!hasSession()) throw new UiError(400, `Chưa đăng nhập Facebook. ${HOW_TO_LOGIN}`);
     if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét, chờ lượt này xong');
@@ -1165,6 +1181,7 @@ const routes = {
   },
 
   'POST /api/scan': async (b) => {
+    if (manualOpen()) throw new UiError(409, MANUAL_BUSY_MSG);
     const mode = ['catchup', 'today', 'date', 'backfill', 'range', 'newpages', 'fill', 'weekly'].includes(b.mode) ? b.mode : 'catchup';
     const needsDate = mode === 'date' || mode === 'backfill';
     if (needsDate && !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '')) throw new UiError(400, 'Chọn ngày KPI');
@@ -1298,8 +1315,10 @@ const routes = {
    */
   'POST /api/login': async (b = {}) => {
     if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét. Chờ lượt này xong rồi mở Chromium.');
+    if (manualOpen()) throw new UiError(409, 'Cửa sổ Chromium dùng tay đang mở trên máy bot (xem màn hình RDP). Đóng cửa sổ đó trước khi mở cửa sổ mới.');
     if (viewerOpen()) await stopViewer({ reason: 'mở Chromium (cửa sổ)', log });
-    const opts = { mode: ['fresh', 'backup', 'session'].includes(b.mode) ? b.mode : 'active', sessionId: b.sessionId, label: b.label };
+    // v1.2.0: 'browse' = phiên đang dùng, để lướt Facebook bằng tay (giữ tối đa 3 giờ).
+    const opts = { mode: ['fresh', 'backup', 'session', 'browse'].includes(b.mode) ? b.mode : 'active', sessionId: b.sessionId, label: b.label };
     if (IS_SERVICE) {
       if (process.platform !== 'win32') throw new UiError(400, `Chỉ hỗ trợ trên Windows. Làm: ${HOW_TO_LOGIN}.`);
       try {
@@ -1313,7 +1332,9 @@ const routes = {
     }
     if (loginProc) throw new UiError(409, 'Cửa sổ đăng nhập đang mở');
     loginProc = spawn(process.execPath, [path.join(ROOT, 'src', 'login.mjs'), ...loginArgs(opts).map((a) => a.replace(/^"|"$/g, ''))], { env: process.env, windowsHide: false });
-    loginProc.stdout.on('data', (d) => log(`[đăng nhập] ${String(d).trim()}`));
+    // v1.2.0: login.mjs tự ghi vào nhật ký bot -> chỉ đọc bỏ (tránh ghi 2 lần, tránh nghẽn ống).
+    loginProc.stdout.on('data', () => {});
+    loginProc.stderr?.on('data', (d) => log(`[Chromium] ${String(d).trim().slice(0, 300)}`));
     loginProc.on('close', () => {
       loginProc = null;
       wake();

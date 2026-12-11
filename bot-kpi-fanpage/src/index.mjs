@@ -6,6 +6,7 @@
 //   npm run now -- --backfill 2026-12-01  quét bù số liệu reel (lượt xem, cảm xúc, bình luận, chia sẻ) của 1 ngày KPI.
 //   npm run dry-run    chạy ngay, CHỈ in kết quả, không gửi lên web.
 // Muốn bấm "Quét ngay" từ web + tự quét theo lịch: dùng `npm run agent` (xem README).
+import './safe-console.mjs';
 import { createApi } from './api.mjs';
 import { acquireLock, assertConfig, config, HOST, log, releaseLock, VERSION } from './common.mjs';
 import { NotLoggedInError } from './facebook.mjs';

@@ -184,10 +184,24 @@ Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 - **Nghỉ giữa 2 Page** mặc định 15 giây (trước 30), dao động ±30%. Máy đã cài giữ số đang đặt trong `bot.env` - đổi ở giao diện bot nếu muốn.
 - **Cảnh báo link trỏ nhầm Page**: tên Page trên Facebook khác hẳn tên trong Workbase -> nhật ký + Chi tiết lượt quét ghi `⚠ Tên trên Facebook: "..."`.
 
+### Bản v1.2.1: tự dồn Page khi 1 VPS tắt / chết
+- Máy "đang làm việc" = liên lạc trong **5 phút** (trước 30 phút) và chưa tắt. Tắt bằng nút nguồn -> Page của máy đó dồn NGAY sang máy còn lại; sập / mất mạng quá 5 phút -> cũng dồn. Máy sống lại thì nhận lại phần của mình.
+- Bot hỏi web danh sách Page của mình lúc bắt đầu lượt, và **hỏi lại khi quét hết hàng đợi**: máy khác vừa tắt giữa chừng thì web đã dồn Page của máy đó sang -> bot quét nốt trong cùng lượt ("Web dồn thêm N Page cho máy này ...").
+- Lệnh "Quét" từ web gửi cho máy đã tắt / chết -> máy còn sống nhận thay (sau khi xong lệnh của mình).
+- Sửa dòng **"bot cũ · Đã tắt" ma** trong khung Máy quét (VPS): lệnh báo "đã tắt" của bot không kèm mã máy -> web tưởng 1 bot cũ. Bot giờ gửi kèm mã máy; web cũng tự nhận ra đúng máy theo tên máy Windows. Dòng ma hiện có tự mất khi máy đó liên lạc lại (hoặc bấm nút xoá).
+- Bot từng bỏ trường mới (mã máy...) khi backend còn cũ -> cứ 30 phút thử gửi lại đủ (không phải khởi động lại bot sau khi deploy backend).
+
+### Bản v1.2.0: sửa cửa sổ đăng nhập sập trên Windows cũ, lướt Facebook bằng tay
+- **Sửa "Error: write EIO"** (ảnh 11/12, Windows Server 2012 R2): cửa sổ "Dang nhap Facebook" / nút "Mở Chromium (cửa sổ)" sập ngay khi in thông báo, Chromium đóng theo -> không đăng nhập được. Nguyên nhân: console đặt trang mã UTF-8 (`chcp 65001`) trên Windows cũ. Bỏ `chcp 65001` trên Windows 6.x; lỗi ghi ra console (nếu còn) không làm sập bot / cửa sổ nữa. Mọi thông báo của cửa sổ Chromium cũng được ghi vào **Nhật ký** của giao diện bot (`[Chromium] ...`).
+- **Nút "Lướt Facebook bằng tay"** (cạnh "Mở Chromium (cửa sổ)"): mở Chromium bằng phiên đang dùng trên màn hình RDP để bạn tự xem bảng tin, reel, thả cảm xúc như người dùng bình thường. Cửa sổ giữ tối đa 3 giờ, cookie mới được lưu mỗi 2 phút.
+- Trong lúc cửa sổ Chromium dùng tay mở (lướt tay / đăng nhập / xác minh): bot **tạm hoãn** tự quét, kiểm tra phiên, kéo bù và không nhận lệnh "Quét" từ web (lệnh được giữ, đóng cửa sổ là bot nhận). Giao diện bot hiện "Đang lướt Facebook bằng tay ... bot tạm hoãn quét"; web hiện cùng lời nhắn. Cửa sổ sập / bị tắt ngang -> sau 90 giây bot tự chạy lại như thường.
+- Không mở được Chromium -> báo rõ lý do trong cửa sổ + nhật ký thay vì lỗi Node khó đọc.
+- **Sửa lượt quét TREO khi chạy nhiều tab** (lỗi từ v1.1.7): tab 1 vừa hết việc thì Page cuối ở tab 2 bị Facebook chặn tạm -> Page được trả lại hàng đợi, bot giảm còn 1 tab nhưng tab 2 lại đứng chờ tab 1 (đã thoát) -> lượt quét không bao giờ kết thúc. Giờ tab 2 tự quét lại Page đó.
+
 ### Bản v1.1.9: chạy nhiều VPS (tự chia Page), bỏ giới hạn RAM, quét nhanh hơn
 - **Nhiều máy (VPS)**: mỗi máy chạy bot có MÃ MÁY riêng (tự sinh, lưu `data/state.json`) + **Tên máy (VPS)** tự đặt (vd A4, A12) ở khung "Kết nối web AZWorkbase". Tên sửa được cả ở web (Báo cáo KPI Fanpage > Máy quét (VPS)) lẫn ở bot - bên đổi sau được giữ, bot nhận tên mới ở lần liên lạc kế tiếp.
 - **Tự chia Page**: 2, 3, 4 máy cùng nối web -> web chia đều Page (theo thứ tự tên máy); mỗi máy chỉ quét / kéo bù / kiểm tra follower phần của mình. Giao diện bot hiện "phụ trách 19/37 Page (chia với máy khác)". Chỉ 1 máy -> quét tất cả như cũ.
-- Web có nút **Chia đều lại** (gán cố định đều cho các máy đang chạy), **Chia tự động** (bỏ gán tay) và **Gán Page cho máy** (chọn máy cho từng Page). Máy tắt bằng nút nguồn / mất liên lạc quá 30 phút -> Page của máy đó tự chuyển sang máy còn lại (không Page nào bị bỏ sót); máy bật lại thì nhận lại phần cũ.
+- Web có nút **Chia đều lại** (gán cố định đều cho các máy đang chạy), **Chia tự động** (bỏ gán tay) và **Gán Page cho máy** (chọn máy cho từng Page). Máy tắt bằng nút nguồn -> Page của máy đó dồn NGAY sang máy còn lại; mất liên lạc (sập / mất mạng) quá 5 phút -> cũng dồn; máy bật lại thì nhận lại phần cũ.
 - "Quét" từ web gửi tới MỌI máy (mỗi máy quét phần của mình); quét 1 Page gửi đúng máy đang phụ trách Page đó. Lịch sử chạy hiện máy chạy lượt.
 - Chép nguyên thư mục bot / ảnh đĩa sang VPS khác: tên máy Windows khác -> bot tự tạo mã máy mới (web thấy là máy riêng), bỏ tên cũ.
 - **Bỏ giới hạn theo RAM** (ô chọn dưới "Số tab quét song song", `SCAN_IGNORE_RAM=1`): chạy đủ số tab đã đặt (tối đa 3) kể cả VPS 2 GB. Tự chịu rủi ro thiếu RAM (bot tự mở lại trình duyệt và quét tiếp).

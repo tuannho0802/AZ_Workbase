@@ -177,7 +177,10 @@ export function createApi(
   // v1.1.9: mã / tên máy + số tab - backend cũ không nhận thì bỏ (máy đó quét tất cả như 1 máy).
   const HB_OPTIONAL = ['facebook', 'pageCount', 'schedule', 'runTracking', 'activeRunId', 'lockedElsewhere', 'progress', 'agentId', 'agentName', 'agentNameAt', 'tabs', 'ignoreRam'];
   const unsupported = new Set();
+  // v1.1.9+: backend vừa được cập nhật thì trường mới (mã máy...) lại dùng được -> cứ 30 phút thử gửi lại đủ trường.
+  let unsupportedAt = 0;
   const hbBody = (hb) => {
+    if (unsupported.size && Date.now() - unsupportedAt > 30 * 60_000) unsupported.clear();
     if (!hb || !unsupported.size) return hb;
     return Object.fromEntries(Object.entries(hb).filter(([k]) => !unsupported.has(k)));
   };
@@ -189,6 +192,7 @@ export function createApi(
         const bad = HB_OPTIONAL.filter((k) => hb?.[k] !== undefined && !unsupported.has(k) && isUnknownField(e, [k]));
         if (!bad.length || i > HB_OPTIONAL.length) throw e;
         bad.forEach((k) => unsupported.add(k));
+        unsupportedAt = Date.now();
       }
     }
   };

@@ -2,6 +2,7 @@
 //   1) File .env đủ biến   2) Gọi được backend + đúng secret   3) Lấy được danh sách Page (DB đã migrate)
 //   4) Đã tải Chromium     5) (tuỳ chọn --fb) Facebook còn đăng nhập trong trình duyệt của bot
 // Mỗi bước sai đều in ra CÁCH SỬA cụ thể. Thoát mã 1 nếu có bước lỗi.
+import './safe-console.mjs';
 import { createApi, normalizeApiUrl } from './api.mjs';
 import { checkBackendContract } from './backend-contract.mjs';
 import { browserInfo, hasSession, openBrowser, SESSION_FILE } from './browser.mjs';

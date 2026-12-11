@@ -70,8 +70,8 @@ export default function BotAgentsSection({ fleet, pagesTotal, canManage }: { fle
       ? `1 máy đang chạy - máy này quét tất cả ${pagesTotal ?? ''} Page. Bật thêm VPS (Tool v1.1.9) là web tự chia Page.`
       : 'Chưa có máy nào đang chạy.'
     : fleet.mode === 'auto'
-      ? `${working.length} máy đang chạy - web TỰ CHIA đều Page; máy nào tắt quá 30 phút thì Page của máy đó tự chuyển sang máy còn lại.`
-      : `${working.length} máy đang chạy - ${manualTotal} Page gán tay, Page còn lại chia tự động. Máy được gán tắt quá 30 phút thì Page tạm chuyển sang máy còn lại.`;
+      ? `${working.length} máy đang chạy - web TỰ CHIA đều Page; máy nào tắt (nút nguồn: ngay; mất liên lạc: sau 5 phút) thì Page của máy đó tự dồn sang máy còn lại, máy đang quét hỏi lại web và quét nốt.`
+      : `${working.length} máy đang chạy - ${manualTotal} Page gán tay, Page còn lại chia tự động. Máy được gán tắt / mất liên lạc quá 5 phút thì Page tạm dồn sang máy còn lại.`;
 
   const columns = [
     {
@@ -256,7 +256,7 @@ function AssignModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
       width={640}
     >
       <Text type="secondary" style={{ fontSize: 12 }}>
-        &quot;Tự động&quot; = web chia đều cho các máy đang chạy. Page gán cho 1 máy chỉ máy đó quét; máy đó tắt quá 30 phút thì Page tạm chuyển sang máy còn lại.
+        &quot;Tự động&quot; = web chia đều cho các máy đang chạy. Page gán cho 1 máy chỉ máy đó quét; máy đó tắt / mất liên lạc quá 5 phút thì Page tạm dồn sang máy còn lại.
       </Text>
       <Table<{ id: number; name: string }>
         style={{ marginTop: 8 }}

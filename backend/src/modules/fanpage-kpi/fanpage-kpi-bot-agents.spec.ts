@@ -86,9 +86,9 @@ describe('chia Page giữa nhiều máy bot (v1.1.9)', () => {
     expect(evenAssignments(ids37, [{ id: 'a' }]).size).toBe(0);
   });
 
-  it('máy đang làm việc: liên lạc trong 30 phút, chưa tắt', () => {
-    expect(isAgentActive({ at: at(-29).toISOString(), status: 'idle' }, T0)).toBe(true);
-    expect(isAgentActive({ at: at(-31).toISOString(), status: 'idle' }, T0)).toBe(false);
+  it('máy đang làm việc: liên lạc trong 5 phút, chưa tắt (tắt bằng nút nguồn -> ngừng ngay)', () => {
+    expect(isAgentActive({ at: at(-4).toISOString(), status: 'idle' }, T0)).toBe(true);
+    expect(isAgentActive({ at: at(-6).toISOString(), status: 'idle' }, T0)).toBe(false);
     expect(isAgentActive({ at: at(-1).toISOString(), status: 'stopped' }, T0)).toBe(false);
     // chu kỳ liên lạc dài
     expect(isAgentActive({ at: at(-50).toISOString(), status: 'idle', pollSeconds: 1800 }, T0)).toBe(true);
@@ -239,5 +239,49 @@ describe('báo sự cố theo từng máy (v1.1.9)', () => {
     const missed = missedSlotAlerts(s, now, true);
     expect(missed.map((a) => a.agent)).toEqual(['a12']);
     expect(missed[0].key).toBe('missed:2026-12-11:morning:a12');
+  });
+
+  it('v1.1.9+: 1 VPS tắt / chết -> yêu cầu Quét của máy đó được máy còn sống nhận thay (Page đã dồn sang máy sống)', () => {
+    const s = emptyBotState();
+    applyHeartbeat(s, hb('a4'), T0);
+    applyHeartbeat(s, hb('a12'), T0);
+    queueScan(s, { mode: 'today', requestedBy: null, targets: ['a4', 'a12'] }, T0);
+    // A12 tắt bằng nút nguồn trước khi nhận yêu cầu.
+    applyHeartbeat(s, hb('a12', { status: 'stopped' }), at(1), false);
+    expect(splitPages(ids37, activeAgents(s, at(1)))).toBeNull();
+    expect(pagesOfAgent('a4', ids37, activeAgents(s, at(1)))).toBeNull();
+    const j1 = applyHeartbeat(s, hb('a4'), at(2)).job;
+    expect(j1?.agentId).toBe('a4');
+    // A4 xong lượt của mình -> nhận nốt yêu cầu của A12 (quét lại với phần Page mới = tất cả).
+    finishRun(s, j1!.id, { status: 'success' }, at(3));
+    expect(applyHeartbeat(s, hb('a4'), at(4)).job?.agentId).toBe('a12');
+    expect(s.requests).toEqual([]);
+  });
+
+  it('v1.1.9+: máy mất liên lạc > 5 phút -> không còn được chia Page; còn sống thì giữ yêu cầu của mình', () => {
+    const s = emptyBotState();
+    applyHeartbeat(s, hb('a4'), T0);
+    applyHeartbeat(s, hb('a12'), T0);
+    queueScan(s, { mode: 'today', requestedBy: null, targets: ['a4', 'a12'] }, T0);
+    applyHeartbeat(s, hb('a4', { status: 'running' }), at(3));
+    // A12 vẫn sống (3 phút) -> A4 không lấy yêu cầu của A12.
+    expect(applyHeartbeat(s, hb('a4'), at(3)).job?.agentId).toBe('a4');
+    expect(applyHeartbeat(s, hb('a4'), at(4)).job).toBeNull();
+    expect(activeAgents(s, at(4)).map((a) => a.id).sort()).toEqual(['a12', 'a4']);
+    // A12 im lặng 6 phút -> ngừng.
+    expect(activeAgents(s, at(6)).map((a) => a.id)).toEqual(['a4']);
+    expect(applyHeartbeat(s, hb('a4'), at(6)).job?.agentId).toBe('a12');
+  });
+
+  it('báo "đã tắt" không kèm mã máy từ đúng tên máy Windows của 1 máy -> là máy đó (không tạo dòng "bot cũ" ma)', () => {
+    const s = emptyBotState();
+    applyHeartbeat(s, hb('a12', { host: 'Win170559' }), T0);
+    applyHeartbeat(s, { status: 'stopped', host: 'Win170559', version: '1.1.9' }, at(1), false);
+    expect(Object.keys(s.agents)).toEqual(['a12']);
+    expect(s.agents.a12.status).toBe('stopped');
+    // 2 máy cùng tên máy Windows (chép ảnh đĩa) -> không đoán, giữ dòng bot cũ.
+    applyHeartbeat(s, hb('a99', { host: 'Win170559' }), at(2));
+    applyHeartbeat(s, { status: 'idle', host: 'Win170559', version: '1.1.8' }, at(3));
+    expect(Object.keys(s.agents).sort()).toEqual(['a12', 'a99', 'default']);
   });
 });

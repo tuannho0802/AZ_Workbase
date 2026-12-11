@@ -2,15 +2,16 @@
  * Bot v1.1.9 chạy trên NHIỀU máy (VPS): chia Page giữa các máy - HÀM THUẦN (không DB, người gọi truyền `now`).
  *
  * Quy tắc:
- *  - Máy "đang làm việc" = liên lạc trong 30 phút gần nhất và không bị TẮT bằng nút nguồn. Máy khởi động lại vài phút không
- *    làm xáo trộn việc chia; máy chết lâu hơn -> Page của nó tự chuyển sang máy còn lại (không Page nào bị bỏ sót).
+ *  - Máy "đang làm việc" = liên lạc trong 5 phút gần nhất (hoặc 2.5 chu kỳ liên lạc máy đó báo, nếu dài hơn) và không bị TẮT
+ *    bằng nút nguồn. Tắt bằng nút nguồn -> Page chuyển NGAY; mất liên lạc (sập / mất mạng) quá 5 phút -> Page chuyển sang máy
+ *    còn lại. Máy sống lại thì nhận lại phần của mình. Bot hỏi lại web khi hết hàng đợi -> nhận thêm Page của máy vừa chết.
  *  - Chỉ 1 máy (hoặc bot cũ chưa gửi mã máy) -> máy đó quét TẤT CẢ (giữ nguyên như trước).
  *  - Page gán TAY cho máy đang làm việc -> giữ đúng máy đó. Page còn lại (tự động / gán cho máy đã ngừng) -> lần lượt chia cho
  *    máy đang ít Page nhất (thứ tự máy theo tên rồi mã) -> 2/3/4 máy được chia đều, kết quả luôn giống nhau mọi lần tính.
  */
 import type { BotHeartbeat } from './fanpage-kpi-bot-state';
 
-export const AGENT_ACTIVE_MS = 30 * 60 * 1000;
+export const AGENT_ACTIVE_MS = 5 * 60 * 1000;
 /** Mã máy của bot cũ (chưa gửi `agentId`). */
 export const LEGACY_AGENT = 'default';
 export const AGENT_NAME_MAX = 40;
@@ -20,7 +21,7 @@ export interface AgentRef {
   name?: string | null;
 }
 
-/** Máy còn được tính khi chia Page: liên lạc trong 30 phút (hoặc 2.5 chu kỳ liên lạc nếu dài hơn) và chưa bị tắt. */
+/** Máy còn được tính khi chia Page: liên lạc trong 5 phút (hoặc 2.5 chu kỳ liên lạc nếu dài hơn) và chưa bị tắt. */
 export function isAgentActive(hb: Pick<BotHeartbeat, 'at' | 'status' | 'pollSeconds'> | null | undefined, now: Date): boolean {
   if (!hb || hb.status === 'stopped') return false;
   const window = Math.max(AGENT_ACTIVE_MS, (hb.pollSeconds ?? 60) * 2500);

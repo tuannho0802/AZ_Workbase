@@ -58,6 +58,7 @@ import {
   forgetAgent,
   hbOf,
   renameAgent,
+  resolveAgentKey,
   applyHeartbeat,
   BOT_RUN_STALE_MS,
   BOT_STATE_KEY,
@@ -449,8 +450,9 @@ export class FanpageKpiBotControlService {
     // Mã máy sai định dạng -> coi như bot cũ (1 máy), không làm hỏng heartbeat.
     const id = cleanAgentId(rawId);
     const hb: Omit<BotHeartbeat, 'at'> = { ...raw, ...(id ? { agentId: id } : {}) };
-    const key = agentKey(hb);
+    let key = agentKey(hb);
     const { job, run, prevFb, stopped, alerts, agent, touch } = await this.mutate((s, now) => {
+      key = resolveAgentKey(s, hb);
       const prev = hbOf(s, key);
       const prevFb = prev?.facebook?.status ?? null;
       // Bot (máy này) vừa liên lạc lại sau 1 quãng mất liên lạc: lượt lịch lỡ sẽ được bot chạy bù ngay, chưa kết luận "lỡ lịch".
@@ -628,8 +630,10 @@ export class FanpageKpiBotControlService {
         where: { key: BOT_STATE_KEY },
       });
       // Chỉ tỉnh dậy khi có yêu cầu MÁY NÀY nhận được (nhiều máy: yêu cầu của máy khác không đánh thức).
-      const key = cleanAgentId(input.agentId) ?? LEGACY_AGENT;
-      if (parseBotState(row?.value).requests.some((r) => claimableBy(r, key))) return this.heartbeat(input);
+      const st = parseBotState(row?.value);
+      const key = resolveAgentKey(st, { agentId: cleanAgentId(input.agentId) ?? undefined, host: input.host });
+      const now = new Date();
+      if (st.requests.some((r) => claimableBy(r, key, st, now))) return this.heartbeat(input);
     }
     return { job: null, serverTime: new Date().toISOString() };
   }

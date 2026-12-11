@@ -8,7 +8,7 @@
 // cửa sổ console giữ lại (pause) để bạn đọc kết quả.
 import { execFile } from 'node:child_process';
 import path from 'node:path';
-import { ROOT } from './paths.mjs';
+import { IS_LEGACY_WINDOWS, ROOT } from './paths.mjs';
 
 export const LOGIN_TASK = 'AZBotKpiFanpage-FacebookLogin';
 
@@ -16,6 +16,7 @@ export const LOGIN_TASK = 'AZBotKpiFanpage-FacebookLogin';
 export function loginArgs({ mode = 'active', sessionId, label } = {}) {
   const out = [];
   if (mode === 'fresh') out.push('--fresh');
+  else if (mode === 'browse') out.push('--browse');
   else if (mode === 'backup') out.push('--fresh', '--backup');
   else if (mode === 'session' && /^[a-z0-9-]{4,40}$/.test(String(sessionId ?? ''))) out.push('--session', String(sessionId));
   const l = String(label ?? '')
@@ -29,7 +30,7 @@ export function loginArgs({ mode = 'active', sessionId, label } = {}) {
 const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 /** Lệnh PowerShell: tìm người đang đăng nhập, đăng ký + chạy tác vụ tương tác. In "USER:<tên>" khi xong. */
-export function buildLaunchScript(args, env = process.env) {
+export function buildLaunchScript(args, env = process.env, { legacy = IS_LEGACY_WINDOWS } = {}) {
   const node = path.join(ROOT, 'node.exe');
   const login = path.join(ROOT, 'src', 'login.mjs');
   const sets = [
@@ -41,7 +42,11 @@ export function buildLaunchScript(args, env = process.env) {
     .filter(([, v]) => v && !/["&|<>^%]/.test(v))
     .map(([k, v]) => `set "${k}=${v}"&& `)
     .join('');
-  const cmdArgs = `/c "chcp 65001 >nul & title Dang nhap Facebook - AZ Bot KPI Fanpage & ${sets}"${node}" "${login}" ${args.join(' ')} & pause"`;
+  // v1.2.0: Windows cũ (Server 2012 R2...) + `chcp 65001` -> ghi ra console lỗi "write EIO" làm sập cửa sổ đăng nhập. Bỏ chcp ở
+  // Windows cũ (Node ghi tiếng Việt bằng WriteConsoleW, không cần trang mã UTF-8).
+  const chcp = legacy ? '' : 'chcp 65001 >nul & ';
+  const title = args.includes('--browse') ? 'Luot Facebook (Chromium) - AZ Bot KPI Fanpage' : 'Dang nhap Facebook - AZ Bot KPI Fanpage';
+  const cmdArgs = `/c "${chcp}title ${title} & ${sets}"${node}" "${login}" ${args.join(' ')} & pause"`;
   return [
     '$ErrorActionPreference = "Stop"',
     // Người đang đăng nhập = chủ tiến trình explorer.exe (RDP hoặc màn hình chính). Nhiều người -> lấy phiên mới nhất.
@@ -53,7 +58,7 @@ export function buildLaunchScript(args, env = process.env) {
     '$user = $owners[0]',
     `$a = New-ScheduledTaskAction -Execute "cmd.exe" -Argument ${psQuote(cmdArgs)} -WorkingDirectory ${psQuote(ROOT)}`,
     '$p = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest',
-    '$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew',
+    '$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 4) -MultipleInstances IgnoreNew',
     `Register-ScheduledTask -TaskName ${psQuote(LOGIN_TASK)} -Action $a -Principal $p -Settings $s -Force | Out-Null`,
     `Start-ScheduledTask -TaskName ${psQuote(LOGIN_TASK)}`,
     'Write-Output "USER:$user"',

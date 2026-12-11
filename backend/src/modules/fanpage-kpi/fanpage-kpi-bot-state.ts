@@ -226,8 +226,15 @@ function expireRequest(state: BotState, now: Date): void {
   state.requests = state.requests.filter((r) => now.getTime() - new Date(r.requestedAt).getTime() <= BOT_REQUEST_EXPIRE_MS);
 }
 
-/** Yêu cầu máy `key` được nhận: yêu cầu dành riêng cho máy đó, hoặc yêu cầu chung (không chỉ định máy). */
-export const claimableBy = (r: BotScanRequest, key: string) => !r.agentId || r.agentId === key;
+/**
+ * Yêu cầu máy `key` được nhận: yêu cầu dành riêng cho máy đó, yêu cầu chung (không chỉ định máy), hoặc yêu cầu của máy ĐÃ
+ * NGỪNG (tắt / mất liên lạc) - máy còn sống nhận thay; lúc đó web đã chia phần Page của máy ngừng cho máy còn sống.
+ */
+export function claimableBy(r: BotScanRequest, key: string, state?: BotState, now?: Date): boolean {
+  if (!r.agentId || r.agentId === key) return true;
+  if (!state || !now) return false;
+  return !isAgentActive(state.agents?.[r.agentId], now);
+}
 
 /** Tên máy sau khi đồng bộ: Tool gửi tên MỚI hơn tên đang lưu (đổi ở web) -> lấy tên của Tool; ngược lại giữ tên đang lưu. */
 function resolveName(prev: BotHeartbeat | null, hb: Omit<BotHeartbeat, 'at'>, now: Date): { name: string | null; nameAt?: string } {
@@ -253,7 +260,9 @@ export function applyHeartbeat(
   state.agents ??= {};
   state.requests ??= [];
   expireRequest(state, now);
-  const key = agentKey(hb);
+  const resolved = resolveAgentKey(state, hb);
+  if (resolved !== LEGACY_AGENT && !hb.agentId) hb = { ...hb, agentId: resolved };
+  const key = resolved;
   const prev = hbOf(state, key);
   const { agentName: _n, agentNameAt: _a, name: _x, nameAt: _y, ...rest } = hb;
   const entry: BotHeartbeat = { ...rest, ...resolveName(prev, hb, now), at: now.toISOString() };
@@ -270,7 +279,10 @@ export function applyHeartbeat(
   state.heartbeat = entry;
   const stopped = reconcileRuns(state, hb, now);
   let job: BotScanRequest | null = null;
-  const idx = claim && hb.status === 'idle' ? state.requests.findIndex((r) => claimableBy(r, key)) : -1;
+  // Ưu tiên yêu cầu của chính máy này, rồi yêu cầu chung, rồi yêu cầu của máy đã ngừng.
+  const order = (r: BotScanRequest) => (r.agentId === key ? 0 : !r.agentId ? 1 : 2);
+  const pick = claim && hb.status === 'idle' ? state.requests.filter((r) => claimableBy(r, key, state, now)).sort((a, b) => order(a) - order(b))[0] : undefined;
+  const idx = pick ? state.requests.indexOf(pick) : -1;
   if (idx >= 0) {
     job = state.requests.splice(idx, 1)[0];
     pushRun(state, {
@@ -286,6 +298,19 @@ export function applyHeartbeat(
     entry.status = 'running';
   }
   return { state, job, stopped, agent: { id: key, name: entry.name ?? null, ...(entry.nameAt ? { nameAt: entry.nameAt } : {}) } };
+}
+
+/**
+ * Máy của 1 heartbeat. Không gửi mã máy (vd lệnh báo "đã tắt" của bot v1.1.9, hoặc bot từng bỏ trường mới khi backend còn cũ)
+ * mà đúng 1 máy có mã đang chạy trên cùng tên máy Windows -> chính là máy đó (không tạo dòng "bot cũ" ma).
+ */
+export function resolveAgentKey(state: BotState, hb: Pick<BotHeartbeat, 'agentId' | 'host'>): string {
+  if (hb.agentId) return hb.agentId;
+  if (hb.host) {
+    const same = Object.entries(state.agents ?? {}).filter(([k, a]) => k !== LEGACY_AGENT && a.host === hb.host);
+    if (same.length === 1) return same[0][0];
+  }
+  return LEGACY_AGENT;
 }
 
 /** Đổi tên máy từ web (mốc thời gian = lúc đổi -> lần liên lạc kế tiếp Tool nhận tên mới). false = không có máy này. */

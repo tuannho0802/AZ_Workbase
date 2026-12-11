@@ -252,3 +252,11 @@ Gợi ý sau khi cập nhật: giao diện bot > Cài đặt > "Nghỉ giữa 2 
 **Thêm VPS mới**: cài bot như máy đầu (cùng địa chỉ API + mã bí mật bot), đăng nhập Facebook (nên dùng tài khoản Facebook KHÁC cho mỗi VPS để giảm rủi ro bị chặn), đặt **Tên máy (VPS)** -> trong ~1 phút web thấy 2 máy và tự chia Page. Chép thư mục bot từ máy cũ cũng được (bot tự tạo mã máy mới theo tên máy Windows).
 
 Backend mới + bot cũ / chưa migration: chạy như 1 máy (không chia). Bot mới + backend cũ: bot tự bỏ các trường mới, quét tất cả.
+
+## 20. Bot v1.2.0: sửa cửa sổ đăng nhập sập (write EIO), nút "Lướt Facebook bằng tay"
+
+**Chỉ phát hành bot** `bot-v1.2.0` (áp SAU v1.1.9; không đổi backend / frontend, không migration). Cửa sổ "Dang nhap Facebook" / "Mở Chromium (cửa sổ)" sập với `Error: write EIO` trên Windows Server 2012 R2 do `chcp 65001` -> bỏ trên Windows cũ + lỗi console không còn làm sập. Thêm nút **Lướt Facebook bằng tay** (Chromium phiên đang dùng trên màn hình RDP, tối đa 3 giờ); bot tạm hoãn quét trong lúc cửa sổ dùng tay mở. Sửa lượt quét nhiều tab có thể TREO mãi khi Page cuối bị Facebook chặn tạm (lỗi từ v1.1.7). Bộ cài mới ghi đè `dang-nhap-facebook.cmd` / `kiem-tra.cmd` (Start Menu) - cập nhật bằng bộ cài / tự cập nhật như thường. Chi tiết: README bot, mục "Bản v1.2.0".
+
+## 21. v1.2.1: tự dồn Page khi 1 VPS tắt / chết
+
+**Deploy backend + frontend, phát hành bot** `bot-v1.2.1` (áp sau v1.2.0; không migration). Máy đang làm việc = liên lạc trong 5 phút (trước 30); tắt bằng nút nguồn -> Page dồn ngay sang máy còn lại; bot hỏi lại web khi hết hàng đợi và quét nốt Page vừa được dồn; lệnh "Quét" của máy đã ngừng được máy còn sống nhận thay; sửa dòng "bot cũ · Đã tắt" ma (lệnh báo tắt thiếu mã máy). Chi tiết: README bot, mục "Bản v1.2.1".

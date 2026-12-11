@@ -9332,3 +9332,40 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** backend jest fanpage-kpi 207/207; frontend vitest Báo cáo KPI 40/40; bot `npm test` 177/177. Migration chạy / revert / chạy lại trên MySQL thật. Backend thật + 2 bot giả lập (api.mjs thật): chia 19 + 18 không trùng, coverage theo máy, Quét ngay -> 2 yêu cầu mỗi máy nhận đúng 1, lượt máy A12 không bị A4 đánh lỗi, Lịch sử ghi máy, đổi tên web -> Tool nhận, chia đều / gán tay / quét 1 Page tới đúng máy / chia tự động, máy tắt -> máy còn lại quét đủ 37, bot cũ 37. Chạy `agent.mjs` thật: "máy này phụ trách 18/37 Page", lưu tên + bỏ giới hạn RAM, web đổi tên -> nhật ký Tool "Web đổi tên máy này thành ...".
 
 ---
+
+## [2026-12-11 15:20] | Bot v1.2.0: cửa sổ đăng nhập sập (write EIO) trên Windows 2012 R2 + nút "Lướt Facebook bằng tay" | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** (1) ảnh 11/12: bấm "Mở Chromium (cửa sổ)" -> cửa sổ console "Dang nhap Facebook" báo `Error: write EIO ... at file:///C:/Program Files/AZBotKpiFanpage/src/login.mjs:69` rồi dừng, không đăng nhập được; (2) mở Chromium để lướt Facebook bằng tay. (Yêu cầu tự động thả cảm xúc trên bảng tin để "nuôi" tài khoản: KHÔNG làm - tương tác giả bằng máy để qua mặt hệ thống chống bot của Facebook; đã đề xuất người thật lướt tay.)
+**Nguyên nhân (1):** console được đặt `chcp 65001` (cmd của Start Menu + tác vụ mở từ giao diện bot); trên Windows 6.x ghi ra console UTF-8 lỗi EIO -> lỗi 'error' không ai bắt trên stdout -> Node thoát -> Chromium đóng.
+
+**Files Changed:**
+- `bot-kpi-fanpage/src/safe-console.mjs` (mới): bỏ qua lỗi ghi stdout / stderr; import đầu tiên ở login / check / agent / index
+- `src/user-session-launch.mjs`, `installer/files/dang-nhap-facebook.cmd`, `kiem-tra.cmd`: bỏ `chcp 65001` trên Windows 6.x; tác vụ mở cửa sổ tối đa 4 giờ; chế độ `browse`
+- `src/login.mjs`: `--browse` (3 giờ, lưu cookie 2 phút / lần), thông báo ghi vào nhật ký bot, đánh dấu cửa sổ dùng tay, báo rõ khi không mở được Chromium
+- `src/manual-window.mjs` (mới) + `agent.mjs`: cửa sổ dùng tay mở -> tạm hoãn quét / kiểm tra phiên / kéo bù, heartbeat `claim: false`, chặn nút quét cục bộ; trạng thái `manualWindow`
+- `ui/index.html`: nút "Lướt Facebook bằng tay", trạng thái Facebook hiện cửa sổ dùng tay đang mở
+- `src/run.mjs`: sửa TREO lượt quét nhiều tab (từ v1.1.7) - tab 1 thoát khi hàng đợi trống, Page cuối ở tab 2 bị chặn tạm được trả lại hàng đợi + giảm còn 1 tab -> tab 2 chờ tab 1 mãi. Tab bị giữ chỉ chờ khi còn tab được phép chạy đang làm việc. Phát hiện qua test thỉnh thoảng hết giờ (120 giây) khi chạy cả bộ; test tái hiện TRƯỢT (treo) trên code cũ, QUA trên code mới; cả bộ 3 lần liền 181/181.
+- version 1.2.0, README, DEPLOY mục 20
+
+**Kiểm thử:** test mới: `--browse`, Windows cũ không chcp, tiến trình có / không có safe-console khi stdout lỗi EIO (không có: sập như ảnh; có: chạy tiếp), file đánh dấu cửa sổ (mới / quá 90 giây / chỉ tiến trình mở mới xoá). Chạy thật `login.mjs --browse` với Chromium (Xvfb): ghi đánh dấu, nhật ký `[Chromium - lướt tay] ...`, đóng xong tự xoá. Chạy `agent.mjs` khi cửa sổ dùng tay mở: trạng thái `manualWindow`, nút quét / mở cửa sổ thứ 2 trả 409 kèm lý do.
+
+---
+
+## [2026-12-11 16:00] | v1.2.1: tự dồn Page khi 1 VPS tắt / chết + sửa dòng "bot cũ" ma | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** bot quét thì hỏi Workbase phần Page; Workbase thấy 1 VPS đã tắt thì dồn cho máy còn lại (tự chia theo sống / chết), tránh sót Page. Ảnh: khung Máy quét có dòng "Win170559 · bot cũ · Đã tắt" dù máy đó là A12 v1.1.9.
+**Nguyên nhân dòng ma:** nút nguồn của bot gọi `reportStopped` không kèm mã máy -> web tạo máy 'default' (bot cũ) trạng thái Đã tắt.
+
+**Files Changed:**
+- `backend/.../fanpage-kpi-bot-agents.ts`: máy đang làm việc 5 phút (trước 30)
+- `fanpage-kpi-bot-state.ts`: `resolveAgentKey` (heartbeat thiếu mã máy + đúng 1 máy cùng tên máy Windows -> máy đó); `claimableBy` cho máy còn sống nhận yêu cầu của máy đã ngừng (ưu tiên yêu cầu của chính mình); service + `waitForJob` dùng chung
+- `bot-kpi-fanpage/src/run.mjs`: hết hàng đợi -> hỏi lại `/pages` (tối đa 3 lần / lượt, chỉ lượt quét mọi Page), quét nốt Page mới được dồn
+- `src/agent.mjs`: báo "đã tắt" kèm mã máy; `src/api.mjs`: trường bị backend cũ từ chối được thử lại sau 30 phút
+- `frontend/.../BotAgentsSection.tsx`: lời giải thích mới (nút nguồn: ngay; mất liên lạc: 5 phút)
+- bot version 1.2.1, README, DEPLOY mục 21
+
+**Kiểm thử:** backend fanpage-kpi 210/210 (thêm: máy tắt -> máy sống nhận cả Page + nhận thay yêu cầu; mất liên lạc > 5 phút; báo tắt thiếu mã máy không tạo dòng ma, 2 máy trùng tên Windows thì không đoán); bot 182/182 (thêm: hỏi lại web giữa lượt, quét nốt Page dồn thêm; quét 1 Page không hỏi lại); web 40/40. Backend thật + MySQL: chia 19/18 -> A12 báo tắt không kèm mã máy -> không có dòng ma, A4 nhận ngay 37 Page, A4 làm lệnh của mình rồi nhận thay lệnh của A12 -> A12 bật lại, A4 về 19 Page.
+
+---

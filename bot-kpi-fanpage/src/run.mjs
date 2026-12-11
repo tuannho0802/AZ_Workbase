@@ -683,6 +683,22 @@ export async function runScan({
   let finished = 0;
   let failStreak = 0;
   const tick = () => new Promise((r) => setTimeout(r, 200));
+  /** Page web vừa chia thêm cho máy này (so với đầu lượt). Chỉ lượt quét mọi Page; tối đa 3 lần hỏi / lượt; lỗi -> không thêm. */
+  let rechecks = 0;
+  const morePagesFromWeb = async () => {
+    if (only || dryRun || rechecks >= 3) return [];
+    rechecks++;
+    let fresh;
+    try {
+      fresh = await api.listPages();
+    } catch {
+      return [];
+    }
+    const have = new Set(pages.map((p) => Number(p.id)));
+    let add = (fresh ?? []).filter((p) => !have.has(Number(p.id)));
+    if (mode === 'morning' || mode === 'catchup') add = add.filter((p) => !p.noReels);
+    return add;
+  };
   /** Tab nào đang quét Page nào / đang nghỉ / đang bị giữ lại vì điều tốc. */
   const slotState = new Map();
   const emit = (slots) => {
@@ -725,9 +741,16 @@ export async function runScan({
       // Lỗi BẤT NGỜ ở 1 tab -> dừng mọi tab rồi mới ném lỗi (trước đây Promise.all dừng ngay, tab khác đang chờ điều tốc lặp mãi
       // -> tiến trình không thoát: CI windows treo 30 phút).
       const worker = (slot) =>
-        workerBody(slot).catch((e) => {
-          fatal ??= e;
-        });
+        workerBody(slot)
+          .catch((e) => {
+            fatal ??= e;
+          })
+          .finally(() => {
+            slot.done = true;
+          });
+      // v1.2.0: tab bị điều tốc giữ lại chỉ chờ khi còn tab ĐƯỢC PHÉP chạy đang làm việc. Tab 1 hết việc thoát rồi Page cuối ở tab 2
+      // bị chặn tạm (trả lại hàng đợi, giảm còn 1 tab) -> trước đây tab 2 đứng chờ tab 1 đã thoát -> TREO cả lượt.
+      const held = (slot) => slot.id > throttle.limit && slots.some((o) => o.id <= throttle.limit && !o.done);
       const workerBody = async (slot) => {
         // Tab sau bắt đầu lệch nhau một chút (không mở cùng lúc nhiều Page).
         if (slot.id > 1) await deps.pageDelay(Math.min(config.pageDelaySeconds * 1000, 8000) * (slot.id - 1) / slots.length, shouldStop);
@@ -737,7 +760,7 @@ export async function runScan({
             return;
           }
           // Điều tốc: tab vượt số tab đang cho phép thì đứng chờ; cả lượt đang nghỉ sau khi bị chặn tạm thì chờ hết giờ nghỉ.
-          if (slot.id > throttle.limit || Date.now() < pauseUntil) {
+          if (held(slot) || Date.now() < pauseUntil) {
             if (slotState.get(slot.id)?.idle !== 'held') {
               slotState.set(slot.id, { idle: 'held' });
               emit(slots);
@@ -758,7 +781,7 @@ export async function runScan({
               return;
             }
             if (halt() || !queue.length) return;
-            if (slot.id > throttle.limit || Date.now() < pauseUntil) continue;
+            if (held(slot) || Date.now() < pauseUntil) continue;
           }
           const item = queue.shift();
           started++;
@@ -830,6 +853,19 @@ export async function runScan({
         throw fatal;
       }
       for (const sl of slots.slice(1)) await sl.page?.close?.().catch(() => {});
+      // v1.1.9 nhiều VPS: hết hàng đợi -> HỎI LẠI WEB phần Page của máy này. Máy khác vừa tắt / mất liên lạc thì web đã dồn Page
+      // của máy đó sang máy này -> quét nốt trong cùng lượt (không Page nào bị bỏ sót).
+      if (stoppedAt == null && !throttledOut && !queue.length && !sessionError) {
+        const more = await morePagesFromWeb();
+        if (more.length) {
+          baseLog(`Web dồn thêm ${more.length} Page cho máy này (máy khác vừa tắt / mất liên lạc) -> quét tiếp: ${more.map((p) => p.name).join(', ')}.`);
+          for (const p of more) {
+            queue.push({ p, i: pages.length });
+            pages.push(p);
+          }
+          continue;
+        }
+      }
       if (stoppedAt != null || !queue.length || throttledOut) break;
       if (sessionError) {
         // Phiên hỏng / trình duyệt chết: đổi phiên dự phòng / mở lại trình duyệt (tối đa 3 lần / lượt). Không còn phiên dùng được ->

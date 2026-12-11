@@ -1078,3 +1078,66 @@ test('v1.1.9: Page bỏ quét bài viết -> runScan truyền skipPosts, gửi c
   assert.deepEqual(readState().postsHist[1], { useless: 5, skips: 1 });
   assert.deepEqual(readState().postsHist[2], { useless: 2, skips: 0 });
 });
+
+test('v1.2.0: 2 tab - tab 1 hết việc rồi Page cuối ở tab 2 bị chặn tạm -> tab 2 tự quét lại (trước: chờ tab 1 đã thoát, TREO cả lượt)', async () => {
+  const { writeState } = await import('./common.mjs');
+  writeState({ pageDurations: {} }); // thứ tự Page cố định: tab 1 lấy P1 (nhanh), tab 2 lấy P2 (chậm, bị chặn lần đầu)
+  const old = cfg.scanConcurrency;
+  cfg.scanConcurrency = 2;
+  try {
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const pages2 = [
+      { id: 1, name: 'P1', url: 'https://www.facebook.com/p1' },
+      { id: 2, name: 'P2', url: 'https://www.facebook.com/p2' },
+    ];
+    let blocked = 0;
+    const scanPage = async (_tab, url) => {
+      const slow = url.endsWith('p2');
+      await new Promise((r) => setTimeout(r, slow ? 150 : 10));
+      if (slow && !blocked++) throw new ThrottledError('Facebook tạm chặn vì thao tác quá nhanh');
+      return { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+    };
+    const sent = [];
+    const run = runScan({
+      api: { ...okApi(sent), listPages: async () => pages2 }, mode: 'date', date: '2026-12-01', log: () => {},
+      deps: { ...parallelBrowser([]), scanPage, throttleCooldownMs: 50 },
+    });
+    let timer;
+    const hung = new Promise((r) => (timer = setTimeout(() => r('TREO'), 8000)));
+    const r = await Promise.race([run, hung]);
+    clearTimeout(timer);
+    assert.notEqual(r, 'TREO', 'lượt quét bị treo');
+    assert.equal(r.pagesOk, 2);
+    assert.deepEqual([...sent].sort(), [1, 2]);
+  } finally {
+    cfg.scanConcurrency = old;
+  }
+});
+
+test('v1.1.9+: hết hàng đợi -> hỏi lại web; máy khác vừa tắt thì web dồn thêm Page -> quét nốt trong cùng lượt', async () => {
+  const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+  const mine = [
+    { id: 1, name: 'A', url: 'https://www.facebook.com/a' },
+    { id: 2, name: 'B', url: 'https://www.facebook.com/b' },
+  ];
+  const dead = [{ id: 3, name: 'C (của máy vừa tắt)', url: 'https://www.facebook.com/c' }];
+  let calls = 0;
+  const scanned = [];
+  const sent = [];
+  const logs = [];
+  const api = { ...okApi(sent), listPages: async () => (++calls === 1 ? mine : [...mine, ...dead]) };
+  const scanPage = async (_t, url) => {
+    scanned.push(url.slice(-1));
+    return { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+  };
+  const r = await runScan({ api, mode: 'date', date: '2026-12-01', log: (m) => logs.push(m), deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(scanned, ['a', 'b', 'c']);
+  assert.deepEqual([...sent].sort(), [1, 2, 3]);
+  assert.equal(r.pagesOk, 3);
+  assert.equal(calls, 3, 'đầu lượt + hỏi lại 2 lần (lần 2 không có gì mới -> xong)');
+  assert.ok(logs.some((l) => /Web dồn thêm 1 Page cho máy này/.test(l)));
+  // Quét 1 Page: không hỏi lại.
+  calls = 0;
+  await runScan({ api, mode: 'page', pageIds: [1], log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.equal(calls, 1);
+});

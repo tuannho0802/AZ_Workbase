@@ -154,6 +154,7 @@
     <div class="actions">
       <button id="btn-fb-check">Kiểm tra phiên Facebook ngay</button>
       <button id="btn-login">Mở Chromium (cửa sổ)</button>
+      <button id="btn-browse" title="Mở Chromium bằng phiên đang dùng trên màn hình RDP để bạn tự lướt Facebook (bảng tin, reel...). Bot tạm hoãn quét tới khi đóng cửa sổ.">Lướt Facebook bằng tay</button>
       <button id="btn-check">Kiểm tra toàn bộ</button>
       <label class="small muted"><input type="checkbox" id="check-fb"> mở thử Facebook</label>
     </div>
@@ -439,7 +440,9 @@ function render(s) {
     : `<span class="dot err"></span>Lỗi · ${esc(ago(h.at))}<div class="small muted">${esc(h.error)}</div>`;
   const fb = s.facebook;
   const ck = fb.check;
-  $('s-fb').innerHTML = fb.loginRunning ? '<span class="dot run"></span>Cửa sổ đăng nhập đang mở…'
+  const mw = s.manualWindow;
+  $('s-fb').innerHTML = mw ? `<span class="dot run"></span>${mw.mode === 'browse' ? 'Đang lướt Facebook bằng tay' : 'Cửa sổ đăng nhập đang mở'} trên màn hình RDP (từ ${esc(vn(mw.startedAt))}) · bot tạm hoãn quét tới khi đóng cửa sổ`
+    : fb.loginRunning ? '<span class="dot run"></span>Cửa sổ đăng nhập đang mở…'
     : fb.checking ? '<span class="dot run"></span>Đang kiểm tra phiên…'
     : !fb.loggedIn ? '<span class="dot err"></span>Chưa đăng nhập'
     : !ck || ck.status === 'unknown' ? `<span class="dot warn"></span>Có phiên nhưng CHƯA kiểm tra thật <span class="small muted">(lưu ${esc(vn(fb.savedAt))})</span>`
@@ -484,7 +487,8 @@ function render(s) {
   $('btn-stop').textContent = s.stopRequested ? 'Đang dừng…' : 'Dừng quét';
   $('pause-note').style.display = s.autoPausedUntil ? '' : 'none';
   if (s.autoPausedUntil) $('pause-text').textContent = `Đã dừng quét bằng tay: tạm không tự quét (lịch + kéo bù Page mới) tới ${new Date(s.autoPausedUntil).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}. Có thể cập nhật bản mới ngay bây giờ.`;
-  $('btn-login').disabled = fb.loginRunning || s.busy;
+  $('btn-login').disabled = fb.loginRunning || s.busy || !!s.manualWindow;
+  $('btn-browse').disabled = fb.loginRunning || s.busy || !!s.manualWindow || !fb.loggedIn;
   $('login-hint').textContent = fb.canLoginHere ? '' : `Bot chạy nền bằng tài khoản hệ thống nên đăng nhập Facebook qua: ${fb.howTo}.`;
 
   if (!formLoaded) {
@@ -692,6 +696,7 @@ const openChromium = (btn, body) => busy(btn, async () => {
   refresh();
 });
 $('btn-login').onclick = () => openChromium($('btn-login'), { mode: 'active' });
+$('btn-browse').onclick = () => openChromium($('btn-browse'), { mode: 'browse' });
 $('btn-check').onclick = () => busy($('btn-check'), async () => {
   $('check-card').style.display = ''; $('check-out').textContent = 'Đang kiểm tra (tối đa 1-2 phút)…';
   const r = await call('/api/check', { facebook: $('check-fb').checked }); $('check-out').textContent = r.output;
