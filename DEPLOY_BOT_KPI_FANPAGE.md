@@ -237,3 +237,7 @@ Gợi ý sau khi cập nhật: giao diện bot > Cài đặt > "Nghỉ giữa 2 
 - Điều tốc AIMD khi Facebook chặn tạm / mở trang quá hạn; chống mất clip ở lượt tự động; Page lâu nhất chạy trước; gửi lại khi DB khoá chết. Chi tiết: README bot, mục "Bản v1.1.7".
 - Đã chạy với backend + DB thật: lượt tạm tính 2 tab, lượt sau Facebook trả thiếu 1 reel / Page -> web vẫn giữ đủ reel, follower vẫn cập nhật.
 
+## 18. Bot v1.1.8: bỏ tải lại trang vô ích
+
+**Chỉ phát hành bot** `bot-v1.1.8` (không đổi backend / frontend, không migration). Nguyên nhân Page mất 3-10 phút (nhật ký 11/12/2026): điều kiện "trang đã có nội dung" chỉ nhìn chữ -> tab Reels / Video (lưới ảnh) bị coi là chưa tải -> chờ 12 giây + tải lại 2-5 lần / Page. Thêm: trình duyệt chết giữa lượt -> mở lại + quét lại Page dở (trước: 33 Page lỗi liền); reel không xếp mới -> cũ không làm dừng đọc sớm; số tab tối đa theo RAM máy (VPS 2 GB -> 1 tab). Chi tiết: README bot, mục "Bản v1.1.8".
+

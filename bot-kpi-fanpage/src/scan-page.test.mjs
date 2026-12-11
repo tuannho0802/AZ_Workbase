@@ -105,3 +105,36 @@ test('v1.1.7: trang "You\'re Temporarily Blocked" -> ThrottledError (không đ�
   vi.evaluate = async (fn, arg) => (String(fn).includes('slice(0, 1500)') ? 'Bạn tạm thời bị chặn\nCó vẻ như bạn đã dùng tính năng này quá nhanh.' : ev2(fn, arg));
   await assert.rejects(scanPage(vi, 'https://www.facebook.com/abc', from, to, { ...opts, budgetMs: 0 }), ThrottledError);
 });
+
+test('v1.1.8: chẩn đoán ghi thời gian từng bước (Reels / Video / bài viết / mở reel)', async () => {
+  const { describeDiag } = await import('./facebook.mjs');
+  const page = fakeFb({ reelGoto: async () => { await new Promise((r) => setTimeout(r, 5)); } });
+  const { diag } = await scanPage(page, 'https://www.facebook.com/abc', from, to, { ...opts, budgetMs: 0, maxOpenFails: 5 });
+  assert.equal(typeof diag.steps.reels, 'number');
+  assert.equal(typeof diag.steps.videos, 'number');
+  assert.ok(diag.steps.opens >= 1, 'đếm số lần mở reel');
+  const t = describeDiag({ ...diag, steps: { reels: 12_400, videos: 8_000, posts: 21_000, opens: 4, openMs: 61_000 } });
+  assert.match(t, /\(Reels 12s, Video 8s, bài viết 21s, mở 4 reel 61s\)/);
+});
+
+test('v1.1.8: tab Reels gặp "Target page, context or browser has been closed" -> ném BrowserClosedError (không ghi "Page lỗi")', async () => {
+  const { BrowserClosedError } = await import('./facebook.mjs');
+  const page = fakeFb();
+  page.goto = async () => {
+    throw new Error('page.goto: Target page, context or browser has been closed');
+  };
+  await assert.rejects(scanPage(page, 'https://www.facebook.com/abc', from, to, { ...opts, budgetMs: 0 }), (e) => e instanceof BrowserClosedError && e.kind === 'browser_closed');
+});
+
+test('v1.1.8: reel KHÔNG xếp mới -> cũ: video cũ có sẵn giờ đăng không làm dừng sớm, vẫn thấy reel mới phía sau', async () => {
+  const page = fakeFb();
+  const older = Math.floor(new Date('2026-12-05T05:00:00Z').getTime() / 1000);
+  const inWin = Math.floor(new Date('2026-12-09T05:00:00Z').getTime() / 1000);
+  const times = { 111111: older, 222222: older, 333333: inWin }; // 2 video cũ đứng TRƯỚC reel mới
+  const json = JSON.stringify({ data: VIDEOS.map((id) => ({ video: { id, publish_time: times[id], play_count: 10, feedback: { reaction_count: { count: 1 }, total_comment_count: 0 } } })) });
+  const ev = page.evaluate;
+  page.evaluate = async (fn, arg) => (String(fn).includes('application/json') ? [json] : ev(fn, arg));
+  const { clips, diag } = await scanPage(page, 'https://www.facebook.com/abc', from, to, { ...opts, budgetMs: 0, skipVideoTab: true, stopAfterOlder: 2 });
+  assert.deepEqual(clips.map((c) => c.externalId), ['333333']);
+  assert.equal(diag.older, 2);
+});

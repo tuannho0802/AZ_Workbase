@@ -37,6 +37,8 @@ import {
   updateEnvFile,
   VERSION,
   writeState,
+  ramGb,
+  tabCapForRam,
 } from './common.mjs';
 import { clearAllLogs, pruneLogs } from './log-cleanup.mjs';
 import { checkFacebookSession, NotLoggedInError } from './facebook.mjs';
@@ -923,6 +925,8 @@ const routes = {
       updateRepo: config.updateRepo,
       pageDelaySeconds: config.pageDelaySeconds,
       scanConcurrency: config.scanConcurrency,
+      tabCap: tabCapForRam(),
+      ramGb: ramGb(),
       tabRecyclePages: config.tabRecyclePages,
       engagementOpen: config.engagementOpen,
       fbBackupMax: config.fbBackupMax,

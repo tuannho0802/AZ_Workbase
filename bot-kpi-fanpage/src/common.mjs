@@ -196,6 +196,18 @@ export function replaceFileSync(tmp, dest, { rename = fs.renameSync, attempts = 
   }
 }
 
+/**
+ * v1.1.8 - SỐ TAB TỐI ĐA THEO RAM MÁY. Mỗi tab Facebook ngốn ~300-600 MB; lúc đổi tab có thêm 1 tab. VPS 2 GB (nhật ký 11/12: 2
+ * tab + đổi tab -> Chromium sập, "Target page, context or browser has been closed") chỉ chạy được 1 tab an toàn.
+ *  < 3,5 GB -> 1 tab · < 6 GB -> 2 tab · còn lại -> 3 tab. SCAN_IGNORE_RAM=1 = bỏ giới hạn này (tự chịu rủi ro).
+ */
+export function tabCapForRam(totalBytes = os.totalmem(), ignore = process.env.SCAN_IGNORE_RAM === '1') {
+  if (ignore) return 3;
+  const gb = totalBytes / 1024 ** 3;
+  return gb < 3.5 ? 1 : gb < 6 ? 2 : 3;
+}
+export const ramGb = (totalBytes = os.totalmem()) => Math.round((totalBytes / 1024 ** 3) * 10) / 10;
+
 /** Ghi các khoá vào file cấu hình (giữ nguyên dòng khác + chú thích), UTF-8 không BOM, rồi nạp lại. */
 export function updateEnvFile(patch) {
   let lines = [];

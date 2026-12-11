@@ -6,6 +6,7 @@ import { isTransientNavError, namesMatch, NavError, normName, openUrl, waitForRe
 function fakePage(plan) {
   const calls = [];
   let content = false;
+  let some = false;
   return {
     calls,
     goto: async (url, opts) => {
@@ -15,8 +16,14 @@ function fakePage(plan) {
       if (what === 'timeout') throw new Error('page.goto: Timeout 25000ms exceeded.');
       if (what === 'dns') throw new Error('page.goto: net::ERR_NAME_NOT_RESOLVED');
       content = what === 'ok';
+      some = what === 'ok' || what === 'partial';
     },
-    evaluate: async (fn) => (String(fn).includes('window.stop') ? (calls.push('stop'), undefined) : content),
+    evaluate: async (fn) => {
+      const src = String(fn);
+      if (src.includes('window.stop')) return calls.push('stop'), undefined;
+      if (src.includes('> 80')) return some; // hasSomeContent
+      return content;
+    },
   };
 }
 
@@ -79,4 +86,19 @@ test('namesMatch: so tên Page bỏ dấu / hoa thường; cảnh báo khi link 
   assert.ok(!namesMatch('Kim Phú Quý Gold', 'Tiệm Vàng Thịnh Phát'));
   assert.ok(!namesMatch('A', 'Tiệm Vàng Thịnh Phát'), 'không so chuỗi con');
   assert.ok(namesMatch('', 'bất kỳ'), 'thiếu tên -> không cảnh báo');
+});
+
+test('v1.1.8: trang CÓ nội dung nhưng chưa thấy dấu hiệu quen -> đọc luôn, KHÔNG xoá trang tải lại', async () => {
+  const p = fakePage(['partial', 'ok']);
+  const r = await openUrl(p, 'u', { timeoutMs: 1000, readyMs: 30 });
+  assert.equal(r.attempts, 1);
+  assert.equal(r.ready, false);
+  assert.deepEqual(p.calls, ['partial:commit'], 'không stop / about:blank / tải lại');
+});
+
+test('v1.1.8: trang TRẮNG hẳn -> vẫn tải lại như cũ', async () => {
+  const p = fakePage(['empty', 'ok']);
+  const r = await openUrl(p, 'u', { timeoutMs: 1000, readyMs: 30 });
+  assert.equal(r.attempts, 2);
+  assert.deepEqual(p.calls, ['empty:commit', 'stop', 'blank', 'ok:commit']);
 });

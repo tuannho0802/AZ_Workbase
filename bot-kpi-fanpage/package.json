@@ -1,6 +1,6 @@
 {
   "name": "bot-kpi-fanpage",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "private": true,
   "description": "Bot quét Page Facebook (số clip, view, like, bình luận, follower) theo khung 9:00 -> 9:00 và gửi lên trang Báo cáo KPI Fanpage của AZWorkbase.",
   "type": "module",

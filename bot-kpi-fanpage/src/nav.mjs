@@ -23,16 +23,32 @@ export const isTransientNavError = (e) =>
 export const shortError = (e) => String(e?.message ?? e ?? '').split('\n')[0].slice(0, 200);
 
 /**
- * Trang đã có nội dung đọc được chưa: vùng nội dung chính có chữ, hoặc trang đã tải xong và có chữ (trang reel / bài viết /
- * trang đăng nhập không phải lúc nào cũng có [role=main]). Trả true / false; trang giả trong test trả object -> coi như sẵn sàng.
+ * Trang đã có nội dung đọc được chưa. Trả true / false; trang giả trong test trả object -> coi như sẵn sàng.
+ *
+ * v1.1.8: bản cũ chỉ nhìn CHỮ (vùng chính > 150 ký tự, hoặc tải xong + > 300 ký tự). Tab Reels / Video là LƯỚI ẢNH (ảnh bị chặn
+ * -> gần như không có chữ) và Facebook đẩy HTML dần nên document.readyState = 'loading' rất lâu -> trang ĐÃ có đủ reel mà bot vẫn
+ * coi là "chưa hiện nội dung", chờ 12 giây, XOÁ trang rồi tải lại (nhật ký 11/12: "tải chậm ... thử lại" 2-5 lần / Page, 147-251
+ * giây / Page). Nay sẵn sàng khi có 1 trong các dấu hiệu: link reel / video / bài viết, vùng chính có >= 4 link, vùng chính có
+ * chữ, hoặc trang đã tải xong có chữ.
  */
 export async function isContentReady(page) {
   const r = await page
     .evaluate(() => {
-      const main = (document.querySelector('main, [role="main"]')?.innerText || '').trim().length;
+      const mainEl = document.querySelector('main, [role="main"]');
+      const main = (mainEl?.innerText || '').trim().length;
       const body = (document.body?.innerText || '').trim().length;
-      return main > 150 || (document.readyState !== 'loading' && body > 300);
+      const mainLinks = mainEl ? mainEl.querySelectorAll('a[href]').length : 0;
+      const targets = document.querySelectorAll('a[href*="/reel/"], a[href*="/videos/"], a[href*="/watch/?v="], a[href*="/posts/"], a[href*="story_fbid"], a[href*="/photo"]').length;
+      return targets >= 2 || mainLinks >= 4 || main > 150 || (document.readyState !== 'loading' && body > 300);
     })
+    .catch(() => null);
+  return r !== false;
+}
+
+/** Trang có CHÚT nội dung (không trắng hẳn): có vùng chính, hoặc có chữ. Trang giả trong test: theo isContentReady. */
+export async function hasSomeContent(page) {
+  const r = await page
+    .evaluate(() => !!document.querySelector('main, [role="main"]') || (document.body?.innerText || '').trim().length > 80)
     .catch(() => null);
   return r !== false;
 }
@@ -76,7 +92,10 @@ export async function openUrl(page, url, { timeoutMs = config.navTimeoutSeconds 
       await page.goto(url, { waitUntil: 'commit', timeout: timeoutMs });
       const ready = await waitForReady(page, readyMs);
       if (ready || attempt === retries) return { attempts: attempt + 1, ready, ms: Date.now() - t0 };
-      lastErr = new Error(`trang chưa hiện nội dung sau ${Math.round(readyMs / 1000)} giây`);
+      // v1.1.8: trang CÓ nội dung (chỉ chưa thấy dấu hiệu quen thuộc) -> đọc luôn, KHÔNG xoá trang tải lại (bản cũ tải lại mất
+      // thêm 15-25 giây mà lần sau thường y hệt). Chỉ tải lại khi trang trắng hẳn.
+      if (await hasSomeContent(page)) return { attempts: attempt + 1, ready: false, ms: Date.now() - t0 };
+      lastErr = new Error(`trang trắng sau ${Math.round(readyMs / 1000)} giây`);
     } catch (e) {
       lastErr = e;
       if (!isTransientNavError(e)) throw new NavError(shortError(e), { transient: false, attempts: attempt + 1 });

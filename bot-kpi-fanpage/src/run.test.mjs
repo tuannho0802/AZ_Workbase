@@ -594,6 +594,7 @@ test('v1.1.6: lượt tối gửi xong ngày đã chốt -> dời mốc "đã g�
 /** Trình duyệt giả có ctx.newPage -> quét song song. */
 const parallelBrowser = (tabs) => ({
   ...fakeBrowser,
+  tabCap: 3, // không phụ thuộc RAM máy chạy test
   openBrowser: async () => {
     const mk = (id) => ({ id, close: async () => {} });
     const ctx = { newPage: async () => { const t = mk(`tab${tabs.length + 1}`); tabs.push(t); return t; } };
@@ -913,6 +914,126 @@ test('v1.1.7: lỗi BẤT NGỜ ở 1 tab khi song song -> mọi tab dừng, run
     const after = calls;
     await new Promise((r) => setTimeout(r, 600));
     assert.equal(calls, after, 'không tab nào còn quét sau khi lượt đã báo lỗi');
+  } finally {
+    cfg.scanConcurrency = old;
+  }
+});
+
+// ===== v1.1.8: trình duyệt chết giữa lượt =====
+const { BrowserClosedError } = await import('./facebook.mjs');
+
+test('v1.1.8: trình duyệt CHẾT giữa lượt (song song) -> mở lại trình duyệt, quét lại Page dở, KHÔNG Page nào bị đánh lỗi', async () => {
+  const old = cfg.scanConcurrency;
+  cfg.scanConcurrency = 2;
+  try {
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const pages8 = Array.from({ length: 8 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
+    const sent = [];
+    let dead = false;
+    let opened = 0;
+    let calls = 0;
+    const deps = parallelBrowser([]);
+    const ob = deps.openBrowser;
+    deps.openBrowser = async () => ((dead = false), opened++, ob());
+    const scanPage = async (_t, url) => {
+      if (++calls === 4) dead = true; // trình duyệt sập khi đang quét Page thứ 4
+      await new Promise((r) => setTimeout(r, 10));
+      if (dead) throw new BrowserClosedError('Trình duyệt bị đóng / sập: page.goto: Target page, context or browser has been closed');
+      return { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+    };
+    const logs = [];
+    const r = await runScan({ api: { ...okApi(sent), listPages: async () => pages8 }, mode: 'date', date: '2026-12-01', log: (m) => logs.push(m), deps: { ...deps, scanPage } });
+    assert.equal(opened, 2, 'mở lại trình duyệt 1 lần');
+    assert.deepEqual([...sent].sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(r.pagesFailed, []);
+    assert.ok(logs.some((l) => /Mở lại trình duyệt \(lần 1\/3\)/.test(l)));
+  } finally {
+    cfg.scanConcurrency = old;
+  }
+});
+
+test('v1.1.8: lỗi "browser has been closed" dạng thô (chưa bọc) từ bước đọc link Page -> cũng mở lại trình duyệt', async () => {
+  const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+  let opened = 0;
+  let thrown = false;
+  const deps = { ...fakeBrowser, openBrowser: async () => (opened++, fakeBrowser.openBrowser()) };
+  const pageUrl = async (_b, p) => {
+    if (p.id === 2 && !thrown) {
+      thrown = true;
+      throw new Error('page.goto: Target page, context or browser has been closed');
+    }
+    return { url: p.url, fixed: null };
+  };
+  const sent = [];
+  const scanPage = async () => ({ clips: [{ externalId: '1', publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() });
+  const r = await runScan({ api: okApi(sent), mode: 'date', date: '2026-12-01', log: () => {}, deps: { ...deps, pageUrl, scanPage } });
+  assert.equal(opened, 2);
+  assert.deepEqual(sent, [1, 2]);
+  assert.deepEqual(r.pagesFailed, []);
+});
+
+test('v1.1.8: 6 Page LIỀN lỗi -> mở lại trình duyệt 1 lần rồi quét tiếp (không đốt hết danh sách)', async () => {
+  const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+  const pages9 = Array.from({ length: 9 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
+  let opened = 0;
+  let broken = true;
+  const deps = { ...fakeBrowser, openBrowser: async () => (opened++ > 0 && (broken = false), fakeBrowser.openBrowser()) };
+  const scanPage = async (_t, url) => {
+    if (broken) throw new Error('Không mở được tab Reels lẫn tab Video của Page');
+    return { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+  };
+  const sent = [];
+  const logs = [];
+  const r = await runScan({ api: { ...okApi(sent), listPages: async () => pages9 }, mode: 'date', date: '2026-12-01', log: (m) => logs.push(m), deps: { ...deps, scanPage } });
+  assert.equal(opened, 2);
+  assert.equal(r.pagesFailed.length, 6);
+  assert.deepEqual(sent, [7, 8, 9]);
+  assert.ok(logs.some((l) => /6 Page liền lỗi -> mở lại trình duyệt/.test(l)));
+});
+
+test('v1.1.8: trình duyệt chết MÃI -> mở lại tối đa 3 lần rồi dừng lượt (Page chưa quét không bị đánh dấu đã gửi)', async () => {
+  let opened = 0;
+  const deps = { ...fakeBrowser, openBrowser: async () => (opened++, fakeBrowser.openBrowser()) };
+  const scanPage = async () => {
+    throw new BrowserClosedError('Trình duyệt bị đóng / sập');
+  };
+  const sent = [];
+  await assert.rejects(runScan({ api: okApi(sent), mode: 'date', date: '2026-12-01', log: () => {}, deps: { ...deps, scanPage } }), /Trình duyệt bị đóng/);
+  assert.equal(opened, 4, 'mở lần đầu + 3 lần mở lại');
+  assert.deepEqual(sent, []);
+});
+
+
+test('v1.1.8: số tab tối đa theo RAM máy (VPS 2 GB -> 1 tab)', async () => {
+  const { tabCapForRam } = await import('./common.mjs');
+  const GB = 1024 ** 3;
+  assert.equal(tabCapForRam(2 * GB, false), 1);
+  assert.equal(tabCapForRam(3.4 * GB, false), 1);
+  assert.equal(tabCapForRam(4 * GB, false), 2);
+  assert.equal(tabCapForRam(8 * GB, false), 3);
+  assert.equal(tabCapForRam(2 * GB, true), 3, 'SCAN_IGNORE_RAM=1');
+});
+
+test('v1.1.8: cài 2 tab trên máy 2 GB -> chỉ chạy 1 tab, nhật ký báo rõ', async () => {
+  const old = cfg.scanConcurrency;
+  cfg.scanConcurrency = 2;
+  try {
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const pages4 = Array.from({ length: 4 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
+    let running = 0;
+    let maxRunning = 0;
+    const scanPage = async (_t, url) => {
+      maxRunning = Math.max(maxRunning, ++running);
+      await new Promise((r) => setTimeout(r, 10));
+      running--;
+      return { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+    };
+    const logs = [];
+    const r = await runScan({ api: { ...okApi([]), listPages: async () => pages4 }, mode: 'date', date: '2026-12-01', log: (m) => logs.push(m), deps: { ...parallelBrowser([]), tabCap: 1, scanPage } });
+    assert.equal(r.pagesOk, 4);
+    assert.equal(maxRunning, 1);
+    assert.ok(logs.some((l) => /chỉ chạy 1 tab \(cài 2 tab\)/.test(l)));
+    assert.ok(!logs.some((l) => /Quét song song/.test(l)));
   } finally {
     cfg.scanConcurrency = old;
   }

@@ -39,6 +39,26 @@ export class ThrottledError extends NotLoggedInError {
     super(message, 'throttled');
   }
 }
+/**
+ * v1.1.8 - TRÌNH DUYỆT BỊ ĐÓNG / SẬP giữa lượt (nhật ký 11/12: từ 10:54:59 mọi Page báo "Target page, context or browser has been
+ * closed" -> 33 Page lỗi trong 4 phút vì bot vẫn dùng trình duyệt đã chết). Kế thừa NotLoggedInError để mọi chỗ đang ném lỗi phiên lên
+ * trên đều ném lỗi này lên; runScan mở lại trình duyệt rồi quét lại Page dở.
+ */
+export class BrowserClosedError extends NotLoggedInError {
+  constructor(message) {
+    super(message, 'browser_closed');
+  }
+}
+export const isBrowserClosedError = (e) =>
+  e instanceof BrowserClosedError ||
+  /Target page, context or browser has been closed|Target closed|Browser has been closed|browser has disconnected|Session closed|Browser closed|Protocol error.*(Target|Session) closed|has been closed/i.test(
+    String(e?.message ?? e ?? ''),
+  );
+/** Lỗi phiên / bị chặn / trình duyệt chết -> ném lên (không coi là lỗi riêng của 1 tab / 1 reel). */
+export function rethrowFatal(e) {
+  if (e instanceof NotLoggedInError) throw e;
+  if (isBrowserClosedError(e)) throw new BrowserClosedError(`Trình duyệt bị đóng / sập: ${String(e?.message ?? e).split('\n')[0].slice(0, 160)}`);
+}
 export const THROTTLE_TEXT_RE =
   /temporarily blocked|going too fast|misusing this feature|tạm thời bị chặn|bạn đã bị chặn tạm thời|sử dụng tính năng này quá nhanh|dùng tính năng này quá nhanh|quá nhanh nên bạn/i;
 
@@ -632,6 +652,9 @@ export async function scanPostsFeed(
     const openId = photoOnly ? it.photoId : (pfbid ?? it.ids[0]);
     const link = photoOnly ? it.href : postUrl(pageUrl, openId);
     let info = it.facts?.publishTime ? { publishTime: it.facts.publishTime } : null;
+    // v1.1.8: giờ đăng có sẵn trong dữ liệu trang -> KHÔNG tính vào chuỗi "cũ hơn liên tiếp" (đọc thêm không tốn gì; Facebook không
+    // phải lúc nào cũng xếp mới -> cũ, dừng sớm thì sót bài mới nằm sau).
+    const known = !!info;
     if (info) stats.fromData++;
     else {
       if (!canOpen()) {
@@ -644,7 +667,7 @@ export async function scanPostsFeed(
         stats.opened++;
         onOpenResult(true);
       } catch (e) {
-        if (e instanceof NotLoggedInError) throw e;
+        rethrowFatal(e);
         stats.readErrors++;
         onOpenResult(false);
         log(`  ! Không đọc được bài viết ${openId}: ${shortError(e)}`);
@@ -659,7 +682,7 @@ export async function scanPostsFeed(
     const at = new Date(info.publishTime * 1000);
     if (at < from) {
       stats.older++;
-      if (++olderStreak >= stopAfterOlder) break;
+      if (!known && ++olderStreak >= stopAfterOlder) break;
       continue;
     }
     olderStreak = 0;
@@ -678,7 +701,7 @@ export async function scanPostsFeed(
         onOpenResult(true);
         info = { ...more, publishTime: info.publishTime };
       } catch (e) {
-        if (e instanceof NotLoggedInError) throw e;
+        rethrowFatal(e);
         stats.readErrors++;
         onOpenResult(false);
       }
@@ -745,6 +768,17 @@ export async function scanPage(
   let followers = null;
   let anyTabOk = false;
   const t0 = Date.now();
+  // v1.1.8: thời gian từng bước (ms) -> nhật ký chỉ ra bước nào chậm.
+  diag.steps = { reels: 0, videos: 0, posts: 0, opens: 0, openMs: 0 };
+  const timed = async (fn) => {
+    const t = Date.now();
+    try {
+      return await fn();
+    } finally {
+      diag.steps.opens++;
+      diag.steps.openMs += Date.now() - t;
+    }
+  };
   const overBudget = () => budgetMs > 0 && Date.now() - t0 > budgetMs;
   const markBudget = (what) => {
     if (!diag.budgetHit) log(`  ~ Page đã quét ${Math.round((Date.now() - t0) / 1000)} giây (giới hạn ${Math.round(budgetMs / 1000)} giây) -> bỏ ${what}, gửi phần đã đọc (không xoá số cũ).`);
@@ -795,17 +829,20 @@ export async function scanPage(
         }
       }
       let list;
+      const tTab = Date.now();
       try {
         list = await readVideosTab(page, tab.url, maxRounds, { collector, from, log, label: `Tab ${tab.label}`, navStats: diag.nav });
         anyTabOk = true;
       } catch (e) {
-        if (e instanceof NotLoggedInError) throw e;
+        diag.steps[tab.key] = Date.now() - tTab;
+        rethrowFatal(e);
         const msg = shortError(e);
         diag.tabs.push({ tab: tab.key, listed: 0, error: msg.slice(0, 200) });
         diag.partial = true;
         log(`  ! Không mở được tab ${tab.label}: ${msg}`);
         continue;
       }
+      diag.steps[tab.key] = Date.now() - tTab;
       diag.scrollRounds += list.scrollRounds ?? 0;
       if (list.videos.length && !list.ended) diag.notEnded = true;
       followers ??= list.followers;
@@ -828,6 +865,8 @@ export async function scanPage(
         done.add(v.id);
         const data = collector?.map.get(v.id);
         let info = data?.publishTime ? { publishTime: data.publishTime } : null;
+        // v1.1.8: giờ đăng có sẵn -> không tính vào chuỗi "cũ hơn liên tiếp" (xem scanPostsFeed).
+        const known = !!info;
         if (info) {
           diag.fromData++;
         } else {
@@ -838,11 +877,11 @@ export async function scanPage(
           }
           await humanPause();
           try {
-            info = await readVideo(page, v.id, { navStats: diag.nav });
+            info = await timed(() => readVideo(page, v.id, { navStats: diag.nav }));
             diag.opened++;
             onOpenResult(true);
           } catch (e) {
-            if (e instanceof NotLoggedInError) throw e;
+            rethrowFatal(e);
             diag.readErrors++;
             onOpenResult(false);
             log(`  ! Không đọc được video ${v.id}: ${shortError(e)}`);
@@ -858,7 +897,7 @@ export async function scanPage(
         if (!diag.oldestAt || at < diag.oldestAt) diag.oldestAt = at;
         if (at < from) {
           diag.older++;
-          if (++olderStreak >= stopAfterOlder) break;
+          if (!known && ++olderStreak >= stopAfterOlder) break;
           continue;
         }
         olderStreak = 0;
@@ -876,12 +915,12 @@ export async function scanPage(
         if (data && !knownOnWeb && openForEngagement && (data.likes == null || data.comments == null || data.shares == null) && info.likes == null && canOpen()) {
           await humanPause();
           try {
-            const more = await readVideo(page, v.id, { navStats: diag.nav });
+            const more = await timed(() => readVideo(page, v.id, { navStats: diag.nav }));
             diag.opened++;
             onOpenResult(true);
             info = { ...more, publishTime: info.publishTime };
           } catch (e) {
-            if (e instanceof NotLoggedInError) throw e;
+            rethrowFatal(e);
             diag.readErrors++;
             onOpenResult(false);
           }
@@ -910,6 +949,7 @@ export async function scanPage(
         markBudget('quét bài viết');
         diag.posts.error = 'bỏ qua vì Page đã quét quá giới hạn thời gian';
       } else {
+        const tPosts = Date.now();
         try {
           await humanPause();
           const r = await scanPostsFeed(page, pageUrl, from, to, { collector: postCollector, scrollRounds: maxRounds, stopAfterOlder, log, openForEngagement, canOpen, onOpenResult, navStats: diag.nav });
@@ -920,6 +960,8 @@ export async function scanPage(
           if (e instanceof NotLoggedInError) throw e;
           diag.posts.error = shortError(e);
           log(`  ! Không quét được bài viết: ${diag.posts.error}`);
+        } finally {
+          diag.steps.posts = Date.now() - tPosts;
         }
       }
       if (diag.posts.error) diag.partial = true;
@@ -968,6 +1010,17 @@ export function describeDiag(d) {
   if (d.openBreaker) parts.push('ngừng mở reel / bài do lỗi liên tiếp');
   if (d.budgetHit) parts.push('quá giới hạn thời gian / Page');
   if (d.ms) parts.push(`${Math.round(d.ms / 1000)} giây`);
+  if (d.steps) {
+    const sec = (ms) => `${Math.round(ms / 1000)}s`;
+    const st = d.steps;
+    const bits = [
+      st.reels ? `Reels ${sec(st.reels)}` : null,
+      st.videos ? `Video ${sec(st.videos)}` : null,
+      st.posts ? `bài viết ${sec(st.posts)}` : null,
+      st.opens ? `mở ${st.opens} reel ${sec(st.openMs)}` : null,
+    ].filter(Boolean);
+    if (bits.length) parts.push(`(${bits.join(', ')})`);
+  }
   return parts.join(' · ');
 }
 

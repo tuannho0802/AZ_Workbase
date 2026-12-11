@@ -9289,3 +9289,25 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 > Bot `npm test` 157/157, ~69 giây, chạy 2 lần liền ổn định.
 
 ---
+
+## [2026-12-11 11:20] | Bot v1.1.8: bỏ tải lại trang vô ích (Page mất 3-10 phút khi quét 2 tab) | [Status: Success]
+
+**Actor:** Agent
+**Dữ liệu:** nhật ký 11/12/2026 (v1.1.7, 2 tab): "Giải mã giá vàng" 147 giây (thử lại 2 lần), "Vàng Mỗi Ngày" 251 giây (thử lại 5 lần); mọi lần thử lại đều báo "trang chưa hiện nội dung sau 12 giây" rồi lần sau đọc đủ video -> trang KHÔNG chậm, bot nhận sai.
+**Nguyên nhân:** `isContentReady` (v1.1.5) chỉ xét chữ: vùng chính > 150 ký tự hoặc readyState khác 'loading' + > 300 ký tự. Tab Reels / Video là lưới ảnh (ảnh bị chặn) -> gần như không có chữ; Facebook đẩy HTML dần -> readyState 'loading' rất lâu -> chờ 12 giây, xoá trang, tải lại (15-25 giây / lần), lặp ở tab Reels, Video, dòng thời gian, từng reel mở thêm. Tái hiện trên Chromium thật (lưới 12 reel, HTML đẩy dần): 26 386 ms + 1 lần tải lại, ready=false.
+
+**Files Changed:**
+- `bot-kpi-fanpage/src/nav.mjs` (+ test) — sẵn sàng khi có >= 2 link reel / video / bài viết / ảnh, hoặc vùng chính >= 4 link, hoặc chữ như cũ; `hasSomeContent`: trang có nội dung -> đọc luôn, chỉ tải lại khi trắng hẳn. Tái hiện sau sửa: 30 ms, không tải lại.
+- `src/facebook.mjs` (+ test) — `diag.steps`: thời gian tab Reels / Video / bài viết / mở reel; nhật ký "Chẩn đoán" ghi `(Reels 12s, Video 8s, bài viết 21s, mở 4 reel 61s)`
+- version 1.1.8, README, DEPLOY mục 18
+
+**Bổ sung (nhật ký 11/12 đầy đủ):** từ 10:54:59 mọi Page báo "Target page, context or browser has been closed" -> trình duyệt đã chết (nghi Chromium sập khi 2 tab + đổi tab mới, VPS ít RAM) nhưng bot vẫn đưa 33 Page còn lại vào trình duyệt chết (lỗi 0 giây / Page). Các Page người dùng nêu (61596714939580, 61594807118902, 61595827100074) là những Page đầu tiên dính lỗi này. Thêm: Page "Giá Vàng" (10/12) dừng đọc Reels sau 3 video cũ có sẵn giờ đăng dù Page có reel mới trong ngày.
+- `src/facebook.mjs` — `BrowserClosedError` (kind browser_closed) + `rethrowFatal` ở mọi chỗ bắt lỗi tab / reel / bài viết; video / bài có sẵn giờ đăng không tính vào chuỗi "cũ hơn liên tiếp"
+- `src/run.mjs` — trình duyệt chết -> dừng mọi tab, mở lại trình duyệt (tối đa 3 lần / lượt), quét lại Page dở; 6 Page liền lỗi -> mở lại 1 lần; lỗi thô "has been closed" từ bước link Page / quét cũng được nhận
+- test: trình duyệt chết giữa lượt song song (8 Page đủ, 0 lỗi), lỗi thô ở bước link Page, 6 Page liền lỗi, chết mãi (mở lại 3 lần rồi dừng, không gửi gì), tab gặp lỗi đóng -> BrowserClosedError, reel không xếp mới -> cũ. 2 test chính TRƯỢT trên code cũ, QUA trên code mới.
+
+**Soi trực tiếp bằng Chrome (chưa đăng nhập):** 3 Page 61594807118902 / 61596714939580 / 61595827100074 - mọi bài trên dòng thời gian đều là REEL (link giờ đăng trỏ /reel/<id>) -> "0 bài viết" là ĐÚNG (bài reel đã tính ở tab Reels). Tab Reels của "Giá Vàng" xếp 3 reel cũ (27/10, 7/11, 10/11) lên đầu rồi mới tới reel 10/12, 9/12 -> xác nhận lỗi dừng sớm đã sửa. VPS người dùng 2 GB RAM -> thêm `tabCapForRam` (< 3,5 GB: 1 tab, < 6 GB: 2 tab), báo ở nhật ký + giao diện.
+
+> Bot `npm test` 168/168. Ghi chú: nhật ký có lượt tự cập nhật v1.1.6 -> v1.1.7 giữa lượt quét (lượt quét chạy lại từ đầu); code chặn cập nhật khi đang quét ở cả 2 đường (tự động / nút), nhật ký gửi không đủ để xác định - theo dõi thêm.
+
+---

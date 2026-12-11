@@ -184,6 +184,14 @@ Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 - **Nghỉ giữa 2 Page** mặc định 15 giây (trước 30), dao động ±30%. Máy đã cài giữ số đang đặt trong `bot.env` - đổi ở giao diện bot nếu muốn.
 - **Cảnh báo link trỏ nhầm Page**: tên Page trên Facebook khác hẳn tên trong Workbase -> nhật ký + Chi tiết lượt quét ghi `⚠ Tên trên Facebook: "..."`.
 
+### Bản v1.1.8: bỏ tải lại trang vô ích (nguyên nhân chính Page mất 3-10 phút)
+- Bot coi trang "sẵn sàng" khi có link reel / video / bài viết hoặc vùng chính có >= 4 link (bản cũ chỉ nhìn CHỮ: tab Reels / Video là lưới ảnh, ảnh bị chặn -> gần như không có chữ -> bot chờ 12 giây, xoá trang, tải lại; nhật ký 11/12: "tải chậm ... thử lại" 2-5 lần / Page). Giả lập lưới 12 reel trên Chromium thật: 26 giây + tải lại -> 30 ms, không tải lại.
+- Trang có nội dung nhưng chưa thấy dấu hiệu quen -> đọc luôn, không xoá trang tải lại; chỉ tải lại khi trang trắng hẳn / lỗi mạng.
+- Chẩn đoán mỗi Page ghi thời gian từng bước: `(Reels 12s, Video 8s, bài viết 21s, mở 4 reel 61s)`.
+- **Trình duyệt chết giữa lượt** (nhật ký 11/12: từ 10:54:59 mọi Page báo "Target page, context or browser has been closed", 33 Page lỗi trong 4 phút): bot nhận ra, dừng mọi tab, MỞ LẠI trình duyệt rồi quét lại đúng Page dở (tối đa 3 lần / lượt; quá thì dừng lượt, Page chưa quét lượt sau quét tiếp). 6 Page LIỀN lỗi bất kỳ -> cũng mở lại trình duyệt 1 lần.
+- **Số tab tối đa theo RAM máy**: dưới 3,5 GB -> 1 tab, dưới 6 GB -> 2 tab, còn lại 3 (VPS 2 GB chạy 2 tab làm Chromium sập 11/12). Giao diện "Bot đang dùng" báo khi bị giới hạn; `SCAN_IGNORE_RAM=1` bỏ giới hạn.
+- **Reel không xếp mới -> cũ** (đã soi trực tiếp Page "Giá Vàng": tab Reels xếp 3 reel cũ 27/10, 7/11, 10/11 lên ĐẦU rồi mới tới reel 10/12, 9/12 -> bản cũ dừng sau 3 video cũ, báo 0 clip): video / bài có sẵn giờ đăng trong dữ liệu trang không còn tính vào "3 video cũ liên tiếp thì dừng" (chỉ tính video phải mở) -> không sót reel / bài mới nằm sau video cũ.
+
 ### Bản v1.1.7: tăng tốc có kiểm soát, dữ liệu không bị rối
 - **Điều tốc tự động (AIMD)**: Facebook chặn tạm ("You're Temporarily Blocked... going too fast") hoặc 1 Page mở trang quá hạn >= 2 lần -> giảm NỬA số tab, nghỉ gấp đôi; bị chặn thì CẢ LƯỢT nghỉ 3 phút x số lần bị chặn rồi quét lại đúng Page đó (không gửi số liệu đọc dở). Quá 3 lần / lượt -> dừng lượt, giữ Page đã gửi. Mỗi 5 Page sạch -> tăng lại 1 tab, nghỉ về dần mức đã cài.
 - **Chống mất clip**: lượt TỰ ĐỘNG (sáng / tối / ngày thiếu / tạm tính) mà thiếu reel web đang có của ngày đó -> gửi chế độ cập nhật (giữ reel cũ). Quét lại tay 1 ngày / khoảng ngày / 1 Page vẫn ghi đè (web sao lưu trước).

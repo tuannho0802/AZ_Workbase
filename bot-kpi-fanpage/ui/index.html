@@ -259,7 +259,7 @@
     </div>
     <div class="grid2" style="margin-top:8px">
       <div><label class="field" for="page-delay">Nghỉ giữa 2 Page khi quét (giây)</label><input type="number" id="page-delay" step="1"><div class="small muted" id="page-delay-hint"></div></div>
-      <div><label class="field" for="scan-concurrency">Số tab quét song song</label><input type="number" id="scan-concurrency" step="1" min="1" max="3"><div class="small muted">1 = lần lượt từng Page (như bản cũ). 2 (mặc định) ~ nhanh gấp đôi. Tối đa 3: nhiều hơn dễ bị Facebook tạm chặn tài khoản quét. Mỗi tab tự nghỉ đúng số giây ở ô "Nghỉ giữa 2 Page" giữa 2 Page của nó; Facebook chặn tạm thì bot tự giảm số tab rồi tăng lại dần.</div></div>
+      <div><label class="field" for="scan-concurrency">Số tab quét song song</label><input type="number" id="scan-concurrency" step="1" min="1" max="3"><div class="small muted">1 = lần lượt từng Page (như bản cũ). 2 (mặc định) ~ nhanh gấp đôi. Bot tự giới hạn theo RAM máy: dưới 3,5 GB chỉ 1 tab, dưới 6 GB tối đa 2 tab. Tối đa 3: nhiều hơn dễ bị Facebook tạm chặn tài khoản quét. Mỗi tab tự nghỉ đúng số giây ở ô "Nghỉ giữa 2 Page" giữa 2 Page của nó; Facebook chặn tạm thì bot tự giảm số tab rồi tăng lại dần.</div></div>
       <div><label class="field" for="tab-recycle">Mở tab mới sau mỗi (Page)</label><input type="number" id="tab-recycle" step="1" min="0" max="100"><div class="small muted">Mỗi tab quét xong N Page thì bot đóng tab đó, mở tab mới (cùng phiên đăng nhập) cho nhẹ RAM - tab Facebook dùng lâu chậm dần. 0 = tắt. Mặc định 8. Page bị lỗi tải trang thì luôn mở tab mới.</div></div>
       <div><label class="field" for="fb-check-hours">Tự kiểm tra phiên mỗi (giờ, 0 = tắt)</label><input type="number" id="fb-check-hours" step="1"><div class="small muted">Khi bot rảnh. Luôn kiểm tra trước mỗi lượt quét.</div></div>
       <div><label class="field" for="fb-backup-max">Số phiên dự phòng tối đa</label><input type="number" id="fb-backup-max" step="1"></div>
@@ -731,7 +731,8 @@ function renderSessions(s) {
   }
   // v1.1.6: số ĐANG ÁP DỤNG (đọc từ file cấu hình) - ô nhập khác số này = chưa bấm Lưu.
   const dirty = Number($('page-delay').value) !== c.pageDelaySeconds || Number($('scan-concurrency').value) !== (c.scanConcurrency ?? 2) || Number($('tab-recycle').value) !== (c.tabRecyclePages ?? 8);
-  $('scan-effective').innerHTML = `Bot đang dùng: nghỉ <b>${c.pageDelaySeconds} giây</b> · tối đa <b>${c.scanConcurrency ?? 2} tab</b> song song · mở tab mới sau <b>${c.tabRecyclePages ? `${c.tabRecyclePages} Page` : 'không bao giờ (tắt)'}</b>${dirty ? ' · <span style="color:#c62828">có thay đổi CHƯA LƯU</span>' : ''}`;
+  const capNote = c.tabCap != null && (c.scanConcurrency ?? 2) > c.tabCap ? ` <span style="color:#c62828">(máy ${c.ramGb} GB RAM -> chạy ${c.tabCap} tab)</span>` : '';
+  $('scan-effective').innerHTML = `Bot đang dùng: nghỉ <b>${c.pageDelaySeconds} giây</b> · tối đa <b>${c.scanConcurrency ?? 2} tab</b> song song${capNote} · mở tab mới sau <b>${c.tabRecyclePages ? `${c.tabRecyclePages} Page` : 'không bao giờ (tắt)'}</b>${dirty ? ' · <span style="color:#c62828">có thay đổi CHƯA LƯU</span>' : ''}`;
   const lock = s.busy || fb.checking;
   const rows = fb.sessions.map((x) => {
     const st = x.lastCheck?.status;
