@@ -282,6 +282,8 @@ export interface BotScanRequest {
   verify?: boolean;
   /** v1.1.9: yêu cầu dành cho máy này. */
   agentId?: string;
+  /** v1.2.1 (mode date): bổ sung / chỉ Page còn thiếu. */
+  write?: BotScanWrite;
   requestedAt: string;
   requestedBy: BotUserRef | null;
 }
@@ -318,6 +320,23 @@ export interface BotRun {
   agentId?: string;
 }
 
+/** v1.2.1 - cách xử lý số liệu đang có khi quét lại 1 ngày. */
+export type BotScanWrite = 'replace' | 'merge' | 'missing';
+export interface BotScanPreview {
+  date: string;
+  isCurrent: boolean;
+  total: number;
+  /** Số Page đã có số liệu CHỐT / mới tạm tính / chưa có gì của ngày này. */
+  final: number;
+  provisional: number;
+  missing: number;
+  missingPages: string[];
+  /** Page chưa chốt (chưa có hoặc mới tạm tính) - phạm vi "Chỉ quét Page còn thiếu". */
+  notFinal: number;
+  notFinalPages: string[];
+  lastScannedAt: string | null;
+}
+
 /** v1.1.9 - 1 máy (VPS) chạy bot. */
 export interface BotAgent {
   id: string;
@@ -336,6 +355,8 @@ export interface BotAgent {
   ignoreRam: boolean;
   /** Bot cũ (< v1.1.9) không gửi mã máy - quét tất cả Page. */
   legacy: boolean;
+  /** v1.2.1: trạng thái phiên Facebook của máy (hỏng -> Page dồn sang máy khác). */
+  fbStatus?: string | null;
   /** Số Page máy này đang phụ trách. */
   pageCount: number;
   /** Trong đó số Page gán tay. */
@@ -658,7 +679,13 @@ export const fanpageKpiApi = {
     return response.data;
   },
   /** `verify` (chỉ mode page, bot v1.1.0+): quét lại + xác minh follower, ghi đè số liệu đúng, gỡ cờ Nghi ngờ. */
-  requestBotScan: async (payload: { mode: BotScanMode; date?: string; fanpageId?: number; verify?: boolean }): Promise<{ request: BotScanRequest }> => {
+  /** v1.2.1: trước khi "Quét lại ngày" - ngày đó đã có số liệu của bao nhiêu Page. */
+  getBotScanPreview: async (date: string): Promise<BotScanPreview> => {
+    const response = await axiosInstance.get<BotScanPreview>('/fanpage-kpi/bot/scan-preview', { params: { date } });
+    return response.data;
+  },
+  /** `write` (chỉ mode date, bot v1.2.1+): replace = ghi đè | merge = bổ sung | missing = chỉ Page chưa chốt. */
+  requestBotScan: async (payload: { mode: BotScanMode; date?: string; fanpageId?: number; verify?: boolean; write?: BotScanWrite }): Promise<{ request: BotScanRequest }> => {
     const response = await axiosInstance.post<{ request: BotScanRequest }>('/fanpage-kpi/bot/scan', payload);
     return response.data;
   },

@@ -316,6 +316,22 @@ export class RequestBotScanDto {
   @IsOptional()
   @IsBoolean()
   verify?: boolean;
+
+  @ApiPropertyOptional({
+    enum: ['replace', 'merge', 'missing'],
+    description:
+      'Chỉ dùng với mode = date (bot v1.2.1+): replace = GHI ĐÈ số liệu ngày đó (mặc định, như cũ); merge = BỔ SUNG (giữ reel / bài cũ, chỉ thêm / cập nhật mục đọc được); missing = chỉ quét Page CHƯA có số liệu chốt ngày đó.',
+  })
+  @IsOptional()
+  @IsIn(['replace', 'merge', 'missing'])
+  write?: 'replace' | 'merge' | 'missing';
+}
+
+/** Xem trước trước khi "Quét lại ngày" (v1.2.1): ngày đó đã có bao nhiêu Page có số liệu. */
+export class BotScanPreviewQueryDto {
+  @ApiProperty({ example: '2026-12-10' })
+  @Matches(DATE_RE, { message: 'Ngày không hợp lệ (YYYY-MM-DD)' })
+  date: string;
 }
 
 export class BotFacebookStatusDto {

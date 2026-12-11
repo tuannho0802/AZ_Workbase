@@ -423,6 +423,36 @@ export class FanpageKpiService {
   }
 
 
+  /**
+   * v1.2.1 - PAGE NÀO ĐÃ CÓ SỐ LIỆU CHỐT cho từng ngày KPI (bot hỏi trước khi quét để KHÔNG quét lại Page đã đủ; web hỏi trước
+   * khi "Quét lại ngày" để hỏi Ghi đè / Bổ sung). final = đã chốt (quét sau khi hết khung giờ ngày đó), provisional = mới tạm tính.
+   */
+  async finalStatus(dates: string[]): Promise<Record<string, { final: number[]; provisional: number[]; lastScannedAt: string | null }>> {
+    const list = [...new Set(dates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().slice(-31);
+    const out: Record<string, { final: number[]; provisional: number[]; lastScannedAt: string | null }> = Object.fromEntries(
+      list.map((d) => [d, { final: [], provisional: [], lastScannedAt: null }]),
+    );
+    if (!list.length) return out;
+    const rows = await this.dailyRepo
+      .createQueryBuilder('d')
+      .select('d.fanpage_id', 'fanpageId')
+      .addSelect('d.report_date', 'reportDate')
+      .addSelect('d.is_final', 'isFinal')
+      .addSelect('d.scanned_at', 'scannedAt')
+      .where('d.report_date IN (:...list)', { list })
+      .getRawMany<{ fanpageId: number | string; reportDate: string | Date; isFinal: number | string | boolean; scannedAt: Date | string | null }>();
+    for (const r of rows) {
+      const d = toYmd(r.reportDate);
+      const slot = d ? out[d] : undefined;
+      if (!slot) continue;
+      const final = r.isFinal === true || Number(r.isFinal) === 1;
+      (final ? slot.final : slot.provisional).push(Number(r.fanpageId));
+      const at = r.scannedAt ? new Date(r.scannedAt).toISOString() : null;
+      if (at && (!slot.lastScannedAt || at > slot.lastScannedAt)) slot.lastScannedAt = at;
+    }
+    return out;
+  }
+
   async listPagesForBot() {
     const pages = await this.facebookPagesQuery()
       .select(['f.id', 'f.name', 'f.url'])

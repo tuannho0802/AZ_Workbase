@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Popconfirm, Tooltip } from 'antd';
+import { Button, Checkbox, Popconfirm, Tooltip } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { CloseOutlined, DeleteOutlined, RedoOutlined } from '@ant-design/icons';
 import type { NotificationItem } from '@/lib/types/notification.types';
@@ -40,6 +40,9 @@ interface NotificationRowProps {
    * vì không thể hoàn tác (khác `onRemove` chỉ ẩn).
    */
   onPurge?: (item: NotificationItem) => void;
+  /** v1.2.1 - chọn nhiều (trang /thong-bao): có `onSelect` thì hiện ô chọn đầu dòng. */
+  selected?: boolean;
+  onSelect?: (item: NotificationItem, checked: boolean) => void;
 }
 
 /**
@@ -56,6 +59,8 @@ export function NotificationRow({
   mode = 'active',
   onRestore,
   onPurge,
+  selected = false,
+  onSelect,
 }: NotificationRowProps) {
   const unavailable = resolveNotificationTarget(item).kind === 'unavailable';
   const hidden = mode === 'hidden';
@@ -81,6 +86,14 @@ export function NotificationRow({
         opacity: unavailable ? 0.65 : 1,
       }}
     >
+      {onSelect && (
+        <Checkbox
+          checked={selected}
+          onChange={(e) => onSelect(item, e.target.checked)}
+          aria-label="Chọn thông báo"
+          style={{ marginTop: 6, marginRight: 6, flexShrink: 0 }}
+        />
+      )}
       <button
         type="button"
         onClick={() => onOpen(item)}

@@ -1,4 +1,6 @@
 import {
+  Body,
+  Post,
   Controller,
   Delete,
   Get,
@@ -18,6 +20,7 @@ import {
   PermissionSigUser,
 } from '../permissions/permissions-version.service';
 import {
+  BulkNotificationsDto,
   ListNotificationsDto,
   ReadAllNotificationsDto,
 } from './dto/list-notifications.dto';
@@ -81,6 +84,16 @@ export class NotificationsController {
     @Query() query: ReadAllNotificationsDto,
   ) {
     return this.notificationsService.markAllRead(userId, query.category);
+  }
+
+  @Post('bulk')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Thao tác HÀNG LOẠT: đọc / ẩn / khôi phục / xoá vĩnh viễn (chỉ mục đã ẩn) theo danh sách id hoặc tất cả trong tab (category).',
+  })
+  bulk(@GetUser('id') userId: number, @Body() dto: BulkNotificationsDto) {
+    return this.notificationsService.bulk(userId, dto);
   }
 
   @Patch(':id/read')

@@ -1,15 +1,24 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Empty, Segmented, Spin, Switch, Card, Typography } from 'antd';
-import { BellOutlined } from '@ant-design/icons';
+import { App, Button, Checkbox, Empty, Popconfirm, Segmented, Space, Spin, Switch, Card, Typography } from 'antd';
+import { BellOutlined, CheckOutlined, DeleteOutlined, EyeInvisibleOutlined, RedoOutlined } from '@ant-design/icons';
+import type { NotificationBulkAction } from '@/lib/api/notifications.api';
 import { useNotificationList, useNotificationMutations } from '@/lib/hooks/useNotifications';
 import { useNotificationActions } from '@/lib/hooks/useNotificationActions';
 import { NotificationRow } from '@/components/notifications/NotificationRow';
 import type { NotificationCategory } from '@/lib/types/notification.types';
 import { themeBorder } from '@/lib/user-settings/themed-colors';
 
-const { Title } = Typography;
+const { Title, Text } = Typography;
+
+const VIEW_LABEL: Record<ViewFilter, string> = { all: 'Tất cả', customer: 'Khách hàng', task: 'Công việc', manual: 'Thông báo', hidden: 'Đã ẩn' };
+const BULK_DONE: Record<NotificationBulkAction, string> = {
+  read: 'Đã đánh dấu đã đọc',
+  hide: 'Đã ẩn',
+  restore: 'Đã khôi phục',
+  purge: 'Đã xoá vĩnh viễn',
+};
 
 type ViewFilter = 'all' | NotificationCategory | 'hidden';
 
@@ -44,8 +53,19 @@ const VIEW_OPTIONS: { label: string; value: ViewFilter }[] = [
  * Card, ngăn cách bằng 1 đường `borderBottom` mảnh thay vì 2 khối tách biệt.
  */
 export default function NotificationsPage() {
-  const [view, setView] = useState<ViewFilter>('all');
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [view, setViewRaw] = useState<ViewFilter>('all');
+  const [unreadOnly, setUnreadOnlyRaw] = useState(false);
+  // v1.2.1 - chọn nhiều: id các thông báo đang chọn (đổi tab / bộ lọc thì bỏ chọn).
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const setView = (v: ViewFilter) => {
+    setViewRaw(v);
+    setSelected(new Set());
+  };
+  const setUnreadOnly = (v: boolean) => {
+    setUnreadOnlyRaw(v);
+    setSelected(new Set());
+  };
+  const { message } = App.useApp();
 
   const hiddenView = view === 'hidden';
   const category = hiddenView || view === 'all' ? undefined : view;
@@ -58,10 +78,32 @@ export default function NotificationsPage() {
     dismissed: hiddenView || undefined,
     category,
   });
-  const { markAllRead, remove, restore, purge } = useNotificationMutations();
+  const { markAllRead, remove, restore, purge, bulk } = useNotificationMutations();
   const { open } = useNotificationActions();
 
   const items = list.data?.pages.flatMap((p) => p.data) ?? [];
+  const chosen = items.filter((n) => selected.has(n.id)).map((n) => n.id);
+  const allChecked = items.length > 0 && chosen.length === items.length;
+  const toggle = (id: number, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  /** Thao tác hàng loạt: theo mục đang chọn, hoặc `all` = cả tab đang xem. */
+  const runBulk = (action: NotificationBulkAction, all = false) =>
+    bulk.mutate(
+      { action, ...(all ? { all: true } : { ids: chosen }), ...(category ? { category } : {}) },
+      {
+        onSuccess: (r) => {
+          message.success(`${BULK_DONE[action]} ${r.affected} thông báo`);
+          setSelected(new Set());
+        },
+        onError: () => message.error('Không thực hiện được, thử lại sau'),
+      },
+    );
+  const tabName = VIEW_LABEL[view];
 
   return (
     <div style={{ maxWidth: 820, margin: '0 auto' }}>
@@ -107,6 +149,89 @@ export default function NotificationsPage() {
           </div>
         </div>
 
+        {/* v1.2.1 - THAO TÁC HÀNG LOẠT: chọn nhiều / chọn tất cả + Đọc / Ẩn / Khôi phục / Xoá vĩnh viễn + Xoá tất cả. */}
+        {items.length > 0 && (
+          <div
+            data-testid="bulk-bar"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 8,
+              padding: '8px 16px',
+              borderBottom: `1px solid ${themeBorder('#f0f0f0')}`,
+              background: chosen.length ? 'rgba(22,119,255,0.05)' : undefined,
+            }}
+          >
+            <Checkbox
+              checked={allChecked}
+              indeterminate={chosen.length > 0 && !allChecked}
+              onChange={(e) => setSelected(e.target.checked ? new Set(items.map((n) => n.id)) : new Set())}
+            >
+              <Text style={{ fontSize: 13 }}>{chosen.length ? `Đã chọn ${chosen.length}` : 'Chọn tất cả'}</Text>
+            </Checkbox>
+            <div style={{ flex: 1 }} />
+            <Space wrap size={6}>
+              {!hiddenView ? (
+                <>
+                  <Button size="small" icon={<CheckOutlined />} disabled={!chosen.length} loading={bulk.isPending && bulk.variables?.action === 'read'} onClick={() => runBulk('read')}>
+                    Đánh dấu đã đọc
+                  </Button>
+                  <Button size="small" icon={<EyeInvisibleOutlined />} disabled={!chosen.length} loading={bulk.isPending && bulk.variables?.action === 'hide' && !bulk.variables?.all} onClick={() => runBulk('hide')}>
+                    Ẩn mục đã chọn
+                  </Button>
+                  <Popconfirm
+                    title={`Xoá tất cả thông báo ở tab "${tabName}"?`}
+                    description="Thông báo được chuyển sang tab Đã ẩn (xem lại / khôi phục được, xoá vĩnh viễn ở đó)."
+                    okText="Xoá tất cả"
+                    okButtonProps={{ danger: true }}
+                    cancelText="Huỷ"
+                    onConfirm={() => runBulk('hide', true)}
+                  >
+                    <Button size="small" danger icon={<DeleteOutlined />} loading={bulk.isPending && bulk.variables?.action === 'hide' && !!bulk.variables?.all}>
+                      Xoá tất cả
+                    </Button>
+                  </Popconfirm>
+                </>
+              ) : (
+                <>
+                  <Button size="small" icon={<RedoOutlined />} disabled={!chosen.length} onClick={() => runBulk('restore')}>
+                    Khôi phục mục đã chọn
+                  </Button>
+                  <Popconfirm
+                    title={`Xoá vĩnh viễn ${chosen.length} thông báo đã chọn?`}
+                    description="Không thể khôi phục sau khi xoá."
+                    okText="Xoá vĩnh viễn"
+                    okButtonProps={{ danger: true }}
+                    cancelText="Huỷ"
+                    disabled={!chosen.length}
+                    onConfirm={() => runBulk('purge')}
+                  >
+                    <Button size="small" danger disabled={!chosen.length}>
+                      Xoá vĩnh viễn mục đã chọn
+                    </Button>
+                  </Popconfirm>
+                  <Button size="small" onClick={() => runBulk('restore', true)}>
+                    Khôi phục tất cả
+                  </Button>
+                  <Popconfirm
+                    title="Xoá vĩnh viễn TẤT CẢ thông báo đã ẩn?"
+                    description="Không thể khôi phục sau khi xoá."
+                    okText="Xoá vĩnh viễn tất cả"
+                    okButtonProps={{ danger: true }}
+                    cancelText="Huỷ"
+                    onConfirm={() => runBulk('purge', true)}
+                  >
+                    <Button size="small" danger type="primary" icon={<DeleteOutlined />}>
+                      Xoá tất cả
+                    </Button>
+                  </Popconfirm>
+                </>
+              )}
+            </Space>
+          </div>
+        )}
+
         {list.isLoading ? (
           <div style={{ padding: 48, textAlign: 'center' }}>
             <Spin />
@@ -133,6 +258,8 @@ export default function NotificationsPage() {
               mode={hiddenView ? 'hidden' : 'active'}
               onRestore={(n) => restore.mutate(n.id)}
               onPurge={(n) => purge.mutate(n.id)}
+              selected={selected.has(item.id)}
+              onSelect={(n, on) => toggle(n.id, on)}
             />
           ))
         )}

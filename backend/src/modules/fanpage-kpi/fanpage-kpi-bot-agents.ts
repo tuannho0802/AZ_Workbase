@@ -4,7 +4,8 @@
  * Quy tắc:
  *  - Máy "đang làm việc" = liên lạc trong 5 phút gần nhất (hoặc 2.5 chu kỳ liên lạc máy đó báo, nếu dài hơn) và không bị TẮT
  *    bằng nút nguồn. Tắt bằng nút nguồn -> Page chuyển NGAY; mất liên lạc (sập / mất mạng) quá 5 phút -> Page chuyển sang máy
- *    còn lại. Máy sống lại thì nhận lại phần của mình. Bot hỏi lại web khi hết hàng đợi -> nhận thêm Page của máy vừa chết.
+ *    còn lại. Phiên Facebook của máy hỏng (đăng xuất / bắt xác minh) cũng vậy. Máy sống lại / đăng nhập lại thì nhận lại phần
+ *    của mình. Bot hỏi lại web khi hết hàng đợi -> nhận thêm Page của máy vừa chết.
  *  - Chỉ 1 máy (hoặc bot cũ chưa gửi mã máy) -> máy đó quét TẤT CẢ (giữ nguyên như trước).
  *  - Page gán TAY cho máy đang làm việc -> giữ đúng máy đó. Page còn lại (tự động / gán cho máy đã ngừng) -> lần lượt chia cho
  *    máy đang ít Page nhất (thứ tự máy theo tên rồi mã) -> 2/3/4 máy được chia đều, kết quả luôn giống nhau mọi lần tính.
@@ -21,9 +22,16 @@ export interface AgentRef {
   name?: string | null;
 }
 
-/** Máy còn được tính khi chia Page: liên lạc trong 5 phút (hoặc 2.5 chu kỳ liên lạc nếu dài hơn) và chưa bị tắt. */
-export function isAgentActive(hb: Pick<BotHeartbeat, 'at' | 'status' | 'pollSeconds'> | null | undefined, now: Date): boolean {
-  if (!hb || hb.status === 'stopped') return false;
+/** Phiên Facebook của máy hỏng (đăng xuất / bắt xác minh / chưa đăng nhập) -> máy đó không quét được. */
+const FB_DEAD = new Set(['logged_out', 'checkpoint', 'missing']);
+export const agentFbDead = (hb: Pick<BotHeartbeat, 'facebook'> | null | undefined) => FB_DEAD.has(hb?.facebook?.status ?? '');
+
+/**
+ * Máy còn được tính khi chia Page: liên lạc trong 5 phút (hoặc 2.5 chu kỳ liên lạc nếu dài hơn), chưa bị tắt và phiên Facebook
+ * KHÔNG hỏng. Phiên hỏng -> Page của máy đó dồn sang máy còn lại; đăng nhập lại xong (bot kiểm tra phiên tốt) -> nhận lại phần cũ.
+ */
+export function isAgentActive(hb: Pick<BotHeartbeat, 'at' | 'status' | 'pollSeconds' | 'facebook'> | null | undefined, now: Date): boolean {
+  if (!hb || hb.status === 'stopped' || agentFbDead(hb)) return false;
   const window = Math.max(AGENT_ACTIVE_MS, (hb.pollSeconds ?? 60) * 2500);
   return now.getTime() - new Date(hb.at).getTime() <= window;
 }

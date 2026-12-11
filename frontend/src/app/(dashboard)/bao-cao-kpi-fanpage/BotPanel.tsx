@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Badge, Button, Card, Popconfirm, Progress, Space, Tooltip, Typography } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { BellOutlined, CloudSyncOutlined, FacebookOutlined, HistoryOutlined, SaveOutlined, SyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { fanpageKpiApi, type BotFacebookStatus, type BotRun, type BotScanMode } from '@/lib/api/fanpage-kpi.api';
+import { fanpageKpiApi, type BotFacebookStatus, type BotRun, type BotScanMode, type BotScanWrite } from '@/lib/api/fanpage-kpi.api';
 import { hasGlobalErrorToast, getApiErrorMessage } from '@/lib/utils/error-message.util';
 import { botRunTypeLabel, dmy, vnClock, WEEKDAY_LABEL } from './kpi-format';
 import BotRunHistory from './BotRunHistory';
@@ -14,6 +14,7 @@ import KpiBackupsModal from './KpiBackupsModal';
 import AlertRecipientsModal from './AlertRecipientsModal';
 import PagesMissingModal from './PagesMissingModal';
 import BotAgentsSection, { agentLabel } from './BotAgentsSection';
+import RescanDayModal from './RescanDayModal';
 import { KpiPageLink } from './KpiPageLink';
 
 const { Text } = Typography;
@@ -75,6 +76,8 @@ export default function BotPanel({
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [recipientsOpen, setRecipientsOpen] = useState(false);
   const [missingOpen, setMissingOpen] = useState(false);
+  // v1.2.1: "Quét lại ngày" đã có số liệu -> hỏi Ghi đè / Bổ sung / Chỉ Page còn thiếu.
+  const [rescanOpen, setRescanOpen] = useState(false);
 
   const statusQuery = useQuery({
     queryKey: ['fanpage-kpi', 'bot'],
@@ -117,7 +120,7 @@ export default function BotPanel({
     if (!hasGlobalErrorToast(e)) message.error(getApiErrorMessage(e, fallback));
   };
   const scan = useMutation({
-    mutationFn: (payload: { mode: BotScanMode; date?: string }) => fanpageKpiApi.requestBotScan(payload),
+    mutationFn: (payload: { mode: BotScanMode; date?: string; write?: BotScanWrite }) => fanpageKpiApi.requestBotScan(payload),
     onSuccess: () => {
       message.success(bot?.online ? 'Đã gửi yêu cầu. Bot sẽ bắt đầu trong khoảng 1 phút.' : 'Đã gửi yêu cầu. Bot đang Offline, sẽ chạy khi máy bot bật lại (tối đa 24 giờ).');
       void queryClient.invalidateQueries({ queryKey: ['fanpage-kpi', 'bot'] });
@@ -463,18 +466,38 @@ export default function BotPanel({
             ) : '—'}
           </Text>
           <div style={{ flex: 1 }} />
-          <Popconfirm
-            title={dayScanLabel}
-            description={<div style={{ maxWidth: 320 }}>{dayScanConfirm}</div>}
-            okText="Quét"
-            cancelText="Không"
-            disabled={!dayScan || busy}
-            onConfirm={() => dayScan && scan.mutate(dayScan)}
-          >
-            <Button type="primary" size="small" icon={<ThunderboltOutlined />} loading={scan.isPending} disabled={!dayScan || busy}>
+          {dayScan?.mode === 'date' ? (
+            <Button type="primary" size="small" icon={<ThunderboltOutlined />} loading={scan.isPending} disabled={busy} onClick={() => setRescanOpen(true)}>
               {dayScanLabel}
             </Button>
-          </Popconfirm>
+          ) : (
+            <Popconfirm
+              title={dayScanLabel}
+              description={<div style={{ maxWidth: 320 }}>{dayScanConfirm}</div>}
+              okText="Quét"
+              cancelText="Không"
+              disabled={!dayScan || busy}
+              onConfirm={() => dayScan && scan.mutate(dayScan)}
+            >
+              <Button type="primary" size="small" icon={<ThunderboltOutlined />} loading={scan.isPending} disabled={!dayScan || busy}>
+                {dayScanLabel}
+              </Button>
+            </Popconfirm>
+          )}
+          {dayScan?.mode === 'date' && dayScan.date && (
+            <RescanDayModal
+              date={dayScan.date}
+              open={rescanOpen}
+              loading={scan.isPending}
+              onCancel={() => setRescanOpen(false)}
+              onConfirm={(write) =>
+                scan.mutate(
+                  { ...dayScan, ...(write !== 'replace' ? { write } : {}) },
+                  { onSettled: () => setRescanOpen(false) },
+                )
+              }
+            />
+          )}
           <Popconfirm
             title={backfillLabel}
             description={<div style={{ maxWidth: 320 }}>{backfillConfirm}</div>}

@@ -105,6 +105,19 @@ export class FanpageKpiBotController {
     return mine && ids ? { ...r, scope: { agentId: agentId!, count: mine.length, total: ids.length } } : r;
   }
 
+  @Get('final-status')
+  @ApiOperation({
+    summary:
+      'Bot v1.2.1: Page nào đã có số liệu ĐÃ CHỐT / tạm tính cho từng ngày (`?dates=2026-12-10,2026-12-11`, tối đa 31 ngày) - bot bỏ Page đã đủ thay vì quét lại.',
+  })
+  finalStatus(@Headers('x-bot-secret') secret?: string, @Query('dates') dates?: string, @Query('agentId') agentId?: string) {
+    this.assertSecret(secret);
+    const list = String(dates ?? '').split(',').map((d) => d.trim()).filter(Boolean);
+    if (!list.length || list.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d)))
+      throw new HttpException('dates phải là danh sách ngày YYYY-MM-DD, cách nhau dấu phẩy', HttpStatus.BAD_REQUEST);
+    return this.scoped(agentId, async () => ({ dates: await this.service.finalStatus(list) }));
+  }
+
   @Get('pages')
   @ApiOperation({
     summary:

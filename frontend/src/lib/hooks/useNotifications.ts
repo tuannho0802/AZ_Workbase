@@ -89,5 +89,11 @@ export function useNotificationMutations() {
     onSuccess: refresh,
   });
 
-  return { markRead, markAllRead, remove, restore, purge };
+  /** v1.2.1 - thao tác hàng loạt (đọc / ẩn / khôi phục / xoá vĩnh viễn) theo mục chọn hoặc cả tab. */
+  const bulk = useMutation({
+    mutationFn: (body: Parameters<typeof notificationsApi.bulk>[0]) => notificationsApi.bulk(body),
+    onSuccess: refresh,
+  });
+
+  return { markRead, markAllRead, remove, restore, purge, bulk };
 }

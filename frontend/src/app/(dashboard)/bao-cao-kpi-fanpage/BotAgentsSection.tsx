@@ -21,6 +21,10 @@ const STATUS: Record<BotAgent['status'], { badge: 'success' | 'processing' | 'de
   stopped: { badge: 'default', text: 'Đã tắt' },
 };
 
+/** v1.2.1: phiên Facebook hỏng -> máy không được chia Page (web dồn sang máy khác). */
+const FB_DEAD = new Set(['logged_out', 'checkpoint', 'missing']);
+const FB_DEAD_TEXT: Record<string, string> = { logged_out: 'bị đăng xuất', checkpoint: 'bị bắt xác minh', missing: 'chưa đăng nhập' };
+
 /**
  * v1.1.9 - CÁC MÁY (VPS) CHẠY BOT: tên (sửa được), trạng thái, số Page từng máy phụ trách + nút chia Page.
  * 1 máy: chỉ hiện để đặt tên; từ 2 máy: web tự chia Page (hoặc chia tay).
@@ -70,7 +74,7 @@ export default function BotAgentsSection({ fleet, pagesTotal, canManage }: { fle
       ? `1 máy đang chạy - máy này quét tất cả ${pagesTotal ?? ''} Page. Bật thêm VPS (Tool v1.1.9) là web tự chia Page.`
       : 'Chưa có máy nào đang chạy.'
     : fleet.mode === 'auto'
-      ? `${working.length} máy đang chạy - web TỰ CHIA đều Page; máy nào tắt (nút nguồn: ngay; mất liên lạc: sau 5 phút) thì Page của máy đó tự dồn sang máy còn lại, máy đang quét hỏi lại web và quét nốt.`
+      ? `${working.length} máy đang quét được - web TỰ CHIA đều Page; máy nào tắt (nút nguồn: ngay; mất liên lạc: sau 5 phút) hoặc hỏng phiên Facebook thì Page của máy đó tự dồn sang máy còn lại, máy đang quét hỏi lại web và quét nốt.`
       : `${working.length} máy đang chạy - ${manualTotal} Page gán tay, Page còn lại chia tự động. Máy được gán tắt / mất liên lạc quá 5 phút thì Page tạm dồn sang máy còn lại.`;
 
   const columns = [
@@ -121,6 +125,13 @@ export default function BotAgentsSection({ fleet, pagesTotal, canManage }: { fle
               </Text>
             }
           />
+          {a.fbStatus && FB_DEAD.has(a.fbStatus) && a.status !== 'stopped' ? (
+            <div>
+              <Text type="danger" style={{ fontSize: 12 }}>
+                Phiên Facebook {FB_DEAD_TEXT[a.fbStatus]} - Page đã dồn sang máy khác
+              </Text>
+            </div>
+          ) : null}
         </Tooltip>
       ),
     },

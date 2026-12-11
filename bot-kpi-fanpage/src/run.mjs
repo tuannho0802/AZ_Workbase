@@ -166,6 +166,8 @@ export function guardEntries(entries, webDays) {
   return out;
 }
 const GUARD_MODES = new Set(['morning', 'catchup', 'evening', 'today']);
+/** v1.2.1: lượt tự động hỏi web Page nào đã chốt đủ để bỏ qua (không quét bừa). */
+const AUTO_SKIP_DONE_MODES = new Set(['morning', 'catchup', 'evening']);
 /** Facebook chặn tạm: nghỉ cả lượt 3 phút x số lần bị chặn; quá 3 lần trong 1 lượt thì dừng lượt (giữ phần đã gửi). */
 export const THROTTLE_COOLDOWN_MS = 3 * 60_000;
 export const MAX_THROTTLE_EVENTS = 3;
@@ -347,6 +349,8 @@ export async function runScan({
   pageIds,
   /** mode page (v1.1.0): XÁC MINH cờ Nghi ngờ - đọc follower 2 lần, gửi web ghi đè số liệu đúng + gỡ cờ. */
   verify = false,
+  /** v1.2.1 (quét lại ngày / khoảng ngày): replace = ghi đè (mặc định) | merge = bổ sung (giữ cũ) | missing = chỉ Page chưa chốt. */
+  write = 'replace',
   runId,
   dryRun = false,
   log = console.log,
@@ -392,6 +396,38 @@ export async function runScan({
     }
   }
   log(only ? `Lấy được ${allPages.length} Page Facebook từ web, quét ${pages.length} Page: ${pages.map((p) => p.name).join(', ')}.` : `Lấy được ${pages.length} Page Facebook từ web.`);
+
+  // v1.2.1 - KHÔNG QUÉT BỪA: lượt sáng / bù ngày thiếu / tối (phần chốt) và "chỉ quét Page còn thiếu" hỏi web trước Page nào ĐÃ CÓ
+  // số liệu CHỐT của ngày đó (máy khác / lượt trước đã quét đủ) -> bỏ, chỉ quét Page + ngày còn thiếu. Ngày tạm tính luôn quét.
+  const checkDone = !dryRun && finals.length > 0 && (AUTO_SKIP_DONE_MODES.has(mode) || (write === 'missing' && (mode === 'date' || mode === 'range')));
+  let doneByDate = null;
+  if (checkDone) {
+    try {
+      const st = await api.finalStatus?.(finals);
+      if (st) doneByDate = new Map(finals.map((d) => [d, new Set((st[d]?.final ?? []).map(Number))]));
+    } catch (e) {
+      log(`  ! Không hỏi được web Page nào đã đủ số liệu (${String(e.message).split('\n')[0]}) - quét như thường.`);
+    }
+  }
+  /** Ngày cần quét của 1 Page: bỏ ngày đã chốt đủ trên web (ngày tạm tính luôn quét). */
+  const pageDates = (p) => allDates.filter((d) => d === provisional || !doneByDate?.get(d)?.has(Number(p.id)));
+  const origPages = pages;
+  /** Ngày mà MỌI Page của lượt đều đã chốt trên web (không cần quét) -> vẫn dời mốc "đã gửi tới ngày". */
+  const doneOnWeb = (d) => !!doneByDate?.get(d) && origPages.every((p) => doneByDate.get(d).has(Number(p.id)));
+  const alreadyDone = doneByDate ? pages.filter((p) => !pageDates(p).length) : [];
+  if (alreadyDone.length) {
+    const names = alreadyDone.map((p) => p.name);
+    log(`Web đã có số liệu CHỐT ${finals.join(', ')} của ${alreadyDone.length}/${pages.length} Page -> bỏ qua, không quét lại: ${names.slice(0, 10).join(', ')}${names.length > 10 ? ` (+${names.length - 10})` : ''}.`);
+    pages = pages.filter((p) => pageDates(p).length);
+    if (!pages.length) {
+      const msg = `Mọi Page đã có số liệu chốt ${finals.join(', ')} trên web (${alreadyDone.length} Page) - không cần quét lại.`;
+      log(msg);
+      const lastDone = [...finals].reverse().find(doneOnWeb);
+      if (lastDone && (mode === 'catchup' || mode === 'morning' || mode === 'evening') && (!readState().lastSentFinal || readState().lastSentFinal < lastDone))
+        writeState({ lastSentFinal: lastDone, lastRunAt: new Date().toISOString() });
+      return { status: 'success', message: msg, dates: allDates, pagesOk: 0, pagesFailed: [], alreadyDone: alreadyDone.length, pages: report.pages };
+    }
+  }
   if (!pages.length) {
     const msg = only ? 'Các Page cần quét không còn trong danh sách Page trên web (đã lưu trữ / xoá).' : 'Module Fanpage chưa có Page Facebook nào (chưa lưu trữ) để quét.';
     log(msg);
@@ -400,6 +436,14 @@ export async function runScan({
 
   const h = config.startHour;
   const from = kpiWindow(allDates[0], h).start;
+  /** Mốc đầu cần đọc của 1 Page (Page chỉ thiếu ngày gần -> khỏi cuộn tới ngày cũ đã đủ). */
+  const pageFrom = (p) => {
+    const d = pageDates(p)[0];
+    return d ? kpiWindow(d, h).start : from;
+  };
+  // v1.2.1: "Bổ sung" khi quét lại ngày / khoảng ngày -> gửi chế độ cập nhật (giữ reel / bài cũ), follower gửi riêng.
+  const forceMerge = write === 'merge' && (mode === 'date' || mode === 'range');
+  if (forceMerge) log('Chế độ BỔ SUNG: giữ nguyên reel / bài viết đã có, chỉ thêm / cập nhật mục đọc được.');
   const lastEnd = kpiWindow(allDates[allDates.length - 1], h).end;
   const to = lastEnd > now ? now : lastEnd;
   const failed = [];
@@ -528,7 +572,7 @@ export async function runScan({
       const skipPosts = shouldSkipPosts(pHist, mode);
       const known = knownShares.get(Number(p.id));
       const skipEngagement = known?.size ? (id, at) => known.has(String(id)) && smartDates.includes(kpiDateOf(at, h)) : null;
-      scanned = await deps.scanPage(slot.page, pageUrl, from, to, { scrollRounds, log, skipVideoTab, skipPosts, ...(skipEngagement ? { skipEngagement } : {}) });
+      scanned = await deps.scanPage(slot.page, pageUrl, pageFrom(p), to, { scrollRounds, log, skipVideoTab, skipPosts, ...(skipEngagement ? { skipEngagement } : {}) });
       if (!dryRun && scanned?.diag) {
         videoTabStore.set(p.id, nextVideoTabHist(vHist, scanned.diag));
         postsStore.set(p.id, nextPostsHist(pHist, scanned.diag));
@@ -604,14 +648,16 @@ export async function runScan({
     // -> KHÔNG gửi (khỏi ghi 0 clip / "Chưa đạt" cho những ngày Page chưa đăng gì).
     const seenFirst = scanned.firstReelAt ? kpiDateOf(scanned.firstReelAt, h) : null;
     const firstReelDate = [p.firstReelDate, seenFirst].filter(Boolean).sort()[0] ?? null;
-    const beforeFirst = firstReelDate ? allDates.filter((d) => d < firstReelDate) : [];
+    const myDates = pageDates(p);
+    if (myDates.length < allDates.length) log(`  (web đã có số liệu chốt ${allDates.filter((d) => !myDates.includes(d)).join(', ')} của Page này -> chỉ gửi ${myDates.join(', ')})`);
+    const beforeFirst = firstReelDate ? myDates.filter((d) => d < firstReelDate) : [];
     if (beforeFirst.length) log(`  (Page đăng reel đầu tiên ngày ${firstReelDate}: bỏ ${beforeFirst.length} ngày trước đó - không có số liệu)`);
-    for (const d of allDates) {
+    for (const d of myDates) {
       if (firstReelDate && d < firstReelDate) continue;
       const { start, end } = kpiWindow(d, h);
       const dayClips = clips.filter((c) => new Date(c.publishedAt) >= start && new Date(c.publishedAt) < end);
       // Follower chỉ đọc được số HIỆN TẠI -> chỉ gắn cho ngày mới nhất trong lần chạy.
-      const isLatest = d === allDates[allDates.length - 1];
+      const isLatest = d === myDates[myDates.length - 1];
       entries.push({ date: d, entry: { fanpageId: p.id, ...(isLatest && followers != null && !weekly ? { followers } : {}), clips: dayClips } });
       perDate.push({ date: d, clips: dayClips.length, views: dayClips.reduce((a, c) => a + (c.views || 0), 0) });
     }
@@ -646,10 +692,10 @@ export async function runScan({
     }
     try {
       // Tổng kết tuần: luôn gửi chế độ CẬP NHẬT (merge) - không xoá reel / bài viết đã có, chỉ cập nhật / thêm mục đọc được.
-      await sendPage(p, entries, { merge: weekly || partial, pageReport, log });
+      await sendPage(p, entries, { merge: weekly || partial || forceMerge, pageReport, log });
       // Chế độ cập nhật không ghi follower -> gửi riêng (khi ngày mang follower bị chuyển sang cập nhật).
       const followerMerged = !partial && entries.some((e) => e.merge && e.entry.followers != null);
-      if ((partial || followerMerged) && !weekly && followers != null && verified == null && entries.length) await sendFollowers(p, followers, log);
+      if ((partial || followerMerged || forceMerge) && !weekly && followers != null && verified == null && entries.length) await sendFollowers(p, followers, log);
     } catch (e) {
       const error = `Quét xong nhưng gửi số liệu lỗi: ${String(e.message).split('\n')[0]}`;
       Object.assign(pageReport, { ok: false, error: error.slice(0, 500) });
@@ -697,7 +743,8 @@ export async function runScan({
     const have = new Set(pages.map((p) => Number(p.id)));
     let add = (fresh ?? []).filter((p) => !have.has(Number(p.id)));
     if (mode === 'morning' || mode === 'catchup') add = add.filter((p) => !p.noReels);
-    return add;
+    // Page dồn sang mà web đã có số liệu chốt đủ -> không quét.
+    return add.filter((p) => pageDates(p).length);
   };
   /** Tab nào đang quét Page nào / đang nghỉ / đang bị giữ lại vì điều tốc. */
   const slotState = new Map();
@@ -902,7 +949,7 @@ export async function runScan({
   // Chỉ chế độ catchup / lượt sáng mới dời mốc "đã gửi tới ngày" (quét lại 1 ngày lẻ không làm mất ngày ở giữa); Page lỗi -> chưa dời.
   if ((mode === 'catchup' || mode === 'morning' || mode === 'evening') && !dryRun && !failed.length) {
     // Ngày TẠM TÍNH không bao giờ là mốc đã chốt (kể cả khi server trả nhầm isFinal).
-    const lastFinal = [...allDates].reverse().find((d) => d !== provisional && sent.has(d) && finalByDate[d]);
+    const lastFinal = [...allDates].reverse().find((d) => d !== provisional && ((sent.has(d) && finalByDate[d]) || doneOnWeb(d)));
     if (lastFinal) writeState({ lastSentFinal: lastFinal, lastRunAt: new Date().toISOString() });
   }
   const pagesOk = pages.length - failed.length - skipped.length - noReelPages.length;
@@ -911,7 +958,7 @@ export async function runScan({
     (skipped.length ? `, bỏ qua (không thấy video, giữ số cũ): ${skipped.join(', ')}` : '') +
     (noReelPages.length ? `, Page mới chưa có reel: ${noReelPages.join(', ')}` : '');
   const fixedUrls = report.pages.filter((x) => x.urlFixed).length;
-  const fixedText = fixedUrls ? `, sửa ${fixedUrls} link chia sẻ` : '';
+  const fixedText = (fixedUrls ? `, sửa ${fixedUrls} link chia sẻ` : '') + (alreadyDone.length ? `, bỏ qua ${alreadyDone.length} Page đã đủ số liệu chốt` : '');
   const message = dryRun
     ? `Quét thử (không gửi) ${allDates.join(', ')}: ${pagesOk}/${pages.length} Page OK${skippedText}`
     : weekly
@@ -925,6 +972,7 @@ export async function runScan({
     pagesOk,
     pagesFailed: failed,
     pages: report.pages,
+    ...(alreadyDone.length ? { alreadyDone: alreadyDone.length } : {}),
     ...(weekly ? { updates: updateTotals } : {}),
   };
 }

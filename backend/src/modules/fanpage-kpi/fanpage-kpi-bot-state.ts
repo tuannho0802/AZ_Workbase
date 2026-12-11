@@ -59,6 +59,8 @@ export interface BotScanRequest {
   verify?: boolean;
   /** v1.1.9 nhiều máy: yêu cầu dành cho máy này (thiếu = máy nào rảnh trước nhận). */
   agentId?: string;
+  /** v1.2.1 (mode date): replace = ghi đè (mặc định) | merge = bổ sung | missing = chỉ Page chưa có số liệu chốt. */
+  write?: 'replace' | 'merge' | 'missing';
   requestedAt: string;
   requestedBy: BotUserRef | null;
 }
@@ -451,6 +453,12 @@ export function supportsWeeklyScan(version: string | undefined): boolean {
   return [a, b, c].every(Number.isInteger) && (a > 1 || (a === 1 && (b > 1 || (b === 1 && c >= 4))));
 }
 
+/** Bot v1.2.1+ hiểu lựa chọn Ghi đè / Bổ sung / Chỉ Page thiếu khi quét lại 1 ngày. */
+export function supportsWriteOption(version: string | undefined): boolean {
+  const [a, b, c] = (version ?? '').split('.').map(Number);
+  return [a, b, c].every(Number.isInteger) && (a > 1 || (a === 1 && (b > 2 || (b === 2 && c >= 1))));
+}
+
 /** Bot v1.1.0+ xác minh được cờ Nghi ngờ (quét lại + ghi đè). */
 export function supportsVerifyScan(version: string | undefined): boolean {
   const [a, b] = (version ?? '').split('.').map(Number);
@@ -463,7 +471,16 @@ export function supportsVerifyScan(version: string | undefined): boolean {
  */
 export function queueScan(
   state: BotState,
-  input: { mode: BotScanMode; date?: string; fanpageId?: number; pageName?: string; verify?: boolean; requestedBy: BotUserRef | null; targets?: string[] },
+  input: {
+    mode: BotScanMode;
+    date?: string;
+    fanpageId?: number;
+    pageName?: string;
+    verify?: boolean;
+    write?: 'replace' | 'merge' | 'missing';
+    requestedBy: BotUserRef | null;
+    targets?: string[];
+  },
   now: Date,
 ): BotScanRequest[] {
   expireRequest(state, now);
@@ -476,6 +493,10 @@ export function queueScan(
   // Bot cũ (< 1.1.0) bỏ qua `verify` -> chỉ quét thường, cờ không được giải quyết: báo rõ thay vì làm im lặng.
   if (input.mode === 'page' && input.verify && !all(supportsVerifyScan))
     throw new BotRequestConflictError('Cần bot v1.1.0 trở lên để xác minh cờ Nghi ngờ và quét đè số liệu. Cập nhật bot rồi thử lại.');
+  // Bot cũ bỏ qua `write` -> sẽ GHI ĐÈ thay vì bổ sung / chỉ quét Page thiếu: báo rõ.
+  const write = input.mode === 'date' && input.write && input.write !== 'replace' ? input.write : undefined;
+  if (write && !all(supportsWriteOption))
+    throw new BotRequestConflictError('Cần bot v1.2.1 trở lên để Bổ sung / chỉ quét Page còn thiếu. Cập nhật bot (hoặc chọn Ghi đè) rồi thử lại.');
   if (input.mode === 'weekly' && !all(supportsWeeklyScan))
     throw new BotRequestConflictError('Cần bot v1.1.4 trở lên để chạy Tổng kết tuần. Cập nhật bot rồi thử lại.');
   if (state.requests.length)
@@ -489,6 +510,7 @@ export function queueScan(
     // Tổng kết tuần: gửi sẵn các ngày T2-T7 cần quét (bot không phải tự tính lại).
     ...(input.mode === 'weekly' ? { dates: weekDates(input.date ?? kpiDateOf(now)).filter((d) => d < kpiDateOf(now)) } : {}),
     ...(input.mode === 'page' ? { fanpageId: input.fanpageId, pageName: input.pageName, ...(input.verify ? { verify: true } : {}) } : {}),
+    ...(write ? { write } : {}),
     requestedAt: now.toISOString(),
     requestedBy: input.requestedBy,
   });

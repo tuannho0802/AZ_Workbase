@@ -187,7 +187,17 @@ export default function BotRunHistory({
       render: (_, r) => {
         const x = isGroup(r) ? r.runs[0] : r;
         const agent = x.agentId && agentNames ? agentNames[x.agentId] : undefined;
-        return `${sourceLabel[x.source]}${x.requestedBy?.name ? ` (${x.requestedBy.name})` : ''}${agent ? ` · máy ${agent}` : ''}`;
+        // v1.2.1: tên máy thành nhãn riêng (gọn, không xuống dòng lẫn với nguồn).
+        return (
+          <>
+            {`${sourceLabel[x.source]}${x.requestedBy?.name ? ` (${x.requestedBy.name})` : ''}`}
+            {agent ? (
+              <div>
+                <Tag style={{ marginTop: 2, fontSize: 11 }}>{agent}</Tag>
+              </div>
+            ) : null}
+          </>
+        );
       },
     },
     {

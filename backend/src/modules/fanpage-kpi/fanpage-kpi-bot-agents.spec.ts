@@ -285,3 +285,38 @@ describe('báo sự cố theo từng máy (v1.1.9)', () => {
     expect(Object.keys(s.agents).sort()).toEqual(['a12', 'a99', 'default']);
   });
 });
+
+describe('v1.2.1: phiên Facebook của 1 VPS hỏng -> dồn Page, tự chia lại', () => {
+  it('máy phiên hỏng không được chia Page, lệnh của máy đó máy khác nhận thay; đăng nhập lại -> chia lại', () => {
+    const s = emptyBotState();
+    const fb = (status: string) => ({ facebook: { status } as never });
+    applyHeartbeat(s, hb('a4', fb('ok')), T0);
+    applyHeartbeat(s, hb('a12', fb('ok')), T0);
+    expect(pagesOfAgent('a4', ids37, activeAgents(s, T0))).toHaveLength(19);
+    queueScan(s, { mode: 'today', requestedBy: null, targets: ['a4', 'a12'] }, T0);
+    applyHeartbeat(s, hb('a12', { ...fb('checkpoint'), status: 'running' }), at(1));
+    expect(activeAgents(s, at(1)).map((a) => a.id)).toEqual(['a4']);
+    expect(pagesOfAgent('a4', ids37, activeAgents(s, at(1)))).toBeNull();
+    const j1 = applyHeartbeat(s, hb('a4', fb('ok')), at(2)).job;
+    finishRun(s, j1!.id, { status: 'success' }, at(3));
+    expect(applyHeartbeat(s, hb('a4', fb('ok')), at(4)).job?.agentId).toBe('a12');
+    applyHeartbeat(s, hb('a12', fb('ok')), at(5));
+    expect(pagesOfAgent('a4', ids37, activeAgents(s, at(5)))).toHaveLength(19);
+  });
+});
+
+describe('v1.2.1: quét lại 1 ngày - Ghi đè / Bổ sung / Chỉ Page thiếu', () => {
+  it('giữ lựa chọn cho mode date, bỏ với mode khác; bot cũ (< 1.2.1) bị từ chối khi không phải ghi đè', () => {
+    const s = emptyBotState();
+    applyHeartbeat(s, hb('a4', { version: '1.2.1' }), T0);
+    expect(queueScan(s, { mode: 'date', date: '2026-12-10', write: 'merge', requestedBy: null }, T0)[0].write).toBe('merge');
+    s.requests = [];
+    expect(queueScan(s, { mode: 'date', date: '2026-12-10', write: 'replace', requestedBy: null }, T0)[0].write).toBeUndefined();
+    s.requests = [];
+    expect(queueScan(s, { mode: 'today', write: 'missing', requestedBy: null }, T0)[0].write).toBeUndefined();
+    s.requests = [];
+    applyHeartbeat(s, hb('a4', { version: '1.2.0' }), at(1));
+    expect(() => queueScan(s, { mode: 'date', date: '2026-12-10', write: 'missing', requestedBy: null }, at(1))).toThrow(/1\.2\.1/);
+    expect(() => queueScan(s, { mode: 'date', date: '2026-12-10', write: 'replace', requestedBy: null }, at(1))).not.toThrow();
+  });
+});

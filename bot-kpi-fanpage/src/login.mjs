@@ -14,9 +14,11 @@
 import './safe-console.mjs';
 import { openBrowser, SESSION_FILE } from './browser.mjs';
 import { sessionStateOf } from './facebook.mjs';
-import { accountIdOf, ACTIVE_ID, isLoggedInState, markManualLogin, saveBackup, writeActiveState, writeBackupState } from './fb-sessions.mjs';
+import { accountIdOf, ACTIVE_ID, isLoggedInState, markManualLogin, readSessionState, saveBackup, writeActiveState, writeBackupState } from './fb-sessions.mjs';
 import { config, log } from './common.mjs';
 import { clearManualWindow, markManualWindow } from './manual-window.mjs';
+import { nativeSession, profileDirFor } from './native-login.mjs';
+import fs from 'node:fs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const argv = process.argv.slice(2);
@@ -40,6 +42,67 @@ const startedAt = new Date().toISOString();
 const mark = () => markManualWindow({ mode: browse ? 'browse' : fresh ? 'fresh' : 'login', startedAt });
 mark();
 process.on('exit', () => clearManualWindow());
+
+/** Lưu 1 phiên (state Playwright) đúng chỗ. Trả { desc, id? } hoặc null nếu chưa đăng nhập. */
+function saveState(state, how = 'Chromium (cửa sổ)') {
+  if (!isLoggedInState(state)) return null;
+  const check = { status: 'ok', detail: `Đăng nhập thủ công bằng ${how}`, at: new Date().toISOString(), accountId: accountIdOf(state) };
+  if (asBackup) {
+    const id = saveBackup(state, { label, max: Math.max(1, config.fbBackupMax), check });
+    return { desc: `phiên DỰ PHÒNG ${id}`, id };
+  }
+  if (sessionId && sessionId !== ACTIVE_ID) return writeBackupState(sessionId, state) ? { desc: `phiên dự phòng ${sessionId}`, id: sessionId } : null;
+  writeActiveState(state, { label: label || undefined, check });
+  return { desc: `phiên ĐANG DÙNG (${SESSION_FILE})`, id: ACTIVE_ID };
+}
+
+// v1.2.2 - MẶC ĐỊNH: CHROMIUM THƯỜNG (không điều khiển tự động, có hồ sơ lưu lại - không phải ẩn danh). Cửa sổ do Playwright
+// điều khiển hay bị Facebook báo "Invalid request" ở bước xác minh. Thêm `--automated` (hoặc LOGIN_NATIVE=0) = cách cũ.
+if (!argv.includes('--automated') && process.env.LOGIN_NATIVE !== '0') {
+  const key = asBackup ? `new-${Date.now()}` : fresh ? `fresh-${Date.now()}` : sessionId;
+  const dir = profileDirFor(key);
+  say(
+    browse
+      ? 'Mở Chromium THƯỜNG (như mở tay, hồ sơ riêng của bot - không phải ẩn danh) bằng phiên đang dùng để bạn LƯỚT FACEBOOK. Bot tạm hoãn quét trong lúc cửa sổ mở.'
+      : fresh || asBackup
+        ? 'Mở Chromium THƯỜNG, TRỐNG (hồ sơ mới) - đăng nhập tài khoản Facebook, làm cả bước xác minh nếu được hỏi.'
+        : `Mở Chromium THƯỜNG bằng ${sessionId === ACTIVE_ID ? 'phiên đang dùng' : `phiên dự phòng ${sessionId}`} - xem Facebook, đăng nhập / xác minh nếu được hỏi.`,
+  );
+  say('XONG thì ĐÓNG cửa sổ Chromium: lúc đó bot mới lưu phiên. Giữ cửa sổ đen này mở tới khi báo XONG.');
+  const timer = setInterval(mark, 20_000);
+  try {
+    const state = await nativeSession({
+      profileDir: dir,
+      seedState: fresh || asBackup ? null : readSessionState(sessionId),
+      say,
+      onWait: mark,
+    });
+    clearInterval(timer);
+    const r = state ? saveState(state, 'Chromium thường') : null;
+    if (r) {
+      // Hồ sơ đăng nhập mới -> thành hồ sơ của đúng phiên đó (lần sau mở là còn đăng nhập).
+      const target = profileDirFor(r.id);
+      if (target !== dir) {
+        fs.rmSync(target, { recursive: true, force: true });
+        try {
+          fs.renameSync(dir, target);
+        } catch {}
+      }
+      markManualLogin();
+      say(`XONG: đã lưu ${r.desc}. Bot tự kiểm tra lại phiên và quét tiếp như thường.`);
+    } else {
+      if (fresh || asBackup) fs.rmSync(dir, { recursive: true, force: true });
+      say('CHƯA lưu phiên nào: Facebook chưa vào được (còn ở trang đăng nhập / xác minh). Mở lại để làm tiếp.');
+      process.exitCode = 1;
+    }
+    clearManualWindow();
+    process.exit();
+  } catch (e) {
+    clearInterval(timer);
+    say(`Không mở được Chromium thường (${String(e?.message ?? e).split('\n')[0].slice(0, 200)}) -> dùng cửa sổ Chromium kiểu cũ.`);
+  }
+}
+
 let opened;
 try {
   opened = await openBrowser({ headless: false, sessionId });
@@ -67,18 +130,10 @@ if (browse) {
   say(`Vào được Facebook bot tự lưu phiên, cửa sổ vẫn mở để bạn xem tiếp. Đóng cửa sổ khi xong (tự đóng sau ${TIMEOUT_MIN} phút).`);
 }
 
-/** Lưu phiên đúng chỗ. Trả mô tả hoặc null nếu chưa lưu được. */
+/** Lưu phiên đúng chỗ (cửa sổ kiểu cũ). Trả mô tả hoặc null nếu chưa lưu được. */
 async function save() {
-  const state = await ctx.storageState();
-  if (!isLoggedInState(state)) return null;
-  const check = { status: 'ok', detail: 'Đăng nhập thủ công bằng Chromium (cửa sổ)', at: new Date().toISOString(), accountId: accountIdOf(state) };
-  if (asBackup) {
-    const id = saveBackup(state, { label, max: Math.max(1, config.fbBackupMax), check });
-    return `phiên DỰ PHÒNG ${id}`;
-  }
-  if (sessionId && sessionId !== ACTIVE_ID) return writeBackupState(sessionId, state) ? `phiên dự phòng ${sessionId}` : null;
-  writeActiveState(state, { label: label || undefined, check });
-  return `phiên ĐANG DÙNG (${SESSION_FILE})`;
+  const r = saveState(await ctx.storageState());
+  return r ? r.desc : null;
 }
 
 let savedAs = null;

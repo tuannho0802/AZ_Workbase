@@ -37,6 +37,7 @@ import {
   AssignBotPagesDto,
   RebalanceBotPagesDto,
   RenameBotAgentDto,
+  BotScanPreviewQueryDto,
 } from './dto/fanpage-kpi.dto';
 
 /**
@@ -283,9 +284,39 @@ export class FanpageKpiController {
         mode: dto.mode,
         ...(page ? { fanpageId: page.id, pageName: page.name, ...(dto.verify ? { verify: true } : {}) } : {}),
         ...(needsDate || (dto.mode === 'weekly' && dto.date) ? { date: dto.date } : {}),
+        ...(dto.mode === 'date' && dto.write ? { write: dto.write } : {}),
       },
       user ? { id: user.id, name: user.name ?? '' } : null,
     );
+  }
+
+  @RequirePermission('fanpage_kpi.view')
+  @Get('bot/scan-preview')
+  @ApiOperation({
+    summary:
+      'v1.2.1: trước khi "Quét lại ngày" - ngày đó đã có số liệu chốt / tạm tính của bao nhiêu Page, Page nào còn thiếu, quét lần cuối lúc nào.',
+  })
+  async botScanPreview(@Query() q: BotScanPreviewQueryDto) {
+    const { pages } = await this.service.listPagesForBot();
+    const st = (await this.service.finalStatus([q.date]))[q.date];
+    const ids = new Set(pages.map((p) => p.id));
+    const final = new Set(st.final.filter((id) => ids.has(id)));
+    const provisional = new Set(st.provisional.filter((id) => ids.has(id)));
+    const missing = pages.filter((p) => !final.has(p.id) && !provisional.has(p.id));
+    // Page chưa CHỐT (chưa có số liệu hoặc mới tạm tính) - đúng phạm vi lựa chọn "Chỉ quét Page còn thiếu".
+    const notFinal = pages.filter((p) => !final.has(p.id));
+    return {
+      date: q.date,
+      isCurrent: q.date >= kpiDateOf(new Date()),
+      total: pages.length,
+      final: final.size,
+      provisional: provisional.size,
+      missing: missing.length,
+      missingPages: missing.slice(0, 20).map((p) => p.name),
+      notFinal: notFinal.length,
+      notFinalPages: notFinal.slice(0, 20).map((p) => p.name),
+      lastScannedAt: st.lastScannedAt,
+    };
   }
 
   @RequirePermission('fanpage_kpi.manage')

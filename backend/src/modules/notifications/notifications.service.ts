@@ -22,7 +22,7 @@ import {
   RecipientContext,
   resolveRecipients,
 } from './catalog/recipient-resolvers';
-import { ListNotificationsDto } from './dto/list-notifications.dto';
+import { ListNotificationsDto, NotificationBulkAction } from './dto/list-notifications.dto';
 
 /**
  * Dữ liệu 1 lần phát sự kiện TỰ ĐỘNG. Call site đã có sẵn entity nên truyền
@@ -627,6 +627,39 @@ export class NotificationsService {
       );
     }
     return { id, purged: true };
+  }
+
+  /**
+   * THAO TÁC HÀNG LOẠT (v1.2.1) trên hộp thư của CHÍNH người dùng (mọi điều kiện luôn kèm `recipientId`):
+   *  - read: đánh dấu đã đọc (thông báo đang hiện);
+   *  - hide: ẩn ("xoá" khỏi hộp thư - khôi phục được ở tab "Đã ẩn");
+   *  - restore: khôi phục thông báo đã ẩn;
+   *  - purge: XOÁ VĨNH VIỄN - chỉ thông báo ĐÃ ẨN (giữ nguyên quy tắc 2 bước như `purge()`).
+   * `ids` = các mục được chọn; `all` = mọi mục của tab đang xem (lọc theo `category`). Trả số dòng bị ảnh hưởng.
+   */
+  async bulk(
+    userId: number,
+    input: { action: NotificationBulkAction; ids?: number[]; all?: boolean; category?: 'customer' | 'task' | 'manual' },
+  ): Promise<{ action: NotificationBulkAction; affected: number }> {
+    const { action } = input;
+    if (!this.isEnabled()) return { action, affected: 0 };
+    const ids = [...new Set((input.ids ?? []).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);
+    if (!input.all && !ids.length) throw new BadRequestException('Chọn ít nhất 1 thông báo (hoặc chọn tất cả)');
+    // Phạm vi: read / hide áp cho thông báo ĐANG HIỆN, restore / purge cho thông báo ĐÃ ẨN.
+    const hiddenScope = action === 'restore' || action === 'purge';
+    const where = {
+      recipientId: userId,
+      dismissedAt: hiddenScope ? Not(IsNull()) : IsNull(),
+      ...(input.all ? {} : { id: In(ids) }),
+      ...(input.category ? { category: input.category } : {}),
+      ...(action === 'read' ? { readAt: IsNull() } : {}),
+    };
+    let affected = 0;
+    if (action === 'read') affected = (await this.notificationRepository.update(where, buildReadPatch())).affected ?? 0;
+    else if (action === 'hide') affected = (await this.notificationRepository.update(where, { dismissedAt: new Date() })).affected ?? 0;
+    else if (action === 'restore') affected = (await this.notificationRepository.update(where, { dismissedAt: null })).affected ?? 0;
+    else affected = (await this.notificationRepository.delete(where)).affected ?? 0;
+    return { action, affected };
   }
 
   // ───────────────────────────── helpers ─────────────────────────────

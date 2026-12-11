@@ -262,6 +262,20 @@ export function createApi(
     /** Page cần kiểm tra lại follower / tuổi Page lúc rảnh (v1.0.9). */
     followerWatch: () => call(scoped('/fanpage-kpi-bot/follower-watch')).then((b) => b.items ?? []),
     /**
+     * v1.2.1: Page đã có số liệu CHỐT / tạm tính theo từng ngày -> { 'YYYY-MM-DD': { final: [id], provisional: [id] } }.
+     * Backend cũ chưa có API (404) -> null (bot quét như cũ).
+     */
+    finalStatus: async (dates) => {
+      if (!dates?.length) return {};
+      try {
+        const b = await call(scoped(`/fanpage-kpi-bot/final-status?dates=${encodeURIComponent(dates.join(','))}`));
+        return b?.dates ?? {};
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      }
+    },
+    /**
      * v1.2.0: Page đang lưu LINK CHIA SẺ (facebook.com/share/...) -> báo web sửa thành link Page thật bot vừa mở ra.
      * Trả { updated, reason?, duplicateOf? }. Backend cũ chưa có API (404) -> { updated: false, reason: 'unsupported' }.
      */

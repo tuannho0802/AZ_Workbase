@@ -631,11 +631,37 @@ $('t-autostart').onchange = (e) => busy(e.target, async () => {
   finally { refreshAutostart(); }
 });
 document.querySelectorAll('input[name=sm]').forEach((r) => (r.onchange = () => ($('scan-date').style.display = (r.value === 'date' || r.value === 'backfill') && r.checked ? '' : 'none')));
+/**
+ * v1.2.1: các ngày đã có số liệu -> hỏi Ghi đè / Bổ sung / Chỉ Page còn thiếu. Trả 'replace' | 'merge' | 'missing' | null (huỷ).
+ * Chưa có số liệu nào / backend cũ -> 'replace' (quét như thường).
+ */
+function askWriteMode(pv, label) {
+  if (!pv?.supported || !pv.hasData) return Promise.resolve('replace');
+  const dlg = $('write-dlg');
+  const lines = pv.perDate.filter((x) => x.final || x.provisional).map((x) => `<li><b>${esc(x.date.split('-').reverse().slice(0, 2).join('/'))}</b>: ${x.final}/${pv.total} Page đã CHỐT${x.provisional ? `, ${x.provisional} Page tạm tính` : ''}${x.current ? ' <span class="muted">(ngày đang diễn ra)</span>' : ''}</li>`);
+  $('write-dlg-body').innerHTML = `<p>${esc(label)} đã có số liệu trên web:</p><ul>${lines.join('')}</ul><p class="small muted">Chọn cách xử lý số liệu đang có. Ghi đè: web tự sao lưu trước khi ghi.</p>`;
+  $('write-missing').disabled = !pv.finalsCount || !pv.notFinal;
+  $('write-missing').textContent = pv.finalsCount ? `Chỉ quét Page còn thiếu (${pv.notFinal})` : 'Chỉ quét Page còn thiếu (ngày chưa chốt)';
+  return new Promise((resolve) => {
+    const done = (v) => { dlg.close(); resolve(v); };
+    $('write-replace').onclick = () => done('replace');
+    $('write-merge').onclick = () => done('merge');
+    $('write-missing').onclick = () => done('missing');
+    $('write-cancel').onclick = () => done(null);
+    dlg.oncancel = () => resolve(null);
+    dlg.showModal();
+  });
+}
+const WRITE_LABEL = { replace: 'GHI ĐÈ', merge: 'BỔ SUNG (giữ số liệu cũ)', missing: 'chỉ Page còn thiếu' };
 $('btn-range').onclick = () => busy($('btn-range'), async () => {
   const from = $('range-from').value, to = $('range-to').value || from;
   if (!from) throw new Error('Chọn ngày');
-  const body = from === to ? { mode: 'date', date: from } : { mode: 'range', from, to };
-  await call('/api/scan', body); toast(from === to ? `Đã bắt đầu quét ngày ${from}` : `Đã bắt đầu quét ${from} -> ${to}`); refresh();
+  const label = from === to ? `Ngày ${from}` : `Khoảng ${from} -> ${to}`;
+  const pv = await call('/api/scan/preview', { from, to }).catch(() => null);
+  const write = await askWriteMode(pv, label);
+  if (!write) return;
+  const body = { ...(from === to ? { mode: 'date', date: from } : { mode: 'range', from, to }), ...(write !== 'replace' ? { write } : {}) };
+  await call('/api/scan', body); toast(`${from === to ? `Đã bắt đầu quét ngày ${from}` : `Đã bắt đầu quét ${from} -> ${to}`}${pv?.hasData ? ` - ${WRITE_LABEL[write]}` : ''}`); refresh();
 });
 $('btn-range-backfill').onclick = () => busy($('btn-range-backfill'), async () => {
   const from = $('range-from').value, to = $('range-to').value || from; if (!from) throw new Error('Chọn ngày');
@@ -692,7 +718,7 @@ $('btn-scan').onclick = () => busy($('btn-scan'), async () => {
 // Mở CHROMIUM THẬT (cửa sổ). Bản Production: cửa sổ hiện trên màn hình RDP của người đang đăng nhập VPS.
 const openChromium = (btn, body) => busy(btn, async () => {
   const r = await call('/api/login', body);
-  toast(r.user ? `Đã mở Chromium trên màn hình của ${r.user} (cửa sổ RDP). Làm xong thì đóng cửa sổ, bot tự lưu phiên và kiểm tra lại.` : 'Đã mở cửa sổ Chromium');
+  toast(r.user ? `Đã mở Chromium (trình duyệt thường, không ẩn danh) trên màn hình của ${r.user} (cửa sổ RDP). Đăng nhập / lướt xong thì ĐÓNG cửa sổ Chromium - bot lưu phiên và kiểm tra lại.` : 'Đã mở cửa sổ Chromium - đóng cửa sổ khi xong để bot lưu phiên');
   refresh();
 });
 $('btn-login').onclick = () => openChromium($('btn-login'), { mode: 'active' });
@@ -860,5 +886,15 @@ $('v-save-backup').onclick = () => saveViewer('backup', $('v-save-backup'));
 refresh().then(refreshAutostart); loadPages(); refreshLog();
 setInterval(refresh, 3000); setInterval(refreshLog, 6000);
 </script>
+<dialog id="write-dlg" style="max-width:520px;border:1px solid #ddd;border-radius:10px;padding:16px 18px">
+  <h3 style="margin:0 0 8px">Quét lại ngày đã có số liệu?</h3>
+  <div id="write-dlg-body"></div>
+  <div class="actions" style="flex-wrap:wrap;gap:8px">
+    <button id="write-missing" class="primary" title="Chỉ quét Page CHƯA CHỐT các ngày này - Page đã đủ giữ nguyên">Chỉ quét Page còn thiếu</button>
+    <button id="write-merge" title="Quét mọi Page, GIỮ reel / bài viết đã có, chỉ thêm mới / cập nhật số liệu đọc được">Bổ sung (giữ số liệu cũ)</button>
+    <button id="write-replace" title="Quét mọi Page và GHI ĐÈ số liệu các ngày này (web tự sao lưu trước)">Ghi đè</button>
+    <button id="write-cancel">Huỷ</button>
+  </div>
+</dialog>
 </body>
 </html>

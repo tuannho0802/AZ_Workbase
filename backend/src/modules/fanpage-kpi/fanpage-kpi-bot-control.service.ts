@@ -240,7 +240,7 @@ export class FanpageKpiBotControlService {
   }
 
   async requestScan(
-    input: { mode: BotScanMode; date?: string; fanpageId?: number; pageName?: string; verify?: boolean },
+    input: { mode: BotScanMode; date?: string; fanpageId?: number; pageName?: string; verify?: boolean; write?: 'replace' | 'merge' | 'missing' },
     user: BotUserRef | null,
   ) {
     try {
@@ -348,6 +348,8 @@ export class FanpageKpiBotControlService {
         message: a.heartbeat.message ?? null,
         progress: a.heartbeat.progress ?? null,
         tabs: a.heartbeat.tabs ?? null,
+        // v1.2.1: phiên Facebook của máy (hỏng -> Page dồn sang máy khác).
+        fbStatus: a.heartbeat.facebook?.status ?? null,
         ignoreRam: a.heartbeat.ignoreRam ?? false,
         legacy: a.id === LEGACY_AGENT,
         // 1 máy đang làm việc -> máy đó quét tất cả.

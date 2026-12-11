@@ -260,3 +260,14 @@ Backend mới + bot cũ / chưa migration: chạy như 1 máy (không chia). Bot
 ## 21. v1.2.1: tự dồn Page khi 1 VPS tắt / chết
 
 **Deploy backend + frontend, phát hành bot** `bot-v1.2.1` (áp sau v1.2.0; không migration). Máy đang làm việc = liên lạc trong 5 phút (trước 30); tắt bằng nút nguồn -> Page dồn ngay sang máy còn lại; bot hỏi lại web khi hết hàng đợi và quét nốt Page vừa được dồn; lệnh "Quét" của máy đã ngừng được máy còn sống nhận thay; sửa dòng "bot cũ · Đã tắt" ma (lệnh báo tắt thiếu mã máy). Chi tiết: README bot, mục "Bản v1.2.1".
+
+## 22. v1.2.1: không quét bừa, phiên hỏng dồn Page, hỏi trước khi quét lại, thông báo hàng loạt
+
+**Deploy backend + frontend, phát hành bot** `bot-v1.2.1` (trên `bot-v1.2.0` đang chạy - đã gồm mục 21; không migration).
+- Backend: `GET /fanpage-kpi-bot/final-status?dates=` (bot), `GET /fanpage-kpi/bot/scan-preview?date=` (web), `POST /fanpage-kpi/bot/scan` nhận `write` (replace / merge / missing, cần bot v1.2.1 - bot cũ bị từ chối rõ ràng); máy có phiên Facebook hỏng không được chia Page; `POST /notifications/bulk` (`action` read / hide / restore / purge, `ids` hoặc `all` + `category`; purge chỉ mục đã ẩn).
+- Frontend: hộp "Quét lại ngày" (Chỉ Page thiếu / Bổ sung / Ghi đè); Máy quét hiện phiên hỏng; trang Thông báo: chọn nhiều / chọn tất cả, Đánh dấu đã đọc, Ẩn, Khôi phục, Xoá vĩnh viễn, **Xoá tất cả** (tab thường: chuyển sang Đã ẩn; tab Đã ẩn: xoá vĩnh viễn).
+- Bot: hỏi web Page đã chốt đủ trước khi quét; hộp hỏi khi "Quét ngày đã chọn" có số liệu.
+
+## 23. Bot v1.2.2: đăng nhập Facebook bằng Chromium thường
+
+**Chỉ phát hành bot** `bot-v1.2.2` (áp sau v1.2.1; không đổi backend / frontend, không migration). Cửa sổ đăng nhập / xác minh / lướt tay giờ là chrome.exe của bot mở như mở tay (không điều khiển tự động) với hồ sơ riêng lưu lại (`C:\ProgramData\AZBotKpiFanpage\chrome-profiles\`) -> hết lỗi "Invalid request" ở bước xác minh 2 lớp. Đăng nhập xong ĐÓNG cửa sổ để bot lưu phiên. Chuyển VPS: hồ sơ Chromium bị Windows mã hoá theo máy + tài khoản Windows nên KHÔNG chép sang máy khác được - chỉ cần `fb-session.json` (bot tự chép phiên vào hồ sơ mới ở lần mở đầu).

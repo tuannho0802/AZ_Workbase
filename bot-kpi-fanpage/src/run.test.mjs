@@ -1141,3 +1141,72 @@ test('v1.1.9+: hết hàng đợi -> hỏi lại web; máy khác vừa tắt th�
   await runScan({ api, mode: 'page', pageIds: [1], log: () => {}, deps: { ...fakeBrowser, scanPage } });
   assert.equal(calls, 1);
 });
+
+test('v1.2.1: KHÔNG QUÉT BỪA - lượt sáng hỏi web, bỏ Page đã chốt đủ, chỉ quét Page còn thiếu; tất cả đủ -> không quét, dời mốc', async () => {
+  const { writeState } = await import('./common.mjs');
+  const today = kpiDateOf(new Date());
+  const y = addDays(today, -1);
+  writeState({ lastSentFinal: addDays(today, -2) });
+  const at = new Date(kpiWindow(y).start.getTime() + 3600_000).toISOString();
+  const scanned = [];
+  const sent = [];
+  const logs = [];
+  let asked = null;
+  const api = { ...okApi(sent), finalStatus: async (dates) => ((asked = dates), { [y]: { final: [1], provisional: [2] } }) };
+  const scanPage = async (_t, url) => (scanned.push(url.slice(-1)), { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() });
+  const r = await runScan({ api, mode: 'catchup', log: (m) => logs.push(m), deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(asked, [y]);
+  assert.deepEqual(scanned, ['b'], 'Page A đã chốt -> không quét; Page B mới tạm tính -> quét');
+  assert.deepEqual(sent, [2]);
+  assert.equal(r.alreadyDone, 1);
+  assert.match(r.message, /bỏ qua 1 Page đã đủ số liệu chốt/);
+  assert.equal(readState().lastSentFinal, y);
+  // Mọi Page đã chốt -> không mở trình duyệt, dời mốc (lượt sáng không chạy lại mỗi giờ).
+  writeState({ lastSentFinal: addDays(today, -2) });
+  scanned.length = 0;
+  let opened = 0;
+  const api2 = { ...okApi([]), finalStatus: async () => ({ [y]: { final: [1, 2], provisional: [] } }) };
+  const r2 = await runScan({ api: api2, mode: 'catchup', log: () => {}, deps: { ...fakeBrowser, openBrowser: async (...a) => (opened++, fakeBrowser.openBrowser(...a)), scanPage } });
+  assert.equal(opened, 0);
+  assert.deepEqual(scanned, []);
+  assert.equal(r2.status, 'success');
+  assert.match(r2.message, /Mọi Page đã có số liệu chốt/);
+  assert.equal(readState().lastSentFinal, y);
+  // Backend cũ (404 -> null) -> quét như cũ.
+  writeState({ lastSentFinal: addDays(today, -2) });
+  scanned.length = 0;
+  await runScan({ api: { ...okApi([]), finalStatus: async () => null }, mode: 'catchup', log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(scanned.sort(), ['a', 'b']);
+});
+
+test('v1.2.1: quét lại ngày - Bổ sung gửi chế độ cập nhật + follower riêng; Chỉ Page còn thiếu bỏ Page đã chốt; Ghi đè như cũ', async () => {
+  const y = addDays(kpiDateOf(new Date()), -1);
+  const at = new Date(kpiWindow(y).start.getTime() + 3600_000).toISOString();
+  const scanPage = async (_t, url) => ({ clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 7, diag: diag() });
+  const mk = () => {
+    const payloads = [];
+    const followers = [];
+    return {
+      payloads,
+      followers,
+      api: {
+        ...okApi([]),
+        finalStatus: async () => ({ [y]: { final: [1], provisional: [] } }),
+        ingest: async (pl) => (payloads.push(pl), { isFinal: true, pages: [{ fanpageId: pl.pages[0].fanpageId, clips: 1 }] }),
+        sendFollowers: async (b) => (followers.push(b), { followers: 'ok' }),
+      },
+    };
+  };
+  const m = mk();
+  await runScan({ api: m.api, mode: 'date', date: y, write: 'merge', log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.equal(m.payloads.length, 2);
+  assert.ok(m.payloads.every((p) => p.mode === 'merge'));
+  assert.equal(m.followers.length, 2, 'chế độ cập nhật không ghi follower -> gửi riêng');
+  const x = mk();
+  await runScan({ api: x.api, mode: 'date', date: y, write: 'missing', log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(x.payloads.map((p) => p.pages[0].fanpageId), [2]);
+  assert.equal(x.payloads[0].mode, undefined, 'Page còn thiếu ghi như thường');
+  const g = mk();
+  await runScan({ api: g.api, mode: 'date', date: y, log: () => {}, deps: { ...fakeBrowser, scanPage } });
+  assert.deepEqual(g.payloads.map((p) => p.pages[0].fanpageId).sort(), [1, 2], 'Ghi đè: không hỏi web, quét mọi Page');
+});

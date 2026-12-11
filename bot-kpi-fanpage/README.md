@@ -184,6 +184,18 @@ Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 - **Nghỉ giữa 2 Page** mặc định 15 giây (trước 30), dao động ±30%. Máy đã cài giữ số đang đặt trong `bot.env` - đổi ở giao diện bot nếu muốn.
 - **Cảnh báo link trỏ nhầm Page**: tên Page trên Facebook khác hẳn tên trong Workbase -> nhật ký + Chi tiết lượt quét ghi `⚠ Tên trên Facebook: "..."`.
 
+### Bản v1.2.2: đăng nhập bằng Chromium THƯỜNG (sửa "Invalid request")
+- **Nguyên nhân** (ảnh 11/12): cửa sổ "Mở Chromium" cũ là Chromium do Playwright ĐIỀU KHIỂN TỰ ĐỘNG, chạy trong ngữ cảnh TẠM (như ẩn danh: không hồ sơ, đóng là mất). Bước xác minh 2 lớp / checkpoint của Facebook giữ trạng thái giữa các bước -> trong cửa sổ đó hay báo "Invalid request - We could not validate your request, please try starting the flow from beginning"; Chromium mở tay thì đăng nhập bình thường.
+- **Giờ**: các nút "Mở Chromium (cửa sổ)", "Mở Chromium - phiên đang dùng / phiên dự phòng", "Đăng nhập lại từ đầu", "Đăng nhập tài khoản mới (dự phòng)", "Lướt Facebook bằng tay" và lối tắt "Dang nhap Facebook" mở **chính chrome.exe của bot như mở tay** (không Playwright, không cổng điều khiển) với **hồ sơ riêng lưu lại trên máy** (`data/chrome-profiles/...`, không phải ẩn danh - lần sau mở vẫn còn đăng nhập). Phiên đang dùng được chép sẵn vào hồ sơ (mở ra là đã đăng nhập).
+- Đăng nhập / xác minh / lướt xong thì **ĐÓNG cửa sổ Chromium** - lúc đó bot mới đọc cookie trong hồ sơ và lưu phiên (đang dùng / dự phòng), rồi tự kiểm tra lại phiên. Giữ cửa sổ đen (console) mở tới khi báo XONG.
+- Không mở được Chromium thường -> tự dùng cửa sổ kiểu cũ (Playwright). Ép kiểu cũ: `node src/login.mjs --automated` hoặc `LOGIN_NATIVE=0`.
+
+### Bản v1.2.1 (phát hành): không quét bừa, phiên hỏng cũng dồn Page, hỏi trước khi quét lại
+- **Không quét bừa**: lượt sáng / bù ngày thiếu / phần chốt của lượt tối hỏi web (`GET /fanpage-kpi-bot/final-status`) Page nào ĐÃ CÓ số liệu CHỐT của ngày đó (máy khác / lượt trước đã quét đủ) -> bỏ qua, chỉ quét Page + ngày còn thiếu. Mọi Page đã đủ -> không mở trình duyệt, dời mốc "đã gửi tới ngày" (lượt sáng không chạy lại mỗi giờ như nhật ký 11/12: 10:44, 11:59, 12:17, 16:49). Ngày tạm tính luôn quét. Backend cũ (chưa có API) -> quét như trước.
+- **Phiên Facebook của 1 VPS hỏng** (đăng xuất / bắt xác minh / chưa đăng nhập) -> máy đó không được chia Page, Page dồn sang máy còn lại, lệnh "Quét" của máy đó máy khác nhận thay; đăng nhập lại -> tự chia lại. Khung Máy quét (VPS) ghi rõ "Phiên Facebook bị bắt xác minh - Page đã dồn sang máy khác".
+- **Quét lại ngày đã có số liệu** (web: "Quét lại ngày dd/mm"; bot: "Quét ngày đã chọn") -> hộp hỏi: ngày đó đã có số liệu chốt của bao nhiêu Page, Page nào còn thiếu, quét lần cuối lúc nào; chọn **Chỉ quét Page còn thiếu** / **Bổ sung** (giữ reel / bài cũ, chỉ thêm / cập nhật) / **Ghi đè** (như cũ, web sao lưu trước).
+- Lịch sử chạy: tên máy thành nhãn riêng; kết quả ghi "bỏ qua N Page đã đủ số liệu chốt".
+
 ### Bản v1.2.1: tự dồn Page khi 1 VPS tắt / chết
 - Máy "đang làm việc" = liên lạc trong **5 phút** (trước 30 phút) và chưa tắt. Tắt bằng nút nguồn -> Page của máy đó dồn NGAY sang máy còn lại; sập / mất mạng quá 5 phút -> cũng dồn. Máy sống lại thì nhận lại phần của mình.
 - Bot hỏi web danh sách Page của mình lúc bắt đầu lượt, và **hỏi lại khi quét hết hàng đợi**: máy khác vừa tắt giữa chừng thì web đã dồn Page của máy đó sang -> bot quét nốt trong cùng lượt ("Web dồn thêm N Page cho máy này ...").

@@ -1,6 +1,8 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -56,6 +58,41 @@ export class ListNotificationsDto {
 }
 
 export class ReadAllNotificationsDto {
+  @ApiPropertyOptional({ enum: NOTIFICATION_CATEGORY_VALUES })
+  @IsOptional()
+  @IsIn(NOTIFICATION_CATEGORY_VALUES as unknown as string[])
+  category?: 'customer' | 'task' | 'manual';
+}
+
+/** Thao tác hàng loạt trên hộp thư (v1.2.1). */
+export const NOTIFICATION_BULK_ACTIONS = ['read', 'hide', 'restore', 'purge'] as const;
+export type NotificationBulkAction = (typeof NOTIFICATION_BULK_ACTIONS)[number];
+
+export class BulkNotificationsDto {
+  @ApiProperty({
+    enum: NOTIFICATION_BULK_ACTIONS,
+    description:
+      'read = đánh dấu đã đọc; hide = ẩn ("xoá" khỏi hộp thư, khôi phục được ở tab Đã ẩn); restore = khôi phục thông báo đã ẩn; purge = XOÁ VĨNH VIỄN (chỉ thông báo đã ẩn).',
+  })
+  @IsIn(NOTIFICATION_BULK_ACTIONS as unknown as string[])
+  action: NotificationBulkAction;
+
+  @ApiPropertyOptional({ type: [Number], description: 'Các thông báo được chọn (tối đa 500). Bỏ trống khi all = true.' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  ids?: number[];
+
+  @ApiPropertyOptional({
+    description:
+      'true = áp cho TẤT CẢ thông báo của tab đang xem (read / hide: thông báo đang hiện; restore / purge: thông báo đã ẩn), lọc theo category nếu có.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  all?: boolean;
+
   @ApiPropertyOptional({ enum: NOTIFICATION_CATEGORY_VALUES })
   @IsOptional()
   @IsIn(NOTIFICATION_CATEGORY_VALUES as unknown as string[])

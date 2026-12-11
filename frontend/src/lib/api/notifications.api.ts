@@ -7,6 +7,8 @@ import type {
 } from '../types/notification.types';
 import { isPollSkipped, type PollSkippedResponse } from '../notifications/poll-skip';
 
+export type NotificationBulkAction = 'read' | 'hide' | 'restore' | 'purge';
+
 /**
  * Hộp thư CÁ NHÂN - chỉ cần đăng nhập (BE lấy `recipientId` từ JWT, không nhận
  * từ client). Khớp `NotificationsController` (`/notifications/*`).
@@ -63,6 +65,15 @@ export const notificationsApi = {
    * Xoá VĨNH VIỄN (hard delete, không khôi phục được) - chỉ dùng ở tab "Đã ẩn"
    * cho thông báo đã qua bước `remove()`. BE chặn 404 nếu chưa ẩn trước.
    */
+  /**
+   * v1.2.1 - THAO TÁC HÀNG LOẠT: read (đã đọc) | hide (ẩn) | restore (khôi phục) | purge (xoá vĩnh viễn - chỉ mục đã ẩn).
+   * `ids` = mục được chọn, hoặc `all: true` = mọi mục của tab đang xem (lọc theo `category`).
+   */
+  bulk: async (body: { action: NotificationBulkAction; ids?: number[]; all?: boolean; category?: NotificationCategory }): Promise<{ action: NotificationBulkAction; affected: number }> => {
+    const response = await axiosInstance.post<{ action: NotificationBulkAction; affected: number }>('/notifications/bulk', body);
+    return response.data;
+  },
+
   purge: async (id: number): Promise<{ id: number; purged: true }> => {
     const response = await axiosInstance.delete<{ id: number; purged: true }>(`/notifications/${id}/permanent`);
     return response.data;

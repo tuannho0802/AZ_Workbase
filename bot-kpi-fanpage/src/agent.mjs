@@ -550,7 +550,7 @@ async function beat(status) {
 
 const SOURCE_LABEL = { web: 'Admin bấm "Quét ngay" trên web', schedule: 'theo lịch', manual: 'bấm "Quét ngay" ở giao diện trên máy bot' };
 
-async function execute({ mode, date, dates, pageIds, pageName, verify = false, source, runId }) {
+async function execute({ mode, date, dates, pageIds, pageName, verify = false, write, source, runId }) {
   if (!(holdingLock = acquireLock())) {
     const message = 'Bot đang bận (đang có 1 lượt quét khác chạy trên máy này).';
     log(message);
@@ -602,7 +602,7 @@ async function execute({ mode, date, dates, pageIds, pageName, verify = false, s
     if (config.pollMode !== 'off') void beat('running').catch(() => {}); // báo web ngay: đang chạy lượt nào, chu kỳ ngắn
     runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${agentLabel()}, bot v${VERSION}${fleet ? ` - máy này phụ trách ${fleet.count}/${fleet.total} Page` : ''}`);
     stopRequested = false;
-    result = await runScan({ api, mode, date, dates, pageIds, verify, runId, log: runLog, onProgress: (m) => (progress = m), onScanState: (st) => (scanState = st), report, onSession: setFbCheck, shouldStop: () => stopRequested || stopping });
+    result = await runScan({ api, mode, date, dates, pageIds, verify, ...(write ? { write } : {}), runId, log: runLog, onProgress: (m) => (progress = m), onScanState: (st) => (scanState = st), report, onSession: setFbCheck, shouldStop: () => stopRequested || stopping });
     stickyError = '';
     // v1.1.6: nhớ kết quả Tổng kết tuần gần nhất (giao diện bot hiện ở khung "Tổng kết tuần").
     if (mode === 'weekly') writeState({ lastWeekly: { at: new Date().toISOString(), status: result.status, message: String(result.message ?? '').slice(0, 500), dates: dates ?? [], source } });
@@ -788,7 +788,7 @@ async function loop() {
             const dates = job.dates?.length ? job.dates : weekDatesOf(job.date ?? cur).filter((d) => d < cur);
             await execute({ mode: 'weekly', dates, date: job.date, source: 'web', runId: job.id });
           } else if (job.mode === 'page') await execute({ mode: 'page', pageIds: [job.fanpageId], pageName: job.pageName, verify: job.verify === true, source: 'web', runId: job.id });
-          else await execute({ mode: job.mode, date: job.date, source: 'web', runId: job.id });
+          else await execute({ mode: job.mode, date: job.date, ...(job.write ? { write: job.write } : {}), source: 'web', runId: job.id });
           continue;
         }
       } catch (e) {
@@ -1224,9 +1224,36 @@ const routes = {
     if (missingConfig().length) throw new UiError(400, 'Chưa cấu hình địa chỉ API + mã bí mật');
     if (!hasSession()) throw new UiError(400, `Chưa đăng nhập Facebook. ${HOW_TO_LOGIN}`);
     if (busy || pendingLocal) throw new UiError(409, 'Bot đang quét, chờ lượt này xong');
-    pendingLocal = { mode, ...(needsDate ? { date: b.date } : {}), ...(dates ? { dates } : {}) };
+    // v1.2.1: quét lại ngày / khoảng ngày đã có số liệu -> người dùng chọn Ghi đè / Bổ sung / Chỉ Page còn thiếu.
+    const write = (mode === 'date' || mode === 'range') && ['merge', 'missing'].includes(b.write) ? b.write : undefined;
+    pendingLocal = { mode, ...(needsDate ? { date: b.date } : {}), ...(dates ? { dates } : {}), ...(write ? { write } : {}) };
     wake();
-    return { queued: true };
+    return { queued: true, ...(write ? { write } : {}) };
+  },
+
+  /**
+   * v1.2.1: XEM TRƯỚC khi "Quét ngày đã chọn": mỗi ngày đã có số liệu chốt / tạm tính của bao nhiêu Page (trong phần Page của
+   * máy này) -> giao diện hỏi Ghi đè / Bổ sung / Chỉ Page còn thiếu. Backend cũ (chưa có API) -> { supported: false }.
+   */
+  'POST /api/scan/preview': async (b) => {
+    if (missingConfig().length) throw new UiError(400, 'Chưa cấu hình địa chỉ API + mã bí mật');
+    const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+    const from = b.from, to = b.to || b.from;
+    if (!ok(from) || !ok(to) || from > to) throw new UiError(400, 'Chọn khoảng ngày hợp lệ');
+    const current = kpiDateOf(new Date(), config.startHour);
+    const dates = dateRange(from, to, 31).filter((d) => d <= current);
+    const [pages, st] = await Promise.all([api.listPages(), api.finalStatus(dates)]);
+    if (!st) return { supported: false, dates, total: pages.length };
+    const ids = new Set(pages.map((p) => Number(p.id)));
+    const perDate = dates.map((d) => ({
+      date: d,
+      current: d === current,
+      final: (st[d]?.final ?? []).filter((id) => ids.has(Number(id))).length,
+      provisional: (st[d]?.provisional ?? []).filter((id) => ids.has(Number(id))).length,
+    }));
+    const finals = dates.filter((d) => d < current);
+    const notFinal = pages.filter((p) => finals.some((d) => !(st[d]?.final ?? []).map(Number).includes(Number(p.id)))).length;
+    return { supported: true, dates, total: pages.length, perDate, hasData: perDate.some((x) => x.final || x.provisional), notFinal, finalsCount: finals.length };
   },
 
   'POST /api/autostart': async (b) => ({ state: await setAutostart(!!b.enabled) }),

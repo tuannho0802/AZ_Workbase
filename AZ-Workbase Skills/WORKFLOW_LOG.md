@@ -9369,3 +9369,34 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** backend fanpage-kpi 210/210 (thêm: máy tắt -> máy sống nhận cả Page + nhận thay yêu cầu; mất liên lạc > 5 phút; báo tắt thiếu mã máy không tạo dòng ma, 2 máy trùng tên Windows thì không đoán); bot 182/182 (thêm: hỏi lại web giữa lượt, quét nốt Page dồn thêm; quét 1 Page không hỏi lại); web 40/40. Backend thật + MySQL: chia 19/18 -> A12 báo tắt không kèm mã máy -> không có dòng ma, A4 nhận ngay 37 Page, A4 làm lệnh của mình rồi nhận thay lệnh của A12 -> A12 bật lại, A4 về 19 Page.
 
 ---
+
+## [2026-12-11 17:10] | v1.2.1: không quét bừa + phiên hỏng dồn Page + hỏi trước khi quét lại + thông báo hàng loạt | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** (ảnh) A12 tự chạy "Quét bù ngày đã chốt" lúc 16:49 dù 12:17 đã 37/37 Page OK; lượt sáng chạy lại 10:44, 11:59, 12:17 -> phải nhận định đã đủ chưa thay vì quét bừa; quét lại ngày đã có dữ liệu -> hỏi chắc chắn + Ghi đè / Bổ sung; phiên Facebook 1 VPS chết -> dồn Page, tự chia lại; Thông báo + các tab chưa có thao tác hàng loạt, cần Xoá tất cả.
+**Nguyên nhân quét lại:** lượt sáng chỉ "xong" khi mốc `lastSentFinal` (riêng từng máy) tới hôm qua; Page lỗi / máy mới (state khác) -> mốc không dời -> 60 phút thử lại, quét lại TẤT CẢ Page.
+
+**Files Changed:**
+- backend: `fanpage-kpi.service.ts` `finalStatus`; `fanpage-kpi-bot.controller.ts` `GET final-status`; `fanpage-kpi.controller.ts` `GET bot/scan-preview`, `write` khi quét lại; `fanpage-kpi-bot-state.ts` `supportsWriteOption`, `write` trong yêu cầu; `fanpage-kpi-bot-agents.ts` phiên hỏng -> không chia Page; `notifications` `POST bulk` + DTO
+- bot: `run.mjs` hỏi web Page đã chốt, bỏ Page / ngày đã đủ, dời mốc khi web đủ, `write` merge / missing; `api.mjs` `finalStatus`; `agent.mjs` `write` từ web / giao diện, `POST /api/scan/preview`; `ui/index.html` hộp hỏi Ghi đè / Bổ sung / Chỉ Page thiếu
+- frontend: `RescanDayModal.tsx` (mới), BotPanel, BotAgentsSection (phiên hỏng), BotRunHistory (nhãn máy); trang Thông báo + NotificationRow (ô chọn) + api / hook `bulk`
+- version 1.2.1, README, DEPLOY mục 22
+
+**Kiểm thử:** backend 3555/3555; bot 184/184; frontend 246/246 (Báo cáo KPI, Thông báo, hooks). Backend thật + MySQL: final-status / scan-preview đúng; lượt bù chỉ quét 10 Page chưa chốt (bỏ 27), chạy lại không quét Page nào + dời mốc; lệnh "Quét lại ngày - Bổ sung" tới bot kèm write; A12 phiên checkpoint -> A4 nhận 37 Page, đăng nhập lại -> 19/18; bulk: đọc / ẩn tất cả tab / khôi phục / xoá vĩnh viễn tất cả đã ẩn, mục của người khác không bị đụng, purge mục đang hiện = 0, thiếu chọn -> 400.
+
+---
+
+## [2026-12-11 17:45] | Bot v1.2.2: đăng nhập Facebook bằng Chromium thường (sửa "Invalid request") | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** ảnh: cửa sổ Chromium mở từ Tool kẹt ở `facebook.com/two_step_verification/...` với "Invalid request - We could not validate your request, please try starting the flow from beginning", còn Chromium mở tay đăng nhập bình thường; muốn đăng nhập không phải kiểu ẩn danh.
+**Nguyên nhân:** login.mjs mở Chromium qua Playwright (`chromium.launch` + `newContext` từ storageState): trình duyệt bị điều khiển tự động (navigator.webdriver, thanh "phần mềm kiểm thử tự động") + ngữ cảnh tạm không hồ sơ (như ẩn danh) -> luồng xác minh 2 lớp của Facebook không giữ được trạng thái giữa các bước.
+
+**Files Changed:**
+- `bot-kpi-fanpage/src/native-login.mjs` (mới): hồ sơ riêng theo phiên (`chrome-profiles/<active|id phiên dự phòng|tạm>`), chép cookie phiên vào hồ sơ (chỉ khi hồ sơ chưa đúng tài khoản), mở chrome.exe như mở tay (`--user-data-dir`, không cờ tự động / ẩn danh / cổng điều khiển), chờ đóng, đọc cookie bằng Playwright chạy ẩn (thử lại khi hồ sơ còn bị giữ)
+- `src/login.mjs`: mặc định đi luồng trên, lưu đúng phiên (đang dùng / dự phòng / tài khoản mới), hồ sơ tạm thành hồ sơ của phiên; lỗi -> cửa sổ kiểu cũ; `--automated` / `LOGIN_NATIVE=0` ép kiểu cũ
+- `ui/index.html`: lời nhắc "ĐÓNG cửa sổ Chromium để bot lưu phiên"; version 1.2.2, README, DEPLOY mục 23
+
+**Kiểm thử:** test mới (tham số mở không có cờ tự động / ẩn danh, thứ tự chép -> mở -> đọc, thử lại khi hồ sơ bị giữ, chưa đăng nhập -> không lưu, thiếu Chromium -> báo rõ); bot 187/187. Chạy thật Chromium (Xvfb): chép phiên vào hồ sơ, mở Chromium thường, đóng sau 8 giây -> đọc lại đúng c_user, hồ sơ còn trên đĩa, mở lại vẫn còn cookie.
+
+---

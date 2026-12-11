@@ -58,7 +58,7 @@ describe('BotAgentsSection (v1.1.9 nhiều VPS)', () => {
     it('liệt kê từng máy: tên, trạng thái, số Page phụ trách, số tab', () => {
         renderSection();
         expect(screen.getByText('Máy quét (VPS) · 3 máy')).toBeInTheDocument();
-        expect(screen.getByText(/2 máy đang chạy - web TỰ CHIA đều Page/)).toBeInTheDocument();
+        expect(screen.getByText(/2 máy đang quét được - web TỰ CHIA đều Page/)).toBeInTheDocument();
         expect(screen.getByText('19/37')).toBeInTheDocument();
         expect(screen.getByText('18/37')).toBeInTheDocument();
         expect(screen.getByText(/Đang quét 5\/18 Page/)).toBeInTheDocument();
@@ -104,5 +104,10 @@ describe('BotAgentsSection (v1.1.9 nhiều VPS)', () => {
         fireEvent.click(await screen.findByTitle('A12'));
         fireEvent.click(within(dialog).getByRole('button', { name: /Lưu \(1 thay đổi\)/ }));
         await waitFor(() => expect(fanpageKpiApi.assignBotPages).toHaveBeenCalledWith([{ fanpageId: 1, agentId: 'a12' }]));
+    });
+
+    it('v1.2.1: máy có phiên Facebook hỏng -> báo rõ Page đã dồn sang máy khác', () => {
+        renderSection({ ...fleet, agents: [agent({}), agent({ id: 'a12', name: 'A12', fbStatus: 'checkpoint', active: false, pageCount: 0 })] });
+        expect(screen.getByText('Phiên Facebook bị bắt xác minh - Page đã dồn sang máy khác')).toBeInTheDocument();
     });
 });

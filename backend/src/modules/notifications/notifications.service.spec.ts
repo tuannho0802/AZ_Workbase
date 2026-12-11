@@ -1,5 +1,5 @@
 import { NotFoundException, BadRequestException } from '@nestjs/common';
-import { IsNull, Not } from 'typeorm';
+import { In, IsNull, Not } from 'typeorm';
 import {
   NotificationsService,
   decodeCursor,
@@ -533,6 +533,43 @@ describe('NotificationsService', () => {
         id: 5,
         recipientId: 9,
       });
+    });
+  });
+
+  describe('bulk (thao tác hàng loạt v1.2.1)', () => {
+    it('đọc các mục được chọn: chỉ mục của chính mình, đang hiện, chưa đọc', async () => {
+      notifRepo.update.mockResolvedValueOnce({ affected: 2 });
+      expect(await service.bulk(9, { action: 'read', ids: [3, 4, 4] })).toEqual({ action: 'read', affected: 2 });
+      const [where, patch] = notifRepo.update.mock.calls[0];
+      expect(where.recipientId).toBe(9);
+      expect(where.id).toEqual(In([3, 4]));
+      expect(where.dismissedAt).toEqual(IsNull());
+      expect(where.readAt).toEqual(IsNull());
+      expect(patch.readAt).toBeInstanceOf(Date);
+    });
+
+    it('ẩn TẤT CẢ trong tab (category) - không lọc id', async () => {
+      notifRepo.update.mockResolvedValueOnce({ affected: 12 });
+      expect(await service.bulk(9, { action: 'hide', all: true, category: 'task' })).toEqual({ action: 'hide', affected: 12 });
+      const [where, patch] = notifRepo.update.mock.calls[0];
+      expect(where).toEqual({ recipientId: 9, dismissedAt: IsNull(), category: 'task' });
+      expect(patch.dismissedAt).toBeInstanceOf(Date);
+    });
+
+    it('khôi phục / xoá vĩnh viễn chỉ áp cho mục ĐÃ ẨN', async () => {
+      await service.bulk(9, { action: 'restore', ids: [5] });
+      expect(notifRepo.update.mock.calls[0][0].dismissedAt).toEqual(Not(IsNull()));
+      expect(notifRepo.update.mock.calls[0][1]).toEqual({ dismissedAt: null });
+      notifRepo.delete.mockResolvedValueOnce({ affected: 30 });
+      expect(await service.bulk(9, { action: 'purge', all: true })).toEqual({ action: 'purge', affected: 30 });
+      expect(notifRepo.delete.mock.calls[0][0]).toEqual({ recipientId: 9, dismissedAt: Not(IsNull()) });
+    });
+
+    it('không chọn gì và không "tất cả" -> 400; tắt tính năng -> 0', async () => {
+      await expect(service.bulk(9, { action: 'hide', ids: [] })).rejects.toBeInstanceOf(BadRequestException);
+      delete process.env.NOTIFICATIONS_ENABLED;
+      expect(await service.bulk(9, { action: 'purge', all: true })).toEqual({ action: 'purge', affected: 0 });
+      expect(notifRepo.delete).not.toHaveBeenCalled();
     });
   });
 
