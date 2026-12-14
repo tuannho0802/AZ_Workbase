@@ -182,7 +182,7 @@ describe('CustomerStatusesService', () => {
 
       const result = await service.remove(2);
 
-      expect(mockCustomerRepo.count).toHaveBeenCalledWith({ where: { status: 'callback_later' } });
+      expect(mockCustomerRepo.count).toHaveBeenCalledWith({ where: { status: 'callback_later' }, withDeleted: true });
       expect(mockTransactionManager.update).not.toHaveBeenCalled();
       expect(mockTransactionManager.remove).toHaveBeenCalledWith(CustomerStatus, status);
       expect(result).toEqual({ deleted: true, reassignedCount: 0 });
@@ -205,6 +205,15 @@ describe('CustomerStatusesService', () => {
       );
       expect(mockTransactionManager.remove).toHaveBeenCalledWith(CustomerStatus, status);
       expect(result).toEqual({ deleted: true, reassignedCount: 3 });
+    });
+
+    it('KH trong Thùng rác vẫn tính là đang dùng: bắt chọn fallback (tránh KH khôi phục mang mã trạng thái mồ côi)', async () => {
+      mockStatusRepo.findOne.mockResolvedValue({ id: 2, code: 'callback_later', name: 'Gọi lại sau', isSystem: false });
+      mockCustomerRepo.count.mockResolvedValueOnce(2).mockResolvedValueOnce(2); // tổng (gồm xoá mềm) / trong Thùng rác
+
+      await expect(service.remove(2)).rejects.toThrow(/gồm 2 khách trong Thùng rác/);
+      expect(mockCustomerRepo.count).toHaveBeenNthCalledWith(1, { where: { status: 'callback_later' }, withDeleted: true });
+      expect(mockTransactionManager.remove).not.toHaveBeenCalled();
     });
 
     it('ném NotFoundException nếu id không tồn tại', async () => {

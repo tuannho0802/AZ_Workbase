@@ -271,10 +271,31 @@ describe('PeriodicTaskStatusesService', () => {
 
       const result = await service.remove(2);
 
-      expect(mockTaskRepo.count).toHaveBeenCalledWith({ where: { statusId: 2 } });
+      expect(mockTaskRepo.count).toHaveBeenCalledWith({ where: { statusId: 2 }, withDeleted: true });
       expect(mockTransactionManager.update).not.toHaveBeenCalled();
       expect(mockTransactionManager.remove).toHaveBeenCalledWith(PeriodicTaskStatus, status);
       expect(result).toEqual({ deleted: true, reassignedCount: 0 });
+    });
+
+    it('Task trong Thùng rác vẫn tính là đang dùng (FK RESTRICT): bắt chọn fallback, báo rõ số trong Thùng rác', async () => {
+      mockStatusRepo.findOne.mockResolvedValue({ id: 2, code: 'in_review', name: 'Đang xem xét', isSystem: false });
+      mockTaskRepo.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1); // tổng (gồm xoá mềm) / trong Thùng rác
+
+      await expect(service.remove(2)).rejects.toThrow(/gồm 1 Công việc trong Thùng rác/);
+      expect(mockTaskRepo.count).toHaveBeenNthCalledWith(1, { where: { statusId: 2 }, withDeleted: true });
+      expect(mockTransactionManager.remove).not.toHaveBeenCalled();
+    });
+
+    it('có fallback: chuyển cả Task trong Thùng rác (UPDATE không lọc deleted_at) rồi mới xoá', async () => {
+      const status = { id: 2, code: 'in_review', name: 'Đang xem xét', isSystem: false };
+      mockStatusRepo.findOne.mockResolvedValueOnce(status).mockResolvedValueOnce({ id: 1, code: 'not_started', name: 'Chưa', isSystem: true });
+      mockTaskRepo.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+
+      const result = await service.remove(2, 1);
+
+      expect(mockTransactionManager.update).toHaveBeenCalledWith(PeriodicTask, { statusId: 2 }, { statusId: 1 });
+      expect(mockTransactionManager.update.mock.invocationCallOrder[0]).toBeLessThan(mockTransactionManager.remove.mock.invocationCallOrder[0]);
+      expect(result).toEqual({ deleted: true, reassignedCount: 1 });
     });
 
     it('chuyển Task sang fallbackStatusId rồi xoá khi đang có Task dùng', async () => {

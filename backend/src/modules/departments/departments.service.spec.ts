@@ -312,4 +312,39 @@ describe('DepartmentsService', () => {
       expect(mergeArg).toEqual(expect.objectContaining({ name: 'Tên mới' }));
     });
   });
+
+  describe('remove - nhân viên trong Thùng rác vẫn giữ department_id (FK NO ACTION)', () => {
+    const qbExecute = jest.fn().mockResolvedValue({ affected: 1 });
+    const qb: any = { update: jest.fn(() => qb), set: jest.fn(() => qb), where: jest.fn(() => qb), execute: qbExecute };
+
+    beforeEach(() => {
+      (mockUserRepo as any).createQueryBuilder = jest.fn(() => qb);
+      mockDepartmentRepo.count.mockResolvedValue(3);
+      mockCustomerRepo.count.mockResolvedValue(0);
+      mockDepartmentRepo.delete.mockResolvedValue({ affected: 1 });
+    });
+
+    it('phòng chỉ còn nhân viên trong Thùng rác: vẫn bắt chọn phòng đích (không để DELETE vỡ FK 500)', async () => {
+      mockDepartmentRepo.findOne.mockResolvedValue({ id: 7, name: 'Phòng A' });
+      mockUserRepo.find.mockResolvedValue([{ id: 11, name: 'NV đã xoá', deletedAt: new Date() }]);
+
+      await expect(service.remove(7, {} as any, 1)).rejects.toThrow(/NV đã xoá - trong Thùng rác/);
+      expect(mockUserRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: { departmentId: 7 }, withDeleted: true }));
+      expect(mockDepartmentRepo.delete).not.toHaveBeenCalled();
+    });
+
+    it('có phòng đích: di dời TẤT CẢ (UPDATE không lọc deleted_at) trước khi xoá phòng', async () => {
+      mockDepartmentRepo.findOne
+        .mockResolvedValueOnce({ id: 7, name: 'Phòng A' })
+        .mockResolvedValueOnce({ id: 2, name: 'Phòng B' });
+      mockUserRepo.find.mockResolvedValue([{ id: 11, name: 'NV đã xoá', deletedAt: new Date() }]);
+
+      const res = await service.remove(7, { moveUsersToDepartmentId: 2 } as any, 1);
+
+      expect(qb.set).toHaveBeenCalledWith({ departmentId: 2 });
+      expect(qbExecute.mock.invocationCallOrder[0]).toBeLessThan(mockDepartmentRepo.delete.mock.invocationCallOrder[0]);
+      expect(mockCustomerRepo.count).toHaveBeenCalledWith({ where: { departmentId: 7 }, withDeleted: true });
+      expect(res.movedUsersCount).toBe(1);
+    });
+  });
 });

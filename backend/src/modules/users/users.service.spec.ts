@@ -653,6 +653,28 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       expect(mockUsersRepo.save).not.toHaveBeenCalled();
     });
 
+    it('create: email trùng tài khoản trong Thùng rác -> 409 nói rõ Thùng rác (tìm kèm withDeleted, không để DB ném ER_DUP_ENTRY 500)', async () => {
+      mockUsersRepo.findOne.mockResolvedValueOnce({ id: 9, name: 'NV cũ', email: 'y@example.com', deletedAt: new Date() });
+
+      await expect(
+        service.create({ email: 'y@example.com', name: 'Y', password: 'Password@123', role: Role.EMPLOYEE } as any, 1, Role.ADMIN),
+      ).rejects.toThrow(/NV cũ" trong Thùng rác/);
+      expect(mockUsersRepo.findOne).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { email: 'y@example.com' }, withDeleted: true }));
+      expect(mockUsersRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('create: mã NV trùng tài khoản trong Thùng rác -> 409 (tìm kèm withDeleted)', async () => {
+      mockUsersRepo.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 9, name: 'NV cũ', employeeCode: 'AZ009', deletedAt: new Date() });
+
+      await expect(
+        service.create({ email: 'z@example.com', name: 'Z', password: 'Password@123', role: Role.EMPLOYEE, employeeCode: 'AZ009' } as any, 1, Role.ADMIN),
+      ).rejects.toThrow(/AZ009" đang thuộc tài khoản "NV cũ" trong Thùng rác/);
+      expect(mockUsersRepo.findOne).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { employeeCode: 'AZ009' }, withDeleted: true }));
+      expect(mockUsersRepo.save).not.toHaveBeenCalled();
+    });
+
     it('create: admin nhập tay employeeCode chưa tồn tại -> dùng đúng mã đó, KHÔNG tự sinh', async () => {
       mockUsersRepo.findOne
         .mockResolvedValueOnce(null) // check trùng email
@@ -851,6 +873,18 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       await expect(
         service.updateOwnEmail(1, { email: 'new@x.com', currentPassword: 'MatKhauDung' }),
       ).rejects.toThrow(ConflictException);
+      expect(mockUsersRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('email mới thuộc tài khoản trong Thùng rác -> 409 nói rõ Thùng rác', async () => {
+      const hashed = await bcrypt.hash('MatKhauDung', 10);
+      mockQueryBuilder.getOne.mockResolvedValue({ id: 1, email: 'old@x.com', password: hashed });
+      mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'NV cũ', email: 'new@x.com', deletedAt: new Date() });
+
+      await expect(
+        service.updateOwnEmail(1, { email: 'new@x.com', currentPassword: 'MatKhauDung' }),
+      ).rejects.toThrow(/Thùng rác/);
+      expect(mockUsersRepo.findOne).toHaveBeenCalledWith({ where: { email: 'new@x.com' }, withDeleted: true });
       expect(mockUsersRepo.save).not.toHaveBeenCalled();
     });
 

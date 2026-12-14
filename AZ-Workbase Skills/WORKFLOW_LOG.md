@@ -9442,3 +9442,28 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** backend jest 3563/3563 (248 suite). Thật trên MySQL: code mới với schema CÒN lệch -> xoá cứng 200; chạy migration -> FK `FK_users_deleted_by` SET NULL, chạy lại "No migrations"; xoá cứng 200; 52 API x 3 giai đoạn 0 lỗi 5xx; sau xoá cứng: khách hàng / nạp tiền về người xoá, công việc + đơn nghỉ giữ tên chụp lại, Page owner NULL, người duyệt NULL, Y.deleted_by_id NULL. DB thử được khôi phục về trước kiểm thử.
 
 ---
+
+## [2026-12-14 11:20] | Backend: xoá mềm / xoá cứng giữa các module liên kết (Khách hàng, UTM, Công việc, Nhóm link, Page, trạng thái, phòng ban, nhân viên) - sửa 4 chỗ xung đột | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** kiểm tra từng module liên kết nhau (khách hàng, UTM, Task...) để xoá cứng lẫn mềm không xảy ra xung đột.
+
+**Cách rà:** đọc từ MySQL mọi khoá ngoại giữa các bảng (không tính `users`, đã làm ở mục trước) + ON DELETE; đối chiếu với từng hàm xoá. Lỗi chung tìm ra: các hàm "đếm còn ai dùng không" dùng `repo.count()/find()` của TypeORM, vốn TỰ BỎ QUA bản ghi đã xoá mềm, trong khi bản ghi trong Thùng rác VẪN giữ khoá ngoại / mã tham chiếu và VẪN chiếm chỗ ở cột UNIQUE. Kiểm thử thật bằng backend local + MySQL (`/tmp/sim/xrel.mjs`, không commit).
+
+**Lỗi thật (tái hiện được trước khi sửa):**
+1. Tạo nhân viên trùng email / mã NV của tài khoản trong Thùng rác, hoặc sửa mã NV / đổi email sang giá trị đó -> 500 (ER_DUP_ENTRY). Giờ 409 nói rõ "đang thuộc tài khoản ... trong Thùng rác, khôi phục hoặc xoá vĩnh viễn".
+2. Xoá phòng ban chỉ còn nhân viên trong Thùng rác -> 500 (FK `users.department_id` NO ACTION). Giờ đếm + di dời cả nhân viên trong Thùng rác (khôi phục ra vẫn có phòng ban hợp lệ).
+3. Xoá trạng thái Công việc khi chỉ Task trong Thùng rác dùng -> 500 (FK `periodic_tasks.status_id` RESTRICT). Giờ bắt chọn trạng thái thay thế, báo số Task trong Thùng rác, chuyển cả chúng.
+4. Xoá trạng thái Khách hàng khi chỉ khách trong Thùng rác dùng -> xoá được nhưng khách khôi phục ra mang mã trạng thái không còn trong danh mục. Giờ xử lý như (3).
+
+**Đã đúng sẵn (đã kiểm thử, không sửa):** xoá UTM / Nhóm link chặn cả khách trong Thùng rác; gộp UTM chuyển cả khách trong Thùng rác; xoá cứng khách -> liên kết Task, thành viên nhóm, nạp / rút tự xoá theo, ghi chú Page set NULL; xoá mềm / khôi phục / xoá cứng Task cha -> Task con và danh sách liên kết không lỗi; quét 21 API ở 5 giai đoạn: 0 lỗi 5xx.
+
+**Files Changed:**
+- `backend/src/modules/users/users.service.ts`: `create()` / `update()` / `updateOwnEmail()` check trùng kèm `withDeleted`; `UsersService.takenMessage()`
+- `backend/src/modules/departments/departments.service.ts` `remove()`: `withDeleted` khi tìm nhân viên + đếm KH
+- `backend/src/modules/periodic-task-statuses/periodic-task-statuses.service.ts`, `backend/src/modules/customer-statuses/customer-statuses.service.ts` `remove()`: đếm kèm `withDeleted` + tách số trong Thùng rác
+- spec: users (+3), departments (+2), periodic-task-statuses (+2), customer-statuses (+1), sửa 2 assert cũ
+
+**Kiểm thử:** backend jest 3571/3571 (248 suite), tsc sạch; mô phỏng thật trước sửa 5 lỗi 5xx + 1 trạng thái mồ côi -> sau sửa 0. DB thử đã khôi phục. Không cần migration.
+
+---

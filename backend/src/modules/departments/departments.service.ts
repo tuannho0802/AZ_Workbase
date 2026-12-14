@@ -320,9 +320,12 @@ export class DepartmentsService {
       );
     }
 
+    // withDeleted: nhân viên trong Thùng rác VẪN giữ department_id, FK users.department_id là NO ACTION -> bỏ
+    // sót họ thì DELETE phòng ban ném lỗi FK (500). Di dời cả họ để khôi phục sau này vẫn có phòng ban hợp lệ.
     const usersInDept = await this.userRepository.find({
       where: { departmentId: id },
-      select: ['id', 'name'],
+      select: ['id', 'name', 'deletedAt'],
+      withDeleted: true,
     });
 
     // Tên phòng ban đích (nếu có di dời) - khai báo NGOÀI block if bên dưới
@@ -333,7 +336,7 @@ export class DepartmentsService {
       if (!dto.moveUsersToDepartmentId) {
         throw new BadRequestException(
           `Phòng ban "${department.name}" đang có ${usersInDept.length} nhân viên ` +
-          `(${usersInDept.map((u) => u.name).join(', ')}). ` +
+          `(${usersInDept.map((u) => (u.deletedAt ? `${u.name} - trong Thùng rác` : u.name)).join(', ')}). ` +
           'Vui lòng chọn 1 phòng ban khác để di dời họ sang trước khi xoá ' +
           '(truyền moveUsersToDepartmentId).',
         );
@@ -366,6 +369,7 @@ export class DepartmentsService {
     // Đếm (KHÔNG bắt buộc di dời - FK đã SET NULL sẵn, chỉ để ghi audit)
     const affectedCustomersCount = await this.customerRepository.count({
       where: { departmentId: id },
+      withDeleted: true, // KH trong Thùng rác cũng mất gán phòng ban (FK SET NULL)
     });
 
     const oldData = {

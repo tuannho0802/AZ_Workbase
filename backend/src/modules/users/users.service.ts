@@ -675,6 +675,17 @@ export class UsersService {
    * dòng, vì admin có thể đặt tay mã tuỳ ý/không liên tục, hoặc user đã bị
    * xoá tạo khoảng trống - COUNT dễ sinh trùng mã đã tồn tại).
    */
+  /**
+   * Thông báo trùng email / mã nhân viên. Cột UNIQUE tính CẢ tài khoản trong Thùng rác (xoá mềm vẫn giữ dòng),
+   * nên nói rõ khi bản trùng đang nằm trong Thùng rác để Admin biết khôi phục hoặc xoá vĩnh viễn nó.
+   */
+  static takenMessage(label: string, existing: Pick<User, 'name' | 'deletedAt'>): string {
+    if (existing.deletedAt) {
+      return `${label} đang thuộc tài khoản "${existing.name}" trong Thùng rác. Hãy khôi phục tài khoản đó, hoặc xoá vĩnh viễn nó rồi thử lại.`;
+    }
+    return `${label} đã tồn tại`;
+  }
+
   private async generateNextEmployeeCode(): Promise<string> {
     const result = await this.usersRepository
       .createQueryBuilder('user')
@@ -752,12 +763,14 @@ export class UsersService {
     creatorIsRootAdmin?: boolean,
   ): Promise<User> {
     // 1. Check email exists
+    // withDeleted: UNIQUE email tính CẢ tài khoản trong Thùng rác -> bỏ sót thì DB ném ER_DUP_ENTRY (500).
     const existing = await this.usersRepository.findOne({
       where: { email: createDto.email },
+      withDeleted: true,
     });
 
     if (existing) {
-      throw new ConflictException('Email đã tồn tại');
+      throw new ConflictException(UsersService.takenMessage('Email', existing));
     }
 
     // FIX BUG THẬT: role phải THẬT SỰ tồn tại trong bảng `roles` - xem
@@ -822,9 +835,10 @@ export class UsersService {
     if (employeeCode) {
       const existingCode = await this.usersRepository.findOne({
         where: { employeeCode },
+        withDeleted: true, // UNIQUE tính cả Thùng rác
       });
       if (existingCode) {
-        throw new ConflictException(`Mã nhân viên "${employeeCode}" đã tồn tại`);
+        throw new ConflictException(UsersService.takenMessage(`Mã nhân viên "${employeeCode}"`, existingCode));
       }
     }
 
@@ -1087,9 +1101,10 @@ export class UsersService {
     if (updateDto.employeeCode && updateDto.employeeCode.trim() !== user.employeeCode) {
       const existingCode = await this.usersRepository.findOne({
         where: { employeeCode: updateDto.employeeCode.trim() },
+        withDeleted: true, // UNIQUE tính cả Thùng rác
       });
-      if (existingCode) {
-        throw new ConflictException(`Mã nhân viên "${updateDto.employeeCode}" đã tồn tại`);
+      if (existingCode && existingCode.id !== user.id) {
+        throw new ConflictException(UsersService.takenMessage(`Mã nhân viên "${updateDto.employeeCode}"`, existingCode));
       }
     }
 
@@ -1294,9 +1309,11 @@ export class UsersService {
     }
 
     if (dto.email !== user.email) {
-      const existing = await this.usersRepository.findOne({ where: { email: dto.email } });
+      const existing = await this.usersRepository.findOne({ where: { email: dto.email }, withDeleted: true });
       if (existing) {
-        throw new ConflictException('Email đã được sử dụng bởi tài khoản khác');
+        throw new ConflictException(
+          existing.deletedAt ? UsersService.takenMessage('Email', existing) : 'Email đã được sử dụng bởi tài khoản khác',
+        );
       }
     }
 

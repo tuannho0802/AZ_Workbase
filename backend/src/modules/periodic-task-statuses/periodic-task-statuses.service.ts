@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { PeriodicTaskStatus } from '../../database/entities/periodic-task-status.entity';
 import { PeriodicTask } from '../../database/entities/periodic-task.entity';
 import { CreatePeriodicTaskStatusDto } from './dto/create-periodic-task-status.dto';
@@ -146,15 +146,19 @@ export class PeriodicTaskStatusesService {
       throw new BadRequestException(`Không thể xoá trạng thái hệ thống "${status.name}"`);
     }
 
-    // TypeORM tự thêm điều kiện `deletedAt IS NULL` cho entity có
-    // `@DeleteDateColumn` (soft delete) - không cần khai thêm tường minh.
-    const inUseCount = await this.taskRepo.count({ where: { statusId: status.id } });
+    // withDeleted: Task trong Thùng rác VẪN giữ status_id và FK periodic_tasks.status_id là RESTRICT -> bỏ sót
+    // thì xoá trạng thái ném lỗi FK (500), còn nếu xoá được thì Task khôi phục ra sẽ trỏ tới trạng thái không còn.
+    const [inUseCount, trashedCount] = await Promise.all([
+      this.taskRepo.count({ where: { statusId: status.id }, withDeleted: true }),
+      this.taskRepo.count({ where: { statusId: status.id, deletedAt: Not(IsNull()) }, withDeleted: true }),
+    ]);
 
     let fallbackStatus: PeriodicTaskStatus | null = null;
     if (inUseCount > 0) {
       if (!fallbackStatusId) {
         throw new BadRequestException(
-          `Đang có ${inUseCount} Công việc định kỳ dùng trạng thái "${status.name}". ` +
+          `Đang có ${inUseCount} Công việc định kỳ dùng trạng thái "${status.name}"` +
+          (trashedCount > 0 ? ` (gồm ${trashedCount} Công việc trong Thùng rác). ` : '. ') +
           'Vui lòng chọn trạng thái thay thế (fallbackStatusId) để chuyển dữ liệu trước khi xoá.',
         );
       }
@@ -171,6 +175,7 @@ export class PeriodicTaskStatusesService {
     // cùng thành công hoặc cùng rollback - tránh trạng thái nửa vời.
     await this.statusRepo.manager.transaction(async (manager) => {
       if (inUseCount > 0 && fallbackStatus) {
+        // UPDATE không lọc deleted_at -> chuyển cả Task trong Thùng rác.
         await manager.update(PeriodicTask, { statusId: status.id }, { statusId: fallbackStatus.id });
       }
       await manager.remove(PeriodicTaskStatus, status);

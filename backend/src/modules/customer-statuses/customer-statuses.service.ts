@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { CustomerStatus } from '../../database/entities/customer-status.entity';
 import { Customer } from '../../database/entities/customer.entity';
 import { CreateCustomerStatusDto } from './dto/create-customer-status.dto';
@@ -114,13 +114,19 @@ export class CustomerStatusesService {
       throw new BadRequestException(`Không thể xoá trạng thái hệ thống "${status.name}"`);
     }
 
-    const inUseCount = await this.customerRepo.count({ where: { status: status.code } });
+    // withDeleted: KH trong Thùng rác vẫn giữ mã trạng thái (cột chữ, không FK) -> bỏ sót thì xoá được trạng thái
+    // nhưng KH khôi phục ra mang mã "mồ côi" không còn trong danh mục.
+    const [inUseCount, trashedCount] = await Promise.all([
+      this.customerRepo.count({ where: { status: status.code }, withDeleted: true }),
+      this.customerRepo.count({ where: { status: status.code, deletedAt: Not(IsNull()) }, withDeleted: true }),
+    ]);
 
     let fallbackStatus: CustomerStatus | null = null;
     if (inUseCount > 0) {
       if (!fallbackCode) {
         throw new BadRequestException(
-          `Đang có ${inUseCount} khách hàng dùng trạng thái "${status.name}". ` +
+          `Đang có ${inUseCount} khách hàng dùng trạng thái "${status.name}"` +
+          (trashedCount > 0 ? ` (gồm ${trashedCount} khách trong Thùng rác). ` : '. ') +
           'Vui lòng chọn trạng thái thay thế (fallbackCode) để chuyển dữ liệu trước khi xoá.',
         );
       }
@@ -138,6 +144,7 @@ export class CustomerStatusesService {
     // hết customer sang fallback nhưng status cũ vẫn còn, hoặc ngược lại).
     await this.statusRepo.manager.transaction(async (manager) => {
       if (inUseCount > 0 && fallbackStatus) {
+        // UPDATE không lọc deleted_at -> chuyển cả KH trong Thùng rác.
         await manager.update(Customer, { status: status.code }, { status: fallbackStatus.code });
       }
       await manager.remove(CustomerStatus, status);
