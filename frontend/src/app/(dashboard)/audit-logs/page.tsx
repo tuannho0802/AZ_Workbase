@@ -544,7 +544,7 @@ export default function AuditLogsPage() {
         }
 
         try {
-          const res = await auditApi.cleanupByRange(range[0].toISOString(), range[1].toISOString());
+          const res = await auditApi.cleanupByRange(range[0].format('YYYY-MM-DD'), range[1].format('YYYY-MM-DD'));
           const count = res?.count ?? 0;
           message.success(`Đã dọn dẹp thành công ${count} bản ghi`);
           fetchLogs();

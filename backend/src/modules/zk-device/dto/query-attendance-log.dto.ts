@@ -12,6 +12,8 @@ export class QueryAttendanceLogDto {
     @Type(() => Number)
     @IsInt()
     @Min(1)
+    // Audit 14/12/2026 (PAGE-LIMIT-01): chặn trần - FE chỉ dùng trang nhỏ.
+    @Max(1000)
     limit?: number = 20;
 
     // Bật PHÂN TRANG THEO TUẦN: khi truyền, `page` = trang tuần (mỗi trang gồm

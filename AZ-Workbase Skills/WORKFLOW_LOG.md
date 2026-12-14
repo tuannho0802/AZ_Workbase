@@ -9654,3 +9654,18 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Việc cần làm phía người dùng:** tạo secret bypass trên Vercel (project backend) rồi thêm GitHub Secret `VERCEL_AUTOMATION_BYPASS_SECRET` cùng giá trị.
 
 ---
+
+## [2026-12-14 16:10] | Rà soát toàn hệ thống: sửa race duyệt phép, nâng Next.js, lệch múi giờ bộ lọc ngày, lỗi 500 do tham số rác | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** rà các case đặc thù có thể conflict từ thấp đến cao (UX -> hệ thống), rồi sửa toàn bộ theo thứ tự ưu tiên cao trước, gộp 1 patch.
+
+**Cao:** (1) Duyệt / từ chối / huỷ / sửa / đưa vào thùng rác đơn nghỉ giờ chuyển trạng thái bằng UPDATE có điều kiện, chỉ request thắng mới đụng quỹ phép (đo trước khi sửa: 3 lệnh duyệt song song làm quỹ 8.5 -> -0.5). Request thua nhận 409 "vui lòng tải lại". (2) Next.js 16.4.3 -> 16.4.6 (vá các advisory cache / image optimizer / cookie Edge / response chéo).
+
+**Trung bình:** lọc ngày ở Nhật ký hệ thống, Lịch sử công việc, Khách hàng (Ngày nhập thực tế, thùng rác), dọn dẹp log theo khoảng ngày và cờ "đơn bổ sung" giờ tính theo ngày VN (trước lệch 7 tiếng trên Vercel, ISO từ FE còn cộng thừa 1 ngày).
+
+**Thấp:** ParseIntPipe cho 45 route `:id` (customers / users / leave-requests) -> 400 thay vì 500 lộ câu SQL; `page` / `limit` / `sortOrder` rác không còn gây 500, `limit` có trần; sidebar không vỡ khi trình duyệt chặn localStorage.
+
+**Kiểm thử:** BE jest toàn bộ xanh (+ spec LR-RACE, TZ, pagination, quét tĩnh PARAM-ID); FE vitest xanh, `next build` OK. Local (TZ=UTC): quét 185 route GET với tham số rác 11 -> 0 route lỗi 5xx; duyệt / sửa song song cho kết quả quỹ phép đúng; lọc log 06:30 sáng VN đúng ngày. Danh sách case: `AZ-Workbase Skills/SYSTEM_AUDIT_CASES.md`. Deploy cả backend lẫn frontend, không có migration.
+
+---

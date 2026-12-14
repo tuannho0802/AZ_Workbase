@@ -314,8 +314,8 @@ export default function TaskHistoryPage() {
 
         try {
           const res = await periodicTaskAuditLogsApi.cleanupByRange(
-            range[0].toISOString(),
-            range[1].toISOString(),
+            range[0].format('YYYY-MM-DD'),
+            range[1].format('YYYY-MM-DD'),
           );
           message.success(`Đã dọn dẹp thành công ${res?.count ?? 0} bản ghi`);
           fetchLogs();

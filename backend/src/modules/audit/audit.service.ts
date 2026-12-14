@@ -1,12 +1,12 @@
 import { CleanupRangesDto } from './dto/audit-cleanup.dto';
-import { normalizeDateRanges } from '../../common/utils/date-ranges.util';
+import { normalizeDateRanges, vnCalendarDay, vnFilterBoundUtc } from '../../common/utils/date-ranges.util';
 import { runRangeCleanup, countActionsInRanges } from '../../common/utils/range-cleanup.util';
 import { RETENTION_PROTECTED_AUDIT_ACTIONS } from '../retention/retention.constants';
 import { isPrivateIp } from '../../common/security/ip-geo.service';
 import { normalizeIp } from '../../common/security/client-ip';
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, In, Between } from 'typeorm';
+import { Repository, LessThan, In, And, MoreThanOrEqual } from 'typeorm';
 import { waitUntil } from '@vercel/functions';
 import { AuditLog } from '../../database/entities/audit-log.entity';
 import { Setting } from '../../database/entities/setting.entity';
@@ -293,13 +293,11 @@ export class AuditService {
     }
 
     if (fromDate) {
-      qb.andWhere('log.createdAt >= :fromDate', { fromDate });
+      qb.andWhere('log.createdAt >= :fromDate', { fromDate: vnFilterBoundUtc(fromDate, 'from') });
     }
 
     if (toDate) {
-      const end = new Date(toDate);
-      end.setDate(end.getDate() + 1);
-      qb.andWhere('log.createdAt < :toDate', { toDate: end.toISOString() });
+      qb.andWhere('log.createdAt < :toDate', { toDate: vnFilterBoundUtc(toDate, 'toExclusive') });
     }
 
     // ⚠️ FE giờ tách 2 ô riêng: "Người thực hiện" dùng `userId` (lọc chính
@@ -412,16 +410,27 @@ export class AuditService {
 
   // Manual Cleanup
   async cleanupByDateRange(from: string, to: string, adminId: number) {
-    const fromDate = new Date(from);
-    const toDate = new Date(to);
-    toDate.setDate(toDate.getDate() + 1); // Inclusive
+    // TZ-FILTER-02 (audit 14/12/2026): trước đây `new Date(from/to)` + cộng 1
+    // ngày rồi `Between` (bao gồm cả 2 đầu) trên cột UTC -> xoá lệch 7 tiếng
+    // so với ngày VN người dùng chọn, và FE gửi kèm giờ hiện tại nên khoảng
+    // xoá còn phụ thuộc giờ bấm nút. Giờ quy về NGÀY VN rồi lấy
+    // [00:00 VN ngày đầu, 00:00 VN ngày sau ngày cuối).
+    const fromDay = vnCalendarDay(from);
+    const toDay = vnCalendarDay(to);
+    if (fromDay > toDay) {
+      throw new BadRequestException(`Khoảng ngày ngược: ${fromDay} > ${toDay}`);
+    }
+    const createdAtInRange = And(
+      MoreThanOrEqual(vnFilterBoundUtc(fromDay, 'from')),
+      LessThan(vnFilterBoundUtc(toDay, 'toExclusive')),
+    ) as unknown as Date;
 
     const count = await this.auditLogRepository.count({
-      where: { createdAt: Between(fromDate, toDate) }
+      where: { createdAt: createdAtInRange }
     });
 
     await this.auditLogRepository.delete({
-      createdAt: Between(fromDate, toDate)
+      createdAt: createdAtInRange
     });
 
     await this.logAction(adminId, 'ADMIN_CLEANUP_AUDIT_LOGS', 'audit_log', 0, { from, to, count }, null);

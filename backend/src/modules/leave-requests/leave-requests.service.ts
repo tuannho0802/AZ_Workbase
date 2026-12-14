@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
   InternalServerErrorException,
@@ -27,6 +28,7 @@ import { AuditService } from '../audit/audit.service';
 import { paginateByWeek } from '../../common/utils/week-window.util';
 import { QueryLeaveRequestsDto } from './dto/query-leave-requests.dto';
 import { QueryLeaveCalendarDto } from './dto/query-leave-calendar.dto';
+import { toVnDateStr } from '../../common/utils/date-vn.util';
 
 /**
  * PERMISSIONS.md mục 2.6 - ĐÃ ĐƯỢC GENERALIZE sang scope-based:
@@ -205,12 +207,12 @@ export class LeaveRequestsService {
    * dùng đang tạo bù cho ngày đã qua (quên tạo trước). Chỉ gọi Ở create(),
    * KHÔNG gọi lại ở update() - xem comment ở `LeaveRequest.isSupplementary`.
    */
-  private computeIsSupplementary(startDate: Date): boolean {
-    const todayOnly = new Date();
-    todayOnly.setHours(0, 0, 0, 0);
-    const startOnly = new Date(startDate);
-    startOnly.setHours(0, 0, 0, 0);
-    return startOnly.getTime() < todayOnly.getTime();
+  computeIsSupplementary(startDate: Date | string, now: Date = new Date()): boolean {
+    // TZ-LEAVE-01 (audit 14/12/2026): so theo NGÀY VN, không theo giờ máy
+    // chủ. Trước đây `setHours(0,0,0,0)` chạy trên Vercel (TZ=UTC) nên từ
+    // 00:00 đến 07:00 sáng giờ VN "hôm nay" vẫn là hôm qua -> đơn xin nghỉ
+    // cho hôm qua tạo lúc sáng sớm KHÔNG bị đánh dấu bổ sung.
+    return toVnDateStr(startDate) < toVnDateStr(now);
   }
 
   /**
@@ -463,44 +465,37 @@ export class LeaveRequestsService {
     this.validatePeriodHours(newPeriodStartTime, newPeriodEndTime);
 
     // Cân bằng lại phép năm - CHỈ áp dụng khi đơn đang APPROVED (xem JSDoc).
-    if (request.status === LeaveStatus.APPROVED) {
-      if (oldLeaveType?.deductsAnnualBalance) {
-        await this.userRepo.increment(
-          { id: request.requesterId },
-          'annualLeaveBalance',
-          oldTotalDays,
-        );
+    //
+    // LR-RACE-04 (audit 14/12/2026): trước đây hoàn phép cũ -> đọc số dư ->
+    // trừ phép mới -> save, không khoá gì; 2 lần sửa cùng lúc (hoặc sửa đúng
+    // lúc đơn bị đưa vào thùng rác) có thể hoàn/trừ 2 lần. Giờ:
+    //   1. Kiểm tra đủ phép TRƯỚC, không đụng DB (số dư khả dụng = số dư
+    //      hiện tại + phần sẽ được hoàn).
+    //   2. Ghi đơn bằng UPDATE có điều kiện trên đúng trạng thái/loại phép/
+    //      số ngày đã đọc - request thua (affected=0) nhận 409, không đụng
+    //      số dư.
+    //   3. Chỉ request thắng mới hoàn/trừ phép.
+    const wasApproved = request.status === LeaveStatus.APPROVED;
+    const refundOld = wasApproved && !!oldLeaveType?.deductsAnnualBalance;
+    const deductNew = wasApproved && !!newLeaveTypeRow?.deductsAnnualBalance;
+    if (deductNew) {
+      const user = await this.userRepo.findOne({
+        where: { id: request.requesterId },
+      });
+      if (!user) {
+        throw new NotFoundException('User not found');
       }
-      if (newLeaveTypeRow?.deductsAnnualBalance) {
-        const user = await this.userRepo.findOne({
-          where: { id: request.requesterId },
-        });
-        if (!user) {
-          throw new NotFoundException('User not found');
-        }
-        if (user.annualLeaveBalance < newTotalDays) {
-          // Đã lỡ hoàn balance cũ ở trên (nếu có) - trừ lại ĐÚNG bằng đó để
-          // không để user "dư" phép khi dừng giữa chừng vì thiếu phép mới.
-          if (oldLeaveType?.deductsAnnualBalance) {
-            await this.userRepo.decrement(
-              { id: request.requesterId },
-              'annualLeaveBalance',
-              oldTotalDays,
-            );
-          }
-          throw new BadRequestException(
-            `Không đủ phép năm để sửa đơn. Còn lại: ${user.annualLeaveBalance} ngày, cần: ${newTotalDays} ngày`,
-          );
-        }
-        await this.userRepo.decrement(
-          { id: request.requesterId },
-          'annualLeaveBalance',
-          newTotalDays,
+      const available =
+        Number(user.annualLeaveBalance) + (refundOld ? Number(oldTotalDays) : 0);
+      if (available < newTotalDays) {
+        throw new BadRequestException(
+          `Không đủ phép năm để sửa đơn. Còn lại: ${available} ngày, cần: ${newTotalDays} ngày`,
         );
       }
     }
 
     const before = {
+      status: request.status,
       leaveType: request.leaveType,
       startDate: request.startDate,
       endDate: request.endDate,
@@ -522,7 +517,47 @@ export class LeaveRequestsService {
       request.reason = dto.reason;
     }
 
-    const saved = await this.leaveRequestRepo.save(request);
+    const claim = await this.leaveRequestRepo.update(
+      {
+        id: requestId,
+        status: before.status,
+        leaveType: before.leaveType,
+        totalDays: before.totalDays,
+        cancelledAt: IsNull(),
+      },
+      {
+        leaveType: request.leaveType,
+        startDate: request.startDate,
+        endDate: request.endDate,
+        duration: request.duration,
+        totalDays: request.totalDays,
+        periodStartTime: request.periodStartTime,
+        periodEndTime: request.periodEndTime,
+        reason: request.reason,
+      },
+    );
+    if (!claim?.affected) {
+      throw new ConflictException(
+        'Đơn vừa được thay đổi bởi thao tác khác, vui lòng tải lại trang',
+      );
+    }
+
+    if (refundOld) {
+      await this.userRepo.increment(
+        { id: request.requesterId },
+        'annualLeaveBalance',
+        oldTotalDays,
+      );
+    }
+    if (deductNew) {
+      await this.userRepo.decrement(
+        { id: request.requesterId },
+        'annualLeaveBalance',
+        newTotalDays,
+      );
+    }
+
+    const saved = request;
 
     this.auditService.logActionAsync(
       editorId,
@@ -1105,6 +1140,27 @@ export class LeaveRequestsService {
   }
 
   /**
+   * Chuyển đơn khỏi PENDING một cách nguyên tử: UPDATE ... WHERE id = ? AND
+   * status = 'pending'. `affected = 0` nghĩa là có request khác vừa xử lý
+   * đơn (duyệt/từ chối/huỷ) -> 409 để FE báo người dùng tải lại, KHÔNG làm
+   * thêm bất cứ thay đổi số dư phép nào.
+   */
+  private async claimPendingTransition(
+    requestId: number,
+    changes: Partial<LeaveRequest>,
+  ): Promise<void> {
+    const result = await this.leaveRequestRepo.update(
+      { id: requestId, status: LeaveStatus.PENDING },
+      changes,
+    );
+    if (!result?.affected) {
+      throw new ConflictException(
+        'Đơn vừa được xử lý bởi thao tác khác, vui lòng tải lại trang',
+      );
+    }
+  }
+
+  /**
    * Approve request
    * Permission: bảng role-cặp ở đầu file (isEligibleApprover) - thay hoàn
    * toàn kiểm tra RolePriority cũ.
@@ -1150,6 +1206,20 @@ export class LeaveRequestsService {
     const leaveTypeRow = await this.leaveTypesService.getByCode(
       request.leaveType,
     );
+
+    // CHỐT trạng thái bằng UPDATE có điều kiện `status = PENDING` TRƯỚC khi
+    // trừ phép (audit 14/12/2026 - case LR-RACE-01): trước đây đọc -> kiểm
+    // tra -> trừ phép -> save, nên bấm đúp/2 người duyệt cùng lúc làm CẢ HAI
+    // request đều qua bước kiểm tra và trừ phép 2-3 lần (đo thực tế: đơn 3
+    // ngày, 3 lệnh duyệt song song -> quỹ 8.5 về -0.5). Giờ chỉ request
+    // thắng (affected=1) mới được trừ phép, request còn lại nhận 409.
+    const approvedAt = new Date();
+    await this.claimPendingTransition(requestId, {
+      status: LeaveStatus.APPROVED,
+      approverId,
+      approvedAt,
+    });
+
     if (leaveTypeRow?.deductsAnnualBalance) {
       await this.userRepo.decrement(
         { id: request.requesterId },
@@ -1158,12 +1228,10 @@ export class LeaveRequestsService {
       );
     }
 
-    // Update request
     request.status = LeaveStatus.APPROVED;
     request.approverId = approverId;
-    request.approvedAt = new Date();
-
-    const saved = await this.leaveRequestRepo.save(request);
+    request.approvedAt = approvedAt;
+    const saved = request;
 
     this.auditService.logActionAsync(
       approverId,
@@ -1223,13 +1291,22 @@ export class LeaveRequestsService {
       throw new BadRequestException('Vui lòng nhập lý do từ chối');
     }
 
-    // Update request
+    // UPDATE có điều kiện `status = PENDING` (LR-RACE-02): tránh 1 người
+    // duyệt + 1 người từ chối cùng lúc làm đơn bị ghi đè thành REJECTED trong
+    // khi phép năm đã bị trừ bởi lệnh duyệt.
+    const rejectedAt = new Date();
+    await this.claimPendingTransition(requestId, {
+      status: LeaveStatus.REJECTED,
+      approverId,
+      rejectedAt,
+      rejectionReason,
+    });
+
     request.status = LeaveStatus.REJECTED;
     request.approverId = approverId;
-    request.rejectedAt = new Date();
+    request.rejectedAt = rejectedAt;
     request.rejectionReason = rejectionReason;
-
-    const saved = await this.leaveRequestRepo.save(request);
+    const saved = request;
 
     this.auditService.logActionAsync(
       approverId,
@@ -1271,10 +1348,17 @@ export class LeaveRequestsService {
       throw new BadRequestException('Chỉ có thể hủy đơn đang chờ duyệt');
     }
 
-    request.status = LeaveStatus.CANCELLED;
-    request.cancelledAt = new Date();
+    // UPDATE có điều kiện (LR-RACE-03): chủ đơn huỷ đúng lúc quản lý duyệt
+    // -> chỉ 1 bên thắng, tránh đơn CANCELLED mà phép năm vẫn bị trừ.
+    const cancelledAt = new Date();
+    await this.claimPendingTransition(requestId, {
+      status: LeaveStatus.CANCELLED,
+      cancelledAt,
+    });
 
-    const saved = await this.leaveRequestRepo.save(request);
+    request.status = LeaveStatus.CANCELLED;
+    request.cancelledAt = cancelledAt;
+    const saved = request;
 
     const attachments = request.attachments || [];
     if (attachments.length > 0) {
@@ -1356,7 +1440,15 @@ export class LeaveRequestsService {
 
     const previousStatus = request.status;
     const result = await this.leaveRequestRepo.update(
-      { id: requestId, status: previousStatus, cancelledAt: IsNull() },
+      {
+        id: requestId,
+        status: previousStatus,
+        cancelledAt: IsNull(),
+        // Khớp luôn loại phép/số ngày đã đọc: nếu đơn vừa bị sửa hộ (đổi số
+        // ngày) thì không hoàn theo số ngày cũ đã lỗi thời (LR-RACE-05).
+        leaveType: request.leaveType,
+        totalDays: request.totalDays,
+      },
       { status: LeaveStatus.CANCELLED, cancelledAt: new Date() },
     );
     if (!result.affected) {

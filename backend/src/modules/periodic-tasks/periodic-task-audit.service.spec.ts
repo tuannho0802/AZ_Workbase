@@ -283,7 +283,10 @@ describe('PeriodicTaskAuditService', () => {
       expect(qb.andWhere).toHaveBeenCalledWith('log.taskId = :taskId', { taskId: 10 });
       expect(qb.andWhere).toHaveBeenCalledWith('log.userId = :userId', { userId: 2 });
       expect(qb.andWhere).toHaveBeenCalledWith('log.action = :action', { action: PeriodicTaskAuditAction.UPDATED });
-      expect(qb.andWhere).toHaveBeenCalledWith('log.createdAt >= :fromDate', { fromDate: '2026-09-01T00:00:00.000Z' });
+      // TZ-FILTER-01: mốc được chuẩn hoá về chuỗi UTC cho cột DATETIME;
+      // toDate ISO là mốc tuyệt đối -> +1ms (không cộng thừa 1 ngày như trước).
+      expect(qb.andWhere).toHaveBeenCalledWith('log.createdAt >= :fromDate', { fromDate: '2026-09-01 00:00:00.000' });
+      expect(qb.andWhere).toHaveBeenCalledWith('log.createdAt < :toDate', { toDate: '2026-09-15 00:00:00.001' });
       expect(qb.andWhere).toHaveBeenCalledWith(
         '(task.title LIKE :search OR user.name LIKE :search OR taskAssignee.name LIKE :search)',
         { search: '%Nguyen%' },

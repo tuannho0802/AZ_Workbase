@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, Request, UseInterceptors } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, Request, UseInterceptors, ParseIntPipe } from '@nestjs/common';
+import { safeLimit, safePage } from '../../common/utils/pagination.util';
 import { AllowWhenPasswordChangeRequired } from '../../common/decorators/allow-when-password-change-required.decorator';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
 import { UsersService } from './users.service';
@@ -75,7 +76,8 @@ export class UsersController {
     // ⚠️ Trước đây limit không qua validation nào (raw query param), client
     // có thể gọi ?limit=999999 để kéo toàn bộ bảng users. Clamp về tối đa
     // 100 mà không đổi hành vi với các giá trị limit hợp lệ (<=100).
-    const safeLimit = limit ? Math.min(Math.max(+limit, 1), 100) : 20;
+    // PAGE-LIMIT-01: `?limit=abc` trước đây ra NaN -> 500.
+    const limitSafe = safeLimit(limit, 20, 100);
 
     // `sessionCount` chỉ trả cho người có quyền `users.sessions` (Root Admin luôn có - khớp PermissionGuard).
     const canSeeSessions =
@@ -92,8 +94,8 @@ export class UsersController {
       positionId,
       isActive,
       search,
-      page: page ? +page : 1,
-      limit: safeLimit,
+      page: safePage(page),
+      limit: limitSafe,
     });
     const signed = await this.usersService.signAvatarUrls(result.data);
     // P3.6: cờ cho `lastLoginIp` (chỉ có với user đang bị khoá) - 1 query cho cả trang.
@@ -136,23 +138,23 @@ export class UsersController {
   @Get(':id')
   @RequirePermission('users.view')
   @ApiOperation({ summary: 'Lấy thông tin chi tiết nhân viên theo ID' })
-  async findOne(@Param('id') id: string, @Request() req: any, @GetPermissionScope() scope?: string | null) {
-    const user = await this.usersService.findOne(+id, req.user.id, req.user.role, scope);
+  async findOne(@Param('id', ParseIntPipe) id: number, @Request() req: any, @GetPermissionScope() scope?: string | null) {
+    const user = await this.usersService.findOne(id, req.user.id, req.user.role, scope);
     return this.usersService.signAvatarUrl(user);
   }
 
   @Patch(':id/approve')
   @RequirePermission('users.manage')
   @ApiOperation({ summary: 'Duyệt tài khoản tự đăng ký (Admin/Assistant toàn bộ, Manager chỉ đúng phòng ban mình quản lý)' })
-  async approveUser(@Param('id') id: string, @Body() dto: ApproveUserDto, @Request() req: any, @GetPermissionScope() scope?: string | null) {
-    return this.usersService.approveUser(+id, req.user.id, req.user.role, scope, dto);
+  async approveUser(@Param('id', ParseIntPipe) id: number, @Body() dto: ApproveUserDto, @Request() req: any, @GetPermissionScope() scope?: string | null) {
+    return this.usersService.approveUser(id, req.user.id, req.user.role, scope, dto);
   }
 
   @Patch(':id/reject')
   @RequirePermission('users.manage')
   @ApiOperation({ summary: 'Từ chối tài khoản tự đăng ký (Admin/Assistant toàn bộ, Manager chỉ đúng phòng ban mình quản lý)' })
-  async rejectUser(@Param('id') id: string, @Body() dto: RejectUserDto, @Request() req: any, @GetPermissionScope() scope?: string | null) {
-    return this.usersService.rejectUser(+id, req.user.id, req.user.role, scope, dto.reason);
+  async rejectUser(@Param('id', ParseIntPipe) id: number, @Body() dto: RejectUserDto, @Request() req: any, @GetPermissionScope() scope?: string | null) {
+    return this.usersService.rejectUser(id, req.user.id, req.user.role, scope, dto.reason);
   }
 
   @Post()
@@ -166,8 +168,8 @@ export class UsersController {
   @Patch(':id')
   @RequirePermission('users.manage')
   @ApiOperation({ summary: 'Cập nhật thông tin nhân viên' })
-  async update(@Param('id') id: string, @Body() dto: UpdateUserDto, @Request() req: any, @GetPermissionScope() scope?: string | null) {
-    const user = await this.usersService.update(+id, dto, req.user.id, req.user.role, scope, req.user.isRootAdmin);
+  async update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateUserDto, @Request() req: any, @GetPermissionScope() scope?: string | null) {
+    const user = await this.usersService.update(id, dto, req.user.id, req.user.role, scope, req.user.isRootAdmin);
     return this.usersService.signAvatarUrl(user);
   }
 
@@ -180,8 +182,8 @@ export class UsersController {
   @Patch(':id/reset-password')
   @RequirePermission('users.manage')
   @ApiOperation({ summary: 'Đặt lại mật khẩu nhân viên (Admin/Assistant toàn bộ, Manager trong phòng ban quản lý)' })
-  async resetPassword(@Param('id') id: string, @Body() dto: ResetPasswordDto, @Request() req: any, @GetPermissionScope() scope?: string | null) {
-    return this.usersService.resetPassword(+id, dto, req.user.id, req.user.role, scope);
+  async resetPassword(@Param('id', ParseIntPipe) id: number, @Body() dto: ResetPasswordDto, @Request() req: any, @GetPermissionScope() scope?: string | null) {
+    return this.usersService.resetPassword(id, dto, req.user.id, req.user.role, scope);
   }
 
   // ── P5: thiết bị đăng nhập của nhân viên ── permission riêng `users.sessions` (mặc định chỉ Admin; scope all/department theo
@@ -189,35 +191,35 @@ export class UsersController {
   @Get(':id/sessions')
   @RequirePermission('users.sessions')
   @ApiOperation({ summary: 'Danh sách thiết bị đang đăng nhập của 1 nhân viên (không lộ hash token)' })
-  async listSessions(@Param('id') id: string, @Request() req: any, @GetPermissionScope() scope?: string | null) {
-    const res = await this.usersService.listSessionsOfUser(+id, req.user.id, req.user.role, scope);
+  async listSessions(@Param('id', ParseIntPipe) id: number, @Request() req: any, @GetPermissionScope() scope?: string | null) {
+    const res = await this.usersService.listSessionsOfUser(id, req.user.id, req.user.role, scope);
     return { ...res, sessions: await this.ipGeo.enrich(res.sessions, 'ip') };
   }
 
   @Delete(':id/sessions')
   @RequirePermission('users.sessions')
   @ApiOperation({ summary: 'Đăng xuất MỌI thiết bị của 1 nhân viên (audit FORCE_LOGOUT). Manager không áp dụng được cho Admin.' })
-  async revokeAllSessions(@Param('id') id: string, @Request() req: any, @GetPermissionScope() scope?: string | null) {
-    return this.usersService.revokeSessionsOfUser(+id, req.user.id, req.user.role, scope);
+  async revokeAllSessions(@Param('id', ParseIntPipe) id: number, @Request() req: any, @GetPermissionScope() scope?: string | null) {
+    return this.usersService.revokeSessionsOfUser(id, req.user.id, req.user.role, scope);
   }
 
   @Delete(':id/sessions/:sid')
   @RequirePermission('users.sessions')
   @ApiOperation({ summary: 'Đăng xuất 1 thiết bị của nhân viên (audit SESSION_REVOKED)' })
   async revokeSession(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Param('sid') sid: string,
     @Request() req: any,
     @GetPermissionScope() scope?: string | null,
   ) {
-    return this.usersService.revokeSessionsOfUser(+id, req.user.id, req.user.role, scope, sid);
+    return this.usersService.revokeSessionsOfUser(id, req.user.id, req.user.role, scope, sid);
   }
 
   @Patch(':id/unlock-login')
   @RequirePermission('users.manage')
   @ApiOperation({ summary: 'Mở khoá đăng nhập sớm (sau khi bị khoá do sai mật khẩu quá ngưỡng trong `security_config`) - cùng phạm vi quyền với reset-password; trả thêm `lastLoginIp`' })
-  async unlockLogin(@Param('id') id: string, @Request() req: any, @GetPermissionScope() scope?: string | null) {
-    const res = await this.usersService.unlockLogin(+id, req.user.id, req.user.role, scope);
+  async unlockLogin(@Param('id', ParseIntPipe) id: number, @Request() req: any, @GetPermissionScope() scope?: string | null) {
+    const res = await this.usersService.unlockLogin(id, req.user.id, req.user.role, scope);
     const [geo] = await this.ipGeo.enrich([{ ip: res.lastLoginIp }], 'ip');
     return { ...res, lastLoginIpCountryCode: geo.countryCode, lastLoginIpKind: geo.ipKind };
   }
@@ -269,22 +271,22 @@ export class UsersController {
   @Patch(':id/soft-delete')
   @RequirePermission('users.delete')
   @ApiOperation({ summary: 'Xoá mềm tài khoản (chuyển vào thùng rác - dữ liệu vẫn giữ nguyên)' })
-  async softDelete(@Param('id') id: string, @Request() req: any) {
-    return this.usersService.softDeleteUser(+id, req.user.id);
+  async softDelete(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
+    return this.usersService.softDeleteUser(id, req.user.id);
   }
 
   @Patch('trash/:id/restore')
   @RequirePermission('users.delete')
   @ApiOperation({ summary: 'Khôi phục tài khoản khỏi thùng rác' })
-  async restore(@Param('id') id: string, @Request() req: any) {
-    return this.usersService.restoreUser(+id, req.user.id);
+  async restore(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
+    return this.usersService.restoreUser(id, req.user.id);
   }
 
   // Quyền RIÊNG `users.hard_delete` (tách khỏi `users.delete`) - xoá vĩnh viễn không hoàn tác, mặc định chỉ Admin.
   @Delete('trash/:id/hard-delete')
   @RequirePermission('users.hard_delete')
   @ApiOperation({ summary: 'Xoá vĩnh viễn (bắt buộc đã xoá mềm trước) - auto fallback gán data liên quan cho người xoá' })
-  async hardDelete(@Param('id') id: string, @Request() req: any) {
-    return this.usersService.hardDeleteUser(+id, req.user.id);
+  async hardDelete(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
+    return this.usersService.hardDeleteUser(id, req.user.id);
   }
 }

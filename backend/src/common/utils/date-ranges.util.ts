@@ -103,3 +103,52 @@ export function vnRangeToUtcBounds(r: DateRangeInput): { fromUtc: string; toUtc:
   const fmt = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
   return { fromUtc: fmt(f), toUtc: fmt(t) };
 }
+
+/**
+ * Audit 14/12/2026 (TZ-FILTER-01) - chuyển 1 mốc lọc ngày từ query string về
+ * chuỗi UTC `YYYY-MM-DD HH:mm:ss.SSS` để so với cột DATETIME/TIMESTAMP lưu UTC
+ * (`created_at`, `deleted_at`...).
+ *
+ * - `YYYY-MM-DD` (date-picker gửi thô) = NGÀY VN: `from` -> 00:00 VN của ngày
+ *   đó, `toExclusive` -> 00:00 VN của ngày HÔM SAU (dùng với `<`).
+ * - Chuỗi ISO có giờ (VD `dayjs().startOf('day').toISOString()`) là 1 thời
+ *   điểm tuyệt đối: `from` giữ nguyên, `toExclusive` = thời điểm đó + 1ms
+ *   (để `endOf('day')` = 23:59:59.999 VN thành đúng 00:00 VN hôm sau).
+ *
+ * Trước đây các service làm `new Date('YYYY-MM-DD')` + `setDate(+1)` rồi so
+ * với cột UTC -> lệch 7 tiếng (log tạo 06:30 sáng 14/12 VN hiện ở ngày 13/12)
+ * và với chuỗi ISO thì cộng thêm nguyên 1 ngày thừa.
+ */
+export function vnFilterBoundUtc(input: string, kind: 'from' | 'toExclusive'): string {
+  const raw = typeof input === 'string' ? input.trim() : '';
+  let ms: number;
+  if (DATE_RE.test(raw)) {
+    ms = parseDay(raw) - VN_OFFSET_HOURS * 3_600_000 + (kind === 'toExclusive' ? DAY_MS : 0);
+  } else {
+    ms = Date.parse(raw);
+    if (!raw || Number.isNaN(ms)) {
+      throw new BadRequestException(`Ngày lọc không hợp lệ: ${String(input)}`);
+    }
+    if (kind === 'toExclusive') ms += 1;
+  }
+  return new Date(ms).toISOString().slice(0, 23).replace('T', ' ');
+}
+
+/**
+ * Ngày lịch VN (`YYYY-MM-DD`) của 1 giá trị ngày từ FE: giữ nguyên nếu đã là
+ * `YYYY-MM-DD`, còn chuỗi ISO có giờ thì quy về ngày theo giờ VN (UTC+7).
+ * Dùng cho các thao tác theo "ngày người dùng chọn" (VD dọn dẹp log theo
+ * khoảng ngày) khi FE cũ còn gửi `dayjs().toISOString()` kèm giờ hiện tại.
+ */
+export function vnCalendarDay(input: string): string {
+  const raw = typeof input === 'string' ? input.trim() : '';
+  if (DATE_RE.test(raw)) {
+    parseDay(raw);
+    return raw;
+  }
+  const ms = Date.parse(raw);
+  if (!raw || Number.isNaN(ms)) {
+    throw new BadRequestException(`Ngày không hợp lệ: ${String(input)}`);
+  }
+  return fmtDay(ms + VN_OFFSET_HOURS * 3_600_000);
+}

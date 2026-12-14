@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards, Request, Query, Res, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards, Request, Query, Res, BadRequestException, ParseIntPipe } from '@nestjs/common';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
@@ -57,7 +57,7 @@ export class LeaveRequestsController {
   // `request` nữa: tự tra scope rộng nhất của `approve`/`view` (cùng cách
   // GET calendar). Chủ đơn vẫn xem được qua nhánh isOwner trong service.
   @Get(':id/attachment-urls')
-  async getAttachmentUrls(@Param('id') id: string, @Request() req) {
+  async getAttachmentUrls(@Param('id', ParseIntPipe) id: number, @Request() req) {
     const { id: userId, role, departmentId, positionId } = req.user;
     let scope: string | null = null;
     if (role !== Role.ADMIN) {
@@ -72,7 +72,7 @@ export class LeaveRequestsController {
           ? PermissionScope.DEPARTMENT
           : null;
     }
-    return this.leaveRequestsService.getAttachmentViewUrls(+id, userId, role, scope);
+    return this.leaveRequestsService.getAttachmentViewUrls(id, userId, role, scope);
   }
 
   @Post()
@@ -88,13 +88,13 @@ export class LeaveRequestsController {
   @Patch(':id')
   @RequirePermission('leave_requests.edit')
   async update(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() dto: any,
     @Request() req,
     @GetPermissionScope() scope?: string | null,
   ) {
     return this.leaveRequestsService.update(
-      parseInt(id),
+      id,
       dto,
       req.user.id,
       req.user.role,
@@ -307,9 +307,9 @@ export class LeaveRequestsController {
   
   @Patch(':id/approve')
   @RequirePermission('leave_requests.approve')
-  async approve(@Param('id') id: string, @Request() req, @GetPermissionScope() scope?: string | null) {
+  async approve(@Param('id', ParseIntPipe) id: number, @Request() req, @GetPermissionScope() scope?: string | null) {
     return this.leaveRequestsService.approve(
-      parseInt(id),
+      id,
       req.user.id,
       req.user.role,
       scope,
@@ -319,13 +319,13 @@ export class LeaveRequestsController {
   @Patch(':id/reject')
   @RequirePermission('leave_requests.approve')
   async reject(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() body: { reason: string },
     @Request() req,
     @GetPermissionScope() scope?: string | null,
   ) {
     return this.leaveRequestsService.reject(
-      parseInt(id),
+      id,
       req.user.id,
       body.reason,
       req.user.role,
@@ -335,9 +335,9 @@ export class LeaveRequestsController {
   
   @Patch(':id/cancel')
   @RequirePermission('leave_requests.request')
-  async cancel(@Param('id') id: string, @Request() req) {
+  async cancel(@Param('id', ParseIntPipe) id: number, @Request() req) {
     return this.leaveRequestsService.cancel(
-      parseInt(id),
+      id,
       req.user.id
     );
   }
@@ -345,14 +345,14 @@ export class LeaveRequestsController {
   // Chuyển đơn ĐÃ DUYỆT/TỪ CHỐI vào thùng rác (nút "Huỷ" ở tab Lịch sử).
   @Patch(':id/trash')
   @RequirePermission('leave_requests.delete')
-  async trash(@Param('id') id: string, @Request() req, @GetPermissionScope() scope?: string | null) {
-    return this.leaveRequestsService.trash(parseInt(id), req.user.id, req.user.role, scope);
+  async trash(@Param('id', ParseIntPipe) id: number, @Request() req, @GetPermissionScope() scope?: string | null) {
+    return this.leaveRequestsService.trash(id, req.user.id, req.user.role, scope);
   }
 
   // Xoá vĩnh viễn - CHỈ đơn đã ở thùng rác (service chặn nếu chưa có cancelled_at).
   @Delete(':id')
   @RequirePermission('leave_requests.delete')
-  async hardDelete(@Param('id') id: string, @Request() req, @GetPermissionScope() scope?: string | null) {
-    return this.leaveRequestsService.hardDelete(parseInt(id), req.user.id, req.user.role, scope);
+  async hardDelete(@Param('id', ParseIntPipe) id: number, @Request() req, @GetPermissionScope() scope?: string | null) {
+    return this.leaveRequestsService.hardDelete(id, req.user.id, req.user.role, scope);
   }
 }

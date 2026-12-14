@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, UploadedFile, UseInterceptors, Res } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, UploadedFile, UseInterceptors, Res, ParseIntPipe } from '@nestjs/common';
+import { safeLimit, safePage, safeSortOrder } from '../../common/utils/pagination.util';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiConsumes, ApiBody } from '@nestjs/swagger';
@@ -95,9 +96,10 @@ export class CustomersController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
     @Query('sortBy') sortBy?: string,
-    @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
+    @Query('sortOrder') sortOrder?: string,
   ) {
-    return this.customersService.getAllDepositsStats(user.id, user.role, startDate, endDate, sortBy, sortOrder, scope);
+    // SORT-01: `?sortOrder=asc` (chữ thường) trước đây làm TypeORM ném lỗi -> 500.
+    return this.customersService.getAllDepositsStats(user.id, user.role, startDate, endDate, sortBy, safeSortOrder(sortOrder), scope);
   }
 
   @Get('reports/invalid-data')
@@ -133,8 +135,8 @@ export class CustomersController {
       user.id,
       user.role,
       invalidType,
-      page ? parseInt(page, 10) : 1,
-      limit ? parseInt(limit, 10) : 20,
+      safePage(page),
+      safeLimit(limit, 20, 200),
       scope,
       search,
       status,
@@ -293,8 +295,8 @@ export class CustomersController {
     @Query('sharedUserId') sharedUserId?: string,
   ) {
     return this.customersService.getAssigned({
-      page: parseInt(page, 10),
-      limit: parseInt(limit, 10),
+      page: safePage(page),
+      limit: safeLimit(limit, 20, 200),
       salesUserId: salesUserId ? parseInt(salesUserId, 10) : null,
       sourceUserId: sourceUserId ? parseInt(sourceUserId, 10) : null,
       search,
@@ -317,12 +319,12 @@ export class CustomersController {
     summary: 'Sửa 1 lượt gán data (đổi người nhận hoặc lý do) - quyền kiểm tra chi tiết trong service',
   })
   async updateAssignment(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateAssignmentDto,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersService.updateAssignment(+id, dto, user.id, user.role, scope);
+    return this.customersService.updateAssignment(id, dto, user.id, user.role, scope);
   }
 
   @Patch('assignments/:id/reclaim')
@@ -331,11 +333,11 @@ export class CustomersController {
     summary: 'Thu hồi 1 lượt gán data - quyền kiểm tra chi tiết trong service',
   })
   async reclaimAssignment(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersService.reclaimAssignment(+id, user.id, user.role, scope);
+    return this.customersService.reclaimAssignment(id, user.id, user.role, scope);
   }
 
   @Post()
@@ -385,15 +387,15 @@ export class CustomersController {
   @Patch('trash/:id/restore')
   @RequirePermission('customers.trash_manage')
   @ApiOperation({ summary: 'Khôi phục khách hàng từ trash' })
-  restore(@Param('id') id: string, @GetUser() user: any) {
-    return this.customersService.restore(+id, user.id);
+  restore(@Param('id', ParseIntPipe) id: number, @GetUser() user: any) {
+    return this.customersService.restore(id, user.id);
   }
 
   @Delete('trash/:id/hard-delete')
   @RequirePermission('customers.hard_delete')
   @ApiOperation({ summary: 'Xóa vĩnh viễn khách hàng (Hard Delete)' })
-  hardDelete(@Param('id') id: string, @GetUser() user: any) {
-    return this.customersService.hardDelete(+id, user.id);
+  hardDelete(@Param('id', ParseIntPipe) id: number, @GetUser() user: any) {
+    return this.customersService.hardDelete(id, user.id);
   }
 
   /**
@@ -431,11 +433,11 @@ export class CustomersController {
   @ApiResponse({ status: 200, description: '{ found, position, page, limit } theo đúng bộ lọc + sắp xếp + phân quyền hiện tại' })
   locateInList(
     @GetUser() user: any,
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Query() filters: CustomerFiltersDto,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersService.locateInList(+id, filters, user.id, user.role, scope);
+    return this.customersService.locateInList(id, filters, user.id, user.role, scope);
   }
 
   @Get(':id')
@@ -445,11 +447,11 @@ export class CustomersController {
   @ApiResponse({ status: 404, description: 'Không tìm thấy khách hàng hoặc không có quyền xem' })
   findOne(
     @GetUser() user: any,
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
     return this.customersService.findOne(
-      +id,
+      id,
       user.id,
       user.role,
       scope,
@@ -463,33 +465,33 @@ export class CustomersController {
   @RequirePermission('customer_notes.create')
   @ApiOperation({ summary: 'Thêm ghi chú khách hàng' })
   async createNote(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateCustomerNoteDto,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersService.createNote(+id, dto, user.id, user.role, scope);
+    return this.customersService.createNote(id, dto, user.id, user.role, scope);
   }
 
   @Patch(':id/notes/:noteId')
   @ApiOperation({ summary: 'Sửa ghi chú khách hàng (Check quyền trong service)' })
   async updateNote(
-    @Param('id') id: string,
-    @Param('noteId') noteId: string,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('noteId', ParseIntPipe) noteId: number,
     @Body() dto: UpdateCustomerNoteDto,
     @GetUser() user: any,
   ) {
-    return this.customersService.updateNote(+id, +noteId, dto, user.id, user.role, user.departmentId);
+    return this.customersService.updateNote(id, noteId, dto, user.id, user.role, user.departmentId);
   }
 
   @Delete(':id/notes/:noteId')
   @ApiOperation({ summary: 'Xoá ghi chú khách hàng (Check quyền trong service)' })
   async deleteNote(
-    @Param('id') id: string,
-    @Param('noteId') noteId: string,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('noteId', ParseIntPipe) noteId: number,
     @GetUser() user: any,
   ) {
-    return this.customersService.deleteNote(+id, +noteId, user.id, user.role, user.departmentId);
+    return this.customersService.deleteNote(id, noteId, user.id, user.role, user.departmentId);
   }
 
   @Post(':id/deposits')
@@ -506,23 +508,23 @@ export class CustomersController {
   @RequirePermission('customers.edit')
   @ApiOperation({ summary: 'Thêm nạp tiền cho khách hàng - phạm vi kiểm tra trong service (giống findOne)' })
   async createDeposit(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateDepositDto,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersService.createDeposit(+id, dto, user.id, user.role, scope);
+    return this.customersService.createDeposit(id, dto, user.id, user.role, scope);
   }
 
   @Get(':id/deposits')
   @RequirePermission('customers.view')
   @ApiOperation({ summary: 'Lấy danh sách nạp tiền (5 bản ghi gần nhất)' })
   async getDeposits(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersService.getDeposits(+id, user.id, user.role, scope);
+    return this.customersService.getDeposits(id, user.id, user.role, scope);
   }
 
   // ── RÚT TIỀN (PLAN_WITHDRAWAL_LEAVE_EXPORT W2) - dùng lại permission có sẵn, KHÔNG key mới:
@@ -533,68 +535,68 @@ export class CustomersController {
   @RequirePermission('customers.edit')
   @ApiOperation({ summary: 'Thêm phiếu rút tiền cho khách hàng - phạm vi kiểm tra trong service' })
   async createWithdrawal(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateWithdrawalDto,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersWithdrawalsService.create(+id, dto, user.id, user.role, scope);
+    return this.customersWithdrawalsService.create(id, dto, user.id, user.role, scope);
   }
 
   @Get(':id/withdrawals')
   @RequirePermission('customers.view')
   @ApiOperation({ summary: 'Danh sách phiếu rút tiền của khách (mới nhất trước, tối đa 50)' })
   async getWithdrawals(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersWithdrawalsService.list(+id, user.id, user.role, scope);
+    return this.customersWithdrawalsService.list(id, user.id, user.role, scope);
   }
 
   @Get(':id/finance-summary')
   @RequirePermission('customers.view')
   @ApiOperation({ summary: '3 chỉ số toàn thời gian của 1 khách: Tổng nạp / Đã rút / Nạp thực (nạp - rút)' })
   async getFinanceSummary(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersWithdrawalsService.getFinanceSummary(+id, user.id, user.role, scope);
+    return this.customersWithdrawalsService.getFinanceSummary(id, user.id, user.role, scope);
   }
 
   @Patch('withdrawals/:id')
   @RequirePermission('customers.edit')
   @ApiOperation({ summary: 'Sửa ghi chú phiếu rút tiền (không sửa được số tiền)' })
   async updateWithdrawalNote(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateWithdrawalNoteDto,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersWithdrawalsService.updateNote(+id, dto, user.id, user.role, scope);
+    return this.customersWithdrawalsService.updateNote(id, dto, user.id, user.role, scope);
   }
 
   @Delete('withdrawals/:id')
   @RequirePermission('customers.delete')
   @ApiOperation({ summary: 'Xoá phiếu rút tiền - cùng key `customers.delete` với xoá phiếu nạp' })
   async deleteWithdrawal(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersWithdrawalsService.remove(+id, user.id, user.role, scope);
+    return this.customersWithdrawalsService.remove(id, user.id, user.role, scope);
   }
 
   @Get(':id/assignment-history')
   @RequirePermission('customers.view')
   @ApiOperation({ summary: 'Lịch sử gán data của 1 khách hàng' })
   async getAssignmentHistory(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersService.getAssignmentHistory(+id, user.id, user.role, scope);
+    return this.customersService.getAssignmentHistory(id, user.id, user.role, scope);
   }
 
   // Sửa GHI CHÚ phiếu nạp - KHÔNG migration, KHÔNG permission key mới: dùng lại
@@ -605,19 +607,19 @@ export class CustomersController {
   @RequirePermission('customers.edit')
   @ApiOperation({ summary: 'Sửa ghi chú phiếu nạp tiền (không sửa được số tiền) - phạm vi kiểm tra trong service' })
   async updateDepositNote(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateDepositNoteDto,
     @GetUser() user: any,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersService.updateDepositNote(+id, dto, user.id, user.role, scope);
+    return this.customersService.updateDepositNote(id, dto, user.id, user.role, scope);
   }
 
   @Delete('deposits/:id')
   @RequirePermission('customers.delete')
   @ApiOperation({ summary: 'Xóa bản ghi nạp tiền - CHỈ ADMIN (đúng rule Xoá ở PERMISSIONS.md mục 1, không có ngoại lệ cho Manager)' })
-  async deleteDeposit(@Param('id') id: string, @GetUser() user: any) {
-    return this.customersService.deleteDeposit(+id, user.id);
+  async deleteDeposit(@Param('id', ParseIntPipe) id: number, @GetUser() user: any) {
+    return this.customersService.deleteDeposit(id, user.id);
   }
 
   @Patch(':id')
@@ -626,11 +628,11 @@ export class CustomersController {
   @ApiResponse({ status: 200, description: 'Cập nhật khách hàng thành công' })
   update(
     @GetUser() user: any,
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() updateCustomerDto: UpdateCustomerDto,
     @GetPermissionScope() scope: string | null | undefined,
   ) {
-    return this.customersService.update(+id, updateCustomerDto, user.id, user.role, scope, user);
+    return this.customersService.update(id, updateCustomerDto, user.id, user.role, scope, user);
   }
 
   @Delete(':id')
@@ -638,7 +640,7 @@ export class CustomersController {
   @ApiOperation({ summary: 'Xóa mềm khách hàng (đưa vào thùng rác) - theo quyền `customers.delete` cấu hình ở trang Phân quyền, không còn cứng CHỈ Admin' })
   @ApiResponse({ status: 200, description: 'Đã xóa mềm khách hàng thành công' })
   @ApiResponse({ status: 403, description: 'Không có quyền xoá khách hàng này (thiếu permission hoặc khách hàng ngoài phạm vi xem của bạn)' })
-  remove(@GetUser() user: any, @Param('id') id: string, @GetPermissionScope() scope: string | null | undefined) {
-    return this.customersService.remove(+id, user.id, user.role, scope);
+  remove(@GetUser() user: any, @Param('id', ParseIntPipe) id: number, @GetPermissionScope() scope: string | null | undefined) {
+    return this.customersService.remove(id, user.id, user.role, scope);
   }
 }

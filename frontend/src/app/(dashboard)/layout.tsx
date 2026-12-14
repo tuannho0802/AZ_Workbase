@@ -152,9 +152,15 @@ export default function DashboardLayout({
 
   // Load sidebar state from localStorage
   useEffect(() => {
-    const savedState = localStorage.getItem('sidebar_collapsed');
-    if (savedState !== null) {
-      setCollapsed(savedState === 'true');
+    // UX-STORAGE-01 (audit 14/12/2026): trình duyệt chặn bộ nhớ (Safari riêng
+    // tư, chính sách công ty) làm localStorage ném lỗi -> không để vỡ layout.
+    try {
+      const savedState = localStorage.getItem('sidebar_collapsed');
+      if (savedState !== null) {
+        setCollapsed(savedState === 'true');
+      }
+    } catch {
+      /* bỏ qua - dùng trạng thái mặc định */
     }
   }, []);
 
@@ -253,7 +259,11 @@ export default function DashboardLayout({
   const handleToggleSidebar = () => {
     const newState = !collapsed;
     setCollapsed(newState);
-    localStorage.setItem('sidebar_collapsed', String(newState));
+    try {
+      localStorage.setItem('sidebar_collapsed', String(newState));
+    } catch {
+      /* UX-STORAGE-01: không lưu được thì chỉ mất ghi nhớ, sidebar vẫn đóng/mở */
+    }
   };
 
   useEffect(() => {

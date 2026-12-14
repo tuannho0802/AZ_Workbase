@@ -58,6 +58,7 @@ import {
   pickDefined,
   toRecipientCustomer,
 } from './helpers/customer-notification.helper';
+import { vnFilterBoundUtc } from '../../common/utils/date-ranges.util';
 
 /**
  * Cột User dùng cho DANH SÁCH khách hàng (Sales/Marketing/Người tạo/Người sửa/Sales được chia).
@@ -2819,12 +2820,10 @@ export class CustomersService {
     // ⚠️ MỚI - khoảng ngày RIÊNG cho "Ngày nhập thực tế" (createdAt, có
     // giờ:phút) - độc lập với dateFrom/dateTo ở trên (lọc inputDate).
     if (createdAtFrom) {
-      qb.andWhere('customer.createdAt >= :createdAtFrom', { createdAtFrom });
+      qb.andWhere('customer.createdAt >= :createdAtFrom', { createdAtFrom: vnFilterBoundUtc(createdAtFrom, 'from') });
     }
     if (createdAtTo) {
-      const end = new Date(createdAtTo);
-      end.setDate(end.getDate() + 1);
-      qb.andWhere('customer.createdAt < :createdAtToEnd', { createdAtToEnd: end.toISOString() });
+      qb.andWhere('customer.createdAt < :createdAtToEnd', { createdAtToEnd: vnFilterBoundUtc(createdAtTo, 'toExclusive') });
     }
 
     if (search) {
@@ -2977,12 +2976,10 @@ export class CustomersService {
     // ⚠️ MỚI - khoảng ngày RIÊNG cho "Ngày nhập thực tế" (createdAt), độc
     // lập với dateFrom/dateTo (lọc inputDate) - cùng pattern getUnassigned().
     if (createdAtFrom) {
-      query.andWhere('customer.createdAt >= :createdAtFrom', { createdAtFrom });
+      query.andWhere('customer.createdAt >= :createdAtFrom', { createdAtFrom: vnFilterBoundUtc(createdAtFrom, 'from') });
     }
     if (createdAtTo) {
-      const end = new Date(createdAtTo);
-      end.setDate(end.getDate() + 1);
-      query.andWhere('customer.createdAt < :createdAtToEnd', { createdAtToEnd: end.toISOString() });
+      query.andWhere('customer.createdAt < :createdAtToEnd', { createdAtToEnd: vnFilterBoundUtc(createdAtTo, 'toExclusive') });
     }
 
     if (search?.trim()) {
@@ -3695,12 +3692,10 @@ export class CustomersService {
     // Thùng rác, khoảng ngày có ý nghĩa với người dùng là "xóa trong
     // khoảng nào" nên lọc theo `deletedAt`, không phải ngày nhập khách.
     if (dateFrom) {
-      qb.andWhere('customer.deletedAt >= :dateFrom', { dateFrom });
+      qb.andWhere('customer.deletedAt >= :dateFrom', { dateFrom: vnFilterBoundUtc(dateFrom, 'from') });
     }
     if (dateTo) {
-      const end = new Date(dateTo);
-      end.setDate(end.getDate() + 1);
-      qb.andWhere('customer.deletedAt < :dateToEnd', { dateToEnd: end.toISOString() });
+      qb.andWhere('customer.deletedAt < :dateToEnd', { dateToEnd: vnFilterBoundUtc(dateTo, 'toExclusive') });
     }
 
 
@@ -3999,12 +3994,10 @@ export class CustomersService {
       qb.andWhere('customer.inputDate <= :dateTo', { dateTo });
     }
     if (createdAtFrom) {
-      qb.andWhere('customer.createdAt >= :createdAtFrom', { createdAtFrom });
+      qb.andWhere('customer.createdAt >= :createdAtFrom', { createdAtFrom: vnFilterBoundUtc(createdAtFrom, 'from') });
     }
     if (createdAtTo) {
-      const end = new Date(createdAtTo);
-      end.setDate(end.getDate() + 1);
-      qb.andWhere('customer.createdAt < :createdAtToEnd', { createdAtToEnd: end.toISOString() });
+      qb.andWhere('customer.createdAt < :createdAtToEnd', { createdAtToEnd: vnFilterBoundUtc(createdAtTo, 'toExclusive') });
     }
     // "Đã tham gia nhóm" - EXISTS/NOT EXISTS y hệt `applyCustomerListFilters()`
     // (không JOIN thẳng để tránh nhân dòng do 1 customer join nhiều nhóm).
@@ -4121,11 +4114,9 @@ export class CustomersService {
       if (creatorId) q.andWhere('customer.createdById = :creatorId', { creatorId });
       if (dateFrom) q.andWhere('customer.inputDate >= :dateFrom', { dateFrom });
       if (dateTo) q.andWhere('customer.inputDate <= :dateTo', { dateTo });
-      if (createdAtFrom) q.andWhere('customer.createdAt >= :createdAtFrom', { createdAtFrom });
+      if (createdAtFrom) q.andWhere('customer.createdAt >= :createdAtFrom', { createdAtFrom: vnFilterBoundUtc(createdAtFrom, 'from') });
       if (createdAtTo) {
-        const end = new Date(createdAtTo);
-        end.setDate(end.getDate() + 1);
-        q.andWhere('customer.createdAt < :createdAtToEnd', { createdAtToEnd: end.toISOString() });
+        q.andWhere('customer.createdAt < :createdAtToEnd', { createdAtToEnd: vnFilterBoundUtc(createdAtTo, 'toExclusive') });
       }
     };
     const hasNarrowFilters = !!(
