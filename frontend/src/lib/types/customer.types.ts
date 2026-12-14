@@ -257,3 +257,27 @@ export interface PaginatedResponse<T> {
   limit: number;
   totalPages: number;
 }
+
+/** Tab "Lịch sử cập nhật" - 1 dòng audit log của riêng 1 khách (`GET /customers/:id/history`). */
+export interface CustomerHistoryItem {
+  id: number;
+  action: string;
+  entityType: string;
+  entityId: number;
+  createdAt: string;
+  /** null = tài khoản đã bị xoá cứng / log hệ thống. */
+  user: { id: number; name: string; deleted: boolean } | null;
+  oldData: unknown;
+  newData: unknown;
+}
+
+export interface CustomerHistoryResponse {
+  data: CustomerHistoryItem[];
+  total: number;
+  page: number;
+  limit: number;
+  /** Người từng thao tác trên khách (cho bộ lọc), nhiều thao tác nhất trước. */
+  performers: Array<{ id: number; name: string; count: number }>;
+  /** Các loại thao tác đã có trên khách (cho bộ lọc). */
+  actions: Array<{ action: string; count: number }>;
+}

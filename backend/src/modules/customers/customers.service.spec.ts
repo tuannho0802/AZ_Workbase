@@ -2264,6 +2264,9 @@ describe('CustomersService', () => {
         9,
         expect.objectContaining({ note: 'cũ', amount: 500 }),
         expect.objectContaining({ note: 'mới', amount: 500 }),
+        undefined,
+        undefined,
+        { customerId: 3 }, // CH-LOG-02: log phiếu nạp gắn vào lịch sử của khách
       );
       expect(result.note).toBe('mới');
       // [14A-5] nạp lại chỉ lấy createdBy id,name (không User đầy đủ)

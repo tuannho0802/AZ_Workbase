@@ -9669,3 +9669,18 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** BE jest toàn bộ xanh (+ spec LR-RACE, TZ, pagination, quét tĩnh PARAM-ID); FE vitest xanh, `next build` OK. Local (TZ=UTC): quét 185 route GET với tham số rác 11 -> 0 route lỗi 5xx; duyệt / sửa song song cho kết quả quỹ phép đúng; lọc log 06:30 sáng VN đúng ngày. Danh sách case: `AZ-Workbase Skills/SYSTEM_AUDIT_CASES.md`. Deploy cả backend lẫn frontend, không có migration.
 
 ---
+
+## [2026-12-14 16:40] | Khách hàng: tab "Lịch sử cập nhật" trong Chi tiết khách hàng (log từ Nhật ký hệ thống + người thực hiện) | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** trong Chi tiết khách hàng thêm phần Lịch sử cập nhật lấy log từ Nhật ký hệ thống, theo dõi các thao tác riêng của từng khách và User nào thực hiện.
+
+**Backend:** cột `audit_logs.customer_id` + index (migration `AddAuditLogsCustomerId1786545000000`, backfill log cũ). `AuditService.logAction` nhận thêm `options.customerId`; log khách tự gắn, log ghi chú / phiếu nạp / phiếu rút / lượt chia data truyền id khách nên vẫn còn trong lịch sử kể cả khi bản ghi con bị xoá cứng. Chưa chạy migration thì vẫn chạy (ghi log như cũ, API lịch sử JOIN dự phòng). API `GET /customers/:id/history` (`customers.view`, cùng phạm vi xem khách): phân trang, lọc người thực hiện / loại thao tác, trả danh sách người thực hiện + loại thao tác cho bộ lọc. Tab / field đang ẩn với người xem bị lọc khỏi lịch sử; khoá mới `tab:history` để Admin ẩn riêng tab (API 403).
+
+**Frontend:** tab "Lịch sử cập nhật" (dòng thời gian): nhãn thao tác, đối tượng (Ghi chú #, Phiếu nạp #...), người thực hiện (đánh dấu tài khoản đã xoá), giờ, các trường đã đổi; "Xem chi tiết" mở bảng trước / sau (dùng lại AuditDiffViewer của Nhật ký hệ thống). Lọc Người thực hiện / Loại thao tác, phân trang 15 dòng. Mở tab hoặc bấm Làm mới là tải mới. Trang Vị trí có thêm công tắc "Tab Lịch sử cập nhật". Bài hướng dẫn Khách hàng / Vị trí cập nhật.
+
+**Kiểm thử:** BE jest toàn bộ xanh (+ CH-LOG, CH-01..07, CH-ROUTE). FE vitest xanh (+ CH-FE). Local: trước migration (JOIN dự phòng) và sau migration đều ra đúng log; xoá ghi chú vẫn còn log; Employee ngoài phạm vi 404; ẩn tab Rút tiền -> mất log phiếu rút; ẩn tab:history -> 403; chụp màn hình desktop + mobile. Chi tiết: `AZ-Workbase Skills/CUSTOMER_HISTORY.md`.
+
+**Việc cần làm phía người dùng:** chạy migration (`npm run migration:run`) sau khi deploy backend.
+
+---

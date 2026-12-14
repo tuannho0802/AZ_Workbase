@@ -79,7 +79,7 @@ export class CustomersWithdrawalsService {
       }),
     );
 
-    this.auditService.logActionAsync(userId, 'CREATE_WITHDRAWAL', 'withdrawal', saved.id, null, this.buildSnapshot(saved));
+    this.auditService.logActionAsync(userId, 'CREATE_WITHDRAWAL', 'withdrawal', saved.id, null, this.buildSnapshot(saved), undefined, undefined, { customerId });
     return this.loadWithCreator(saved.id);
   }
 
@@ -122,6 +122,9 @@ export class CustomersWithdrawalsService {
       withdrawalId,
       before,
       this.buildSnapshot(withdrawal),
+      undefined,
+      undefined,
+      { customerId: withdrawal.customerId },
     );
     return this.loadWithCreator(withdrawalId);
   }
@@ -134,9 +137,12 @@ export class CustomersWithdrawalsService {
     await this.assertCustomerAccessible(withdrawal.customerId, userId, userRole, scope);
 
     const snapshot = this.buildSnapshot(withdrawal);
+    const ownerCustomerId = withdrawal.customerId;
     await this.withdrawalsRepository.remove(withdrawal);
 
-    this.auditService.logActionAsync(userId, 'DELETE_WITHDRAWAL', 'withdrawal', withdrawalId, snapshot, null);
+    this.auditService.logActionAsync(userId, 'DELETE_WITHDRAWAL', 'withdrawal', withdrawalId, snapshot, null, undefined, undefined, {
+      customerId: ownerCustomerId,
+    });
     return { message: 'Đã xoá bản ghi rút tiền' };
   }
 

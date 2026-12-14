@@ -207,6 +207,7 @@ const VISIBILITY_ROWS: { key: string; label: string; hint?: string }[] = [
     { key: 'tab:withdrawals', label: 'Tab "Rút tiền" + thẻ Đã rút / Nạp thực', hint: 'Trong màn Chi tiết khách hàng và thẻ thống kê danh sách khách' },
     { key: 'tab:assignments', label: 'Tab "Phân công"', hint: 'Trong màn Chi tiết khách hàng' },
     { key: 'tab:groups', label: 'Tab "Nhóm khách hàng"', hint: 'Trong màn Chi tiết khách hàng' },
+    { key: 'tab:history', label: 'Tab "Lịch sử cập nhật"', hint: 'Trong màn Chi tiết khách hàng' },
 ];
 
 /** Các mục bị ẩn trong ví dụ `state=override` (Vị trí Content, Role Employee). */

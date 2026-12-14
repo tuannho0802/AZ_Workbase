@@ -79,6 +79,13 @@ Bấm vào dòng khách. Khung chi tiết có các tab:
 | **Rút tiền** | Xem, thêm phiếu rút tiền của khách (số tiền, ngày rút, sàn, ghi chú). Phiếu đã tạo chỉ sửa được **ghi chú**; muốn đổi số tiền thì xoá rồi tạo lại. Nút Thêm/Xoá hiện theo quyền của bạn. |
 | **Chia data** | Xem ai đang được chia khách này; gán thêm, sửa hoặc **Thu hồi** lượt gán. |
 | **Nhóm** | Bật/tắt khách đã tham gia nhóm nào. |
+| **Lịch sử cập nhật** | Xem mọi thao tác trên khách này lấy từ Nhật ký hệ thống: sửa thông tin, ghi chú, nạp / rút tiền, chia data, nhóm. Mỗi dòng ghi **ai làm**, **lúc nào** và các trường đã đổi; bấm **Xem chi tiết** để thấy dữ liệu trước / sau. Lọc theo **Người thực hiện** hoặc **Loại thao tác**. |
+
+Về tab **Lịch sử cập nhật**:
+
+- Ai xem được khách thì xem được lịch sử của khách đó. Quản trị viên có thể ẩn riêng tab này theo Vị trí (trang Vị trí).
+- Phần nào đang bị ẩn với bạn (ví dụ tab Nạp tiền, cột Sales phụ trách) thì lịch sử cũng không hiện phần đó.
+- Thao tác trên ghi chú / phiếu nạp / phiếu rút vẫn còn trong lịch sử kể cả khi ghi chú, phiếu đó đã bị xoá.
 
 ### 4. Đổi trạng thái nhanh
 

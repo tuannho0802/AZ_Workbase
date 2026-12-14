@@ -9,6 +9,7 @@ import { CustomersInvalidStatsService } from './customers-invalid-stats.service'
 import { CustomersPeriodStatsService } from './customers-period-stats.service';
 import { CustomersBulkService } from './customers-bulk.service';
 import { CustomersWithdrawalsService } from './customers-withdrawals.service';
+import { CustomerHistoryService } from './customer-history.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
 import { PERMISSION_KEY } from '../../common/decorators/require-permission.decorator';
@@ -27,6 +28,7 @@ describe('CustomersController - routes rút tiền', () => {
     remove: jest.fn().mockResolvedValue({ message: 'ok' }),
     getFinanceSummary: jest.fn().mockResolvedValue({}),
   };
+  const history = { getHistory: jest.fn().mockResolvedValue({ data: [], total: 0 }) };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -39,6 +41,7 @@ describe('CustomersController - routes rút tiền', () => {
         { provide: CustomersPeriodStatsService, useValue: {} },
         { provide: CustomersBulkService, useValue: {} },
         { provide: CustomersWithdrawalsService, useValue: withdrawals },
+        { provide: CustomerHistoryService, useValue: history },
       ],
     })
       .overrideGuard(JwtAuthGuard).useValue({ canActivate: () => true })
@@ -92,5 +95,18 @@ describe('CustomersController - routes rút tiền', () => {
     expect(key('updateWithdrawalNote')).toBe('customers.edit');
     expect(key('deleteWithdrawal')).toBe('customers.delete');
     expect(key('getFinanceSummary')).toBe('customers.view');
+  });
+
+  it('CH-ROUTE-01: GET :id/history -> CustomerHistoryService, quyền customers.view, id rác -> 400', async () => {
+    await request(app.getHttpServer()).get('/customers/5/history?page=2&action=UPDATE_CUSTOMER').expect(200);
+    expect(history.getHistory).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({ id: 7, role: 'employee' }),
+      'own',
+      expect.objectContaining({ page: '2', action: 'UPDATE_CUSTOMER' }),
+    );
+    const perm = Reflect.getMetadata(PERMISSION_KEY, CustomersController.prototype.getHistory);
+    expect(JSON.stringify(perm)).toContain('customers.view');
+    await request(app.getHttpServer()).get('/customers/abc/history').expect(400);
   });
 });

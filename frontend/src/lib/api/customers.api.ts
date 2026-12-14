@@ -1,5 +1,5 @@
 import axiosInstance from './axios-instance';
-import { Customer, PaginatedResponse, CustomerStats, Deposit, Withdrawal, CustomerFinanceSummary, CustomerStatsPeriod, CustomerPeriodStats } from '../types/customer.types';
+import { Customer, PaginatedResponse, CustomerStats, Deposit, Withdrawal, CustomerFinanceSummary, CustomerStatsPeriod, CustomerPeriodStats, CustomerHistoryResponse } from '../types/customer.types';
 
 /** Chi tiết thống kê 1 loại trùng lặp TRONG KỲ - khớp `DuplicateStatsDetail` ở BE `customers-invalid-stats.service.ts`. */
 export interface DuplicateStatsDetail {
@@ -334,6 +334,15 @@ export const customersApi = {
 
   deleteWithdrawal: async (id: number) => {
     const response = await axiosInstance.delete(`/customers/withdrawals/${id}`);
+    return response.data;
+  },
+
+  /** Tab "Lịch sử cập nhật": audit log của riêng 1 khách (sửa, ghi chú, nạp / rút, chia data, nhóm) + người thực hiện. */
+  getCustomerHistory: async (
+    id: number,
+    params: { page?: number; limit?: number; userId?: number; action?: string } = {},
+  ): Promise<CustomerHistoryResponse> => {
+    const response = await axiosInstance.get<CustomerHistoryResponse>(`/customers/${id}/history`, { params });
     return response.data;
   },
 

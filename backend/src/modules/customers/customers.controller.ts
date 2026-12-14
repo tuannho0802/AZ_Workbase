@@ -26,6 +26,7 @@ import { UpdateDepositNoteDto } from './dto/update-deposit-note.dto';
 import { CreateWithdrawalDto } from './dto/create-withdrawal.dto';
 import { UpdateWithdrawalNoteDto } from './dto/update-withdrawal-note.dto';
 import { CustomersWithdrawalsService } from './customers-withdrawals.service';
+import { CustomerHistoryService } from './customer-history.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
@@ -46,6 +47,7 @@ export class CustomersController {
     private readonly customersPeriodStatsService: CustomersPeriodStatsService,
     private readonly customersBulkService: CustomersBulkService,
     private readonly customersWithdrawalsService: CustomersWithdrawalsService,
+    private readonly customerHistoryService: CustomerHistoryService,
   ) {}
 
   @Get('stats')
@@ -586,6 +588,35 @@ export class CustomersController {
     @GetPermissionScope() scope: string | null | undefined,
   ) {
     return this.customersWithdrawalsService.remove(id, user.id, user.role, scope);
+  }
+
+  @Get(':id/history')
+  @RequirePermission('customers.view')
+  @ApiOperation({
+    summary:
+      'Lịch sử cập nhật của 1 khách (tab trong Chi tiết khách hàng): log từ Nhật ký hệ thống - sửa thông tin, ghi chú, nạp / rút, chia data, nhóm - kèm người thực hiện và dữ liệu trước / sau',
+  })
+  getHistory(
+    @Param('id', ParseIntPipe) id: number,
+    @GetUser() user: any,
+    @GetPermissionScope() scope: string | null | undefined,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('userId') userId?: string,
+    @Query('action') action?: string,
+  ) {
+    return this.customerHistoryService.getHistory(
+      id,
+      {
+        id: user.id,
+        role: user.role,
+        departmentId: user.departmentId,
+        positionId: user.positionId,
+        isRootAdmin: user.isRootAdmin,
+      },
+      scope,
+      { page, limit, userId, action },
+    );
   }
 
   @Get(':id/assignment-history')

@@ -1736,6 +1736,9 @@ export class CustomersService {
       (savedNote as any).id,
       null,
       this.buildNoteAuditSnapshot(savedNote as any),
+      undefined,
+      undefined,
+      { customerId },
     );
 
     // Thông báo (Phase 3): KHÔNG kèm nội dung ghi chú (có thể chứa PII). Cần
@@ -1888,6 +1891,9 @@ export class CustomersService {
       savedNote.id,
       before,
       this.buildNoteAuditSnapshot(savedNote),
+      undefined,
+      undefined,
+      { customerId },
     );
 
     // [AGENT] OLD CODE (Plan CPU 14A-5): return this.notesRepository.findOne({ where: { id }, relations: ['createdByUser', 'updatedByUser'] });
@@ -1924,6 +1930,9 @@ export class CustomersService {
       noteId,
       oldData,
       null,
+      undefined,
+      undefined,
+      { customerId },
     );
 
     return { message: 'Đã xoá ghi chú' };
@@ -1966,6 +1975,9 @@ export class CustomersService {
       (savedDeposit as any).id,
       null,
       this.buildDepositAuditSnapshot(savedDeposit),
+      undefined,
+      undefined,
+      { customerId },
     );
 
     return savedDeposit;
@@ -2022,6 +2034,9 @@ export class CustomersService {
       depositId,
       before,
       this.buildDepositAuditSnapshot(deposit),
+      undefined,
+      undefined,
+      { customerId: deposit.customerId },
     );
 
     // [AGENT] OLD CODE (Plan CPU 14A-5): return this.depositsRepository.findOne({ where: { id: depositId }, relations: ['createdBy'] });
@@ -2043,6 +2058,9 @@ export class CustomersService {
         id,
         this.buildDepositAuditSnapshot(deposit),
         null,
+        undefined,
+        undefined,
+        { customerId: deposit.customerId },
       );
     }
     return result;
@@ -3334,6 +3352,9 @@ export class CustomersService {
       // khác `customer.department` ở `CustomersService.update()` vốn bị gán
       // tạm `{ id }`).
       this.buildAssignmentAuditSnapshot(saved),
+      undefined,
+      undefined,
+      { customerId: assignment.customerId },
     );
 
     if (assigneeChange) {
@@ -3423,6 +3444,9 @@ export class CustomersService {
       assignment.id,
       { status: AssignmentStatus.ACTIVE },
       { status: AssignmentStatus.RECLAIMED },
+      undefined,
+      undefined,
+      { customerId: assignment.customerId },
     );
 
     void this.notifySafely('reclaimAssignment', () =>

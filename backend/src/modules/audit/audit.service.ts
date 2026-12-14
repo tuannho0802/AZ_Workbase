@@ -23,9 +23,34 @@ import { paginateByWeek, weekStartColumnRef } from '../../common/utils/week-wind
 // (modules/retention) đảm nhiệm: endpoint cron `system-cron/retention` kích hoạt hằng ngày và tự kiểm
 // "đến hạn chưa" theo chu kỳ đã cài. `handleCleanupCron()` bên dưới là code cũ, không còn được gọi.
 
+/** Tham số mở rộng của `logAction()` - truyền sau `userAgent`. */
+export interface AuditLogOptions {
+  /** Khách hàng mà log này thuộc về (ghi chú / phiếu nạp / phiếu rút / lượt chia data của khách đó). */
+  customerId?: number | null;
+}
+
+/** Log `entity_type='customer'` (id > 0) tự thuộc về chính khách đó; còn lại lấy `options.customerId`. */
+export function resolveAuditCustomerId(
+  entityType: string,
+  entityId: number,
+  options?: AuditLogOptions,
+): number | null {
+  const explicit = options?.customerId;
+  if (explicit != null && Number.isInteger(Number(explicit)) && Number(explicit) > 0) return Number(explicit);
+  if (entityType === 'customer' && Number.isInteger(entityId) && entityId > 0) return entityId;
+  return null;
+}
+
+/** Giống cách TypeORM ghi cột `json`: JSON.stringify, null/undefined -> NULL. */
+function toJsonColumn(value: unknown): string | null {
+  return value === undefined || value === null ? null : JSON.stringify(value);
+}
+
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);
+  /** Cache kết quả kiểm tra cột `audit_logs.customer_id` (có: nhớ mãi; chưa có: kiểm lại sau 5 phút). */
+  private customerIdColumn: { value: boolean; checkedAt: number } | null = null;
 
   constructor(
     @InjectRepository(AuditLog)
@@ -43,7 +68,32 @@ export class AuditService {
     newData?: any,
     ipAddress?: string,
     userAgent?: string,
+    options?: AuditLogOptions,
   ): Promise<void> {
+    // Tab "Lịch sử cập nhật" (Chi tiết khách hàng): gắn `customer_id` cho mọi log thuộc 1 khách. Log
+    // `entity_type='customer'` tự lấy `entityId`; log ghi chú / nạp / rút / chia data truyền `options.customerId`
+    // (bản ghi con có thể đã bị xoá cứng nên không JOIN ngược được). Chưa chạy migration
+    // AddAuditLogsCustomerId -> ghi như cũ (không có cột).
+    const customerId = resolveAuditCustomerId(entityType, entityId, options);
+    if (customerId != null && (await this.hasCustomerIdColumn())) {
+      await this.auditLogRepository.query(
+        `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, old_data, new_data, ip_address, user_agent, customer_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          userId ?? null,
+          action,
+          entityType,
+          entityId,
+          toJsonColumn(oldData),
+          toJsonColumn(newData),
+          ipAddress ?? null,
+          userAgent ?? null,
+          customerId,
+        ],
+      );
+      return;
+    }
+
     // [AGENT] OLD CODE (giữ để rollback) - đo trên MariaDB 10.11: save() = 4 câu SQL
     // (START TRANSACTION, INSERT, SELECT đọc lại id/created_at, COMMIT):
     // const auditLog = this.auditLogRepository.create({
@@ -152,6 +202,26 @@ export class AuditService {
   }
 
   /**
+   * Migration AddAuditLogsCustomerId1786545000000 đã chạy chưa. Migration chạy tay nên code phải sống được ở cả 2
+   * trạng thái (cùng cách `attendance_logs.owner_deleted_at`). Lỗi khi kiểm tra -> coi như chưa có cột.
+   */
+  async hasCustomerIdColumn(): Promise<boolean> {
+    const cached = this.customerIdColumn;
+    if (cached && (cached.value || Date.now() - cached.checkedAt < 5 * 60_000)) return cached.value;
+    let value = false;
+    try {
+      const rows = await this.auditLogRepository.query(
+        "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'audit_logs' AND COLUMN_NAME = 'customer_id' LIMIT 1",
+      );
+      value = Array.isArray(rows) && rows.length > 0;
+    } catch {
+      value = false;
+    }
+    this.customerIdColumn = { value, checkedAt: Date.now() };
+    return value;
+  }
+
+  /**
    * Ghi audit log dạng "fire-and-forget": KHÔNG chặn response chính.
    * Dùng waitUntil() của Vercel (@vercel/functions) thay vì bỏ await "tay
    * không" — waitUntil() đảm bảo Vercel giữ function sống đủ lâu để tác vụ
@@ -175,6 +245,7 @@ export class AuditService {
     newData?: any,
     ipAddress?: string,
     userAgent?: string,
+    options?: AuditLogOptions,
   ): void {
     const task = this.logAction(
       userId,
@@ -185,6 +256,7 @@ export class AuditService {
       newData,
       ipAddress,
       userAgent,
+      options,
     ).catch((error: any) => {
       this.logger.error(
         `Ghi audit log thất bại (action=${action}, entityType=${entityType}, entityId=${entityId}): ${error?.message}`,

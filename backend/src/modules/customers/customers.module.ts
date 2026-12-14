@@ -20,17 +20,19 @@ import { UiVisibilityModule } from '../ui-visibility/ui-visibility.module';
 import { UtmsModule } from '../utms/utms.module';
 import { BulkOperationsModule } from '../bulk-operations/bulk-operations.module';
 import { CustomersBulkService } from './customers-bulk.service';
+import { CustomerHistoryService } from './customer-history.service';
+import { AuditLog } from '../../database/entities/audit-log.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Customer, User, CustomerNote, CustomerAssignment, CustomerGroupMembership, Deposit, Withdrawal, CustomerStatus]),
+    TypeOrmModule.forFeature([Customer, User, CustomerNote, CustomerAssignment, CustomerGroupMembership, Deposit, Withdrawal, CustomerStatus, AuditLog]),
     DepositsModule,
     UiVisibilityModule,
     UtmsModule,
     BulkOperationsModule,
   ],
   controllers: [CustomersController],
-  providers: [CustomersService, CustomersImportService, CustomersExportService, CustomersInvalidStatsService, CustomersPeriodStatsService, CustomersBulkService, CustomersWithdrawalsService],
+  providers: [CustomersService, CustomersImportService, CustomersExportService, CustomersInvalidStatsService, CustomersPeriodStatsService, CustomersBulkService, CustomersWithdrawalsService, CustomerHistoryService],
   exports: [CustomersService],
 })
 export class CustomersModule { }

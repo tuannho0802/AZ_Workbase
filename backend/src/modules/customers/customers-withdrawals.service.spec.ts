@@ -43,7 +43,7 @@ describe('CustomersWithdrawalsService', () => {
       await service.create(5, { amount: 50, withdrawalDate: '2026-11-02T17:00:00.000Z', broker: ' ', note: ' ghi chú ' }, 7, 'employee', 'own');
       expect(applySpy).toHaveBeenCalledWith(customerQb, 7, 'employee', 'own');
       expect(wRepo.create).toHaveBeenCalledWith({ customerId: 5, amount: 50, withdrawalDate: '2026-11-02', broker: null, note: 'ghi chú', createdById: 7 });
-      expect(audit.logActionAsync).toHaveBeenCalledWith(7, 'CREATE_WITHDRAWAL', 'withdrawal', 9, null, { amount: 50, withdrawalDate: '2026-11-02', broker: null, note: 'ghi chú' });
+      expect(audit.logActionAsync).toHaveBeenCalledWith(7, 'CREATE_WITHDRAWAL', 'withdrawal', 9, null, { amount: 50, withdrawalDate: '2026-11-02', broker: null, note: 'ghi chú' }, undefined, undefined, { customerId: 5 });
     });
 
     it('khách ngoài phạm vi -> CustomerNotFoundException, KHÔNG lưu, KHÔNG audit', async () => {
@@ -90,6 +90,9 @@ describe('CustomersWithdrawalsService', () => {
         7, 'UPDATE_WITHDRAWAL_NOTE', 'withdrawal', 9,
         { amount: 10, withdrawalDate: '2026-11-01', broker: 'XM', note: 'cũ' },
         { amount: 10, withdrawalDate: '2026-11-01', broker: 'XM', note: null },
+        undefined,
+        undefined,
+        { customerId: 5 },
       );
     });
   });
@@ -109,7 +112,7 @@ describe('CustomersWithdrawalsService', () => {
       wRepo.findOne.mockResolvedValue({ id: 9, customerId: 5, amount: 10, withdrawalDate: '2026-11-01', broker: null, note: 'n' });
       await service.remove(9, 7, 'admin', 'all');
       expect(wRepo.remove).toHaveBeenCalled();
-      expect(audit.logActionAsync).toHaveBeenCalledWith(7, 'DELETE_WITHDRAWAL', 'withdrawal', 9, { amount: 10, withdrawalDate: '2026-11-01', broker: null, note: 'n' }, null);
+      expect(audit.logActionAsync).toHaveBeenCalledWith(7, 'DELETE_WITHDRAWAL', 'withdrawal', 9, { amount: 10, withdrawalDate: '2026-11-01', broker: null, note: 'n' }, null, undefined, undefined, { customerId: 5 });
     });
   });
 

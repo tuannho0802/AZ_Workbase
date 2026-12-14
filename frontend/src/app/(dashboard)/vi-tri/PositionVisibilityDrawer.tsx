@@ -59,6 +59,11 @@ const ELEMENT_KEY_LABELS: Record<string, { label: string; group: 'field' | 'tab'
     group: 'tab',
     hint: 'Trong màn Chi tiết khách hàng',
   },
+  'tab:history': {
+    label: 'Tab "Lịch sử cập nhật"',
+    group: 'tab',
+    hint: 'Trong màn Chi tiết khách hàng (log thao tác trên khách + người thực hiện)',
+  },
 };
 
 interface Props {

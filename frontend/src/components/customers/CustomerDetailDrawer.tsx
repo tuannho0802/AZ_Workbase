@@ -18,7 +18,8 @@ import {
   DollarOutlined,
   MinusCircleOutlined,
   UsergroupAddOutlined,
-  ApartmentOutlined
+  ApartmentOutlined,
+  HistoryOutlined
 } from '@ant-design/icons';
 import { Customer, CustomerNote } from '@/lib/types/customer.types';
 import { useAuthStore } from '@/lib/stores/auth.store';
@@ -35,6 +36,7 @@ import { WithdrawalForm } from './WithdrawalForm';
 import { CustomerWithdrawalTable } from './CustomerWithdrawalTable';
 import { CustomerFinanceSummary } from './CustomerFinanceSummary';
 import { CustomerForm } from './CustomerForm';
+import { CustomerHistoryTab } from './CustomerHistoryTab';
 
 // const { TabPane } = Tabs; // Removed for antd 5.x items prop
 const { Text } = Typography;
@@ -56,6 +58,8 @@ export const CustomerDetailDrawer = ({ open, customerId, onClose, onUpdate }: Cu
   // [W4] Rút tiền: trigger riêng cho bảng phiếu rút + trigger chung cho 3 chỉ số (đổi khi thêm/xoá phiếu NẠP hoặc RÚT).
   const [withdrawalRefreshTrigger, setWithdrawalRefreshTrigger] = useState(0);
   const [financeRefreshTrigger, setFinanceRefreshTrigger] = useState(0);
+  // Bấm "Làm mới" ở đầu Drawer -> dựng lại tab Lịch sử cập nhật (tải lại log mới nhất).
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const { can } = useMyPermissions();
 
   // ⚠️ FIX BUG THẬT: các tab "Nạp tiền"/"Gán data"/"Nhóm" trước đây LUÔN
@@ -170,7 +174,14 @@ export const CustomerDetailDrawer = ({ open, customerId, onClose, onUpdate }: Cu
       open={open}
       extra={
         <Space>
-          <Button icon={<ReloadOutlined />} onClick={fetchDetail} loading={loading}>
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => {
+              fetchDetail();
+              setHistoryRefreshKey((k) => k + 1);
+            }}
+            loading={loading}
+          >
             Làm mới
           </Button>
         </Space>
@@ -268,6 +279,15 @@ export const CustomerDetailDrawer = ({ open, customerId, onClose, onUpdate }: Cu
               label: (<span><ApartmentOutlined />Nhóm</span>),
               children: customerId ? (
                 <CustomerGroupMembershipsTab customerId={customerId} />
+              ) : null
+            },
+            // Lịch sử cập nhật: log Nhật ký hệ thống của riêng khách này. Chỉ render khi đang mở tab -> mỗi lần
+            // mở lại là tải mới (vừa thêm ghi chú / nạp tiền ở tab khác thì sang đây thấy ngay).
+            !isTabHidden('tab:history') && {
+              key: 'history',
+              label: (<span><HistoryOutlined />Lịch sử cập nhật</span>),
+              children: customerId && activeTab === 'history' ? (
+                <CustomerHistoryTab key={historyRefreshKey} customerId={customerId} />
               ) : null
             }
           ].filter(Boolean) as any[]}

@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { AuditService } from './audit.service';
+import { AuditService, resolveAuditCustomerId } from './audit.service';
 import { AuditLog } from '../../database/entities/audit-log.entity';
 import { Setting } from '../../database/entities/setting.entity';
 
@@ -165,7 +165,49 @@ describe('AuditService.logAction', () => {
 
   it('hành vi lỗi KHÔNG đổi: lỗi DB vẫn được throw', async () => {
     chain.execute.mockRejectedValue(new Error('db down'));
-    await expect(service.logAction(1, 'X', 'customer', 1)).rejects.toThrow('db down');
+    await expect(service.logAction(1, 'X', 'user', 1)).rejects.toThrow('db down');
+  });
+
+  // ── CH-LOG-*: tab "Lịch sử cập nhật" - gắn customer_id cho log thuộc 1 khách ──
+  it('CH-LOG-01: đã có cột customer_id -> log khách ghi 1 câu INSERT kèm customer_id = entityId', async () => {
+    repo.query = jest.fn().mockResolvedValueOnce([{ 1: 1 }]).mockResolvedValue({});
+    await service.logAction(3, 'UPDATE_CUSTOMER', 'customer', 9, { a: 1 }, { a: 2 });
+    const [sqlText, params] = repo.query.mock.calls[1];
+    expect(sqlText).toContain('customer_id');
+    expect(params).toEqual([3, 'UPDATE_CUSTOMER', 'customer', 9, '{"a":1}', '{"a":2}', null, null, 9]);
+    expect(chain.execute).not.toHaveBeenCalled();
+  });
+
+  it('CH-LOG-02: log ghi chú / phiếu nạp truyền options.customerId (bản ghi con có thể đã xoá cứng)', async () => {
+    repo.query = jest.fn().mockResolvedValueOnce([{ 1: 1 }]).mockResolvedValue({});
+    await service.logAction(3, 'DELETE_NOTE', 'customer_note', 44, { note: 'x' }, null, undefined, undefined, { customerId: 20 });
+    expect(repo.query.mock.calls[1][1]).toEqual([3, 'DELETE_NOTE', 'customer_note', 44, '{"note":"x"}', null, null, null, 20]);
+  });
+
+  it('CH-LOG-03: CHƯA chạy migration -> ghi như cũ (QueryBuilder, không cột customer_id), kiểm lại cột có cache', async () => {
+    repo.query = jest.fn().mockResolvedValue([]);
+    await service.logAction(3, 'UPDATE_CUSTOMER', 'customer', 9, null, null);
+    await service.logAction(3, 'UPDATE_CUSTOMER', 'customer', 9, null, null);
+    expect(chain.execute).toHaveBeenCalledTimes(2);
+    expect(repo.query).toHaveBeenCalledTimes(1); // kết quả "chưa có cột" được cache
+  });
+
+  it('CH-LOG-04: log không thuộc khách nào (import hàng loạt entityId=0, user...) không đụng customer_id', async () => {
+    repo.query = jest.fn();
+    await service.logAction(3, 'IMPORT_CUSTOMERS', 'customer', 0, null, { count: 5 });
+    await service.logAction(3, 'UPDATE_USER', 'user', 7, null, null);
+    expect(repo.query).not.toHaveBeenCalled();
+    expect(chain.execute).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('resolveAuditCustomerId', () => {
+  it('ưu tiên options.customerId, rồi entity customer, còn lại null', () => {
+    expect(resolveAuditCustomerId('deposit', 5, { customerId: 20 })).toBe(20);
+    expect(resolveAuditCustomerId('customer', 9)).toBe(9);
+    expect(resolveAuditCustomerId('customer', 0)).toBeNull();
+    expect(resolveAuditCustomerId('deposit', 5)).toBeNull();
+    expect(resolveAuditCustomerId('deposit', 5, { customerId: null })).toBeNull();
   });
 });
 

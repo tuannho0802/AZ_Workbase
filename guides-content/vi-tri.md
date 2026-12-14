@@ -105,7 +105,7 @@ position-visibility state=override
 ```
 
 1. **Chọn Role** ở ô trên cùng. Bắt buộc, vì mỗi Role được cấu hình riêng (cùng một Vị trí có thể gắn với nhiều Role).
-2. Gạt từng mục **Hiện / Ẩn**. Có 7 mục: 4 **cột dữ liệu** (Sales phụ trách, Marketing phụ trách, Ngày nhận khách, Ngày chốt khách) và 3 **tab trong chi tiết khách hàng** (Lịch sử nạp tiền (FTD), Phân công, Nhóm khách hàng).
+2. Gạt từng mục **Hiện / Ẩn**. Có 9 mục: 4 **cột dữ liệu** (Sales phụ trách, Marketing phụ trách, Ngày nhận khách, Ngày chốt khách) và 5 **tab trong chi tiết khách hàng** (Lịch sử nạp tiền (FTD), Rút tiền, Phân công, Nhóm khách hàng, Lịch sử cập nhật).
 3. Bấm **Lưu** (mờ cho tới khi bạn đổi gì đó). Hệ thống báo “Đã lưu cấu hình hiển thị cho Vị trí ...”.
 4. Muốn quay lại như cũ, bấm **Gỡ override**. Nút này chỉ hiện khi vị trí đã có cấu hình riêng.
 

@@ -139,7 +139,7 @@ interface AuditDiffViewerProps {
   extraFieldLabels?: Record<string, string>;
 }
 
-const FIELD_LABELS: Record<string, string> = {
+export const FIELD_LABELS: Record<string, string> = {
   name: 'Họ và tên',
   phone: 'Số điện thoại',
   email: 'Email',

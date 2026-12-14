@@ -39,6 +39,8 @@ export const CUSTOMER_ELEMENT_KEYS = [
   'tab:withdrawals',
   'tab:assignments',
   'tab:groups',
+  // Lịch sử cập nhật (audit log riêng 1 khách) - API `/customers/:id/history` tự chặn 403 khi tab bị ẩn.
+  'tab:history',
 ] as const;
 export type CustomerElementKey = (typeof CUSTOMER_ELEMENT_KEYS)[number];
 
