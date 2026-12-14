@@ -271,3 +271,7 @@ Backend mới + bot cũ / chưa migration: chạy như 1 máy (không chia). Bot
 ## 23. Bot v1.2.2: đăng nhập Facebook bằng Chromium thường
 
 **Chỉ phát hành bot** `bot-v1.2.2` (áp sau v1.2.1; không đổi backend / frontend, không migration). Cửa sổ đăng nhập / xác minh / lướt tay giờ là chrome.exe của bot mở như mở tay (không điều khiển tự động) với hồ sơ riêng lưu lại (`C:\ProgramData\AZBotKpiFanpage\chrome-profiles\`) -> hết lỗi "Invalid request" ở bước xác minh 2 lớp. Đăng nhập xong ĐÓNG cửa sổ để bot lưu phiên. Chuyển VPS: hồ sơ Chromium bị Windows mã hoá theo máy + tài khoản Windows nên KHÔNG chép sang máy khác được - chỉ cần `fb-session.json` (bot tự chép phiên vào hồ sơ mới ở lần mở đầu).
+
+## 24. Bot v1.2.2 (14/12): sửa cảnh báo sai tên Page "(20+)"
+
+**Chỉ phát hành bot** `bot-v1.2.2` (trên `main` đang là bot 1.2.1; không đổi backend / frontend, không migration). Tiêu đề tab "(20+) Facebook" (tài khoản có 20+ thông báo) bị lấy làm tên Page -> cảnh báo "trỏ nhầm Page" ở mọi Page; nhật ký bài viết gọn hơn khi đọc bài từ dữ liệu trang.

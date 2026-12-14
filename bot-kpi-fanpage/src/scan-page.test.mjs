@@ -25,7 +25,7 @@ function fakeFb({ reelGoto = async () => {} } = {}) {
       if (src.includes('loginForm')) return { loginForm: false, videoLinks: 3, title: 'abc', text: '' };
       if (src.includes('byId')) return { videos: VIDEOS.map((id) => ({ id, url: `https://www.facebook.com/reel/${id}/`, title: 't', viewsText: '1K' })) };
       if (src.includes('folRe')) return { links: [], header: [] };
-      if (src.includes("!== 'facebook'")) return 'Abc Page';
+      if (src.includes('[role="complementary"]')) return { h1: 'Abc Page', title: '(20+) Facebook' };
       if (src.includes('seen')) return VIDEOS;
       if (src.includes('application/json')) return [];
       if (src.includes('articleLinksNoHref')) return null;

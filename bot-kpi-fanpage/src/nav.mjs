@@ -182,15 +182,31 @@ export function namesMatch(a, b) {
   return same * 2 >= small.size;
 }
 
+/**
+ * Tiêu đề tab -> tên Page: bỏ số thông báo đầu tiêu đề "(5) ", "(20+) ", "(99+) " và đuôi " | Facebook". Chỉ còn "Facebook" / rỗng
+ * -> null. (v1.2.3: trước chỉ bỏ "(5)", tiêu đề "(20+) Facebook" thành tên Page "(20+)" -> cảnh báo sai "trỏ nhầm Page" mọi Page.)
+ */
+export function nameFromTitle(title) {
+  const t = String(title || '')
+    .replace(/^\(\d+\+?\)\s*/, '')
+    .replace(/\s*\|\s*Facebook\s*$/i, '')
+    .trim();
+  return t && t.toLowerCase() !== 'facebook' ? t.slice(0, 120) : null;
+}
+
+/** Tên đọc được nhưng không phải tên Page (chỉ là số thông báo / chữ Facebook) -> bỏ, không so khớp. */
+export const bogusPageName = (n) => !n || /^\(?\d+\+?\)?$/.test(String(n).trim()) || /^(\(\d+\+?\)\s*)?facebook$/i.test(String(n).trim());
+
 /** Tên Page đang mở (h1 vùng nội dung chính, thiếu thì lấy tiêu đề tab). null = không đọc được. */
 export async function pageNameOf(page) {
   const r = await page
     .evaluate(() => {
       const outside = '[role="dialog"], [role="navigation"], [role="banner"], [role="complementary"]';
       const h1 = [...document.querySelectorAll('[role="main"] h1, h1')].find((e) => !e.closest(outside) && (e.innerText || '').trim());
-      const t = (h1?.innerText || '').trim() || (document.title || '').replace(/^\(\d+\)\s*/, '').replace(/\s*\|\s*Facebook\s*$/i, '').trim();
-      return t && t.toLowerCase() !== 'facebook' ? t.slice(0, 120) : null;
+      return { h1: (h1?.innerText || '').trim(), title: document.title || '' };
     })
     .catch(() => null);
-  return typeof r === 'string' ? r : null;
+  if (!r || typeof r !== 'object') return null;
+  const name = r.h1 && !bogusPageName(r.h1) ? r.h1.slice(0, 120) : nameFromTitle(r.title);
+  return name && !bogusPageName(name) ? name : null;
 }

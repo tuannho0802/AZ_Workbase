@@ -184,6 +184,11 @@ Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 - **Nghỉ giữa 2 Page** mặc định 15 giây (trước 30), dao động ±30%. Máy đã cài giữ số đang đặt trong `bot.env` - đổi ở giao diện bot nếu muốn.
 - **Cảnh báo link trỏ nhầm Page**: tên Page trên Facebook khác hẳn tên trong Workbase -> nhật ký + Chi tiết lượt quét ghi `⚠ Tên trên Facebook: "..."`.
 
+### Bản v1.2.2 (14/12): sửa cảnh báo sai "Tên Page trên Facebook là (20+)"
+- Log 14/12 (VPS A12): MỌI Page bị cảnh báo "Tên Page trên Facebook là "(20+)", khác tên trong Workbase -> kiểm tra lại link Page" và cột Chẩn đoán trên web tô cam. Nguyên nhân: tài khoản Facebook có 20+ thông báo chưa đọc -> tiêu đề tab là "(20+) Facebook"; bot chỉ bỏ được dạng "(5)" nên lấy nhầm "(20+)" làm tên Page. Giờ bỏ mọi dạng "(5)", "(20+)", "(99+)"; tên chỉ là số thông báo / chữ "Facebook" thì không so khớp.
+- Nhật ký bài viết gọn hơn: Facebook (đã đăng nhập) thường không hiện link giờ đăng trên dòng thời gian, bot đọc bài từ dữ liệu trang (đường chính, không phải lỗi) -> 1 dòng "Bài viết: đọc N bài có giờ đăng từ dữ liệu trang". Dòng chi tiết "? Dòng thời gian 0 bài..." chỉ còn khi dữ liệu trang cũng không có bài nào.
+- Đã đối chiếu tay: "Vàng Mỗi Ngày" bài mới nhất Thứ Bảy 12/12 15:25, reel mới nhất 12/12 13:00 -> thuộc ngày KPI 12/12; ngày 13/12 (Chủ Nhật) Page không đăng gì -> "0 clip" của lượt 06:00 14/12 là ĐÚNG.
+
 ### Bản v1.2.2: đăng nhập bằng Chromium THƯỜNG (sửa "Invalid request")
 - **Nguyên nhân** (ảnh 11/12): cửa sổ "Mở Chromium" cũ là Chromium do Playwright ĐIỀU KHIỂN TỰ ĐỘNG, chạy trong ngữ cảnh TẠM (như ẩn danh: không hồ sơ, đóng là mất). Bước xác minh 2 lớp / checkpoint của Facebook giữ trạng thái giữa các bước -> trong cửa sổ đó hay báo "Invalid request - We could not validate your request, please try starting the flow from beginning"; Chromium mở tay thì đăng nhập bình thường.
 - **Giờ**: các nút "Mở Chromium (cửa sổ)", "Mở Chromium - phiên đang dùng / phiên dự phòng", "Đăng nhập lại từ đầu", "Đăng nhập tài khoản mới (dự phòng)", "Lướt Facebook bằng tay" và lối tắt "Dang nhap Facebook" mở **chính chrome.exe của bot như mở tay** (không Playwright, không cổng điều khiển) với **hồ sơ riêng lưu lại trên máy** (`data/chrome-profiles/...`, không phải ẩn danh - lần sau mở vẫn còn đăng nhập). Phiên đang dùng được chép sẵn vào hồ sơ (mở ra là đã đăng nhập).

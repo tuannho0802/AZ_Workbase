@@ -641,7 +641,10 @@ export async function scanPostsFeed(
     }
     stats.fromDataOnly = order.length;
     stats.listed = order.length;
-    log(`  ? Dòng thời gian 0 bài. Trang thực tế: ${viewText(stats.view)}. Dữ liệu trang có ${stats.dataPosts} bài -> dùng ${order.length} bài có giờ đăng, đúng chủ Page.`);
+    // v1.2.3: Facebook (đã đăng nhập) thường KHÔNG hiện link giờ đăng trên dòng thời gian -> đọc bài từ dữ liệu trang là đường
+    // chính, không phải lỗi: ghi 1 dòng ngắn. Chỉ khi dữ liệu trang cũng không có bài nào mới in chi tiết trang để chẩn đoán.
+    if (order.length) log(`  Bài viết: đọc ${order.length} bài có giờ đăng từ dữ liệu trang (dòng thời gian không hiện giờ đăng).`);
+    else log(`  ? Dòng thời gian 0 bài. Trang thực tế: ${viewText(stats.view)}. Dữ liệu trang có ${stats.dataPosts} bài, không bài nào có giờ đăng của chủ Page.`);
   }
   const clips = [];
   let olderStreak = 0;

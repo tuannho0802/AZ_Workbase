@@ -7,7 +7,7 @@ import { BrowserClosedError, checkFacebookSession, describeDiag, isBrowserClosed
 import * as fbSessions from './fb-sessions.mjs';
 import { addDays, finalDatesToSend, kpiDateOf, kpiWindow, parseCount } from './kpi-time.mjs';
 import { pageUrlForScan } from './share-link.mjs';
-import { namesMatch } from './nav.mjs';
+import { bogusPageName, namesMatch } from './nav.mjs';
 import { weekDatesOf } from './schedule.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -621,7 +621,7 @@ export async function runScan({
     const { clips, diag } = scanned;
     if ((diag?.nav?.timeouts ?? 0) >= 2) slot.needFresh = slot.pressure = true;
     // v1.1.5: tên Page trên Facebook khác hẳn tên trong Workbase -> link Page có thể trỏ nhầm sang Page khác.
-    const nameMismatch = diag?.fbName && !namesMatch(p.name, diag.fbName) ? diag.fbName : null;
+    const nameMismatch = diag?.fbName && !bogusPageName(diag.fbName) && !namesMatch(p.name, diag.fbName) ? diag.fbName : null;
     if (nameMismatch) log(`  ! Tên Page trên Facebook là "${nameMismatch}", khác tên "${p.name}" trong Workbase -> kiểm tra lại link Page (có thể trỏ nhầm Page khác).`);
     // Đã xác minh -> dùng số đã xác minh (đọc 2 lần) cho số liệu lượt này, không dùng số đọc 1 lần lúc cuộn video.
     const followers = verified ?? scanned.followers;

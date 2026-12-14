@@ -293,5 +293,5 @@ test('scanPostsFeed (v1.1.3): DOM không thấy bài (profile.php) -> dùng bài
   assert.equal(r.clips.length, 1);
   assert.deepEqual([r.clips[0].kind, r.clips[0].externalId, r.clips[0].views, r.clips[0].likes, r.clips[0].comments, r.clips[0].shares], ['post', '111111111', 0, 5, 3, 4]);
   assert.equal(r.clips[0].url, 'https://www.facebook.com/permalink.php?story_fbid=111111111&id=61596894373790');
-  assert.ok(logs.some((l) => l.includes('dùng 2 bài')));
+  assert.ok(logs.some((l) => l.includes('đọc 2 bài có giờ đăng từ dữ liệu trang')));
 });

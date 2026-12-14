@@ -9400,3 +9400,21 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** test mới (tham số mở không có cờ tự động / ẩn danh, thứ tự chép -> mở -> đọc, thử lại khi hồ sơ bị giữ, chưa đăng nhập -> không lưu, thiếu Chromium -> báo rõ); bot 187/187. Chạy thật Chromium (Xvfb): chép phiên vào hồ sơ, mở Chromium thường, đóng sau 8 giây -> đọc lại đúng c_user, hồ sơ còn trên đĩa, mở lại vẫn còn cookie.
 
 ---
+
+## [2026-12-14 09:40] | Bot v1.2.2: cảnh báo sai tên Page "(20+)" + đối chiếu "0 clip" ngày 13/12 | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** log 2 VPS lượt 06:00 14/12 + ảnh Chi tiết lượt quét (cột Chẩn đoán cam "⚠ Tên trên Facebook: (20+)") + ảnh Page "Vàng Mỗi Ngày" có bài: hỏi vì sao các Page "không check ra".
+**Kết quả kiểm tra:**
+- Mở trực tiếp "Vàng Mỗi Ngày" (Claude in Chrome, không đăng nhập): bài mới nhất "Thứ bảy, 12 Tháng 12, 2026 lúc 15:25", reel mới nhất `creation_time` 2026-12-12T06:00:16Z (13:00 VN) -> cả 2 thuộc ngày KPI 12/12; ngày 13/12 (Chủ Nhật) không có bài / reel -> 0 clip là ĐÚNG. Log 2 máy cùng dạng: "10 cũ hơn", các Page có đăng (Cô Huyền, Lộc Vàng, Huyền Phân Tích, Góc Vàng, Giá Vàng Trực Tuyến...) đều đọc được 3-5 clip.
+- LỖI THẬT: A12 cảnh báo "Tên Page trên Facebook là "(20+)"" ở mọi Page. `pageNameOf` lấy tiêu đề tab khi không có h1, chỉ bỏ "(\d+)" -> "(20+) Facebook" (20+ thông báo chưa đọc) thành tên "(20+)". A4 có 5 thông báo -> "(5) Facebook" -> bỏ được nên không bị.
+
+**Files Changed:**
+- `bot-kpi-fanpage/src/nav.mjs`: `nameFromTitle` (bỏ "(5)", "(20+)", "(99+)", đuôi "| Facebook"), `bogusPageName`; `pageNameOf` trả h1 hoặc tên từ tiêu đề
+- `src/run.mjs`: không cảnh báo khi tên đọc được là số thông báo / "Facebook"
+- `src/facebook.mjs`: đọc bài từ dữ liệu trang -> 1 dòng nhật ký ngắn; chi tiết chỉ khi không có bài nào
+- test: nav (tiêu đề "(20+)" / "(99+)"), scan-page (tiêu đề "(20+) Facebook" không thành tên Page), posts (dòng nhật ký mới); version 1.2.2, README, DEPLOY mục 24
+
+**Kiểm thử:** bot `npm test` 188/188.
+
+---

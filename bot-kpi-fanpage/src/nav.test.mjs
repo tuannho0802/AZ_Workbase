@@ -102,3 +102,14 @@ test('v1.1.8: trang TRẮNG hẳn -> vẫn tải lại như cũ', async () => {
   assert.equal(r.attempts, 2);
   assert.deepEqual(p.calls, ['empty:commit', 'stop', 'blank', 'ok:commit']);
 });
+
+test('v1.2.3: tiêu đề tab có số thông báo "(20+)" / "(99+)" KHÔNG thành tên Page (log 14/12: cảnh báo sai "trỏ nhầm Page" mọi Page)', async () => {
+  const { nameFromTitle, bogusPageName } = await import('./nav.mjs');
+  assert.equal(nameFromTitle('(20+) Facebook'), null);
+  assert.equal(nameFromTitle('(5) Facebook'), null);
+  assert.equal(nameFromTitle('(99+) Vàng Mỗi Ngày | Facebook'), 'Vàng Mỗi Ngày');
+  assert.equal(nameFromTitle('Vàng Mỗi Ngày | Facebook'), 'Vàng Mỗi Ngày');
+  for (const n of ['(20+)', '20+', '(5)', 'Facebook', '(20+) Facebook', '']) assert.ok(bogusPageName(n), n);
+  assert.ok(!bogusPageName('Vàng Mỗi Ngày'));
+  assert.ok(!bogusPageName('24h Vàng'));
+});
