@@ -96,4 +96,29 @@ describe('ZkDeviceService.rematchUnmatchedLogsCore (13G)', () => {
     await expect(service.rematchUnmatchedLogs(9)).resolves.toBe(3);
     expect(audit).toHaveBeenCalledWith(9, 'REMATCH_ATTENDANCE_LOGS', 'attendance_log', 0, null, { updated: 3 });
   });
+
+  // [CROSS-DELETE] ZK-3 - xem "AZ-Workbase Skills/CROSS_DELETE_CASES.md"
+  it('[ZK-3] bỏ qua log của NV đã xoá cứng (owner_deleted_at) - không gán sang NV mới được cấp lại mã máy', async () => {
+    mockAttendanceLogRepo.query.mockResolvedValue({ affectedRows: 0 });
+    await core();
+    const sql: string = mockAttendanceLogRepo.query.mock.calls[0][0].replace(/\s+/g, ' ');
+    expect(sql).toContain('WHERE al.matched_user_id IS NULL AND al.owner_deleted_at IS NULL');
+  });
+
+  it('[ZK-3] chưa chạy migration (thiếu cột) -> chạy lại câu cũ, đồng bộ không hỏng', async () => {
+    mockAttendanceLogRepo.query
+      .mockRejectedValueOnce(Object.assign(new Error('Unknown column'), { code: 'ER_BAD_FIELD_ERROR', errno: 1054 }))
+      .mockResolvedValueOnce({ affectedRows: 2 });
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    await expect(core()).resolves.toBe(2);
+    expect(mockAttendanceLogRepo.query).toHaveBeenCalledTimes(2);
+    expect(mockAttendanceLogRepo.query.mock.calls[1][0]).not.toContain('owner_deleted_at');
+    warn.mockRestore();
+  });
+
+  it('[ZK-3] lỗi DB khác vẫn ném ra (không nuốt)', async () => {
+    mockAttendanceLogRepo.query.mockRejectedValueOnce(Object.assign(new Error('deadlock'), { code: 'ER_LOCK_DEADLOCK' }));
+    await expect(core()).rejects.toThrow('deadlock');
+    expect(mockAttendanceLogRepo.query).toHaveBeenCalledTimes(1);
+  });
 });

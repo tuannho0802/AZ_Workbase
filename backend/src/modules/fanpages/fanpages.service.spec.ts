@@ -20,7 +20,7 @@ const txRepo = {
   update: jest.fn(),
   createQueryBuilder: jest.fn(() => ({ relation: () => ({ of: () => relationOps }) })),
 };
-const txManager = { getRepository: jest.fn(() => txRepo) };
+const txManager = { getRepository: jest.fn(() => txRepo), query: jest.fn(), delete: jest.fn() };
 
 function build(over: { scopes?: Record<string, string | null>; binary?: boolean } = {}) {
   const repo = {
@@ -340,5 +340,30 @@ describe('FanpagesService.list', () => {
     const { data } = await svc.list(user, { cadence: 'silent', platformId: 2 });
     expect(data.map((r) => r.id)).toEqual([1, 3]);
     expect(scoped.load).toHaveBeenCalledWith(user, expect.anything(), { platformId: 2 });
+  });
+});
+
+// [CROSS-DELETE] FP-1 - xem "AZ-Workbase Skills/CROSS_DELETE_CASES.md"
+describe('FanpagesService.remove - gỡ các tham chiếu KHÔNG có FK trước khi xoá Page', () => {
+  it('[FP-1] customers.fanpage_id (gồm KH Thùng rác) về NULL, dọn trạng thái bot / theo dõi follower, rồi mới xoá Page - cùng 1 transaction', async () => {
+    const { svc, repo, access, audit } = build();
+    access.assertPageAccess.mockResolvedValue({ id: 41, name: 'P', url: 'https://x.com/p' });
+    txManager.query.mockClear();
+    txManager.delete.mockClear();
+
+    await svc.remove(41, user);
+
+    expect(repo.manager.transaction).toHaveBeenCalledTimes(1);
+    const sqls = txManager.query.mock.calls.map((c) => [String(c[0]), c[1]]);
+    expect(sqls).toEqual([
+      ['UPDATE customers SET fanpage_id = NULL, updated_at = updated_at WHERE fanpage_id = ?', [41]],
+      ['DELETE FROM fanpage_kpi_page_states WHERE fanpage_id = ?', [41]],
+      ['DELETE FROM fanpage_follower_watch WHERE fanpage_id = ?', [41]],
+    ]);
+    expect(sqls[0][0]).not.toContain('deleted_at'); // KH trong Thùng rác cũng được gỡ
+    expect(txManager.delete).toHaveBeenCalledWith(expect.anything(), 41);
+    expect(txManager.query.mock.invocationCallOrder[2]).toBeLessThan(txManager.delete.mock.invocationCallOrder[0]);
+    expect(repo.delete).not.toHaveBeenCalled();
+    expect(audit.logActionAsync).toHaveBeenCalledWith(7, 'DELETE_FANPAGE', 'fanpage', 41, expect.any(Object), null);
   });
 });

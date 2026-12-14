@@ -653,7 +653,7 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       expect(mockUsersRepo.save).not.toHaveBeenCalled();
     });
 
-    it('create: email trùng tài khoản trong Thùng rác -> 409 nói rõ Thùng rác (tìm kèm withDeleted, không để DB ném ER_DUP_ENTRY 500)', async () => {
+    it('[EC-2] create: email trùng tài khoản trong Thùng rác -> 409 nói rõ Thùng rác (tìm kèm withDeleted, không để DB ném ER_DUP_ENTRY 500)', async () => {
       mockUsersRepo.findOne.mockResolvedValueOnce({ id: 9, name: 'NV cũ', email: 'y@example.com', deletedAt: new Date() });
 
       await expect(
@@ -663,7 +663,30 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       expect(mockUsersRepo.save).not.toHaveBeenCalled();
     });
 
-    it('create: mã NV trùng tài khoản trong Thùng rác -> 409 (tìm kèm withDeleted)', async () => {
+    // [CROSS-DELETE] EC-1..3 - xem "AZ-Workbase Skills/CROSS_DELETE_CASES.md"
+    it('[EC-1] tự sinh mã: MAX tính CẢ Thùng rác (withDeleted) -> mã của NV đã xoá mềm (vd AZ012) không bị sinh lại', async () => {
+      mockUsersRepo.findOne.mockResolvedValue(null);
+      mockQueryBuilder.getRawOne.mockResolvedValueOnce({ maxNum: '12' }); // AZ012 đang nằm Thùng rác
+      mockUsersRepo.create.mockImplementation((input: any) => input);
+      mockUsersRepo.save.mockImplementation(async (u: any) => ({ id: 30, ...u }));
+
+      await service.create({ email: 'moi@example.com', name: 'Mới', password: 'Password@123', role: Role.EMPLOYEE } as any, 1, Role.ADMIN);
+
+      expect(mockQueryBuilder.withDeleted).toHaveBeenCalled();
+      expect(mockUsersRepo.save).toHaveBeenCalledWith(expect.objectContaining({ employeeCode: 'AZ013' }));
+    });
+
+    it('[EC-3] mã của NV đã XOÁ CỨNG (không còn dòng nào giữ) -> NV mới dùng lại được, không xung đột', async () => {
+      mockUsersRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(null); // email / mã: không còn ai (kể cả Thùng rác)
+      mockUsersRepo.create.mockImplementation((input: any) => input);
+      mockUsersRepo.save.mockImplementation(async (u: any) => ({ id: 31, ...u }));
+
+      await service.create({ email: 'lai@example.com', name: 'Lại', password: 'Password@123', role: Role.EMPLOYEE, employeeCode: 'AZ001' } as any, 1, Role.ADMIN);
+
+      expect(mockUsersRepo.save).toHaveBeenCalledWith(expect.objectContaining({ employeeCode: 'AZ001' }));
+    });
+
+    it('[EC-2] create: mã NV trùng tài khoản trong Thùng rác -> 409 (tìm kèm withDeleted)', async () => {
       mockUsersRepo.findOne
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({ id: 9, name: 'NV cũ', employeeCode: 'AZ009', deletedAt: new Date() });
@@ -876,7 +899,7 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       expect(mockUsersRepo.save).not.toHaveBeenCalled();
     });
 
-    it('email mới thuộc tài khoản trong Thùng rác -> 409 nói rõ Thùng rác', async () => {
+    it('[EC-2] email mới thuộc tài khoản trong Thùng rác -> 409 nói rõ Thùng rác', async () => {
       const hashed = await bcrypt.hash('MatKhauDung', 10);
       mockQueryBuilder.getOne.mockResolvedValue({ id: 1, email: 'old@x.com', password: hashed });
       mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'NV cũ', email: 'new@x.com', deletedAt: new Date() });
@@ -1035,7 +1058,7 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       await expect(service.softDeleteUser(2, 1)).rejects.toThrow(ForbiddenException);
       expect(mockUsersRepo.update).not.toHaveBeenCalled();
     });
-    it('14/12: User đã tạo N dữ liệu bị XOÁ MỀM -> dữ liệu GIỮ NGUYÊN (không chuyển chủ, không xoá), chỉ khoá tài khoản + phiên', async () => {
+    it('[US-1] User đã tạo N dữ liệu bị XOÁ MỀM -> dữ liệu GIỮ NGUYÊN (không chuyển chủ, không xoá), chỉ khoá tài khoản + phiên', async () => {
       mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'B' });
       mockUsersRepo.update.mockResolvedValue(undefined);
       mockTransactionManager.query.mockClear();
@@ -1109,6 +1132,29 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
         approvalStatus: ApprovalStatus.PENDING,
         rejectionReason: null,
       });
+    });
+
+    // ===== [CROSS-DELETE] xem "AZ-Workbase Skills/CROSS_DELETE_CASES.md" mục ZK-2 =====
+    it('[ZK-2] mã máy chấm công đã cấp cho NV khác lúc tài khoản nằm Thùng rác -> khôi phục thì NHẢ mã (tránh 2 người cùng mã)', async () => {
+      mockUsersRepo.findOne
+        .mockResolvedValueOnce({ id: 2, name: 'Cũ', deletedAt: new Date(), zkDeviceUserId: '15' }) // tài khoản khôi phục
+        .mockResolvedValueOnce({ id: 9, name: 'Mới' }); // người đang giữ mã 15
+      mockUsersRepo.update.mockResolvedValue(undefined);
+
+      const res = await service.restoreUser(2, 1);
+
+      expect(mockUsersRepo.findOne).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { zkDeviceUserId: '15', id: expect.anything() } }));
+      expect(mockUsersRepo.update).toHaveBeenCalledWith(2, { deletedAt: null, deletedById: null, zkDeviceUserId: null });
+      expect(res.message).toContain('"Mới"');
+    });
+
+    it('[ZK-2] mã máy chưa ai dùng -> khôi phục giữ nguyên mã', async () => {
+      mockUsersRepo.findOne.mockResolvedValueOnce({ id: 2, name: 'Cũ', deletedAt: new Date(), zkDeviceUserId: '15' }).mockResolvedValueOnce(null);
+      mockUsersRepo.update.mockResolvedValue(undefined);
+
+      await service.restoreUser(2, 1);
+
+      expect(mockUsersRepo.update).toHaveBeenCalledWith(2, { deletedAt: null, deletedById: null });
     });
   });
 
@@ -1187,7 +1233,7 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       expect(mockDataSource.transaction).not.toHaveBeenCalled();
     });
     // ===== 14/12: User tạo N dữ liệu rồi bị xoá cứng =====
-    it('14/12 FIX: User từng XOÁ MỀM người khác / khách hàng -> set NULL "ai đã xoá" trước khi xoá (trước đây lỗi FK 500)', async () => {
+    it('[US-2] User từng XOÁ MỀM người khác / khách hàng -> set NULL "ai đã xoá" trước khi xoá (trước đây lỗi FK 500)', async () => {
       mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'B', deletedAt: new Date() });
       await service.hardDeleteUser(2, 1);
       const calls = mockTransactionManager.query.mock.calls.map((c: any[]) => c[0] as string);
@@ -1199,7 +1245,7 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       expect(iNullUsers).toBeLessThan(iDelete);
     });
 
-    it('14/12: lưới an toàn quét FK còn chặn xoá (bảng mới / schema lệch) TRƯỚC lệnh DELETE, cùng transaction', async () => {
+    it('[US-3] lưới an toàn quét FK còn chặn xoá (bảng mới / schema lệch) TRƯỚC lệnh DELETE, cùng transaction', async () => {
       mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'B', deletedAt: new Date() });
       mockTransactionManager.query.mockImplementation(async (sql: string) => {
         if (sql.includes('information_schema')) return [{ t: 'new_reports', c: 'created_by_id', n: 'NO' }];
@@ -1220,7 +1266,34 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       }
     });
 
-    it('14/12: vẫn còn bảng giữ tham chiếu -> 409 rõ ràng (tài khoản vẫn trong thùng rác), không phải 500', async () => {
+    it('[ZK-3] xoá cứng: log chấm công của người bị xoá được đánh dấu owner_deleted_at (khớp lại không gán sang NV mới cùng mã máy)', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'B', deletedAt: new Date() });
+      await service.hardDeleteUser(2, 1);
+      const calls = mockTransactionManager.query.mock.calls.map((c: any[]) => String(c[0]));
+      const iMark = calls.findIndex((q) => q.includes('UPDATE attendance_logs SET matched_user_id = NULL, owner_deleted_at = NOW() WHERE matched_user_id = ?'));
+      expect(iMark).toBeGreaterThan(-1);
+      expect(iMark).toBeLessThan(calls.findIndex((q) => q.includes('DELETE FROM users WHERE id = ?')));
+    });
+
+    it('[ZK-3] chưa chạy migration (thiếu cột owner_deleted_at) -> lùi về như cũ, xoá cứng VẪN thành công', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'B', deletedAt: new Date() });
+      mockTransactionManager.query.mockImplementation(async (sql: string) => {
+        if (sql.includes('owner_deleted_at')) throw Object.assign(new Error('Unknown column'), { code: 'ER_BAD_FIELD_ERROR', errno: 1054 });
+        return [];
+      });
+      try {
+        await expect(service.hardDeleteUser(2, 1)).resolves.toBeDefined();
+        const calls = mockTransactionManager.query.mock.calls.map((c: any[]) => String(c[0]));
+        expect(calls).toContain('ROLLBACK TO SAVEPOINT attendance_owner');
+        expect(calls).toContain('UPDATE attendance_logs SET matched_user_id = NULL WHERE matched_user_id = ?');
+        expect(calls.some((q) => q.includes('DELETE FROM users WHERE id = ?'))).toBe(true);
+      } finally {
+        mockTransactionManager.query.mockReset();
+        mockTransactionManager.query.mockResolvedValue([]);
+      }
+    });
+
+    it('[US-3] vẫn còn bảng giữ tham chiếu -> 409 rõ ràng (tài khoản vẫn trong thùng rác), không phải 500', async () => {
       mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'B', deletedAt: new Date() });
       mockDataSource.transaction.mockRejectedValueOnce(
         Object.assign(new Error('fk'), {

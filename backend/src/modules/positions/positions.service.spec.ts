@@ -110,6 +110,16 @@ describe('PositionsService', () => {
       expect(mockPositionRepo.delete).not.toHaveBeenCalled();
     });
 
+    // [CROSS-DELETE] POS-1 - xem "AZ-Workbase Skills/CROSS_DELETE_CASES.md"
+    it('[POS-1] chỉ còn NV trong Thùng rác gán vị trí -> VẪN chặn (đếm withDeleted), báo rõ số trong Thùng rác', async () => {
+      mockPositionRepo.findOne.mockResolvedValue({ id: 1, name: 'Content', isSystem: false });
+      mockUserRepo.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+
+      await expect(service.remove(1)).rejects.toThrow(/gồm 1 trong Thùng rác/);
+      expect(mockUserRepo.count).toHaveBeenNthCalledWith(1, { where: { positionId: 1 }, withDeleted: true });
+      expect(mockPositionRepo.delete).not.toHaveBeenCalled();
+    });
+
     it('xoá thành công nếu không có nhân viên nào đang gán', async () => {
       mockPositionRepo.findOne.mockResolvedValue({ id: 1, name: 'Content', isSystem: false });
       mockUserRepo.count.mockResolvedValue(0);

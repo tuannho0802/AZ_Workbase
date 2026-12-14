@@ -207,7 +207,7 @@ describe('CustomerStatusesService', () => {
       expect(result).toEqual({ deleted: true, reassignedCount: 3 });
     });
 
-    it('KH trong Thùng rác vẫn tính là đang dùng: bắt chọn fallback (tránh KH khôi phục mang mã trạng thái mồ côi)', async () => {
+    it('[ST-2] KH trong Thùng rác vẫn tính là đang dùng: bắt chọn fallback (tránh KH khôi phục mang mã trạng thái mồ côi)', async () => {
       mockStatusRepo.findOne.mockResolvedValue({ id: 2, code: 'callback_later', name: 'Gọi lại sau', isSystem: false });
       mockCustomerRepo.count.mockResolvedValueOnce(2).mockResolvedValueOnce(2); // tổng (gồm xoá mềm) / trong Thùng rác
 

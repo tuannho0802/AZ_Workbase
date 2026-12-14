@@ -19,7 +19,7 @@ function fakeDb(fks: Array<{ t: string; c: string; n: 'YES' | 'NO' }>, counts: R
   };
 }
 
-describe('user-references.helper - lưới an toàn khi XOÁ CỨNG user', () => {
+describe('[US-3] user-references.helper - lưới an toàn khi XOÁ CỨNG user', () => {
   it('chỉ lấy FK chặn xoá hợp lệ, bỏ tên bảng / cột lạ', async () => {
     const db = fakeDb(
       [

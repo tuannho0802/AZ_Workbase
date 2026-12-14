@@ -14,7 +14,7 @@ import { getCachedSessionIds, invalidateSessionIds, setCachedSessionIds } from '
 import { Injectable, Logger } from '@nestjs/common';
 
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
-import { Repository, In, DataSource } from 'typeorm';
+import { Repository, In, DataSource, Not } from 'typeorm';
 import { User } from '../../database/entities/user.entity';
 import { Department } from '../../database/entities/department.entity';
 import { RoleEntity } from '../../database/entities/role.entity';
@@ -670,12 +670,6 @@ export class UsersService {
   }
 
   /**
-   * Sinh mã nhân viên tiếp theo dạng AZ+số tăng dần (AZ001, AZ002...) - dựa
-   * trên mã LỚN NHẤT hiện có KHỚP ĐÚNG định dạng AZ<số> (không dùng COUNT số
-   * dòng, vì admin có thể đặt tay mã tuỳ ý/không liên tục, hoặc user đã bị
-   * xoá tạo khoảng trống - COUNT dễ sinh trùng mã đã tồn tại).
-   */
-  /**
    * Thông báo trùng email / mã nhân viên. Cột UNIQUE tính CẢ tài khoản trong Thùng rác (xoá mềm vẫn giữ dòng),
    * nên nói rõ khi bản trùng đang nằm trong Thùng rác để Admin biết khôi phục hoặc xoá vĩnh viễn nó.
    */
@@ -686,6 +680,12 @@ export class UsersService {
     return `${label} đã tồn tại`;
   }
 
+  /**
+   * Sinh mã nhân viên tiếp theo dạng AZ+số tăng dần (AZ001, AZ002...) - dựa
+   * trên mã LỚN NHẤT hiện có KHỚP ĐÚNG định dạng AZ<số> (không dùng COUNT số
+   * dòng, vì admin có thể đặt tay mã tuỳ ý/không liên tục, hoặc user đã bị
+   * xoá tạo khoảng trống - COUNT dễ sinh trùng mã đã tồn tại).
+   */
   private async generateNextEmployeeCode(): Promise<string> {
     const result = await this.usersRepository
       .createQueryBuilder('user')
@@ -1584,10 +1584,19 @@ export class UsersService {
     // Tài khoản bị TỪ CHỐI đăng ký được khôi phục -> quay về chờ duyệt (xoá lý do cũ), tránh kẹt ở rejected mà lại
     // hiện trong danh sách Nhân viên.
     const wasRejected = user.approvalStatus === ApprovalStatus.REJECTED;
+    // Trong lúc nằm Thùng rác, mã máy chấm công của người này có thể đã cấp cho nhân viên khác (ZkDeviceService.mapUser
+    // cho phép khi người giữ cũ đã xoá mềm). Khôi phục mà giữ nguyên -> 2 người cùng mã, chấm công lẫn -> nhả mã.
+    const zkTakenBy = user.zkDeviceUserId
+      ? await this.usersRepository.findOne({
+          where: { zkDeviceUserId: user.zkDeviceUserId, id: Not(targetId) },
+          select: ['id', 'name'],
+        })
+      : null;
     await this.usersRepository.update(targetId, {
       deletedAt: null,
       deletedById: null,
       ...(wasRejected ? { approvalStatus: ApprovalStatus.PENDING, rejectionReason: null } : {}),
+      ...(zkTakenBy ? { zkDeviceUserId: null } : {}),
     } as any);
 
     this.auditService.logActionAsync(
@@ -1597,11 +1606,19 @@ export class UsersService {
       targetId,
       null,
       // ⚠️ FIX BUG THẬT (xem chú thích ở `changeOwnPassword()`).
-      { targetUser: { id: targetId, name: user.name } },
+      {
+        targetUser: { id: targetId, name: user.name },
+        ...(zkTakenBy ? { releasedZkDeviceUserId: user.zkDeviceUserId, zkDeviceUserNowBelongsTo: { id: zkTakenBy.id, name: zkTakenBy.name } } : {}),
+      },
     );
     this.logger.log(`[Users] User ID ${targetId} đã được khôi phục bởi ${callerId}`);
 
-    return { success: true, message: 'Đã khôi phục tài khoản' };
+    return {
+      success: true,
+      message: zkTakenBy
+        ? `Đã khôi phục tài khoản. Mã máy chấm công "${user.zkDeviceUserId}" đã cấp cho "${zkTakenBy.name}" nên đã gỡ khỏi tài khoản này - map lại mã khác nếu cần.`
+        : 'Đã khôi phục tài khoản',
+    };
   }
 
   /**
@@ -1759,7 +1776,20 @@ export class UsersService {
       // KHÔNG xoá cứng được (500, kẹt trong thùng rác). Set NULL tường minh, không phụ thuộc DB tự lo.
       await manager.query('UPDATE users SET deleted_by_id = NULL WHERE deleted_by_id = ?', [targetId]);
       await manager.query('UPDATE customers SET deleted_by_id = NULL WHERE deleted_by_id = ?', [targetId]);
-      await manager.query('UPDATE attendance_logs SET matched_user_id = NULL WHERE matched_user_id = ?', [targetId]);
+      // Đánh dấu log chấm công của người bị xoá cứng: KHÔNG để "khớp lại" gán sang nhân viên mới được cấp lại cùng mã máy.
+      // SAVEPOINT: chưa chạy migration (thiếu cột) thì lùi về như cũ mà không làm hỏng transaction xoá cứng.
+      await manager.query('SAVEPOINT attendance_owner');
+      try {
+        await manager.query(
+          'UPDATE attendance_logs SET matched_user_id = NULL, owner_deleted_at = NOW() WHERE matched_user_id = ?',
+          [targetId],
+        );
+      } catch (e: any) {
+        if (e?.code !== 'ER_BAD_FIELD_ERROR' && e?.errno !== 1054) throw e;
+        await manager.query('ROLLBACK TO SAVEPOINT attendance_owner');
+        this.logger.warn('[HardDelete] Chưa có cột attendance_logs.owner_deleted_at - hãy chạy migration.');
+        await manager.query('UPDATE attendance_logs SET matched_user_id = NULL WHERE matched_user_id = ?', [targetId]);
+      }
 
       // 4. Xoá hẳn dòng user - các FK còn lại đã có onDelete SET NULL/CASCADE
       // sẵn ở tầng DB (xem JSDoc phía trên), tự động xử lý khi DELETE chạy.

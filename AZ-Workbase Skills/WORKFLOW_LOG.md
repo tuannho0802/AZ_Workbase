@@ -9467,3 +9467,33 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** backend jest 3571/3571 (248 suite), tsc sạch; mô phỏng thật trước sửa 5 lỗi 5xx + 1 trạng thái mồ côi -> sau sửa 0. DB thử đã khôi phục. Không cần migration.
 
 ---
+
+## [2026-12-14 13:30] | Backend: rà TOÀN BỘ module có quan hệ chéo khi xoá mềm / xoá cứng + kiểm thử tích hợp + tài liệu case | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** kiểm tra mọi module có quan hệ chéo (Task, Customer, ...), check kỹ flow xoá mềm / cứng, system có lỗi khi các bên bị xoá không, trùng ID / mã nhân viên với User đã xoá (vd AZ001); thêm spec để kiểm tra lại được + ghi chú các case.
+
+**Cách rà:** bản đồ quan hệ từ MySQL (khoá ngoại thật + cột tham chiếu KHÔNG có FK: `customers.fanpage_id`, mã trạng thái / loại phép, `zk_device_user_id`, bảng khoá theo `fanpage_id`...). Phát hiện DB được dựng bằng đồng bộ entity (migration không chạy lại được từ DB trống) -> khoá ngoại ở DB thật có thể lệch migration -> code xoá phải tự gỡ tham chiếu. Kiểm thử tích hợp mới `backend/scripts/sim-cross-delete.mjs` (`npm run sim:cross-delete`): dữ liệu nối chéo mọi module, 6 giai đoạn, sau mỗi giai đoạn gọi toàn bộ 177 API GET (tự đọc từ controller) + kiểm tra mồ côi.
+
+**Lỗi thật (tái hiện trước khi sửa) + đã sửa:**
+1. FP-1 Xoá Page: KH ghi công trực tiếp (`customers.fanpage_id`, DB không có FK) trỏ Page đã mất -> biến khỏi báo cáo theo Page lẫn "chưa quy về Page"; trạng thái bot / theo dõi follower mồ côi. Giờ gỡ tường minh trong transaction.
+2. ZK-1 Gán mã máy chấm công đang thuộc NV khác đang hoạt động -> 2 người cùng mã, log chia lệch. Giờ 409.
+3. ZK-2 Khôi phục NV khi mã máy đã cấp cho người khác -> 2 người cùng mã. Giờ người khôi phục nhả mã (thông báo + audit).
+4. ZK-3 Xoá cứng NV rồi máy cấp lại mã cho người mới -> "khớp lại" gán chấm công cũ sang người mới. Giờ đánh dấu `attendance_logs.owner_deleted_at`, khớp lại bỏ qua (migration mới; tự lùi về cách cũ nếu chưa chạy migration).
+5. POS-1 Xoá vị trí chỉ còn NV trong Thùng rác -> khôi phục ra mất vị trí / override. Giờ chặn như phòng ban.
+
+**Trùng ID / mã NV:** AZ001 đang ở Thùng rác -> tạo / sửa / đổi email trùng: 409 (đã sửa đợt trước); tự sinh mã bỏ qua mã trong Thùng rác. AZ001 đã xoá cứng -> người mới dùng lại được, không xung đột. ID không bao giờ dùng lại (AUTO_INCREMENT bền vững).
+
+**Files Changed:**
+- `backend/src/modules/fanpages/fanpages.service.ts` `remove()`
+- `backend/src/modules/zk-device/zk-device.service.ts` `mapUser()`, `rematchUnmatchedLogsCore()`
+- `backend/src/modules/users/users.service.ts` `restoreUser()`, `hardDeleteUser()` (+ dời `takenMessage` lên trên docblock `generateNextEmployeeCode`)
+- `backend/src/modules/positions/positions.service.ts` `remove()`
+- `backend/src/database/migrations/1786543000000-AddAttendanceLogsOwnerDeletedAt.ts` (mới), `attendance-log.entity.ts` (chỉ ghi chú, cố ý không khai cột)
+- `backend/scripts/sim-cross-delete.mjs` (mới) + `package.json` script `sim:cross-delete`
+- `AZ-Workbase Skills/CROSS_DELETE_CASES.md` (mới): bảng toàn bộ case (US / EC / ZK / DEP / POS / ST / UTM / LG / FP / CU / TK / NT), nguyên tắc, checklist khi thêm quan hệ
+- spec: gắn mã case vào tên test (lọc `npx jest -t "\[ZK-"`); mới: FP-1, ZK-1 x2, ZK-2 x2, ZK-3 x5, EC-1, EC-3, POS-1
+
+**Kiểm thử:** backend jest 3584/3584 (248 suite), tsc sạch. `npm run sim:cross-delete`: code cũ có vi phạm, code mới 0 vi phạm / 0 x 5xx qua 6 giai đoạn x 177 API. DB thử đã khôi phục. Deploy: `npm run migration:run` (2 migration: FixUsersDeletedByFkSetNull + AddAttendanceLogsOwnerDeletedAt) rồi deploy backend.
+
+---

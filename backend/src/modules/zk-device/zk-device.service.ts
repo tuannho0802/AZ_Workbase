@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, Not, In } from 'typeorm';
@@ -319,12 +319,14 @@ export class ZkDeviceService {
     //    user đứng trước gán xong thì dòng hết NULL nên user sau không ghi đè).
     //  - `find()` cũ tự bỏ user xoá mềm; SQL thô thì không -> phải tự thêm `deleted_at IS NULL`.
     //  - Chỉ gán dòng còn `matched_user_id IS NULL`.
+    //  - BỎ QUA log của nhân viên đã bị XOÁ CỨNG (`owner_deleted_at`): máy hay cấp lại mã cũ cho người mới, khớp lại
+    //    sẽ gán nhầm chấm công của người cũ sang người mới (xem UsersService.hardDeleteUser).
     // ⚠️ COLLATE: `users` tạo với utf8mb4_unicode_ci, còn `attendance_logs` dùng collation mặc
     // của server (vd utf8mb4_0900_ai_ci) -> JOIN 2 cột khác collation sẽ lỗi "Illegal mix of
     // collations". Ép collation tường minh ở vế `users` (coercibility 0) để so sánh luôn hợp lệ.
     // Không có user nào được map -> bảng dẫn xuất rỗng -> affectedRows = 0 (không cần SELECT
     // đọc user trước như bản cũ, tiết kiệm thêm 1 round-trip).
-    const raw = await this.attendanceLogRepo.query(
+    const sql = (skipOwnerDeleted: boolean) =>
       `UPDATE attendance_logs al
        INNER JOIN (
          SELECT zk_device_user_id, MIN(id) AS id
@@ -333,8 +335,16 @@ export class ZkDeviceService {
          GROUP BY zk_device_user_id
        ) u ON al.device_user_id = u.zk_device_user_id COLLATE utf8mb4_unicode_ci
        SET al.matched_user_id = u.id
-       WHERE al.matched_user_id IS NULL`,
-    );
+       WHERE al.matched_user_id IS NULL${skipOwnerDeleted ? ' AND al.owner_deleted_at IS NULL' : ''}`;
+    let raw: any;
+    try {
+      raw = await this.attendanceLogRepo.query(sql(true));
+    } catch (e: any) {
+      // Backend lên trước migration AddAttendanceLogsOwnerDeletedAt -> chưa có cột: chạy như cũ thay vì làm hỏng đồng bộ.
+      if (e?.code !== 'ER_BAD_FIELD_ERROR' && e?.errno !== 1054) throw e;
+      this.logger.warn('[Rematch] Chưa có cột attendance_logs.owner_deleted_at - hãy chạy migration.');
+      raw = await this.attendanceLogRepo.query(sql(false));
+    }
     const totalUpdated: number = raw?.affectedRows ?? 0;
 
     if (totalUpdated > 0) {
@@ -371,6 +381,21 @@ export class ZkDeviceService {
           'Bạn chỉ được map chấm công cho nhân viên trong phòng ban mình đang quản lý',
         );
       }
+    }
+
+    // 1 mã máy = 1 nhân viên ĐANG HOẠT ĐỘNG. `zk_device_user_id` không UNIQUE ở DB: 2 người cùng mã thì luồng nhận
+    // log (Map, người sau thắng) và luồng khớp lại (MIN(id), người trước thắng) chia log KHÁC nhau -> chấm công lẫn.
+    // Người giữ mã đang ở Thùng rác thì cho phép (nghỉ việc, máy cấp lại mã); lúc khôi phục người đó sẽ tự nhả mã
+    // (xem UsersService.restoreUser).
+    const holders = await this.userRepo.find({
+      where: { zkDeviceUserId: deviceUserId, id: Not(userId) },
+      select: ['id', 'name'],
+      take: 1,
+    });
+    if (holders.length) {
+      throw new ConflictException(
+        `Mã máy chấm công "${deviceUserId}" đang gán cho nhân viên "${holders[0].name}". Gỡ map của người đó trước.`,
+      );
     }
 
     // [AUDIT] chụp mã máy chấm công CŨ trước khi ghi đè.

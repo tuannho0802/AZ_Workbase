@@ -346,7 +346,17 @@ export class FanpagesService {
         ]);
         // Chụp snapshot TRƯỚC khi xoá (audit cần dữ liệu cũ). Bài đăng + ghi chú xoá theo qua FK ON DELETE CASCADE.
         const snap = { ...snapshot(page), postCount, noteCount };
-        await this.repo.delete(id);
+        await this.repo.manager.transaction(async (em) => {
+            // Các bảng trỏ tới Page KHÔNG có FK ở DB (hoặc FK do migration khai nhưng DB tạo bằng đồng bộ entity có thể
+            // thiếu) -> gỡ tường minh, không phụ thuộc DB tự lo:
+            //  - customers.fanpage_id (gồm KH trong Thùng rác): KH quay về quy kết theo UTM, không trỏ Page không còn
+            //    (nếu không, KH biến mất khỏi mọi báo cáo "theo Page" lẫn "chưa quy về Page").
+            //  - trạng thái bot / theo dõi follower (khoá theo fanpage_id): dọn rác, tránh Page mới trùng id kế thừa.
+            await em.query('UPDATE customers SET fanpage_id = NULL, updated_at = updated_at WHERE fanpage_id = ?', [id]);
+            await em.query('DELETE FROM fanpage_kpi_page_states WHERE fanpage_id = ?', [id]);
+            await em.query('DELETE FROM fanpage_follower_watch WHERE fanpage_id = ?', [id]);
+            await em.delete(Fanpage, id);
+        });
         this.auditService.logActionAsync(user.id, 'DELETE_FANPAGE', 'fanpage', id, snap, null);
         return { deleted: true };
     }

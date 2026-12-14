@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { Position } from '../../database/entities/position.entity';
 import { User } from '../../database/entities/user.entity';
 import { CreatePositionDto } from './dto/create-position.dto';
@@ -119,10 +119,16 @@ export class PositionsService {
       throw new BadRequestException(`Không thể xoá vị trí hệ thống "${position.name}"`);
     }
 
-    const usersCount = await this.userRepo.count({ where: { positionId: id } });
+    // withDeleted: NV trong Thùng rác vẫn gán vị trí; bỏ sót thì xoá được, FK SET NULL lặng lẽ gỡ vị trí của họ
+    // -> khôi phục ra mất vị trí (và mất override quyền theo vị trí) mà không ai biết.
+    const [usersCount, trashedCount] = await Promise.all([
+      this.userRepo.count({ where: { positionId: id }, withDeleted: true }),
+      this.userRepo.count({ where: { positionId: id, deletedAt: Not(IsNull()) }, withDeleted: true }),
+    ]);
     if (usersCount > 0) {
       throw new BadRequestException(
-        `Không thể xoá vị trí "${position.name}" - đang có ${usersCount} nhân viên gán vị trí này. ` +
+        `Không thể xoá vị trí "${position.name}" - đang có ${usersCount} nhân viên gán vị trí này` +
+          (trashedCount > 0 ? ` (gồm ${trashedCount} trong Thùng rác). ` : '. ') +
           'Vui lòng đổi/gỡ vị trí cho các nhân viên đó trước khi xoá.',
       );
     }

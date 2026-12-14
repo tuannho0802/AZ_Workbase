@@ -277,7 +277,7 @@ describe('PeriodicTaskStatusesService', () => {
       expect(result).toEqual({ deleted: true, reassignedCount: 0 });
     });
 
-    it('Task trong Thùng rác vẫn tính là đang dùng (FK RESTRICT): bắt chọn fallback, báo rõ số trong Thùng rác', async () => {
+    it('[ST-1] Task trong Thùng rác vẫn tính là đang dùng (FK RESTRICT): bắt chọn fallback, báo rõ số trong Thùng rác', async () => {
       mockStatusRepo.findOne.mockResolvedValue({ id: 2, code: 'in_review', name: 'Đang xem xét', isSystem: false });
       mockTaskRepo.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1); // tổng (gồm xoá mềm) / trong Thùng rác
 
@@ -286,7 +286,7 @@ describe('PeriodicTaskStatusesService', () => {
       expect(mockTransactionManager.remove).not.toHaveBeenCalled();
     });
 
-    it('có fallback: chuyển cả Task trong Thùng rác (UPDATE không lọc deleted_at) rồi mới xoá', async () => {
+    it('[ST-1] có fallback: chuyển cả Task trong Thùng rác (UPDATE không lọc deleted_at) rồi mới xoá', async () => {
       const status = { id: 2, code: 'in_review', name: 'Đang xem xét', isSystem: false };
       mockStatusRepo.findOne.mockResolvedValueOnce(status).mockResolvedValueOnce({ id: 1, code: 'not_started', name: 'Chưa', isSystem: true });
       mockTaskRepo.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);

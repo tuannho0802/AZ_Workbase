@@ -104,6 +104,10 @@ export class AttendanceLog {
   @JoinColumn({ name: 'matched_user_id' })
   matchedUser: User | null;
 
+  // Cột `owner_deleted_at` (migration AddAttendanceLogsOwnerDeletedAt1786543000000) CỐ Ý không khai ở entity: chỉ 2 câu
+  // SQL thô dùng (UsersService.hardDeleteUser + ZkDeviceService.rematchUnmatchedLogsCore), và cả 2 tự lùi về hành vi cũ
+  // nếu cột chưa có -> backend deploy trước migration KHÔNG làm hỏng mọi truy vấn chấm công.
+
   @Column({
     type: 'enum',
     enum: AttendanceSource,

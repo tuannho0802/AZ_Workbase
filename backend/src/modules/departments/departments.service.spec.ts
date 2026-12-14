@@ -324,7 +324,7 @@ describe('DepartmentsService', () => {
       mockDepartmentRepo.delete.mockResolvedValue({ affected: 1 });
     });
 
-    it('phòng chỉ còn nhân viên trong Thùng rác: vẫn bắt chọn phòng đích (không để DELETE vỡ FK 500)', async () => {
+    it('[DEP-1] phòng chỉ còn nhân viên trong Thùng rác: vẫn bắt chọn phòng đích (không để DELETE vỡ FK 500)', async () => {
       mockDepartmentRepo.findOne.mockResolvedValue({ id: 7, name: 'Phòng A' });
       mockUserRepo.find.mockResolvedValue([{ id: 11, name: 'NV đã xoá', deletedAt: new Date() }]);
 
@@ -333,7 +333,7 @@ describe('DepartmentsService', () => {
       expect(mockDepartmentRepo.delete).not.toHaveBeenCalled();
     });
 
-    it('có phòng đích: di dời TẤT CẢ (UPDATE không lọc deleted_at) trước khi xoá phòng', async () => {
+    it('[DEP-1] có phòng đích: di dời TẤT CẢ (UPDATE không lọc deleted_at) trước khi xoá phòng', async () => {
       mockDepartmentRepo.findOne
         .mockResolvedValueOnce({ id: 7, name: 'Phòng A' })
         .mockResolvedValueOnce({ id: 2, name: 'Phòng B' });

@@ -23,6 +23,7 @@
     "migration:generate": "npm run typeorm:ts -- migration:generate src/database/migrations/$npm_config_name -d src/database/data-source.ts",
     "migration:run": "npm run typeorm:ts -- migration:run -d src/database/data-source.ts",
     "migration:revert": "npm run typeorm:ts -- migration:revert -d src/database/data-source.ts",
+    "sim:cross-delete": "node scripts/sim-cross-delete.mjs",
     "migration:show": "npm run typeorm:ts -- migration:show -d src/database/data-source.ts",
     "sentry:smoke": "ts-node -r tsconfig-paths/register scripts/sentry-smoke.ts",
     "seed": "ts-node -r tsconfig-paths/register src/database/seeds/initial-data.seed.ts",

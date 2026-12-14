@@ -9,7 +9,7 @@ import { Department } from '../../database/entities/department.entity';
 import { DepartmentManager } from '../../database/entities/department-manager.entity';
 import { Role } from '../../common/enums/role.enum';
 import { PermissionScope } from '../../database/entities/role-permission.entity';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 
 // syncNow(): thay bước ĐỌC LOG từ máy thật bằng mock - chỉ để kiểm tra audit.
@@ -91,6 +91,24 @@ describe('ZkDeviceService', () => {
   });
 
   describe('mapUser', () => {
+    // [CROSS-DELETE] ZK-1 - xem "AZ-Workbase Skills/CROSS_DELETE_CASES.md"
+    it('[ZK-1] mã máy đang gán cho NV khác (đang hoạt động) -> 409, KHÔNG lưu, KHÔNG khớp lại', async () => {
+      mockUserRepo.findOneByOrFail.mockResolvedValue({ id: 2, departmentId: 5 });
+      mockUserRepo.find.mockResolvedValueOnce([{ id: 7, name: 'Người giữ' }]);
+
+      await expect(service.mapUser(2, 'd1', 1, Role.ADMIN)).rejects.toThrow(ConflictException);
+      expect(mockUserRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: { zkDeviceUserId: 'd1', id: expect.anything() } }));
+      expect(mockUserRepo.save).not.toHaveBeenCalled();
+      expect((service as any).rematchUnmatchedLogs).not.toHaveBeenCalled();
+    });
+
+    it('[ZK-1] người giữ mã cũ đã xoá mềm (find mặc định bỏ Thùng rác) -> cho map', async () => {
+      mockUserRepo.findOneByOrFail.mockResolvedValue({ id: 2, departmentId: 5 });
+      mockUserRepo.find.mockResolvedValueOnce([]);
+      const res = await service.mapUser(2, 'd1', 1, Role.ADMIN);
+      expect(res.zkDeviceUserId).toBe('d1');
+    });
+
     it('custom role + PermissionScope.DEPARTMENT -> quan ly duoc nhan vien cung phong', async () => {
       mockUserRepo.findOneByOrFail.mockResolvedValue({ id: 2, departmentId: 5 });
       mockDepartmentManagerRepo.find.mockResolvedValue([{ departmentId: 5 }]);
