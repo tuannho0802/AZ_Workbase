@@ -2,10 +2,12 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('@/lib/hooks/useResolvedThemeMode', () => ({ useResolvedThemeMode: () => 'dark' }));
-vi.mock('@/lib/hooks/useIsMobile', () => ({ useIsMobile: () => false }));
+let view: 'mobile' | 'tablet' | 'desktop' = 'desktop';
+vi.mock('@/lib/hooks/useViewMode', () => ({ useViewMode: () => view }));
 
 import { MarketDataStrip } from './MarketDataStrip';
-import { TV_SCRIPTS } from '@/lib/market-news/tradingview';
+import { MARKET_DATA_TABLES, TV_SCRIPTS } from '@/lib/market-news/tradingview';
+import { CHART_SYMBOLS } from '@/lib/market-news/market-news.util';
 
 beforeAll(() => {
   HTMLElement.prototype.getBoundingClientRect = function () {
@@ -14,10 +16,22 @@ beforeAll(() => {
 });
 
 describe('MarketDataStrip', () => {
-  it('bật: dựng widget market-quotes + nút Ẩn; bấm Ẩn -> báo false', () => {
+  it('bật: 2 bảng market-quotes đặt cạnh nhau (desktop), mỗi bảng 2 nhóm, đủ 11 mã không trùng; bấm Ẩn -> báo false', () => {
+    view = 'desktop';
     const onToggle = vi.fn();
     render(<MarketDataStrip visible onToggle={onToggle} />);
-    expect(screen.getByTestId('tv-market-strip').querySelector('script')?.getAttribute('src')).toBe(TV_SCRIPTS.watchlist);
+    const grid = screen.getByTestId('tv-market-strip');
+    expect(grid.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
+    const cfgs = [0, 1].map((i) => {
+      const script = screen.getByTestId(`tv-market-data-${i}`).querySelector('script')!;
+      expect(script.getAttribute('src')).toBe(TV_SCRIPTS.watchlist);
+      return JSON.parse(script.textContent!);
+    });
+    expect(cfgs.map((c) => c.symbolsGroups.length)).toEqual([2, 2]);
+    const all = cfgs.flatMap((c) => c.symbolsGroups.flatMap((g: { symbols: { name: string }[] }) => g.symbols.map((x) => x.name)));
+    expect(new Set(all).size).toBe(all.length);
+    expect([...all].sort()).toEqual(CHART_SYMBOLS.map((s) => s.tv).sort());
+    expect(MARKET_DATA_TABLES[0].flatMap((g) => g.values)).toHaveLength(6);
     fireEvent.click(screen.getByRole('button', { name: /Ẩn bảng giá/ }));
     expect(onToggle).toHaveBeenCalledWith(false);
   });
@@ -28,5 +42,11 @@ describe('MarketDataStrip', () => {
     expect(screen.queryByTestId('tv-market-strip')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Hiện bảng giá/ }));
     expect(onToggle).toHaveBeenCalledWith(true);
+  });
+
+  it('mobile: 2 bảng xếp chồng', () => {
+    view = 'mobile';
+    render(<MarketDataStrip visible onToggle={vi.fn()} />);
+    expect(screen.getByTestId('tv-market-strip').style.gridTemplateColumns).toBe('minmax(0, 1fr)');
   });
 });

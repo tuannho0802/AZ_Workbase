@@ -79,6 +79,39 @@ export function tvWatchlistConfig(theme: Theme) {
   };
 }
 
+/**
+ * Market Data ở tab Tin tức + Lịch kinh tế: TÁCH 2 bảng đặt cạnh nhau (1 bảng trải ngang để trống cả mảng giữa cột Tên
+ * và cột giá). Chia đều: mỗi bảng 2 nhóm; trái 6 mã (Kim loại & Dầu, Chỉ số & Crypto), phải 5 mã (Forex, Chỉ số USD).
+ * Đủ 11 mã của CHART_SYMBOLS, không trùng.
+ */
+export const MARKET_DATA_TABLES: ReadonlyArray<ReadonlyArray<{ name: string; originalName: string; values: readonly string[] }>> = [
+  [
+    { name: 'Kim loại & Dầu', originalName: 'Commodities', values: ['XAUUSD', 'XAGUSD', 'USOIL'] },
+    { name: 'Chỉ số & Crypto', originalName: 'Indices', values: ['US30', 'NAS100', 'BTCUSD'] },
+  ],
+  [
+    { name: 'Forex', originalName: 'Forex', values: ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD'] },
+    { name: 'Chỉ số USD', originalName: 'Indices', values: ['DXY'] },
+  ],
+];
+
+/** Cấu hình market-quotes cho 1 bảng Market Data (index 0 = trái, 1 = phải). */
+export function tvMarketDataConfig(index: 0 | 1, theme: Theme) {
+  return {
+    width: '100%',
+    height: '100%',
+    symbolsGroups: MARKET_DATA_TABLES[index].map((g) => ({
+      name: g.name,
+      originalName: g.originalName,
+      symbols: CHART_SYMBOLS.filter((s) => g.values.includes(s.value)).map((s) => ({ name: s.tv, displayName: s.label })),
+    })),
+    showSymbolLogo: true,
+    isTransparent: false,
+    colorTheme: theme,
+    locale: LOCALE,
+  };
+}
+
 /** Tổng quan thị trường (Market Overview): biểu đồ nhỏ + danh sách theo tab. */
 export function tvMarketOverviewConfig(theme: Theme) {
   const tab = (title: string, originalTitle: string, values: string[]) => ({

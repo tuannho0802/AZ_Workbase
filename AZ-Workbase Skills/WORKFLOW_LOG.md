@@ -9615,3 +9615,14 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Lưu ý:** docs Market Data (Web Component từ 07/2026) chỉ hiện tên thẻ / thuộc tính trong trình tạo mã trên web TradingView, chưa xác minh được -> chưa chuyển sang thẻ `tv-*`. Muốn chuyển: copy đoạn mã Web Component từ trang widget Market Data. Kiểm tra mobile bằng điện thoại thật (xem mục DevTools ở trên).
 
 ---
+
+## [2026-12-14 14:40] | Tin tức thị trường: Market Data ở tab Tin tức + Lịch kinh tế tách 2 bảng cạnh nhau | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** bảng Market Data (1 bảng trải ngang) để trống cả mảng giữa cột Tên và cột giá + phải cuộn trong bảng -> tách 2 bảng cạnh nhau cho đều, bao quát hơn.
+
+**Sửa:** `tvMarketDataConfig(index)` + `MARKET_DATA_TABLES` (`lib/market-news/tradingview.ts`): trái = Kim loại & Dầu + Chỉ số & Crypto (6 mã), phải = Forex + Chỉ số USD (5 mã), mỗi bảng 2 nhóm, đủ 11 mã không trùng. `MarketDataStrip`: lưới 2 cột (desktop / tablet), xếp chồng trên mobile, cao 352px (đủ 6 mã, không cuộn trong bảng), giữ nút Ẩn / Hiện (`marketStrip`). Bảng "Danh sách theo dõi" ở tab Biểu đồ giữ nguyên.
+
+**Kiểm thử:** Chrome (script giả lập): desktop 1440 -> 2 bảng 531x352 cạnh nhau, mobile 412 -> 2 bảng 354x352 xếp chồng, không tràn ngang. FE vitest toàn bộ xanh (+ test chia bảng / đủ mã / mobile xếp chồng). Chỉ deploy frontend.
+
+---
