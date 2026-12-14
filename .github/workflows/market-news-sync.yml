@@ -3,11 +3,16 @@ name: Tin tức thị trường - đồng bộ mỗi 12 tiếng
 # Gọi endpoint cron của backend để lấy tin mới từ vn.investing.com + lịch kinh tế Forex Factory.
 # (Vercel Cron gói Hobby chỉ chạy 1 lần / ngày -> lượt hằng ngày 06:00 VN nằm ở backend/vercel.json, lượt 12 tiếng ở đây:
 #  12:17 và 00:17 giờ VN, xen giữa lượt 06:00.)
-# Cần 2 GitHub Secret:
-#   CRON_SECRET      - trùng biến CRON_SECRET của backend trên Vercel
-#   BACKEND_API_URL  - vd https://az-workbase-api.vercel.app/api (không có dấu / ở cuối)
-# Chưa cài secret thì workflow tự bỏ qua (không báo lỗi). Backend vẫn tự đồng bộ nền khi có người mở trang Tin tức
-# mà dữ liệu đã cũ hơn 3 tiếng.
+#
+# GitHub Secret (Settings > Secrets and variables > Actions > tab Secrets):
+#   CRON_SECRET                      - BẮT BUỘC, trùng biến CRON_SECRET của backend trên Vercel
+#   BACKEND_API_URL                  - BẮT BUỘC, vd https://az-workbase-api.vercel.app/api (không có dấu / ở cuối)
+#   VERCEL_AUTOMATION_BYPASS_SECRET  - NÊN CÓ: Vercel project backend > Settings > Deployment Protection >
+#                                      "Protection Bypass for Automation". Tường lửa Vercel hay chặn IP máy chủ GitHub
+#                                      (HTTP 429 / 403 + header x-vercel-mitigated) TRƯỚC khi request tới backend;
+#                                      header x-vercel-protection-bypass cho request tự động đi qua.
+# Thiếu 2 secret bắt buộc -> cảnh báo vàng + bỏ qua. Backend vẫn tự đồng bộ nền khi có người mở trang Tin tức mà dữ
+# liệu đã cũ hơn 3 tiếng.
 on:
   schedule:
     - cron: '17 5,17 * * *'   # 12:17 + 00:17 giờ VN (UTC+7); phút lẻ để tránh giờ cao điểm của GitHub cron
@@ -20,16 +25,56 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - name: Gọi /market-news-cron/sync
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           API: ${{ secrets.BACKEND_API_URL }}
+          BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
-          if [ -z "$CRON_SECRET" ] || [ -z "$API" ]; then echo "Chưa cài CRON_SECRET / BACKEND_API_URL - bỏ qua."; exit 0; fi
-          CODE=$(curl -sS -o resp.json -w '%{http_code}' --max-time 240 -H "x-cron-secret: $CRON_SECRET" "$API/market-news-cron/sync")
-          echo "HTTP $CODE"
+          if [ -z "$CRON_SECRET" ] || [ -z "$API" ]; then
+            echo "::warning::Chưa cài secret CRON_SECRET / BACKEND_API_URL (tab Secrets, không phải Variables) - bỏ qua lượt đồng bộ."
+            exit 0
+          fi
+          [ -n "$BYPASS" ] || echo "::notice::Chưa có VERCEL_AUTOMATION_BYPASS_SECRET - nếu bị 429 / 403 từ Vercel hãy thêm secret này."
+          ARGS=(-sS -o resp.txt -D headers.txt -w '%{http_code}' --max-time 240
+                -A 'AZWorkbase-GitHubActions/1.0 (+market-news-sync)'
+                -H "x-cron-secret: $CRON_SECRET")
+          if [ -n "$BYPASS" ]; then ARGS+=(-H "x-vercel-protection-bypass: $BYPASS"); fi
+
+          # Thử tối đa 3 lần khi bị chặn tạm thời / lỗi mạng (429, 5xx, 000); chờ theo Retry-After (tối đa 120s).
+          for attempt in 1 2 3; do
+            : > headers.txt; : > resp.txt
+            CODE=$(curl "${ARGS[@]}" "$API/market-news-cron/sync") || true   # curl lỗi mạng vẫn in 000 qua -w
+            CODE=${CODE:-000}
+            echo "Lần $attempt: HTTP $CODE"
+            case "$CODE" in
+              429|5??|000)
+                # Chẩn đoán (không in secret): ai chặn - tường lửa Vercel (x-vercel-mitigated) hay backend.
+                grep -iE '^(x-vercel-mitigated|x-vercel-id|retry-after|server|content-type):' headers.txt || true
+                head -c 300 resp.txt | tr -d '\r' | sed -n '1,5p'; echo
+                if [ "$attempt" = 3 ]; then break; fi
+                WAIT=$(grep -i '^retry-after:' headers.txt | tr -dc '0-9' | head -c 4 || true)
+                WAIT=${WAIT:-30}; if [ "$WAIT" -gt 120 ]; then WAIT=120; fi; if [ "$WAIT" -lt 10 ]; then WAIT=10; fi
+                echo "Chờ ${WAIT}s rồi thử lại..."; sleep "$WAIT" ;;
+              *) break ;;
+            esac
+          done
+
           # Chỉ in trạng thái từng phần, không in toàn bộ phản hồi.
-          grep -o '"status":"[a-z]*"' resp.json || true
-          [ "$CODE" -lt 400 ]
+          grep -o '"status":"[a-z]*"\|"skipped":"[A-Z]*"' resp.txt || true
+          if [ "$CODE" -ge 400 ] || [ "$CODE" = 000 ]; then
+            if grep -qi '^x-vercel-mitigated:' headers.txt; then
+              echo "::error::Tường lửa Vercel chặn request (HTTP $CODE, x-vercel-mitigated). Thêm secret VERCEL_AUTOMATION_BYPASS_SECRET (Vercel > backend > Settings > Deployment Protection > Protection Bypass for Automation)."
+            elif [ "$CODE" = 401 ]; then
+              echo "::error::CRON_SECRET trên GitHub khác CRON_SECRET của backend trên Vercel."
+            elif [ "$CODE" = 503 ]; then
+              echo "::error::Backend trên Vercel chưa có biến CRON_SECRET."
+            elif [ "$CODE" = 404 ]; then
+              echo "::error::BACKEND_API_URL sai (thiếu /api hoặc sai tên miền)."
+            else
+              echo "::error::Đồng bộ thất bại: HTTP $CODE."
+            fi
+            exit 1
+          fi

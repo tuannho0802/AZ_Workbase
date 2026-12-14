@@ -60,6 +60,11 @@ describe('Lịch chạy + quyền mặc định (cấu hình)', () => {
     const wf = readFileSync(join(root, '../.github/workflows/market-news-sync.yml'), 'utf8');
     expect(wf).toMatch(/cron: '\d+ 5,17 \* \* \*'/);
     expect(wf).toContain('/market-news-cron/sync');
+    // Tường lửa Vercel hay chặn IP máy chủ GitHub (429 / 403 + x-vercel-mitigated) -> header bypass + thử lại.
+    expect(wf).toContain('x-vercel-protection-bypass: $BYPASS');
+    expect(wf).toContain('secrets.VERCEL_AUTOMATION_BYPASS_SECRET');
+    expect(wf).toMatch(/for attempt in 1 2 3/);
+    expect(wf).toContain('::warning::Chưa cài secret');
   });
 
   it('migration: view mở mọi role + chặn phòng ban Media (trừ admin); sync chỉ admin', () => {

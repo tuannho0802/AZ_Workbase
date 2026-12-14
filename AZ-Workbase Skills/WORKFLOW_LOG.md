@@ -9639,3 +9639,18 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** Chrome (script giả lập): desktop 1440 + mobile 412 -> mọi widget lấp đầy khung, không tràn ngang. FE vitest toàn bộ xanh (+ widget mới, chia bảng 3/3, không còn DXY). Bài hướng dẫn cập nhật. Chỉ deploy frontend.
 
 ---
+
+## [2026-12-14 15:10] | GitHub Actions đồng bộ tin: HTTP 429 -> header bypass tường lửa Vercel + thử lại + chẩn đoán | [Status: Success]
+
+**Actor:** Agent
+**Báo lỗi:** sau khi cài CRON_SECRET + BACKEND_API_URL, workflow `market-news-sync.yml` báo `HTTP 429`.
+
+**Nguyên nhân:** backend KHÔNG rate-limit route `/market-news-cron/sync` (ThrottlerGuard chỉ gắn ở auth / UTM / thông báo, không global; không middleware nào trả 429 cho route này) -> 429 đến từ tường lửa Vercel (system mitigation / rate limit) chặn IP máy chủ GitHub TRƯỚC khi tới backend. Vercel Cron (06:00) không bị vì đi từ hạ tầng Vercel.
+
+**Sửa (`.github/workflows/market-news-sync.yml`):** gửi `x-vercel-protection-bypass` khi có secret `VERCEL_AUTOMATION_BYPASS_SECRET` (Vercel > backend > Settings > Deployment Protection > Protection Bypass for Automation - docs Vercel: bypass cho qua cả request bị system mitigations chặn); User-Agent riêng; thử lại tối đa 3 lần với 429 / 5xx / lỗi mạng (chờ theo Retry-After, 10-120s); in header chẩn đoán (x-vercel-mitigated, x-vercel-id, retry-after) - không in secret; báo lỗi đỏ đúng nguyên nhân (tường lửa Vercel / sai CRON_SECRET 401 / backend thiếu CRON_SECRET 503 / sai URL 404); thiếu secret bắt buộc -> cảnh báo vàng thay vì im lặng.
+
+**Kiểm thử:** chạy script đúng `bash -eo pipefail` như runner GitHub với server giả lập: Vercel chặn không bypass -> 3 lần rồi lỗi đỏ chỉ đúng tường lửa; có bypass -> 200; 429 tạm thời -> lần 2 OK; sai secret -> 401 đúng thông báo; thiếu secret -> cảnh báo; sai URL -> 000 lỗi. Spec cấu hình (BE) +4 kiểm tra.
+
+**Việc cần làm phía người dùng:** tạo secret bypass trên Vercel (project backend) rồi thêm GitHub Secret `VERCEL_AUTOMATION_BYPASS_SECRET` cùng giá trị.
+
+---
