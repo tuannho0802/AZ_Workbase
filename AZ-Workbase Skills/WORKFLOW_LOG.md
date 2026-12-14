@@ -9593,3 +9593,15 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** vitest market-news + tin-tuc + guides 603/603, eslint sạch. Chưa thử được với TradingView thật (sandbox chặn mạng).
 
 ---
+## [2026-12-14 15:30] | Tin tức thị trường: widget TradingView "nhỏ ~1/2 khung" CHỈ do Chrome DevTools device mode (KHÔNG phải lỗi code) + dải giá cho cả 3 tab + mini chart | [Status: Success]
+
+**Actor:** Agent / User
+**⚠️ ĐỌC TRƯỚC KHI SỬA LẠI:** triệu chứng biểu đồ / danh sách theo dõi chỉ chiếm ~50% khung (cả rộng lẫn cao, ví dụ 285x215 trong 588x460, 430x270 trong 860x540) xuất hiện **chỉ khi test bằng DevTools responsive/device mode**. Đã xác minh 14/12: Console cho `box = el = 686x593`, `dpr = 1`, `zoom = 1`, thẻ `tv-advanced-chart` lấp đầy khung (nội dung nằm trong shadow root đóng của TradingView); **trên điện thoại thật hiển thị ĐÚNG**. Không có forum / issue nào ghi nhận cách sửa. => KHÔNG đổi cách nhúng, KHÔNG thêm px/CSS ép kích thước để "sửa" lỗi này. Kiểm tra mobile bằng điện thoại thật, hoặc chọn xong kích thước trong DevTools rồi F5 (đừng kéo viewport khi trang đang mở).
+
+**Files Changed:**
+- `components/market-news/TvElement.tsx` - ResizeObserver: khung đổi >= 24px (debounce 250ms) thì dựng lại thẻ `tv-*` (hữu ích khi xoay màn hình / kéo cửa sổ thật).
+- `lib/hooks/useViewMode.ts` (mới) - 3 view: mobile < 576, tablet 576-991, desktop >= 992; `MarketBoard.tsx` chỉnh chiều cao biểu đồ theo view, gắn `key` theo view cho mọi widget.
+- `components/market-news/MarketTickerBar.tsx` (mới) + `tin-tuc/page.tsx` - dải giá (Ticker Tape) hiện cả ở tab Tin tức + Lịch kinh tế, có nút "Ẩn / Hiện dải giá"; dùng chung cờ `widgets.ticker` với tab Biểu đồ (nhớ trong localStorage).
+- `market-prefs.ts`, `tradingview.ts`, `MarketBoard.tsx` - widget mới `mini`: 4 `tv-mini-chart` (XAUUSD, EURUSD, BTCUSD, US30) lưới tự co, bật / tắt ở nút "Hiển thị" (7 widget). Thuộc tính `symbol`, `theme` lấy từ docs Web Component; module `tv-mini-chart.js` theo cùng mẫu URL với 2 module đã có (chưa thử với TradingView thật).
+
+---

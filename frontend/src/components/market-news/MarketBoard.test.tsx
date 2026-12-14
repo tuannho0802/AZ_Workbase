@@ -26,7 +26,7 @@ function Host({ initial, onChange }: { initial: MarketPrefs; onChange?: (p: Part
 const scriptOf = (id: string) => screen.getByTestId(id).querySelector('script');
 
 describe('MarketBoard', () => {
-  it('mặc định dựng đủ 6 widget: biểu đồ + dải giá là Web Component (thẻ tv-*), 4 widget còn lại là script embed; theme theo chế độ đang dùng', () => {
+  it('mặc định dựng đủ 7 widget (kèm 4 mini chart): biểu đồ + dải giá là Web Component (thẻ tv-*), 4 widget còn lại là script embed; theme theo chế độ đang dùng', () => {
     mobile = false;
     render(<Host initial={DEFAULT_MARKET_PREFS} />);
     const map: Record<string, string> = { 'tv-watchlist': TV_SCRIPTS.watchlist, 'tv-overview': TV_SCRIPTS.overview, 'tv-news': TV_SCRIPTS.news, 'tv-screener': TV_SCRIPTS.screener };
@@ -38,7 +38,9 @@ describe('MarketBoard', () => {
     expect(chart.hasAttribute('allow-symbol-change')).toBe(true);
     expect(screen.getByTestId('tv-ticker').querySelector(TV_WC.ticker.tag)?.getAttribute('symbols')).toContain('OANDA:XAUUSD');
     expect(document.head.querySelector(`script[type="module"][src="${TV_WC.chart.src}"]`)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Hiển thị \(6\/6\)/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Hiển thị \(7\/7\)/ })).toBeTruthy();
+    expect(screen.getByTestId('tv-mini-strip').querySelectorAll(TV_WC.mini.tag).length).toBe(4);
+    expect(screen.getByTestId('tv-mini-XAUUSD').querySelector(TV_WC.mini.tag)?.getAttribute('symbol')).toBe('OANDA:XAUUSD');
   });
 
   it('mã / khung giờ đã nhớ được đổ vào thuộc tính của thẻ biểu đồ (đổi tại chỗ đã có test ở TvElement)', () => {
@@ -51,11 +53,11 @@ describe('MarketBoard', () => {
 
   it('widget đã tắt thì không dựng; tắt hết -> có hướng dẫn bật lại', () => {
     mobile = false;
-    render(<Host initial={{ ...DEFAULT_MARKET_PREFS, widgets: { ticker: false, chart: true, watchlist: false, overview: false, news: false, screener: false } }} />);
+    render(<Host initial={{ ...DEFAULT_MARKET_PREFS, widgets: { ticker: false, mini: false, chart: true, watchlist: false, overview: false, news: false, screener: false } }} />);
     expect(screen.queryByTestId('tv-ticker')).toBeNull();
     expect(screen.queryByTestId('tv-screener')).toBeNull();
     expect(screen.getByTestId('tv-chart')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Hiển thị \(1\/6\)/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Hiển thị \(1\/7\)/ })).toBeTruthy();
   });
 
   it('bật / tắt qua nút "Hiển thị" -> báo lên để lưu', async () => {

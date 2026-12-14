@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { NewsList } from '@/components/market-news/NewsList';
 import { EconomicCalendar } from '@/components/market-news/EconomicCalendar';
 import { MarketBoard } from '@/components/market-news/MarketBoard';
+import { MarketTickerBar } from '@/components/market-news/MarketTickerBar';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { useAuthStore } from '@/lib/stores/auth.store';
@@ -43,6 +44,7 @@ function MarketNewsPageContent() {
       writeMarketPrefs(user?.id, next);
       return next;
     });
+  const setTicker = (on: boolean) => updatePrefs({ widgets: { ...prefs.widgets, ticker: on } });
   const urlTab = searchParams.get('tab');
   const tab: MarketTab = MARKET_TABS.includes(urlTab as MarketTab) ? (urlTab as MarketTab) : prefs.tab;
   const status = useMarketSyncStatus(canView);
@@ -102,11 +104,23 @@ function MarketNewsPageContent() {
           onChange={changeTab}
           destroyOnHidden={false}
           items={[
-            { key: 'news', label: 'Tin tức', children: <NewsList category={prefs.newsCategory} onCategoryChange={(newsCategory) => updatePrefs({ newsCategory })} /> },
+            { key: 'news', label: 'Tin tức', children: (
+                <>
+                  {tab === 'news' && <MarketTickerBar visible={prefs.widgets.ticker} onToggle={setTicker} />}
+                  <NewsList category={prefs.newsCategory} onCategoryChange={(newsCategory) => updatePrefs({ newsCategory })} />
+                </>
+              ),
+            },
             {
               key: 'calendar',
               label: 'Lịch kinh tế',
-              children: tab === 'calendar' ? <EconomicCalendar impacts={prefs.calendarImpacts} currencies={prefs.calendarCurrencies} onChange={updatePrefs} /> : null,
+              children:
+                tab === 'calendar' ? (
+                  <>
+                    <MarketTickerBar visible={prefs.widgets.ticker} onToggle={setTicker} />
+                    <EconomicCalendar impacts={prefs.calendarImpacts} currencies={prefs.calendarCurrencies} onChange={updatePrefs} />
+                  </>
+                ) : null,
             },
             // Chỉ dựng widget TradingView khi đang mở tab (mỗi widget là 1 iframe nặng).
             { key: 'chart', label: 'Biểu đồ', children: tab === 'chart' ? <MarketBoard prefs={prefs} onChange={updatePrefs} /> : null },

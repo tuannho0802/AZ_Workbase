@@ -6,11 +6,12 @@ import { CALENDAR_CURRENCIES, CHART_INTERVALS, CHART_SYMBOLS } from './market-ne
  * danh mục tin, bộ lọc lịch kinh tế, widget TradingView nào đang bật + mã / khung / nguồn tin. Dữ liệu hỏng / giá trị
  * lạ -> bỏ qua trường đó (dùng mặc định). Không lưu ô tìm kiếm, trang hiện tại, tuần đang xem.
  */
-export const MARKET_WIDGETS = ['ticker', 'chart', 'watchlist', 'overview', 'news', 'screener'] as const;
+export const MARKET_WIDGETS = ['ticker', 'mini', 'chart', 'watchlist', 'overview', 'news', 'screener'] as const;
 export type MarketWidget = (typeof MARKET_WIDGETS)[number];
 
 export const MARKET_WIDGET_LABELS: Record<MarketWidget, string> = {
   ticker: 'Ticker giá chạy',
+  mini: 'Mini chart (4 mã)',
   chart: 'Biểu đồ',
   watchlist: 'Danh sách theo dõi',
   overview: 'Tổng quan thị trường',
@@ -54,7 +55,7 @@ export const DEFAULT_MARKET_PREFS: MarketPrefs = {
   newsCategory: '',
   calendarImpacts: [...IMPACTS],
   calendarCurrencies: [],
-  widgets: { ticker: true, chart: true, watchlist: true, overview: true, news: true, screener: true },
+  widgets: { ticker: true, mini: true, chart: true, watchlist: true, overview: true, news: true, screener: true },
   symbol: 'XAUUSD',
   interval: 'D',
   newsFeed: 'all',

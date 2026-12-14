@@ -20,9 +20,11 @@ import {
 } from '@/lib/market-news/market-prefs';
 import {
   TV_SCRIPTS,
+  MINI_SYMBOLS,
   TV_WC,
   tvAdvancedChartAttrs,
   tvMarketOverviewConfig,
+  tvMiniChartAttrs,
   tvNewsConfig,
   tvScreenerConfig,
   tvTickerAttrs,
@@ -105,6 +107,14 @@ export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange:
       {visibleCount === 0 && <Typography.Text type="secondary">Đã ẩn hết widget - bấm nút Hiển thị để bật lại.</Typography.Text>}
 
       {on.ticker && <TvElement key={`tick-${view}`} testId="tv-ticker" label="dải giá" tag={TV_WC.ticker.tag} src={TV_WC.ticker.src} attrs={tvTickerAttrs(theme)} height={isMobile ? 56 : 72} />}
+
+      {on.mini && (
+        <div data-testid="tv-mini-strip" style={{ display: 'grid', gap: 12, gridTemplateColumns: view === 'mobile' ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+          {MINI_SYMBOLS.map((s) => (
+            <TvElement key={`mini-${s}-${view}`} testId={`tv-mini-${s}`} label={`mini chart ${s}`} tag={TV_WC.mini.tag} src={TV_WC.mini.src} attrs={tvMiniChartAttrs(s, theme)} height={view === 'mobile' ? 170 : 200} />
+          ))}
+        </div>
+      )}
 
       {(on.chart || on.watchlist) && (
         <div style={{ display: 'grid', gap: 16, gridTemplateColumns: twoCols(on.chart, on.watchlist, '1fr', '340px') }}>

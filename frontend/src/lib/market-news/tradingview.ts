@@ -25,6 +25,7 @@ const WC = 'https://widgets.tradingview-widget.com/w/en/';
 export const TV_WC = {
   chart: { tag: 'tv-advanced-chart', src: `${WC}tv-advanced-chart.js` },
   ticker: { tag: 'tv-ticker-tape', src: `${WC}tv-ticker-tape.js` },
+  mini: { tag: 'tv-mini-chart', src: `${WC}tv-mini-chart.js` },
 } as const;
 
 /** Khung giờ nội bộ ('D', 'W') -> giá trị của thẻ tv-advanced-chart ('1D', '1W'). */
@@ -52,6 +53,12 @@ export function tvAdvancedChartAttrs(symbol: string, interval: string, theme: Th
 /** Dải giá chạy ngang phía trên (Ticker Tape). */
 export function tvTickerAttrs(theme: Theme): TvAttrs {
   return { symbols: CHART_SYMBOLS.map((s) => s.tv), theme, direction: 'horizontal', itemSize: 'compact', hideChart: true, showHover: true };
+}
+
+/** Mini chart nhỏ gọn (docs: thuộc tính `symbol`, `theme`). 4 mã hiện ở dải mini chart. */
+export const MINI_SYMBOLS = ['XAUUSD', 'EURUSD', 'BTCUSD', 'US30'] as const;
+export function tvMiniChartAttrs(symbol: string, theme: Theme): TvAttrs {
+  return { symbol: tvSymbolOf(symbol), theme };
 }
 
 /** Danh sách theo dõi (bảng giá theo nhóm). */
