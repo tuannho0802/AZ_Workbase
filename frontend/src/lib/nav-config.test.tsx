@@ -144,3 +144,10 @@ describe('nav-config: mục chỉ-Root-Admin (P8 Sức khoẻ hệ thống)', ()
   });
 });
 
+describe('nav-config: Tin tức thị trường', () => {
+  it('đứng ĐẦU danh sách (ngay dưới Trang chủ ở Sidebar), gate theo market_news.view', () => {
+    expect(NAV_ITEMS[0]).toMatchObject({ key: 'tin-tuc', path: '/tin-tuc', permission: 'market_news.view' });
+    expect(getVisibleNavItems('employee', (k) => k === 'market_news.view')[0].key).toBe('tin-tuc');
+    expect(getVisibleNavItems('employee', () => false).some((i) => i.key === 'tin-tuc')).toBe(false);
+  });
+});

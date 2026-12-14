@@ -1,0 +1,34 @@
+name: Tin tức thị trường - đồng bộ mỗi 3 tiếng
+
+# Gọi endpoint cron của backend để lấy tin mới từ vn.investing.com + lịch kinh tế Forex Factory.
+# (Vercel Cron gói Hobby chỉ chạy 1 lần / ngày -> lượt hằng ngày 06:00 VN nằm ở backend/vercel.json, lượt 3 tiếng ở đây.)
+# Cần 2 GitHub Secret:
+#   CRON_SECRET      - trùng biến CRON_SECRET của backend trên Vercel
+#   BACKEND_API_URL  - vd https://az-workbase-api.vercel.app/api (không có dấu / ở cuối)
+# Chưa cài secret thì workflow tự bỏ qua (không báo lỗi). Backend vẫn tự đồng bộ nền khi có người mở trang Tin tức
+# mà dữ liệu đã cũ hơn 3 tiếng.
+on:
+  schedule:
+    - cron: '17 */3 * * *'   # phút lẻ để tránh giờ cao điểm của GitHub cron
+  workflow_dispatch:
+
+concurrency:
+  group: market-news-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Gọi /market-news-cron/sync
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          API: ${{ secrets.BACKEND_API_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$API" ]; then echo "Chưa cài CRON_SECRET / BACKEND_API_URL - bỏ qua."; exit 0; fi
+          CODE=$(curl -sS -o resp.json -w '%{http_code}' --max-time 240 -H "x-cron-secret: $CRON_SECRET" "$API/market-news-cron/sync")
+          echo "HTTP $CODE"
+          # Chỉ in trạng thái từng phần, không in toàn bộ phản hồi.
+          grep -o '"status":"[a-z]*"' resp.json || true
+          [ "$CODE" -lt 400 ]

@@ -82,6 +82,7 @@ export const RESOURCE_LABEL: Record<string, string> = {
   periodic_task_statuses: 'Trạng thái công việc định kỳ',
   notification_broadcasts: 'Thông báo thủ công',
   guides: 'Hướng dẫn sử dụng',
+  market_news: 'Tin tức thị trường',
 };
 
 export const resourceLabel = (resource: string): string => RESOURCE_LABEL[resource] ?? resource;

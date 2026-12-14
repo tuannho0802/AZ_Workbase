@@ -32,6 +32,7 @@ import {
   HeartOutlined,
   GlobalOutlined,
   SettingOutlined,
+  FundOutlined,
 } from '@ant-design/icons';
 
 export interface NavItem {
@@ -95,6 +96,18 @@ export interface NavItem {
  * BE (xem PERMISSIONS.md mục 1, nguyên tắc kỹ thuật #1).
  */
 export const NAV_ITEMS: NavItem[] = [
+  {
+    // Đứng ĐẦU danh sách = ngay dưới "Trang chủ" ở Sidebar (mặc định; người dùng vẫn sắp xếp lại được ở Cài đặt).
+    // Khớp @RequirePermission('market_news.view') ở market-news.controller.ts - mặc định mở cho mọi role trừ
+    // phòng ban Media (migration CreateMarketNews1786544000000).
+    key: 'tin-tuc',
+    label: 'Tin tức thị trường',
+    description: 'Tin tức Investing.com, lịch kinh tế Forex Factory và biểu đồ XAUUSD...',
+    icon: <FundOutlined />,
+    path: '/tin-tuc',
+    roles: null,
+    permission: 'market_news.view',
+  },
   {
     key: 'customers',
     label: 'Khách hàng',

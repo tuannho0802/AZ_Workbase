@@ -13,6 +13,7 @@ export const HOME_NAV_KEY = 'home';
 
 /** `NAV_ITEMS[].key` -> slug bài hướng dẫn của trang đó. */
 export const GUIDE_SLUG_BY_NAV_KEY: Readonly<Record<string, string>> = {
+  'tin-tuc': 'tin-tuc',
   customers: 'khach-hang',
   'chia-data': 'chia-data',
   'cong-viec-dinh-ky': 'cong-viec-dinh-ky',
@@ -50,7 +51,7 @@ export const GUIDE_SLUG_BY_NAV_KEY: Readonly<Record<string, string>> = {
   'storage-img': 'luu-tru-anh',
 };
 
-/** Mọi slug bài bắt buộc phải có (31 trang + bài tổng). */
+/** Mọi slug bài bắt buộc phải có (32 trang + bài tổng). */
 export const REQUIRED_GUIDE_SLUGS: readonly string[] = [...Object.values(GUIDE_SLUG_BY_NAV_KEY), GETTING_STARTED_GUIDE_SLUG];
 
 /**

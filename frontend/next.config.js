@@ -25,11 +25,15 @@ const csp = [
   // Script chống nháy theme (frontend/src/lib/user-settings/boot-script.ts) cũng là inline - nếu siết CSP bỏ
   // 'unsafe-inline' thì phải chuyển cả 2 sang nonce, không thì F5 ở chế độ Tối sẽ chớp trắng trở lại.
   // 'unsafe-eval' chỉ ở dev (React refresh/HMR).
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  // + script widget biểu đồ TradingView (trang Tin tức thị trường, embed-widget-advanced-chart.js).
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://s3.tradingview.com`,
   // antd CSS-in-JS chèn <style> inline.
   "style-src 'self' 'unsafe-inline'",
   // Ảnh: B2 (avatar/đính kèm - presigned GET), data:/blob: (preview antd, upload).
-  "img-src 'self' data: blob: https://*.backblazeb2.com",
+  // + ảnh đại diện tin tức (URL gốc của Investing.com, trang Tin tức thị trường).
+  "img-src 'self' data: blob: https://*.backblazeb2.com https://*.investing.com",
+  // Iframe do script widget TradingView tạo ra (trang Tin tức thị trường).
+  "frame-src https://www.tradingview-widget.com https://s.tradingview.com https://www.tradingview.com",
   "font-src 'self' data:",
   // API + B2 (PUT presigned) + Sentry (P5). localhost cho dev.
   ['connect-src', "'self'", API_ORIGIN, 'https://*.backblazeb2.com', 'https://*.ingest.sentry.io', 'https://*.ingest.us.sentry.io', 'https://*.ingest.de.sentry.io']

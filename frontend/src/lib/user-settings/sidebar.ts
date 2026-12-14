@@ -43,6 +43,7 @@ export const OTHER_GROUP_NAME = 'Khác';
 
 /** Nhóm mặc định của hệ thống (theo vùng chức năng). */
 export const DEFAULT_SIDEBAR_GROUPS: SidebarGroupConfig[] = [
+  { id: 'market', name: 'Thị trường', keys: ['tin-tuc'] },
   { id: 'data', name: 'Khách hàng & Data', keys: ['customers', 'chia-data', 'trash-can'] },
   { id: 'work', name: 'Công việc', keys: ['cong-viec-dinh-ky', 'lich-su-cong-viec', 'hieu-suat-cong-viec', 'quan-ly-trang-thai-cong-viec'] },
   { id: 'leave', name: 'Nhân sự & Nghỉ phép', keys: ['nghi-phep', 'duyet-phep', 'quan-ly-loai-phep', 'attendance-device'] },

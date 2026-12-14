@@ -9497,3 +9497,26 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** backend jest 3584/3584 (248 suite), tsc sạch. `npm run sim:cross-delete`: code cũ có vi phạm, code mới 0 vi phạm / 0 x 5xx qua 6 giai đoạn x 177 API. DB thử đã khôi phục. Deploy: `npm run migration:run` (2 migration: FixUsersDeletedByFkSetNull + AddAttendanceLogsOwnerDeletedAt) rồi deploy backend.
 
 ---
+
+## [2026-12-14 14:30] | Tin tức thị trường: tin vn.investing.com + lịch kinh tế Forex Factory + biểu đồ XAUUSD (BE + FE) | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** lấy tin từ vn.investing.com lưu DB, chạy mỗi ngày + mỗi 3 tiếng cập nhật; thêm lịch tin tức Forex Factory (có bản tiếng Việt thì lấy), biểu đồ symbol hay dùng như XAUUSD; mục nằm dưới Trang chủ ở sidebar; quyền View mặc định mở cho tất cả trừ phòng Media, đồng bộ thủ công mặc định chỉ Admin.
+
+**Nguồn:**
+- Tin: RSS CÔNG KHAI Investing.com dành cho webmaster (vn.investing.com/webmaster-tools/rss): 9 feed (Phổ biến, Forex, Hàng hoá, Kinh tế, Chỉ báo kinh tế, Thế giới, Chứng khoán, Tiền điện tử, Tổng quan thị trường). Chỉ lưu tiêu đề + link bài gốc + URL ảnh + giờ đăng (không chép nội dung).
+- Lịch: feed JSON chính thức `nfs.faireconomy.media/ff_calendar_thisweek.json` (chỉ tuần hiện tại, không có cột Thực tế). Forex Factory KHÔNG có bản tiếng Việt -> dịch sẵn ~90 tên sự kiện phổ biến + mẫu ("X Speaks", "m/m"...), giữ tên gốc.
+- Biểu đồ: widget Advanced Chart chính thức của TradingView (script + JSON), không lưu dữ liệu giá; 11 mã (XAUUSD mặc định, XAGUSD, EURUSD, GBPUSD, USDJPY, AUDUSD, DXY, USOIL, US30, NAS100, BTCUSD).
+
+**Lịch chạy:** Vercel Cron 06:00 VN hằng ngày (`/api/market-news-cron/sync?mode=daily`, kèm dọn tin > 60 ngày, lịch > 180 ngày, log > 30 ngày); GitHub Actions `market-news-sync.yml` mỗi 3 tiếng (cần secret `CRON_SECRET` + `BACKEND_API_URL`, thiếu thì tự bỏ qua); dự phòng: mở trang mà tin cũ > 3 tiếng -> tự đồng bộ nền (không thử lại trong 30 phút nếu nguồn lỗi). Chống chạy chồng bằng `cron_runs` (job `market_news`).
+
+**Files Changed:**
+- BE: `modules/market-news/*` (service, fetcher, controller, cron controller, DTO, parser RSS / FF, dịch tên sự kiện), entity `market-news-item`, `economic-calendar-event`, migration `1786544000000-CreateMarketNews` (2 bảng + 2 quyền + override Media), `app.module.ts`, `vercel.json`
+- FE: `/tin-tuc` (3 tab Tin tức / Lịch kinh tế / Biểu đồ), `components/market-news/*`, `lib/api/market-news.api.ts`, `lib/hooks/useMarketNews.ts`, `lib/market-news/market-news.util.ts`, `nav-config.tsx` (mục đầu tiên = ngay dưới Trang chủ), `layout.tsx`, nhóm sidebar "Thị trường", nhãn quyền + audit, CSP (`img-src *.investing.com`, script / frame TradingView)
+- `.github/workflows/market-news-sync.yml`, `guides-content/tin-tuc.md` + `guide-slugs.ts`, `PERMISSIONS.md` §2.21
+
+**Kiểm thử:** BE jest 3618/3618 (+34 market-news), FE vitest 1791/1791 (+10), tsc 2 phía sạch. Chạy thật local: migration -> quyền đúng (4 role view, override 'none' ở phòng Media cho 3 role, sync chỉ admin); nguồn bị chặn mạng ở sandbox -> API vẫn 200, ghi lỗi từng feed, không 500; nạp dữ liệu mẫu qua đúng service -> gộp bài trùng giữa feed, dịch tên sự kiện, giờ VN đúng; chụp màn hình 3 tab. CHƯA gọi được nguồn thật từ sandbox (cần xác nhận trên Vercel: Investing.com có thể chặn IP datacenter).
+
+**Deploy:** `npm run migration:run` -> deploy backend + frontend -> thêm 2 GitHub Secret (`CRON_SECRET`, `BACKEND_API_URL`) -> vào trang Tin tức bấm "Đồng bộ ngay" lần đầu.
+
+---

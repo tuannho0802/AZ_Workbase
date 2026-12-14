@@ -264,6 +264,8 @@ export default function DashboardLayout({
       // '/' không match includes() của bất kỳ path con nào, nhưng cũng
       // không được rơi vào default 'customers' (sẽ sáng nhầm menu).
       newKey = 'home';
+    } else if (pathname.includes('/tin-tuc')) {
+      newKey = 'tin-tuc';
     } else if (pathname.includes('/users')) {
       newKey = 'users';
     } else if (pathname.includes('/profile')) {

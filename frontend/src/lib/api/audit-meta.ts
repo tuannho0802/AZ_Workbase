@@ -288,6 +288,7 @@ export const ACTION_META: Record<string, ActionMeta> = {
   ADMIN_CLEANUP_TASK_AUDIT_LOGS: m('Admin dọn dẹp nhật ký công việc định kỳ', 'volcano', 'audit'),
   ADMIN_BULK_DELETE_TASK_AUDIT_LOGS: m('Admin xóa nhật ký công việc định kỳ hàng loạt', 'volcano', 'audit'),
   ADMIN_CLEANUP_TASK_AUDIT_LOGS_RANGES: m('Admin dọn dẹp nhật ký công việc định kỳ theo nhiều khoảng ngày', 'volcano', 'audit'),
+  SYNC_MARKET_NEWS: m('Đồng bộ tin tức thị trường thủ công', 'blue', 'audit'),
 };
 
 // ─── Fallback cho action CHƯA có nhãn (BE thêm mới, FE chưa kịp cập nhật) ───
@@ -327,6 +328,7 @@ export const ENTITY_TYPE_LABELS: Record<string, string> = {
   security: 'Bảo mật đăng nhập',
   customer: 'Khách hàng',
   system: 'Hệ thống',
+  market_news: 'Tin tức thị trường',
   customer_note: 'Ghi chú khách hàng',
   customer_assignment: 'Lượt gán data',
   deposit: 'Phiếu nạp tiền',

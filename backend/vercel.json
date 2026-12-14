@@ -36,6 +36,10 @@
     {
       "path": "/api/fanpage-kpi-cron/cleanup-runs",
       "schedule": "30 20 * * *"
+    },
+    {
+      "path": "/api/market-news-cron/sync?mode=daily",
+      "schedule": "0 23 * * *"
     }
   ]
 }
