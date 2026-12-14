@@ -39,4 +39,10 @@ describe('market-prefs (localStorage)', () => {
     expect(Object.values(DEFAULT_MARKET_PREFS.widgets).every(Boolean)).toBe(true);
     expect(DEFAULT_MARKET_PREFS).toMatchObject({ symbol: 'XAUUSD', interval: 'D', tab: 'news' });
   });
+
+  it('marketStrip: boolean hợp lệ thì giữ, thiếu / sai kiểu thì mặc định bật', () => {
+    expect(parseMarketPrefs({ marketStrip: false }).marketStrip).toBe(false);
+    expect(parseMarketPrefs({ marketStrip: 'no' }).marketStrip).toBe(true);
+    expect(parseMarketPrefs(null).marketStrip).toBe(true);
+  });
 });

@@ -44,6 +44,8 @@ export interface MarketPrefs {
   calendarImpacts: EventImpact[];
   calendarCurrencies: string[];
   widgets: Record<MarketWidget, boolean>;
+  /** Dải Market Data (bảng giá trải ngang) ở tab Tin tức + Lịch kinh tế. */
+  marketStrip: boolean;
   symbol: string;
   interval: string;
   newsFeed: NewsFeedMode;
@@ -56,6 +58,7 @@ export const DEFAULT_MARKET_PREFS: MarketPrefs = {
   calendarImpacts: [...IMPACTS],
   calendarCurrencies: [],
   widgets: { ticker: true, mini: true, chart: true, watchlist: true, overview: true, news: true, screener: true },
+  marketStrip: true,
   symbol: 'XAUUSD',
   interval: 'D',
   newsFeed: 'all',
@@ -80,6 +83,7 @@ export function parseMarketPrefs(raw: unknown): MarketPrefs {
     calendarImpacts: impacts ? [...new Set(impacts)] : [...d.calendarImpacts],
     calendarCurrencies: currencies ? [...new Set(currencies)] : [],
     widgets: Object.fromEntries(MARKET_WIDGETS.map((k) => [k, typeof w[k] === 'boolean' ? (w[k] as boolean) : d.widgets[k]])) as Record<MarketWidget, boolean>,
+    marketStrip: typeof r.marketStrip === 'boolean' ? r.marketStrip : d.marketStrip,
     symbol: pick(r.symbol, CHART_SYMBOLS.map((s) => s.value), d.symbol),
     interval: pick(r.interval, CHART_INTERVALS.map((i) => i.value), d.interval),
     newsFeed: pick(r.newsFeed, NEWS_FEED_MODES, d.newsFeed),

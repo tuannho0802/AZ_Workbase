@@ -9,6 +9,7 @@ import { NewsList } from '@/components/market-news/NewsList';
 import { EconomicCalendar } from '@/components/market-news/EconomicCalendar';
 import { MarketBoard } from '@/components/market-news/MarketBoard';
 import { MarketTickerBar } from '@/components/market-news/MarketTickerBar';
+import { MarketDataStrip } from '@/components/market-news/MarketDataStrip';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { useAuthStore } from '@/lib/stores/auth.store';
@@ -45,6 +46,7 @@ function MarketNewsPageContent() {
       return next;
     });
   const setTicker = (on: boolean) => updatePrefs({ widgets: { ...prefs.widgets, ticker: on } });
+  const setStrip = (on: boolean) => updatePrefs({ marketStrip: on });
   const urlTab = searchParams.get('tab');
   const tab: MarketTab = MARKET_TABS.includes(urlTab as MarketTab) ? (urlTab as MarketTab) : prefs.tab;
   const status = useMarketSyncStatus(canView);
@@ -106,7 +108,12 @@ function MarketNewsPageContent() {
           items={[
             { key: 'news', label: 'Tin tức', children: (
                 <>
-                  {tab === 'news' && <MarketTickerBar visible={prefs.widgets.ticker} onToggle={setTicker} />}
+                  {tab === 'news' && (
+                    <>
+                      <MarketTickerBar visible={prefs.widgets.ticker} onToggle={setTicker} />
+                      <MarketDataStrip visible={prefs.marketStrip} onToggle={setStrip} />
+                    </>
+                  )}
                   <NewsList category={prefs.newsCategory} onCategoryChange={(newsCategory) => updatePrefs({ newsCategory })} />
                 </>
               ),
@@ -118,6 +125,7 @@ function MarketNewsPageContent() {
                 tab === 'calendar' ? (
                   <>
                     <MarketTickerBar visible={prefs.widgets.ticker} onToggle={setTicker} />
+                    <MarketDataStrip visible={prefs.marketStrip} onToggle={setStrip} />
                     <EconomicCalendar impacts={prefs.calendarImpacts} currencies={prefs.calendarCurrencies} onChange={updatePrefs} />
                   </>
                 ) : null,

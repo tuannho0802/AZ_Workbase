@@ -9605,3 +9605,13 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 - `market-prefs.ts`, `tradingview.ts`, `MarketBoard.tsx` - widget mới `mini`: 4 `tv-mini-chart` (XAUUSD, EURUSD, BTCUSD, US30) lưới tự co, bật / tắt ở nút "Hiển thị" (7 widget). Thuộc tính `symbol`, `theme` lấy từ docs Web Component; module `tv-mini-chart.js` theo cùng mẫu URL với 2 module đã có (chưa thử với TradingView thật).
 
 ---
+## [2026-12-14 16:10] | Tin tức thị trường: thêm bảng giá Market Data trải ngang ở tab Tin tức + Lịch kinh tế | [Status: Success]
+
+**Actor:** Agent / User
+**Yêu cầu:** Market Data "dài ra thay vì cao" ở 2 tab ngoài Biểu đồ, có tuỳ chọn tắt.
+**Files Changed:**
+- `components/market-news/MarketDataStrip.tsx` (mới) - dùng lại script `market-quotes` (cùng cấu hình `tvWatchlistConfig` của "Danh sách theo dõi" ở tab Biểu đồ), full-width, cao 300px (mobile 340px), widget tự hiện thêm cột Open/High/Low khi đủ rộng và cuộn bên trong khi hết chỗ; nút "Ẩn / Hiện bảng giá Market Data".
+- `market-prefs.ts` - cờ `marketStrip` (mặc định bật, nhớ theo user); `tin-tuc/page.tsx` gắn dải ở cả 2 tab, dưới dải giá chạy.
+**Lưu ý:** docs Market Data (Web Component từ 07/2026) chỉ hiện tên thẻ / thuộc tính trong trình tạo mã trên web TradingView, chưa xác minh được -> chưa chuyển sang thẻ `tv-*`. Muốn chuyển: copy đoạn mã Web Component từ trang widget Market Data. Kiểm tra mobile bằng điện thoại thật (xem mục DevTools ở trên).
+
+---
