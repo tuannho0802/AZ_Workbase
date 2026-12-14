@@ -20,6 +20,7 @@ import {
 } from '@/lib/market-news/market-prefs';
 import {
   TV_SCRIPTS,
+  TV_EXTRA_SCRIPTS,
   MINI_SYMBOLS,
   TV_WC,
   tvAdvancedChartAttrs,
@@ -29,6 +30,13 @@ import {
   tvScreenerConfig,
   tvTickerAttrs,
   tvWatchlistConfig,
+  tvSymbolInfoConfig,
+  tvTechnicalConfig,
+  tvEventsConfig,
+  tvCrossRatesConfig,
+  tvForexHeatmapConfig,
+  tvCryptoHeatmapConfig,
+  tvStockHeatmapConfig,
 } from '@/lib/market-news/tradingview';
 import { TvElement } from './TvElement';
 import { TV_FILL_CSS, TvWidget } from './TvWidget';
@@ -46,8 +54,8 @@ function Section({ title, extra, children }: { title: string; extra?: ReactNode;
 }
 
 /**
- * Tab "Biểu đồ": các widget TradingView (Ticker, Biểu đồ nâng cao, Danh sách theo dõi, Tổng quan thị trường, Tin,
- * Screener). Bật / tắt từng widget ở nút "Hiển thị"; lựa chọn cuối cùng được nhớ (localStorage - xem market-prefs.ts).
+ * Tab "Biểu đồ": các widget TradingView (Ticker, Mini chart, Thông tin mã, Biểu đồ nâng cao, Danh sách theo dõi, Phân
+ * tích kỹ thuật, Lịch kinh tế, Tổng quan thị trường, Tin, Tỷ giá chéo, Bản đồ nhiệt Forex / Crypto / Cổ phiếu, Screener). Bật / tắt từng widget ở nút "Hiển thị"; lựa chọn cuối cùng được nhớ (localStorage - xem market-prefs.ts).
  */
 export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange: (patch: Partial<MarketPrefs>) => void }) {
   const theme = useResolvedThemeMode();
@@ -60,9 +68,9 @@ export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange:
   const setWidgets = (keys: MarketWidget[]) => onChange({ widgets: Object.fromEntries(MARKET_WIDGETS.map((k) => [k, keys.includes(k)])) as MarketPrefs['widgets'] });
 
   const visibility = (
-    <div style={{ minWidth: 220 }}>
+    <div style={{ minWidth: view === 'mobile' ? 220 : 420 }}>
       <Checkbox.Group
-        style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+        style={{ display: 'grid', gridTemplateColumns: view === 'mobile' ? '1fr' : '1fr 1fr', gap: '6px 16px' }}
         value={MARKET_WIDGETS.filter((k) => on[k])}
         onChange={(v) => setWidgets(v as MarketWidget[])}
         options={MARKET_WIDGETS.map((k) => ({ value: k, label: MARKET_WIDGET_LABELS[k] }))}
@@ -116,6 +124,10 @@ export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange:
         </div>
       )}
 
+      {on.symbolInfo && (
+        <TvWidget key={`symbol-info-${prefs.symbol}-${view}`} testId="tv-symbol-info" src={TV_EXTRA_SCRIPTS.symbolInfo} config={tvSymbolInfoConfig(prefs.symbol, theme)} height={view === 'mobile' ? 230 : 190} />
+      )}
+
       {(on.chart || on.watchlist) && (
         <div style={{ display: 'grid', gap: 16, gridTemplateColumns: twoCols(on.chart, on.watchlist, '1fr', '340px') }}>
           {on.chart && (
@@ -126,6 +138,21 @@ export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange:
           {on.watchlist && (
             <Section title="Danh sách theo dõi">
               <TvWidget key={`watchlist-${view}`} testId="tv-watchlist" src={TV_SCRIPTS.watchlist} config={tvWatchlistConfig(theme)} height={on.chart && !isMobile ? chartHeight : boxHeight} />
+            </Section>
+          )}
+        </div>
+      )}
+
+      {(on.technical || on.events) && (
+        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: twoCols(on.technical, on.events) }}>
+          {on.technical && (
+            <Section title={`Phân tích kỹ thuật ${CHART_SYMBOLS.find((x) => x.value === prefs.symbol)?.label ?? ''}`}>
+              <TvWidget key={`technical-${view}`} testId="tv-technical" src={TV_EXTRA_SCRIPTS.technical} config={tvTechnicalConfig(prefs.symbol, prefs.interval, theme)} height={boxHeight} />
+            </Section>
+          )}
+          {on.events && (
+            <Section title="Lịch kinh tế TradingView">
+              <TvWidget key={`events-${view}`} testId="tv-events" src={TV_EXTRA_SCRIPTS.events} config={tvEventsConfig(theme)} height={boxHeight} />
             </Section>
           )}
         </div>
@@ -153,6 +180,36 @@ export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange:
               }
             >
               <TvWidget key={`news-${view}`} testId="tv-news" src={TV_SCRIPTS.news} config={tvNewsConfig(prefs.newsFeed, prefs.symbol, theme)} height={boxHeight} />
+            </Section>
+          )}
+        </div>
+      )}
+
+      {(on.crossRates || on.forexHeatmap) && (
+        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: twoCols(on.crossRates, on.forexHeatmap) }}>
+          {on.crossRates && (
+            <Section title="Tỷ giá chéo Forex">
+              <TvWidget key={`cross-${view}`} testId="tv-cross-rates" src={TV_EXTRA_SCRIPTS.crossRates} config={tvCrossRatesConfig(theme)} height={view === 'mobile' ? 360 : 400} />
+            </Section>
+          )}
+          {on.forexHeatmap && (
+            <Section title="Bản đồ nhiệt Forex">
+              <TvWidget key={`fx-heat-${view}`} testId="tv-forex-heatmap" src={TV_EXTRA_SCRIPTS.forexHeatmap} config={tvForexHeatmapConfig(theme)} height={view === 'mobile' ? 360 : 400} />
+            </Section>
+          )}
+        </div>
+      )}
+
+      {(on.cryptoHeatmap || on.stockHeatmap) && (
+        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: twoCols(on.cryptoHeatmap, on.stockHeatmap) }}>
+          {on.cryptoHeatmap && (
+            <Section title="Bản đồ nhiệt Crypto">
+              <TvWidget key={`crypto-heat-${view}`} testId="tv-crypto-heatmap" src={TV_EXTRA_SCRIPTS.cryptoHeatmap} config={tvCryptoHeatmapConfig(theme)} height={view === 'mobile' ? 420 : 500} />
+            </Section>
+          )}
+          {on.stockHeatmap && (
+            <Section title="Bản đồ nhiệt cổ phiếu Mỹ (S&P 500)">
+              <TvWidget key={`stock-heat-${view}`} testId="tv-stock-heatmap" src={TV_EXTRA_SCRIPTS.stockHeatmap} config={tvStockHeatmapConfig(theme)} height={view === 'mobile' ? 420 : 500} />
             </Section>
           )}
         </div>

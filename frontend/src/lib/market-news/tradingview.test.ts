@@ -48,3 +48,35 @@ describe('cấu hình widget TradingView', () => {
     expect(tvScreenerConfig('crypto', 'dark')).toMatchObject({ market: 'crypto', defaultColumn: 'overview', defaultScreen: 'general', colorTheme: 'dark', locale: 'vi_VN' });
   });
 });
+
+describe('widget bổ sung ở tab Biểu đồ', () => {
+  it('script đúng embed-widget-*.js', async () => {
+    const { TV_EXTRA_SCRIPTS } = await import('./tradingview');
+    expect(Object.values(TV_EXTRA_SCRIPTS).every((u) => /^https:\/\/s3\.tradingview\.com\/external-embedding\/embed-widget-[a-z-]+\.js$/.test(u))).toBe(true);
+    expect(TV_EXTRA_SCRIPTS.technical).toContain('technical-analysis');
+    expect(TV_EXTRA_SCRIPTS.events).toContain('embed-widget-events');
+  });
+
+  it('thông tin mã + phân tích kỹ thuật theo mã / khung đang chọn; khung lạ -> 1D', async () => {
+    const { tvSymbolInfoConfig, tvTechnicalConfig } = await import('./tradingview');
+    expect(tvSymbolInfoConfig('EURUSD', 'dark')).toMatchObject({ symbol: 'FX:EURUSD', colorTheme: 'dark', locale: 'vi_VN' });
+    expect(tvTechnicalConfig('XAUUSD', '240', 'light')).toMatchObject({ symbol: 'OANDA:XAUUSD', interval: '4h', showIntervalTabs: true });
+    expect(tvTechnicalConfig('XAUUSD', '60', 'light').interval).toBe('1h');
+    expect(tvTechnicalConfig('XAUUSD', 'x', 'light').interval).toBe('1D');
+  });
+
+  it('lịch TradingView, tỷ giá chéo, bản đồ nhiệt: theme + tiếng Việt, 8 đồng tiền chính', async () => {
+    const m = await import('./tradingview');
+    expect(m.tvEventsConfig('dark')).toMatchObject({ colorTheme: 'dark', importanceFilter: '0,1' });
+    expect(m.tvCrossRatesConfig('dark').currencies).toEqual(['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'NZD']);
+    expect(m.tvForexHeatmapConfig('light')).toMatchObject({ colorTheme: 'light', locale: 'vi_VN' });
+    expect(m.tvCryptoHeatmapConfig('dark')).toMatchObject({ dataSource: 'Crypto', colorTheme: 'dark' });
+    expect(m.tvStockHeatmapConfig('dark')).toMatchObject({ dataSource: 'SPX500', grouping: 'sector' });
+  });
+
+  it('không còn mã DXY (bị chặn trong widget) ở bất kỳ danh sách nào', async () => {
+    const { CHART_SYMBOLS } = await import('./market-news.util');
+    expect(CHART_SYMBOLS.some((s) => s.tv.includes('DXY'))).toBe(false);
+    expect(CHART_SYMBOLS.map((s) => s.value)).toEqual(expect.arrayContaining(['USDCAD', 'USDCHF']));
+  });
+});

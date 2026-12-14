@@ -69,7 +69,7 @@ export function tvWatchlistConfig(theme: Theme) {
     height: '100%',
     symbolsGroups: [
       { name: 'Kim loại & Dầu', originalName: 'Commodities', symbols: sym(['XAUUSD', 'XAGUSD', 'USOIL']) },
-      { name: 'Forex', originalName: 'Forex', symbols: sym(['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'DXY']) },
+      { name: 'Forex', originalName: 'Forex', symbols: sym(['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF']) },
       { name: 'Chỉ số & Crypto', originalName: 'Indices', symbols: sym(['US30', 'NAS100', 'BTCUSD']) },
     ],
     showSymbolLogo: true,
@@ -81,8 +81,8 @@ export function tvWatchlistConfig(theme: Theme) {
 
 /**
  * Market Data ở tab Tin tức + Lịch kinh tế: TÁCH 2 bảng đặt cạnh nhau (1 bảng trải ngang để trống cả mảng giữa cột Tên
- * và cột giá). Chia đều: mỗi bảng 2 nhóm; trái 6 mã (Kim loại & Dầu, Chỉ số & Crypto), phải 5 mã (Forex, Chỉ số USD).
- * Đủ 11 mã của CHART_SYMBOLS, không trùng.
+ * và cột giá). Chia đều: mỗi bảng 2 nhóm x 3 mã = 6 dòng (2 bảng cao bằng nhau, không ô trống):
+ * trái Kim loại & Dầu + Chỉ số & Crypto, phải Forex chính + Forex khác. Đủ 12 mã của CHART_SYMBOLS, không trùng.
  */
 export const MARKET_DATA_TABLES: ReadonlyArray<ReadonlyArray<{ name: string; originalName: string; values: readonly string[] }>> = [
   [
@@ -90,8 +90,8 @@ export const MARKET_DATA_TABLES: ReadonlyArray<ReadonlyArray<{ name: string; ori
     { name: 'Chỉ số & Crypto', originalName: 'Indices', values: ['US30', 'NAS100', 'BTCUSD'] },
   ],
   [
-    { name: 'Forex', originalName: 'Forex', values: ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD'] },
-    { name: 'Chỉ số USD', originalName: 'Indices', values: ['DXY'] },
+    { name: 'Forex chính', originalName: 'Forex', values: ['EURUSD', 'GBPUSD', 'USDJPY'] },
+    { name: 'Forex khác', originalName: 'Forex', values: ['AUDUSD', 'USDCAD', 'USDCHF'] },
   ],
 ];
 
@@ -109,6 +109,107 @@ export function tvMarketDataConfig(index: 0 | 1, theme: Theme) {
     isTransparent: false,
     colorTheme: theme,
     locale: LOCALE,
+  };
+}
+
+// ───────────── Widget bổ sung ở tab Biểu đồ (script + JSON, docs widget-docs: Symbol details, Calendars, Heatmaps) ─────────────
+
+export const TV_EXTRA_SCRIPTS = {
+  symbolInfo: `${BASE}embed-widget-symbol-info.js`,
+  technical: `${BASE}embed-widget-technical-analysis.js`,
+  events: `${BASE}embed-widget-events.js`,
+  crossRates: `${BASE}embed-widget-forex-cross-rates.js`,
+  forexHeatmap: `${BASE}embed-widget-forex-heat-map.js`,
+  cryptoHeatmap: `${BASE}embed-widget-crypto-coins-heatmap.js`,
+  stockHeatmap: `${BASE}embed-widget-stock-heatmap.js`,
+} as const;
+
+/** Tiền tệ cho Tỷ giá chéo / Bản đồ nhiệt Forex (8 đồng tiền chính). */
+export const FOREX_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'NZD'] as const;
+
+/** Khung giờ nội bộ -> giá trị `interval` của widget Phân tích kỹ thuật. */
+const TA_INTERVAL: Record<string, string> = { '15': '15m', '60': '1h', '240': '4h', D: '1D', W: '1W' };
+
+/** Thông tin mã (giá, thay đổi, biên độ ngày) - theo mã đang chọn ở biểu đồ. */
+export function tvSymbolInfoConfig(symbol: string, theme: Theme) {
+  return { symbol: tvSymbolOf(symbol), width: '100%', locale: LOCALE, colorTheme: theme, isTransparent: false };
+}
+
+/** Phân tích kỹ thuật (đồng hồ Bán / Mua theo dao động + trung bình động) - theo mã + khung đang chọn. */
+export function tvTechnicalConfig(symbol: string, interval: string, theme: Theme) {
+  return {
+    interval: TA_INTERVAL[interval] ?? '1D',
+    width: '100%',
+    height: '100%',
+    isTransparent: false,
+    symbol: tvSymbolOf(symbol),
+    showIntervalTabs: true,
+    displayMode: 'single',
+    locale: LOCALE,
+    colorTheme: theme,
+  };
+}
+
+/** Lịch kinh tế của TradingView (bổ sung cho lịch Forex Factory ở tab Lịch kinh tế): mức Trung bình + Cao. */
+export function tvEventsConfig(theme: Theme) {
+  return {
+    colorTheme: theme,
+    isTransparent: false,
+    width: '100%',
+    height: '100%',
+    locale: LOCALE,
+    importanceFilter: '0,1',
+    countryFilter: 'us,eu,gb,jp,au,ca,ch,cn,nz',
+  };
+}
+
+/** Tỷ giá chéo giữa 8 đồng tiền chính. */
+export function tvCrossRatesConfig(theme: Theme) {
+  return { width: '100%', height: '100%', currencies: [...FOREX_CURRENCIES], isTransparent: false, colorTheme: theme, locale: LOCALE };
+}
+
+/** Bản đồ nhiệt Forex (mạnh / yếu tương đối giữa 8 đồng tiền). */
+export function tvForexHeatmapConfig(theme: Theme) {
+  return { width: '100%', height: '100%', currencies: [...FOREX_CURRENCIES], isTransparent: false, colorTheme: theme, locale: LOCALE };
+}
+
+/** Bản đồ nhiệt Crypto (khối theo vốn hoá, màu theo % thay đổi). */
+export function tvCryptoHeatmapConfig(theme: Theme) {
+  return {
+    dataSource: 'Crypto',
+    blockSize: 'market_cap_calc',
+    blockColor: 'change',
+    locale: LOCALE,
+    symbolUrl: '',
+    colorTheme: theme,
+    hasTopBar: false,
+    isDataSetEnabled: false,
+    isZoomEnabled: true,
+    hasSymbolTooltip: true,
+    isMonoSize: false,
+    width: '100%',
+    height: '100%',
+  };
+}
+
+/** Bản đồ nhiệt cổ phiếu Mỹ (S&P 500, nhóm theo ngành). */
+export function tvStockHeatmapConfig(theme: Theme) {
+  return {
+    exchanges: [],
+    dataSource: 'SPX500',
+    grouping: 'sector',
+    blockSize: 'market_cap_basic',
+    blockColor: 'change',
+    locale: LOCALE,
+    symbolUrl: '',
+    colorTheme: theme,
+    hasTopBar: false,
+    isDataSetEnabled: false,
+    isZoomEnabled: true,
+    hasSymbolTooltip: true,
+    isMonoSize: false,
+    width: '100%',
+    height: '100%',
   };
 }
 
@@ -132,7 +233,7 @@ export function tvMarketOverviewConfig(theme: Theme) {
     showFloatingTooltip: true,
     tabs: [
       tab('Hàng hoá', 'Commodities', ['XAUUSD', 'XAGUSD', 'USOIL']),
-      tab('Forex', 'Forex', ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'DXY']),
+      tab('Forex', 'Forex', ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF']),
       tab('Chỉ số', 'Indices', ['US30', 'NAS100']),
       tab('Crypto', 'Crypto', ['BTCUSD']),
     ],

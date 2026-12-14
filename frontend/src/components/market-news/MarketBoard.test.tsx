@@ -8,7 +8,7 @@ vi.mock('@/lib/hooks/useIsMobile', () => ({ useIsMobile: () => mobile }));
 
 import { MarketBoard } from './MarketBoard';
 import { DEFAULT_MARKET_PREFS, type MarketPrefs } from '@/lib/market-news/market-prefs';
-import { TV_SCRIPTS, TV_WC } from '@/lib/market-news/tradingview';
+import { TV_EXTRA_SCRIPTS, TV_SCRIPTS, TV_WC } from '@/lib/market-news/tradingview';
 import { beforeAll } from 'vitest';
 
 // jsdom không có layout: giả lập khung đo được 332x460 (widget chỉ dựng khi đã đo được kích thước).
@@ -26,10 +26,22 @@ function Host({ initial, onChange }: { initial: MarketPrefs; onChange?: (p: Part
 const scriptOf = (id: string) => screen.getByTestId(id).querySelector('script');
 
 describe('MarketBoard', () => {
-  it('mặc định dựng đủ 7 widget (kèm 4 mini chart): biểu đồ + dải giá là Web Component (thẻ tv-*), 4 widget còn lại là script embed; theme theo chế độ đang dùng', () => {
+  it('mặc định dựng đủ 14 widget (kèm 4 mini chart): biểu đồ + dải giá là Web Component (thẻ tv-*), 4 widget còn lại là script embed; theme theo chế độ đang dùng', () => {
     mobile = false;
     render(<Host initial={DEFAULT_MARKET_PREFS} />);
-    const map: Record<string, string> = { 'tv-watchlist': TV_SCRIPTS.watchlist, 'tv-overview': TV_SCRIPTS.overview, 'tv-news': TV_SCRIPTS.news, 'tv-screener': TV_SCRIPTS.screener };
+    const map: Record<string, string> = {
+      'tv-watchlist': TV_SCRIPTS.watchlist,
+      'tv-overview': TV_SCRIPTS.overview,
+      'tv-news': TV_SCRIPTS.news,
+      'tv-screener': TV_SCRIPTS.screener,
+      'tv-symbol-info': TV_EXTRA_SCRIPTS.symbolInfo,
+      'tv-technical': TV_EXTRA_SCRIPTS.technical,
+      'tv-events': TV_EXTRA_SCRIPTS.events,
+      'tv-cross-rates': TV_EXTRA_SCRIPTS.crossRates,
+      'tv-forex-heatmap': TV_EXTRA_SCRIPTS.forexHeatmap,
+      'tv-crypto-heatmap': TV_EXTRA_SCRIPTS.cryptoHeatmap,
+      'tv-stock-heatmap': TV_EXTRA_SCRIPTS.stockHeatmap,
+    };
     for (const [id, src] of Object.entries(map)) expect(scriptOf(id)?.getAttribute('src')).toBe(src);
     const chart = screen.getByTestId('tv-chart').querySelector(TV_WC.chart.tag)!;
     expect(chart.getAttribute('symbol')).toBe('OANDA:XAUUSD');
@@ -38,7 +50,10 @@ describe('MarketBoard', () => {
     expect(chart.hasAttribute('allow-symbol-change')).toBe(true);
     expect(screen.getByTestId('tv-ticker').querySelector(TV_WC.ticker.tag)?.getAttribute('symbols')).toContain('OANDA:XAUUSD');
     expect(document.head.querySelector(`script[type="module"][src="${TV_WC.chart.src}"]`)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Hiển thị \(7\/7\)/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Hiển thị \(14\/14\)/ })).toBeTruthy();
+    // Thông tin mã + Phân tích kỹ thuật đi theo mã / khung đang chọn ở biểu đồ.
+    expect(JSON.parse(scriptOf('tv-symbol-info')!.textContent!)).toMatchObject({ symbol: 'OANDA:XAUUSD' });
+    expect(JSON.parse(scriptOf('tv-technical')!.textContent!)).toMatchObject({ symbol: 'OANDA:XAUUSD', interval: '1D' });
     expect(screen.getByTestId('tv-mini-strip').querySelectorAll(TV_WC.mini.tag).length).toBe(4);
     expect(screen.getByTestId('tv-mini-XAUUSD').querySelector(TV_WC.mini.tag)?.getAttribute('symbol')).toBe('OANDA:XAUUSD');
   });
@@ -53,11 +68,12 @@ describe('MarketBoard', () => {
 
   it('widget đã tắt thì không dựng; tắt hết -> có hướng dẫn bật lại', () => {
     mobile = false;
-    render(<Host initial={{ ...DEFAULT_MARKET_PREFS, widgets: { ticker: false, mini: false, chart: true, watchlist: false, overview: false, news: false, screener: false } }} />);
+    render(<Host initial={{ ...DEFAULT_MARKET_PREFS, widgets: { ...Object.fromEntries(Object.keys(DEFAULT_MARKET_PREFS.widgets).map((k) => [k, false])), chart: true } as MarketPrefs['widgets'] }} />);
     expect(screen.queryByTestId('tv-ticker')).toBeNull();
     expect(screen.queryByTestId('tv-screener')).toBeNull();
     expect(screen.getByTestId('tv-chart')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Hiển thị \(1\/7\)/ })).toBeTruthy();
+    expect(screen.queryByTestId('tv-stock-heatmap')).toBeNull();
+    expect(screen.getByRole('button', { name: /Hiển thị \(1\/14\)/ })).toBeTruthy();
   });
 
   it('bật / tắt qua nút "Hiển thị" -> báo lên để lưu', async () => {

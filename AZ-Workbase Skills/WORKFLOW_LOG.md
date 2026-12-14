@@ -9626,3 +9626,16 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** Chrome (script giả lập): desktop 1440 -> 2 bảng 531x352 cạnh nhau, mobile 412 -> 2 bảng 354x352 xếp chồng, không tràn ngang. FE vitest toàn bộ xanh (+ test chia bảng / đủ mã / mobile xếp chồng). Chỉ deploy frontend.
 
 ---
+
+## [2026-12-14 15:00] | Tin tức thị trường: bảng Market Data đủ dữ liệu (bỏ DXY) + thêm 7 widget TradingView ở tab Biểu đồ | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** bảng Market Data bên phải còn ô trống (nhóm "Chỉ số USD" chỉ có DXY, không hiện dữ liệu) -> fill hết; thêm các widget / dạng khác của TradingView vào tab Biểu đồ cho đầy đủ.
+
+**Nguyên nhân ô trống:** `TVC:DXY` bị TradingView chặn trong widget nhúng (dải giá hiện "This symbol is only available on TradingView"; FAQ widget: một số mã không được hiển thị ở bất kỳ khung nào trong widget). **Sửa:** bỏ DXY khỏi `CHART_SYMBOLS`, thêm 2 cặp Forex real-time `FX:USDCAD`, `FX:USDCHF` (prefs cũ lưu DXY -> tự về XAUUSD). Market Data chia 2 bảng x 2 nhóm x 3 mã (trái: Kim loại & Dầu + Chỉ số & Crypto; phải: Forex chính + Forex khác) -> 2 bảng cao bằng nhau, không ô trống.
+
+**Widget mới (script + JSON, `TV_EXTRA_SCRIPTS`):** Thông tin mã (theo mã đang chọn), Phân tích kỹ thuật (theo mã + khung), Lịch kinh tế TradingView (mức Trung bình + Cao), Tỷ giá chéo Forex + Bản đồ nhiệt Forex (8 đồng tiền chính), Bản đồ nhiệt Crypto, Bản đồ nhiệt cổ phiếu Mỹ (S&P 500). Mỗi widget bật / tắt ở nút "Hiển thị" (14 widget, danh sách 2 cột), nhớ trong prefs; prefs cũ thiếu khoá -> widget mới mặc định bật. Bố cục: desktop 2 cột theo cặp, mobile 1 cột.
+
+**Kiểm thử:** Chrome (script giả lập): desktop 1440 + mobile 412 -> mọi widget lấp đầy khung, không tràn ngang. FE vitest toàn bộ xanh (+ widget mới, chia bảng 3/3, không còn DXY). Bài hướng dẫn cập nhật. Chỉ deploy frontend.
+
+---

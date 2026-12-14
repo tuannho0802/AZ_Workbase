@@ -70,7 +70,10 @@ export const CHART_SYMBOLS: ReadonlyArray<{ value: string; label: string; tv: st
   { value: 'GBPUSD', label: 'GBP/USD', tv: 'FX:GBPUSD' },
   { value: 'USDJPY', label: 'USD/JPY', tv: 'FX:USDJPY' },
   { value: 'AUDUSD', label: 'AUD/USD', tv: 'FX:AUDUSD' },
-  { value: 'DXY', label: 'Chỉ số USD (DXY)', tv: 'TVC:DXY' },
+  // DXY (TVC:DXY) bị TradingView chặn trong widget ("This symbol is only available on TradingView") -> dùng 2 cặp Forex
+  // real-time thay thế (báo 14/12: ô trống ở dải giá + bảng Market Data).
+  { value: 'USDCAD', label: 'USD/CAD', tv: 'FX:USDCAD' },
+  { value: 'USDCHF', label: 'USD/CHF', tv: 'FX:USDCHF' },
   { value: 'USOIL', label: 'Dầu WTI', tv: 'TVC:USOIL' },
   { value: 'US30', label: 'Dow Jones (US30)', tv: 'OANDA:US30USD' },
   { value: 'NAS100', label: 'Nasdaq 100', tv: 'OANDA:NAS100USD' },

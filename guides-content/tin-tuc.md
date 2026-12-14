@@ -55,11 +55,21 @@ Tab này gồm các widget của **TradingView** (dữ liệu trực tiếp từ
 | Widget | Dùng để |
 |---|---|
 | **Ticker giá chạy** | Dải giá chạy ngang các mã hay dùng |
+| **Mini chart (4 mã)** | Biểu đồ nhỏ của Vàng, EUR/USD, Bitcoin, US30 |
+| **Thông tin mã** | Giá, mức thay đổi, biên độ trong ngày của mã đang chọn ở biểu đồ |
 | **Biểu đồ** | Biểu đồ nến đầy đủ: chọn mã ở ô bên trái (mặc định **Vàng XAU/USD**) và khung thời gian (15 phút đến 1 tuần), hoặc đổi mã ngay trong biểu đồ; thanh khoảng ngày (1 ngày… Tất cả) ở chân biểu đồ |
 | **Danh sách theo dõi** | Bảng giá theo nhóm: Kim loại & Dầu, Forex, Chỉ số & Crypto |
+| **Phân tích kỹ thuật** | Đồng hồ tín hiệu Bán / Mua (theo dao động + trung bình động) của mã và khung thời gian đang chọn |
+| **Lịch kinh tế TradingView** | Lịch sự kiện mức Trung bình + Cao của TradingView (bổ sung cho lịch Forex Factory ở tab Lịch kinh tế) |
 | **Tổng quan thị trường** | Biểu đồ nhỏ 12 tháng + danh sách theo tab Hàng hoá / Forex / Chỉ số / Crypto |
 | **Tin TradingView** | Tin của TradingView, chọn nguồn: Tất cả, Forex, Tiền điện tử, Chứng khoán, hoặc **Theo mã đang xem** ở biểu đồ |
+| **Tỷ giá chéo Forex** | Bảng tỷ giá giữa 8 đồng tiền chính (USD, EUR, GBP, JPY, AUD, CAD, CHF, NZD) |
+| **Bản đồ nhiệt Forex** | Đồng tiền nào đang mạnh / yếu so với các đồng còn lại |
+| **Bản đồ nhiệt Crypto** | Các đồng tiền điện tử theo vốn hoá, màu theo % thay đổi |
+| **Bản đồ nhiệt cổ phiếu Mỹ** | Cổ phiếu S&P 500 theo ngành, màu theo % thay đổi |
 | **Bộ lọc (Screener)** | Bảng lọc thị trường Forex / Tiền điện tử / Cổ phiếu Mỹ |
+
+Chỉ số USD (DXY) không có trong danh sách mã vì TradingView không cho hiển thị mã này trong widget nhúng.
 
 - Bấm nút **Hiển thị** để bật hoặc tắt từng widget; có nút **Hiện tất cả** và **Về mặc định**. Mỗi widget là một khung tải riêng, nên tắt bớt sẽ giúp trang nhẹ hơn trên máy yếu hoặc điện thoại.
 - Trên điện thoại, các widget xếp thành một cột và biểu đồ bỏ thanh công cụ vẽ cho rộng chỗ.

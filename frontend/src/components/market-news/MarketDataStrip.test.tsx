@@ -16,7 +16,7 @@ beforeAll(() => {
 });
 
 describe('MarketDataStrip', () => {
-  it('bật: 2 bảng market-quotes đặt cạnh nhau (desktop), mỗi bảng 2 nhóm, đủ 11 mã không trùng; bấm Ẩn -> báo false', () => {
+  it('bật: 2 bảng market-quotes đặt cạnh nhau (desktop), mỗi bảng 2 nhóm x 3 mã (cao bằng nhau, không ô trống), đủ 12 mã không trùng; bấm Ẩn -> báo false', () => {
     view = 'desktop';
     const onToggle = vi.fn();
     render(<MarketDataStrip visible onToggle={onToggle} />);
@@ -31,7 +31,9 @@ describe('MarketDataStrip', () => {
     const all = cfgs.flatMap((c) => c.symbolsGroups.flatMap((g: { symbols: { name: string }[] }) => g.symbols.map((x) => x.name)));
     expect(new Set(all).size).toBe(all.length);
     expect([...all].sort()).toEqual(CHART_SYMBOLS.map((s) => s.tv).sort());
-    expect(MARKET_DATA_TABLES[0].flatMap((g) => g.values)).toHaveLength(6);
+    expect(MARKET_DATA_TABLES.map((t) => t.map((g) => g.values.length))).toEqual([[3, 3], [3, 3]]);
+    // DXY bị TradingView chặn trong widget ("This symbol is only available on TradingView") -> không được xuất hiện.
+    expect(all.some((x: string) => x.includes('DXY'))).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: /Ẩn bảng giá/ }));
     expect(onToggle).toHaveBeenCalledWith(false);
   });
