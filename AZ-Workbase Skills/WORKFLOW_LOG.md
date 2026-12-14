@@ -9550,3 +9550,20 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** BE market-news 35/35, FE (MarketChart +1, tin-tuc, guides) xanh, tsc sạch. Chỉ deploy frontend + workflow (backend chỉ đổi chú thích / spec).
 
 ---
+
+## [2026-12-14 13:00] | Tin tức thị trường: biểu đồ trên mobile + rà lại các view + thêm widget TradingView (Ticker, Danh sách theo dõi, Tổng quan thị trường, Tin, Screener) + nhớ bộ lọc | [Status: Success]
+
+**Actor:** Agent
+**Báo lỗi / yêu cầu:** biểu đồ trên mobile chỉ còn ~120x150 (ảnh chụp); kiểm tra các view còn lại; thêm MarketWatch, Ticker, Watch list, Screener, NewsFeed của TradingView theo docs, có bộ lọc ẩn widget, lưu lựa chọn cuối ở localStorage.
+
+**Nguyên nhân lỗi kích thước:** iframe do script TradingView tạo có kích thước theo lúc khởi tạo / mặc định của iframe (300x150), khung chứa bị script đặt lại style. **Sửa:** `TvWidget` dùng chung: khung NGOÀI giữ kích thước do trang quyết định + CSS `!important` ép khung chứa và iframe lấp đầy (`.azw-tv`). Đo trong Chrome với script giả lập (iframe không kích thước): mọi widget lấp đầy khung ở 1440px lẫn 390px, không tràn ngang.
+
+**Docs TradingView:** bản `.md` của docs không kèm mã nhúng (mã sinh từ trình tạo, cần tài khoản); docs xác nhận định dạng script `embed-widget-*.js` + JSON, khung chứa 100%, widget tự lấp đầy vùng CSS cho phép. Advanced Chart mới là Web Component nhưng thuộc tính không công khai -> dùng định dạng script + JSON (iframe) cho cả 6 widget.
+
+**Thêm:** `lib/market-news/tradingview.ts` (cấu hình Advanced Chart: đổi mã trong biểu đồ, thanh khoảng ngày, bảng chi tiết, watchlist; Ticker Tape; Market Quotes = Danh sách theo dõi; Market Overview; Screener; Timeline = Tin TradingView theo tất cả / thị trường / mã đang xem), `MarketBoard.tsx` (bố cục lưới desktop, 1 cột mobile, nút "Hiển thị" bật / tắt từng widget, mobile bỏ thanh vẽ), `lib/market-news/market-prefs.ts` (localStorage theo user: tab, danh mục tin, bộ lọc lịch, widget, mã / khung, nguồn tin, thị trường screener; dữ liệu hỏng -> mặc định).
+
+**Rà các view:** Lịch kinh tế mobile đổi sang thẻ gọn (bảng 7 cột phải cuộn ngang); ô chọn tiền tệ trên mobile bị bóp còn ~30px -> full width; card trang giảm padding trên mobile; biểu đồ desktop thêm tiêu đề cho thẳng hàng với Danh sách theo dõi. Tab Tin tức mobile ổn (danh mục cuộn ngang).
+
+**Kiểm thử:** FE vitest toàn bộ xanh (+ tradingview, market-prefs, MarketBoard, page nhớ lựa chọn), tsc + eslint file liên quan sạch; ảnh chụp Chrome desktop + mobile 3 tab. Chỉ deploy frontend.
+
+---

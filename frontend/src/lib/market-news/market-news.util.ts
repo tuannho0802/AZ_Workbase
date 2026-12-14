@@ -85,31 +85,8 @@ export const CHART_INTERVALS = [
   { value: 'W', label: '1 tuần' },
 ] as const;
 
-export const TRADINGVIEW_WIDGET_SRC = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
-
-/**
- * Cấu hình widget "Advanced Chart" chính thức của TradingView (https://www.tradingview.com/widget-docs/) - script
- * `TRADINGVIEW_WIDGET_SRC` đọc JSON này rồi tự tạo iframe tới tradingview-widget.com. Mã / khung lạ -> XAUUSD / 1 giờ.
- */
-export function tradingViewWidgetConfig(symbol: string, interval: string, theme: 'light' | 'dark') {
-  const s = CHART_SYMBOLS.find((x) => x.value === symbol) ?? CHART_SYMBOLS[0];
-  const iv = CHART_INTERVALS.some((x) => x.value === interval) ? interval : '60';
-  return {
-    autosize: true,
-    symbol: s.tv,
-    interval: iv,
-    timezone: VN_TZ,
-    theme,
-    style: '1',
-    locale: 'vi_VN',
-    withdateranges: true,
-    hide_side_toolbar: false,
-    allow_symbol_change: false,
-    save_image: false,
-    calendar: false,
-    support_host: 'https://www.tradingview.com',
-  };
-}
+/** Mã TradingView của mã giao dịch (mã lạ -> XAUUSD). */
+export const tvSymbolOf = (symbol: string) => (CHART_SYMBOLS.find((x) => x.value === symbol) ?? CHART_SYMBOLS[0]).tv;
 
 /** Tóm tắt kết quả đồng bộ tay thành 1 câu cho toast. */
 export function describeSyncResult(r: MarketSyncResult): { type: 'success' | 'warning' | 'error'; text: string } {

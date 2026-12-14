@@ -7,15 +7,15 @@ import { SyncOutlined } from '@ant-design/icons';
 import { PageHeader } from '@/components/common/PageHeader';
 import { NewsList } from '@/components/market-news/NewsList';
 import { EconomicCalendar } from '@/components/market-news/EconomicCalendar';
-import { MarketChart } from '@/components/market-news/MarketChart';
+import { MarketBoard } from '@/components/market-news/MarketBoard';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useMarketSync, useMarketSyncStatus } from '@/lib/hooks/useMarketNews';
 import { describeSyncResult } from '@/lib/market-news/market-news.util';
 import { formatFullTime, formatRelative } from '@/lib/utils/relative-time';
+import { MARKET_TABS, readMarketPrefs, writeMarketPrefs, type MarketPrefs, type MarketTab } from '@/lib/market-news/market-prefs';
 
-const TABS = ['news', 'calendar', 'chart'] as const;
-type TabKey = (typeof TABS)[number];
 
 /**
  * Tin tức thị trường: tin vn.investing.com, lịch kinh tế Forex Factory, biểu đồ TradingView.
@@ -27,10 +27,24 @@ function MarketNewsPageContent() {
   const { message } = App.useApp();
   const user = useAuthStore((s) => s.user);
   const { can, isLoading: permLoading } = useMyPermissions();
+  const isMobile = useIsMobile();
   const canView = can('market_news.view');
   const canSync = can('market_news.sync');
-  const initialTab = searchParams.get('tab');
-  const [tab, setTab] = useState<TabKey>(TABS.includes(initialTab as TabKey) ? (initialTab as TabKey) : 'news');
+  // Cách xem lần trước (localStorage theo user - xem market-prefs.ts). `?tab=` trên URL thắng tab đã nhớ.
+  const [prefs, setPrefs] = useState<MarketPrefs>(() => readMarketPrefs(user?.id));
+  const [prefsUser, setPrefsUser] = useState(user?.id);
+  if (prefsUser !== user?.id) {
+    setPrefsUser(user?.id);
+    setPrefs(readMarketPrefs(user?.id));
+  }
+  const updatePrefs = (patch: Partial<MarketPrefs>) =>
+    setPrefs((p) => {
+      const next = { ...p, ...patch };
+      writeMarketPrefs(user?.id, next);
+      return next;
+    });
+  const urlTab = searchParams.get('tab');
+  const tab: MarketTab = MARKET_TABS.includes(urlTab as MarketTab) ? (urlTab as MarketTab) : prefs.tab;
   const status = useMarketSyncStatus(canView);
   const sync = useMarketSync();
 
@@ -53,7 +67,7 @@ function MarketNewsPageContent() {
     });
 
   const changeTab = (k: string) => {
-    setTab(k as TabKey);
+    updatePrefs({ tab: k as MarketTab });
     const p = new URLSearchParams(searchParams.toString());
     p.set('tab', k);
     router.replace(`/tin-tuc?${p.toString()}`, { scroll: false });
@@ -82,15 +96,20 @@ function MarketNewsPageContent() {
           </Space>
         }
       />
-      <Card styles={{ body: { paddingTop: 4 } }}>
+      <Card styles={{ body: isMobile ? { padding: '4px 10px 12px' } : { paddingTop: 4 } }}>
         <Tabs
           activeKey={tab}
           onChange={changeTab}
           destroyOnHidden={false}
           items={[
-            { key: 'news', label: 'Tin tức', children: <NewsList /> },
-            { key: 'calendar', label: 'Lịch kinh tế', children: tab === 'calendar' ? <EconomicCalendar /> : null },
-            { key: 'chart', label: 'Biểu đồ', children: tab === 'chart' ? <MarketChart /> : null },
+            { key: 'news', label: 'Tin tức', children: <NewsList category={prefs.newsCategory} onCategoryChange={(newsCategory) => updatePrefs({ newsCategory })} /> },
+            {
+              key: 'calendar',
+              label: 'Lịch kinh tế',
+              children: tab === 'calendar' ? <EconomicCalendar impacts={prefs.calendarImpacts} currencies={prefs.calendarCurrencies} onChange={updatePrefs} /> : null,
+            },
+            // Chỉ dựng widget TradingView khi đang mở tab (mỗi widget là 1 iframe nặng).
+            { key: 'chart', label: 'Biểu đồ', children: tab === 'chart' ? <MarketBoard prefs={prefs} onChange={updatePrefs} /> : null },
           ]}
         />
       </Card>

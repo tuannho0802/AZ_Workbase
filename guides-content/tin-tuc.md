@@ -50,8 +50,33 @@ Không có quyền xem thì mục này không hiện ở thanh bên, và mở th
 
 ## Tab Biểu đồ
 
-- Chọn mã ở ô bên trái (mặc định **Vàng XAU/USD**; còn có Bạc, EUR/USD, GBP/USD, USD/JPY, AUD/USD, DXY, dầu WTI, US30, Nasdaq 100, Bitcoin) và khung thời gian (15 phút đến 1 tuần).
-- Biểu đồ do **TradingView** cung cấp trực tiếp; hệ thống không lưu dữ liệu giá. Giao diện sáng hoặc tối đi theo chế độ bạn chọn ở [Cài đặt](/huong-dan/cai-dat).
+Tab này gồm các widget của **TradingView** (dữ liệu trực tiếp từ TradingView, hệ thống không lưu giá):
+
+| Widget | Dùng để |
+|---|---|
+| **Ticker giá chạy** | Dải giá chạy ngang các mã hay dùng |
+| **Biểu đồ** | Biểu đồ nến đầy đủ: chọn mã ở ô bên trái (mặc định **Vàng XAU/USD**) và khung thời gian (15 phút đến 1 tuần), hoặc đổi mã ngay trong biểu đồ; thanh khoảng ngày (1 ngày… Tất cả) ở chân biểu đồ |
+| **Danh sách theo dõi** | Bảng giá theo nhóm: Kim loại & Dầu, Forex, Chỉ số & Crypto |
+| **Tổng quan thị trường** | Biểu đồ nhỏ 12 tháng + danh sách theo tab Hàng hoá / Forex / Chỉ số / Crypto |
+| **Tin TradingView** | Tin của TradingView, chọn nguồn: Tất cả, Forex, Tiền điện tử, Chứng khoán, hoặc **Theo mã đang xem** ở biểu đồ |
+| **Bộ lọc (Screener)** | Bảng lọc thị trường Forex / Tiền điện tử / Cổ phiếu Mỹ |
+
+- Bấm nút **Hiển thị** để bật hoặc tắt từng widget; có nút **Hiện tất cả** và **Về mặc định**. Mỗi widget là một khung tải riêng, nên tắt bớt sẽ giúp trang nhẹ hơn trên máy yếu hoặc điện thoại.
+- Trên điện thoại, các widget xếp thành một cột và biểu đồ bỏ thanh công cụ vẽ cho rộng chỗ.
+- Giao diện sáng hoặc tối đi theo chế độ bạn chọn ở [Cài đặt](/huong-dan/cai-dat).
+
+## Trang nhớ lựa chọn của bạn
+
+Trang tự nhớ trên trình duyệt này, theo từng tài khoản:
+- tab đang mở,
+- danh mục tin,
+- bộ lọc mức độ và tiền tệ của lịch kinh tế,
+- các widget đang bật,
+- mã và khung thời gian của biểu đồ,
+- nguồn Tin TradingView,
+- thị trường của Screener.
+
+Lần sau vào trang không phải chọn lại. Dùng máy hoặc trình duyệt khác thì trang quay về mặc định.
 
 ## Nút Đồng bộ ngay (Admin)
 

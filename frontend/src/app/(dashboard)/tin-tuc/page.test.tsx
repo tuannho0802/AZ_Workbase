@@ -36,6 +36,7 @@ const renderPage = () =>
 describe('Trang Tin tức thị trường', () => {
   beforeEach(() => {
     replace.mockClear();
+    localStorage.clear();
     api.list.mockResolvedValue({
       items: [{ id: 1, title: 'Giá vàng tăng', link: 'https://vn.investing.com/news/a-1', imageUrl: null, author: 'Investing.com', categories: ['commodities'], publishedAt: new Date().toISOString() }],
       total: 1, page: 1, limit: 20, categories: [{ code: 'commodities', label: 'Hàng hoá' }],
@@ -71,5 +72,16 @@ describe('Trang Tin tức thị trường', () => {
     await act(async () => fireEvent.click(btn));
     await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Tin tức: +4 bài mới · Lịch kinh tế: 90 sự kiện')).toBeTruthy();
+  });
+
+  it('nhớ lựa chọn lần trước (localStorage theo user): đổi danh mục tin -> lưu, mở lại vẫn giữ', async () => {
+    perms = ['market_news.view'];
+    const { unmount } = renderPage();
+    fireEvent.click(await screen.findByText('Hàng hoá', { selector: '.ant-segmented-item-label' }));
+    expect(JSON.parse(localStorage.getItem('azw:market-news:prefs:v1:1')!)).toMatchObject({ newsCategory: 'commodities' });
+    unmount();
+    api.list.mockClear();
+    renderPage();
+    await waitFor(() => expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ category: 'commodities' })));
   });
 });

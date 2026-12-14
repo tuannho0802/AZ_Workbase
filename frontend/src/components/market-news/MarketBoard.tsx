@@ -1,0 +1,168 @@
+'use client';
+
+import { Button, Checkbox, Popover, Segmented, Select, Space, Typography } from 'antd';
+import { EyeOutlined } from '@ant-design/icons';
+import type { ReactNode } from 'react';
+import { useResolvedThemeMode } from '@/lib/hooks/useResolvedThemeMode';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
+import { CHART_INTERVALS, CHART_SYMBOLS } from '@/lib/market-news/market-news.util';
+import {
+  DEFAULT_MARKET_PREFS,
+  MARKET_WIDGET_LABELS,
+  MARKET_WIDGETS,
+  NEWS_FEED_LABELS,
+  NEWS_FEED_MODES,
+  SCREENER_MARKET_LABELS,
+  SCREENER_MARKETS,
+  type MarketPrefs,
+  type MarketWidget,
+} from '@/lib/market-news/market-prefs';
+import {
+  TV_SCRIPTS,
+  tvAdvancedChartConfig,
+  tvMarketOverviewConfig,
+  tvNewsConfig,
+  tvScreenerConfig,
+  tvTickerConfig,
+  tvWatchlistConfig,
+} from '@/lib/market-news/tradingview';
+import { TV_FILL_CSS, TvWidget } from './TvWidget';
+
+function Section({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+        <Typography.Text strong>{title}</Typography.Text>
+        {extra}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Tab "Biểu đồ": các widget TradingView (Ticker, Biểu đồ nâng cao, Danh sách theo dõi, Tổng quan thị trường, Tin,
+ * Screener). Bật / tắt từng widget ở nút "Hiển thị"; lựa chọn cuối cùng được nhớ (localStorage - xem market-prefs.ts).
+ */
+export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange: (patch: Partial<MarketPrefs>) => void }) {
+  const theme = useResolvedThemeMode();
+  const isMobile = useIsMobile();
+  const on = prefs.widgets;
+  const visibleCount = MARKET_WIDGETS.filter((k) => on[k]).length;
+  const chartHeight = isMobile ? 460 : 'max(520px, calc(100vh - 360px))';
+  const boxHeight = isMobile ? 440 : 480;
+  const setWidgets = (keys: MarketWidget[]) => onChange({ widgets: Object.fromEntries(MARKET_WIDGETS.map((k) => [k, keys.includes(k)])) as MarketPrefs['widgets'] });
+
+  const visibility = (
+    <div style={{ minWidth: 220 }}>
+      <Checkbox.Group
+        style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+        value={MARKET_WIDGETS.filter((k) => on[k])}
+        onChange={(v) => setWidgets(v as MarketWidget[])}
+        options={MARKET_WIDGETS.map((k) => ({ value: k, label: MARKET_WIDGET_LABELS[k] }))}
+      />
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10 }}>
+        <Button size="small" type="link" style={{ padding: 0 }} onClick={() => setWidgets([...MARKET_WIDGETS])}>
+          Hiện tất cả
+        </Button>
+        <Button size="small" type="link" style={{ padding: 0 }} onClick={() => onChange({ widgets: { ...DEFAULT_MARKET_PREFS.widgets }, symbol: DEFAULT_MARKET_PREFS.symbol, interval: DEFAULT_MARKET_PREFS.interval, newsFeed: DEFAULT_MARKET_PREFS.newsFeed, screenerMarket: DEFAULT_MARKET_PREFS.screenerMarket })}>
+          Về mặc định
+        </Button>
+      </div>
+    </div>
+  );
+
+  const chartControls = (
+    <Space wrap size={8}>
+      <Select value={prefs.symbol} onChange={(symbol) => onChange({ symbol })} style={{ width: isMobile ? 170 : 200 }} options={CHART_SYMBOLS.map((s) => ({ value: s.value, label: s.label }))} aria-label="Mã giao dịch" />
+      {isMobile ? (
+        <Select value={prefs.interval} onChange={(interval) => onChange({ interval })} style={{ width: 110 }} options={CHART_INTERVALS.map((i) => ({ value: i.value, label: i.label }))} aria-label="Khung thời gian" />
+      ) : (
+        <Segmented value={prefs.interval} onChange={(v) => onChange({ interval: String(v) })} options={CHART_INTERVALS.map((i) => ({ value: i.value, label: i.label }))} />
+      )}
+    </Space>
+  );
+
+  const twoCols = (a: boolean, b: boolean, aFr = '1fr', bCol = '1fr') =>
+    isMobile || !(a && b) ? 'minmax(0, 1fr)' : `minmax(0, ${aFr}) ${bCol === '1fr' ? 'minmax(0, 1fr)' : bCol}`;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: '100%', minWidth: 0 }}>
+      <style>{TV_FILL_CSS}</style>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+        {on.chart ? chartControls : <span />}
+        <Popover trigger="click" placement="bottomRight" title="Hiển thị widget" content={visibility}>
+          <Button icon={<EyeOutlined />}>
+            Hiển thị ({visibleCount}/{MARKET_WIDGETS.length})
+          </Button>
+        </Popover>
+      </div>
+
+      {visibleCount === 0 && <Typography.Text type="secondary">Đã ẩn hết widget - bấm nút Hiển thị để bật lại.</Typography.Text>}
+
+      {on.ticker && <TvWidget testId="tv-ticker" src={TV_SCRIPTS.ticker} config={tvTickerConfig(theme)} height={isMobile ? 46 : 72} />}
+
+      {(on.chart || on.watchlist) && (
+        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: twoCols(on.chart, on.watchlist, '1fr', '340px') }}>
+          {on.chart && (
+            <Section title={`Biểu đồ ${CHART_SYMBOLS.find((x) => x.value === prefs.symbol)?.label ?? ''}`}>
+              <TvWidget testId="tv-chart" src={TV_SCRIPTS.chart} config={tvAdvancedChartConfig(prefs.symbol, prefs.interval, theme, { compact: isMobile })} height={chartHeight} />
+            </Section>
+          )}
+          {on.watchlist && (
+            <Section title="Danh sách theo dõi">
+              <TvWidget testId="tv-watchlist" src={TV_SCRIPTS.watchlist} config={tvWatchlistConfig(theme)} height={on.chart && !isMobile ? chartHeight : boxHeight} />
+            </Section>
+          )}
+        </div>
+      )}
+
+      {(on.overview || on.news) && (
+        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: twoCols(on.overview, on.news) }}>
+          {on.overview && (
+            <Section title="Tổng quan thị trường">
+              <TvWidget testId="tv-overview" src={TV_SCRIPTS.overview} config={tvMarketOverviewConfig(theme)} height={boxHeight} />
+            </Section>
+          )}
+          {on.news && (
+            <Section
+              title="Tin TradingView"
+              extra={
+                <Select
+                  size="small"
+                  value={prefs.newsFeed}
+                  onChange={(newsFeed) => onChange({ newsFeed })}
+                  style={{ width: 160 }}
+                  options={NEWS_FEED_MODES.map((m) => ({ value: m, label: NEWS_FEED_LABELS[m] }))}
+                  aria-label="Nguồn tin TradingView"
+                />
+              }
+            >
+              <TvWidget testId="tv-news" src={TV_SCRIPTS.news} config={tvNewsConfig(prefs.newsFeed, prefs.symbol, theme)} height={boxHeight} />
+            </Section>
+          )}
+        </div>
+      )}
+
+      {on.screener && (
+        <Section
+          title="Bộ lọc thị trường (Screener)"
+          extra={
+            <Segmented
+              size="small"
+              value={prefs.screenerMarket}
+              onChange={(v) => onChange({ screenerMarket: v as MarketPrefs['screenerMarket'] })}
+              options={SCREENER_MARKETS.map((m) => ({ value: m, label: SCREENER_MARKET_LABELS[m] }))}
+            />
+          }
+        >
+          <TvWidget testId="tv-screener" src={TV_SCRIPTS.screener} config={tvScreenerConfig(prefs.screenerMarket, theme)} height={isMobile ? 460 : 520} />
+        </Section>
+      )}
+
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        Các widget do TradingView cung cấp (dữ liệu trực tiếp từ TradingView, không lưu ở hệ thống).
+      </Typography.Text>
+    </div>
+  );
+}

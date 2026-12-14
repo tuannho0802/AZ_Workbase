@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHART_SYMBOLS, describeSyncResult, groupEventsByVnDay, tradingViewWidgetConfig, vnDayKey, vnShortDate, vnTime, weekStartVn } from './market-news.util';
+import { describeSyncResult, groupEventsByVnDay, vnDayKey, vnShortDate, vnTime, weekStartVn } from './market-news.util';
 import type { EconomicEvent } from '../api/market-news.api';
 
 const ev = (id: number, eventAt: string, extra: Partial<EconomicEvent> = {}): EconomicEvent => ({
@@ -31,13 +31,6 @@ describe('market-news.util', () => {
       ['2026-12-15', [3, 2], false],
     ]);
     expect(groups[0].label).toMatch(/^Thứ Hai|^Thứ hai/i);
-  });
-
-  it('tradingViewWidgetConfig: XAUUSD mặc định, mã / khung lạ về mặc định, đúng theme + giờ VN', () => {
-    expect(tradingViewWidgetConfig('XAUUSD', '240', 'dark')).toMatchObject({ symbol: 'OANDA:XAUUSD', interval: '240', theme: 'dark', timezone: 'Asia/Ho_Chi_Minh', locale: 'vi_VN', allow_symbol_change: false });
-    expect(tradingViewWidgetConfig('"><script>', 'x', 'light')).toMatchObject({ symbol: 'OANDA:XAUUSD', interval: '60' });
-    expect(tradingViewWidgetConfig('BTCUSD', 'D', 'light').symbol).toBe('BITSTAMP:BTCUSD');
-    expect(CHART_SYMBOLS[0].value).toBe('XAUUSD');
   });
 
   it('describeSyncResult', () => {

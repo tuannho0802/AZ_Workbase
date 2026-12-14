@@ -6,6 +6,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { LeftOutlined, RightOutlined } from '@ant-design/icons';
 import { Tag } from '@/components/common/ThemedTag';
 import { useEconomicCalendar } from '@/lib/hooks/useMarketNews';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import type { EconomicEvent, EventImpact } from '@/lib/api/market-news.api';
 import { addDays, CALENDAR_CURRENCIES, groupEventsByVnDay, IMPACT_META, vnShortDate, vnTime, weekStartVn } from '@/lib/market-news/market-news.util';
 
@@ -44,10 +45,44 @@ const columns: ColumnsType<EconomicEvent> = [
   { title: 'Trước đó', dataIndex: 'previous', width: 90, render: (v: string | null) => v ?? '—' },
 ];
 
-export function EconomicCalendar() {
+/** Mobile: thẻ gọn thay cho bảng 7 cột (bảng phải cuộn ngang 760px trên màn hẹp). */
+function MobileEventList({ events }: { events: EconomicEvent[] }) {
+  return (
+    <div>
+      {events.map((e) => (
+        <div key={e.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--ant-color-split, rgba(5,5,5,0.06))' }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <b style={{ minWidth: 44 }}>{e.allDay ? 'Cả ngày' : vnTime(e.eventAt)}</b>
+            <span>
+              <b>{e.currency}</b> <Typography.Text type="secondary" style={{ fontSize: 12 }}>{e.currencyLabel !== e.currency ? e.currencyLabel : ''}</Typography.Text>
+            </span>
+            <Tag color={IMPACT_META[e.impact]?.color} style={{ marginInlineEnd: 0 }}>{IMPACT_META[e.impact]?.label ?? e.impact}</Tag>
+          </div>
+          <div style={{ marginTop: 4, fontWeight: e.impact === 'high' ? 600 : 400 }}>{e.titleVi ?? e.title}</div>
+          {e.titleVi && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{e.title}</Typography.Text>}
+          <div style={{ marginTop: 4, fontSize: 12 }}>
+            <Typography.Text type="secondary">Thực tế:</Typography.Text> {e.actual ?? '—'} · <Typography.Text type="secondary">Dự báo:</Typography.Text> {e.forecast ?? '—'} ·{' '}
+            <Typography.Text type="secondary">Trước:</Typography.Text> {e.previous ?? '—'}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function EconomicCalendar({
+  impacts,
+  currencies,
+  onChange,
+}: {
+  impacts: EventImpact[];
+  currencies: string[];
+  onChange: (patch: { calendarImpacts?: EventImpact[]; calendarCurrencies?: string[] }) => void;
+}) {
+  const isMobile = useIsMobile();
   const [weekOffset, setWeekOffset] = useState(0);
-  const [impacts, setImpacts] = useState<EventImpact[]>(['high', 'medium', 'low', 'holiday']);
-  const [currencies, setCurrencies] = useState<string[]>([]);
+  const setImpacts = (v: EventImpact[]) => onChange({ calendarImpacts: v });
+  const setCurrencies = (v: string[]) => onChange({ calendarCurrencies: v });
   const from = useMemo(() => weekStartVn(new Date(), weekOffset), [weekOffset]);
   const to = addDays(from, 7);
   const noImpact = impacts.length === 0;
@@ -75,19 +110,20 @@ export function EconomicCalendar() {
             {vnShortDate(from)} – {vnShortDate(addDays(to, -1))}
           </Typography.Text>
         </Space>
-        <Space wrap>
+        {/* Không bọc Space: ô Space co theo nội dung -> ô chọn tiền tệ bị bóp còn ~30px trên mobile. */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', width: isMobile ? '100%' : undefined }}>
           <Checkbox.Group options={IMPACT_OPTIONS} value={impacts} onChange={(v) => setImpacts(v as EventImpact[])} />
           <Select
             mode="multiple"
             allowClear
             placeholder="Tất cả tiền tệ"
-            style={{ minWidth: 200 }}
+            style={isMobile ? { width: '100%' } : { minWidth: 220 }}
             value={currencies}
             onChange={setCurrencies}
             options={CALENDAR_CURRENCIES.map((c) => ({ value: c, label: c }))}
             maxTagCount="responsive"
           />
-        </Space>
+        </div>
       </div>
       {isError ? (
         <Alert type="error" showIcon title="Không tải được lịch kinh tế" />
@@ -110,7 +146,11 @@ export function EconomicCalendar() {
               <Typography.Title level={5} style={{ margin: '0 0 8px' }}>
                 {g.label} {g.isToday && <Tag color="blue">Hôm nay</Tag>}
               </Typography.Title>
-              <Table<EconomicEvent> rowKey="id" size="small" columns={columns} dataSource={g.events} pagination={false} scroll={{ x: 760 }} />
+              {isMobile ? (
+                <MobileEventList events={g.events} />
+              ) : (
+                <Table<EconomicEvent> rowKey="id" size="small" columns={columns} dataSource={g.events} pagination={false} scroll={{ x: 760 }} />
+              )}
             </div>
           ))}
         </div>

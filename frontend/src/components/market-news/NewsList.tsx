@@ -50,9 +50,8 @@ function NewsRow({ item, labels }: { item: MarketNewsItem; labels: Map<string, s
   );
 }
 
-export function NewsList() {
+export function NewsList({ category, onCategoryChange }: { category: string; onCategoryChange: (c: string) => void }) {
   const isMobile = useIsMobile();
-  const [category, setCategory] = useState<string>('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const { data, isLoading, isError, isFetching } = useMarketNews({ page, limit: PAGE_SIZE, category: category || undefined, search: search || undefined });
@@ -65,7 +64,7 @@ export function NewsList() {
           <Segmented
             value={category}
             onChange={(v) => {
-              setCategory(String(v));
+              onCategoryChange(String(v));
               setPage(1);
             }}
             options={[{ label: 'Tất cả', value: '' }, ...(data?.categories ?? []).map((c) => ({ label: c.label, value: c.code }))]}
