@@ -9520,3 +9520,18 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Deploy:** `npm run migration:run` -> deploy backend + frontend -> thêm 2 GitHub Secret (`CRON_SECRET`, `BACKEND_API_URL`) -> vào trang Tin tức bấm "Đồng bộ ngay" lần đầu.
 
 ---
+
+## [2026-12-14 12:00] | Fix Tin tức thị trường: "Cannot update entity because entity id is not set in the entity" khi đồng bộ | [Status: Success]
+
+**Actor:** Agent
+**Báo lỗi:** bấm Đồng bộ ngay -> "Tin tức: lỗi · Lịch kinh tế: 132 sự kiện (Cannot update entity because entity id is not set in the entity.)".
+
+**Nguyên nhân:** `repo.upsert()` của TypeORM. MySQL 8 (Aiven) không có `INSERT ... RETURNING` nên sau upsert TypeORM tự SELECT lại dòng vừa ghi theo `insertId`; khi lô tin toàn bài ĐÃ CÓ (lượt đồng bộ thứ 2 trở đi) MySQL trả `insertId = 0` -> TypeORM ném lỗi, cả lượt tin tức thất bại. MariaDB local có RETURNING nên không lộ; tái hiện local bằng cách tắt RETURNING + ép insertId 0 trên bảng tin -> ra đúng thông báo lỗi.
+
+**Sửa:** `MarketNewsService.syncNews()` ghi bằng `createQueryBuilder().insert().orUpdate([...], ['link_hash']).updateEntity(false)` (bỏ bước đọc lại, không cần kết quả). Lịch kinh tế cũng chuyển sang `updateEntity(false)` (bớt 1 SELECT, cùng lý do).
+
+**Files Changed:** `backend/src/modules/market-news/market-news.service.ts`, `market-news.service.spec.ts` (+1 test chống tái phát: bắt buộc updateEntity(false), không dùng repo.upsert)
+
+**Kiểm thử:** giả lập MySQL 8: trước sửa lỗi đúng như báo, sau sửa OK cả 3 trường hợp (toàn bài cũ / có bài mới / chạy lặp), không dòng trùng, gộp danh mục đúng. BE jest toàn bộ xanh. Không cần migration, chỉ deploy backend.
+
+---

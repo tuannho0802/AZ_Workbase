@@ -139,7 +139,17 @@ export class MarketNewsService {
         };
       });
       inserted += rows.filter((r) => !existingBy.has(r.linkHash)).length;
-      await this.newsRepo.upsert(rows, { conflictPaths: ['linkHash'], skipUpdateIfNoValuesChanged: true });
+      // KHÔNG dùng `repo.upsert()`: MySQL 8 (Aiven) không có INSERT ... RETURNING nên TypeORM đọc lại dòng vừa ghi theo
+      // `insertId`; lô toàn bài ĐÃ CÓ -> insertId = 0 -> "Cannot update entity because entity id is not set in the
+      // entity" (MariaDB local có RETURNING nên không lộ). `updateEntity(false)` bỏ bước đọc lại - không cần kết quả.
+      await this.newsRepo
+        .createQueryBuilder()
+        .insert()
+        .into(MarketNewsItem)
+        .values(rows)
+        .orUpdate(['title', 'link', 'image_url', 'author', 'categories', 'published_at'], ['link_hash'])
+        .updateEntity(false)
+        .execute();
     }
     const status = errors.length === 0 ? 'success' : errors.length < NEWS_FEEDS.length ? 'partial' : 'failed';
     return { status, affected: inserted, errors };
@@ -156,7 +166,14 @@ export class MarketNewsService {
       await this.eventRepo.manager.transaction(async (em) => {
         await em.delete(EconomicCalendarEvent, { eventAt: Between(from, to) });
         for (let i = 0; i < rows.length; i += 200) {
-          await em.insert(EconomicCalendarEvent, rows.slice(i, i + 200).map((r) => ({ ...r, source: 'forexfactory' })));
+          // updateEntity(false): như tin tức - không đọc lại dòng vừa ghi (MySQL không có RETURNING).
+          await em
+            .createQueryBuilder()
+            .insert()
+            .into(EconomicCalendarEvent)
+            .values(rows.slice(i, i + 200).map((r) => ({ ...r, source: 'forexfactory' })))
+            .updateEntity(false)
+            .execute();
         }
       });
       return { status: 'success', affected: rows.length, errors: [] };

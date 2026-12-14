@@ -6,14 +6,29 @@ jest.mock('@vercel/functions', () => ({ waitUntil: jest.fn() }));
 const rss = (items: Array<{ t: string; l: string; d?: string }>) =>
   `<rss><channel>${items.map((i) => `<item><title>${i.t}</title><link>${i.l}</link><pubDate>${i.d ?? '2026-12-14 03:00:00'}</pubDate></item>`).join('')}</channel></rss>`;
 
+/** Chuỗi InsertQueryBuilder giả: ghi lại values / orUpdate / updateEntity của mỗi lần execute. */
+function insertQb() {
+  const calls: Array<{ into?: unknown; values?: unknown[]; orUpdate?: unknown[]; updateEntity?: boolean }> = [];
+  let cur: (typeof calls)[number] = {};
+  const qb: Record<string, jest.Mock> = {};
+  qb.insert = jest.fn(() => ((cur = {}), qb));
+  qb.into = jest.fn((t) => ((cur.into = t), qb));
+  qb.values = jest.fn((v) => ((cur.values = v), qb));
+  qb.orUpdate = jest.fn((...a) => ((cur.orUpdate = a), qb));
+  qb.updateEntity = jest.fn((b) => ((cur.updateEntity = b), qb));
+  qb.execute = jest.fn(async () => (calls.push(cur), {}));
+  return { qb, calls };
+}
+
 function build() {
+  const news = insertQb();
+  const ev = insertQb();
   const newsRepo = {
     find: jest.fn().mockResolvedValue([]),
-    upsert: jest.fn().mockResolvedValue(undefined),
     delete: jest.fn().mockResolvedValue({ affected: 2 }),
-    createQueryBuilder: jest.fn(),
+    createQueryBuilder: jest.fn(() => news.qb),
   };
-  const em = { delete: jest.fn(), insert: jest.fn() };
+  const em = { delete: jest.fn(), createQueryBuilder: jest.fn(() => ev.qb) };
   const eventRepo = {
     delete: jest.fn().mockResolvedValue({ affected: 1 }),
     manager: { transaction: jest.fn(async (cb: (e: typeof em) => Promise<void>) => cb(em)) },
@@ -28,12 +43,12 @@ function build() {
   };
   const fetcher = { text: jest.fn(), json: jest.fn() };
   const svc = new MarketNewsService(newsRepo as never, eventRepo as never, runRepo as never, fetcher as never);
-  return { svc, newsRepo, eventRepo, em, runRepo, fetcher };
+  return { svc, newsRepo, eventRepo, em, runRepo, fetcher, newsWrites: news.calls, eventWrites: ev.calls, newsQb: news.qb };
 }
 
 describe('MarketNewsService.syncNews', () => {
   it('gộp bài trùng giữa các feed thành 1 dòng (nhiều danh mục), giữ danh mục cũ trong DB, đếm đúng số bài MỚI', async () => {
-    const { svc, newsRepo, fetcher } = build();
+    const { svc, newsRepo, fetcher, newsWrites } = build();
     fetcher.text.mockImplementation(async (url: string) => {
       if (url === NEWS_FEEDS[0].url) return rss([{ t: 'A', l: 'https://vn.investing.com/a' }, { t: 'B', l: 'https://vn.investing.com/b' }]);
       if (url === NEWS_FEEDS[1].url) return rss([{ t: 'A', l: 'https://vn.investing.com/a' }]);
@@ -43,19 +58,19 @@ describe('MarketNewsService.syncNews', () => {
 
     const res = await svc.syncNews(new Date('2026-12-14T04:00:00Z'));
 
-    const rows = newsRepo.upsert.mock.calls[0][0] as Array<{ linkHash: string; categories: string }>;
+    const rows = newsWrites[0].values as Array<{ linkHash: string; categories: string }>;
     const a = rows.find((r) => r.linkHash === linkHash('https://vn.investing.com/a'))!;
     const b = rows.find((r) => r.linkHash === linkHash('https://vn.investing.com/b'))!;
     expect(rows).toHaveLength(2);
     expect(a.categories).toBe(`${NEWS_FEEDS[0].code},${NEWS_FEEDS[1].code}`);
     expect(b.categories).toBe(`world,${NEWS_FEEDS[0].code}`);
-    expect(newsRepo.upsert.mock.calls[0][1]).toEqual(expect.objectContaining({ conflictPaths: ['linkHash'] }));
+    expect(newsWrites[0].orUpdate).toEqual([['title', 'link', 'image_url', 'author', 'categories', 'published_at'], ['link_hash']]);
     expect(res.affected).toBe(1); // chỉ A là mới
     expect(res.status).toBe('partial'); // các feed còn lại rỗng
   });
 
   it('1 feed lỗi mạng không làm hỏng các feed khác -> partial; tất cả lỗi -> failed, không ghi gì', async () => {
-    const { svc, newsRepo, fetcher } = build();
+    const { svc, newsWrites, fetcher } = build();
     fetcher.text.mockImplementation(async (url: string) => {
       if (url === NEWS_FEEDS[0].url) throw new Error('HTTP 403 khi tải vn.investing.com');
       return rss([{ t: url, l: `${url}#x` }]);
@@ -65,25 +80,37 @@ describe('MarketNewsService.syncNews', () => {
     expect(ok.errors[0]).toContain('HTTP 403');
     expect(ok.affected).toBe(NEWS_FEEDS.length - 1);
 
-    newsRepo.upsert.mockClear();
+    newsWrites.length = 0;
     fetcher.text.mockRejectedValue(new Error('down'));
     const bad = await svc.syncNews();
     expect(bad).toMatchObject({ status: 'failed', affected: 0 });
     expect(bad.errors).toHaveLength(NEWS_FEEDS.length);
-    expect(newsRepo.upsert).not.toHaveBeenCalled();
+    expect(newsWrites).toHaveLength(0);
+  });
+
+  it('FIX 14/12: ghi bằng INSERT ... ON DUPLICATE KEY UPDATE với updateEntity(false) - KHÔNG repo.upsert() (MySQL 8 không có RETURNING: lô toàn bài cũ -> insertId 0 -> "Cannot update entity because entity id is not set")', async () => {
+    const { svc, newsRepo, fetcher, newsWrites } = build();
+    fetcher.text.mockResolvedValue(rss([{ t: 'A', l: 'https://vn.investing.com/a' }]));
+    newsRepo.find.mockResolvedValue([{ id: 1, linkHash: linkHash('https://vn.investing.com/a'), categories: 'popular' }]); // bài đã có
+    expect((newsRepo as Record<string, unknown>).upsert).toBeUndefined();
+    const res = await svc.syncNews(new Date('2026-12-14T04:00:00Z'));
+    expect(newsWrites).toHaveLength(1);
+    expect(newsWrites[0].updateEntity).toBe(false);
+    expect(res.affected).toBe(0);
+    expect(res.errors.every((e) => !e.includes('entity id'))).toBe(true);
   });
 
   it('bỏ bài có ngày "tương lai" vô lý (> 1 ngày)', async () => {
-    const { svc, newsRepo, fetcher } = build();
+    const { svc, newsWrites, fetcher } = build();
     fetcher.text.mockResolvedValue(rss([{ t: 'X', l: 'https://x.com/1', d: '2030-01-01 00:00:00' }]));
     await svc.syncNews(new Date('2026-12-14T04:00:00Z'));
-    expect(newsRepo.upsert).not.toHaveBeenCalled();
+    expect(newsWrites).toHaveLength(0);
   });
 });
 
 describe('MarketNewsService.syncCalendar', () => {
   it('THAY THẾ cả khoảng feed bao phủ trong 1 transaction: xoá [min, max] rồi ghi lại', async () => {
-    const { svc, em, fetcher } = build();
+    const { svc, em, fetcher, eventWrites } = build();
     fetcher.json.mockResolvedValue([
       { title: 'CPI m/m', country: 'USD', date: '2026-12-15T08:30:00-05:00', impact: 'High' },
       { title: 'GDP q/q', country: 'EUR', date: '2026-12-14T05:00:00-05:00', impact: 'Medium' },
@@ -92,8 +119,10 @@ describe('MarketNewsService.syncCalendar', () => {
     expect(fetcher.json).toHaveBeenCalledWith(FF_CALENDAR_URL);
     const where = em.delete.mock.calls[0][1].eventAt;
     expect(where._value).toEqual([new Date('2026-12-14T10:00:00Z'), new Date('2026-12-15T13:30:00Z')]);
-    expect(em.insert.mock.calls[0][1]).toHaveLength(2);
-    expect(em.delete.mock.invocationCallOrder[0]).toBeLessThan(em.insert.mock.invocationCallOrder[0]);
+    expect(eventWrites).toHaveLength(1);
+    expect(eventWrites[0].values).toHaveLength(2);
+    expect(eventWrites[0].updateEntity).toBe(false);
+    expect(em.delete.mock.invocationCallOrder[0]).toBeLessThan(em.createQueryBuilder.mock.invocationCallOrder[0]);
     expect(res).toEqual({ status: 'success', affected: 2, errors: [] });
   });
 
