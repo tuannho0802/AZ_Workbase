@@ -9567,3 +9567,16 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** FE vitest toàn bộ xanh (+ tradingview, market-prefs, MarketBoard, page nhớ lựa chọn), tsc + eslint file liên quan sạch; ảnh chụp Chrome desktop + mobile 3 tab. Chỉ deploy frontend.
 
 ---
+
+## [2026-12-14 13:30] | Tin tức thị trường: widget TradingView vẫn nhỏ trên mobile -> truyền kích thước px đo được | [Status: Success]
+
+**Actor:** Agent
+**Báo lỗi:** sau bản trước, trên mobile (DevTools 412x922) biểu đồ + danh sách theo dõi vẫn chỉ ~125x160, phần còn lại của khung trống.
+
+**Đọc mã script embed thật của TradingView (`embed-widget-advanced-chart.js`):** tạo iframe trực tiếp (không shadow DOM), lấy `document.currentScript`, dùng cha có class `tradingview-widget-container` làm khung, đặt `style.width/height` khung theo `width`/`height` trong JSON (số -> px, mặc định "100%"), thay `.tradingview-widget-container__widget` bằng iframe; `autosize` không được script đọc mà chuyển thẳng vào iframe -> widget bên trong tự tính kích thước, và nếu khởi tạo lúc khung chưa có chỗ / tự đoán sai thì giữ cỡ nhỏ. Không kiểm tra mobile / viewport.
+
+**Sửa:** `TvWidget` đo khung bằng ResizeObserver, dựng widget với `autosize: false` + `width`/`height` = số px đo được (làm tròn 8px), CHỈ dựng khi đã đo được bề ngang > 0, đổi cỡ (xoay màn hình, kéo cửa sổ) -> dựng lại sau 150ms; Ticker Tape (tự quyết chiều cao) không truyền kích thước. Giữ CSS ép iframe lấp khung + `overflow:hidden`.
+
+**Kiểm thử:** Chrome với script giả lập bám đúng hành vi script thật (container theo JSON, thay __widget bằng iframe, nội dung vẽ theo kích thước nhận được): mobile 412 (dpr 2.625), xoay ngang 922x412, desktop thu nhỏ xuống 412, desktop 1440 -> mọi widget: khung = iframe = nội dung, không tràn ngang. FE vitest toàn bộ xanh (+ TvWidget: chưa đo được thì không dựng, đúng số px). Chỉ deploy frontend.
+
+---

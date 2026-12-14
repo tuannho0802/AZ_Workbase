@@ -100,7 +100,7 @@ export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange:
 
       {visibleCount === 0 && <Typography.Text type="secondary">Đã ẩn hết widget - bấm nút Hiển thị để bật lại.</Typography.Text>}
 
-      {on.ticker && <TvWidget testId="tv-ticker" src={TV_SCRIPTS.ticker} config={tvTickerConfig(theme)} height={isMobile ? 46 : 72} />}
+      {on.ticker && <TvWidget testId="tv-ticker" sizing="content" src={TV_SCRIPTS.ticker} config={tvTickerConfig(theme)} height={isMobile ? 46 : 72} />}
 
       {(on.chart || on.watchlist) && (
         <div style={{ display: 'grid', gap: 16, gridTemplateColumns: twoCols(on.chart, on.watchlist, '1fr', '340px') }}>

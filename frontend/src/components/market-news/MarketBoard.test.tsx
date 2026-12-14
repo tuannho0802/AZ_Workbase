@@ -9,6 +9,14 @@ vi.mock('@/lib/hooks/useIsMobile', () => ({ useIsMobile: () => mobile }));
 import { MarketBoard } from './MarketBoard';
 import { DEFAULT_MARKET_PREFS, type MarketPrefs } from '@/lib/market-news/market-prefs';
 import { TV_SCRIPTS } from '@/lib/market-news/tradingview';
+import { beforeAll } from 'vitest';
+
+// jsdom không có layout: giả lập khung đo được 332x460 (widget chỉ dựng khi đã đo được kích thước).
+beforeAll(() => {
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    return { width: 332, height: 460, top: 0, left: 0, right: 332, bottom: 460, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+  };
+});
 
 function Host({ initial, onChange }: { initial: MarketPrefs; onChange?: (p: Partial<MarketPrefs>) => void }) {
   const [p, setP] = useState(initial);
@@ -52,7 +60,11 @@ describe('MarketBoard', () => {
     const chart = screen.getByTestId('tv-chart');
     expect(chart.style.height).toBe('460px');
     expect(chart.style.minWidth).toMatch(/^0(px)?$/);
-    expect(JSON.parse(chart.querySelector('script')!.textContent!)).toMatchObject({ hide_side_toolbar: true, details: false });
+    // Truyền đúng số px đo được (autosize tắt) - widget không phải tự đoán kích thước.
+    expect(JSON.parse(chart.querySelector('script')!.textContent!)).toMatchObject({ hide_side_toolbar: true, details: false, autosize: false, width: 328, height: 456 });
+    expect(JSON.parse(screen.getByTestId('tv-watchlist').querySelector('script')!.textContent!)).toMatchObject({ width: 328, height: 456 });
+    // Ticker Tape tự quyết chiều cao -> không ép kích thước.
+    expect(JSON.parse(screen.getByTestId('tv-ticker').querySelector('script')!.textContent!)).not.toHaveProperty('width');
     expect([...document.querySelectorAll('style')].some((s) => s.textContent?.includes('.azw-tv iframe'))).toBe(true);
   });
 });
