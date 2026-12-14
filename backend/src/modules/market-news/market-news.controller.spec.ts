@@ -38,7 +38,7 @@ describe('MarketNewsCronController', () => {
     expect(service.syncAll).not.toHaveBeenCalled();
   });
 
-  it('mode=daily -> kèm dọn dữ liệu cũ; mặc định (3 tiếng) không dọn', async () => {
+  it('mode=daily -> kèm dọn dữ liệu cũ; mặc định (lượt 12 tiếng) không dọn', async () => {
     process.env.CRON_SECRET = 's3cret';
     const service = { syncAll: jest.fn().mockResolvedValue({}) };
     const c = new MarketNewsCronController(service as never);
@@ -56,9 +56,9 @@ describe('Lịch chạy + quyền mặc định (cấu hình)', () => {
     expect(crons).toContainEqual({ path: '/api/market-news-cron/sync?mode=daily', schedule: '0 23 * * *' });
   });
 
-  it('GitHub Actions gọi đồng bộ mỗi 3 tiếng', () => {
+  it('GitHub Actions gọi đồng bộ mỗi 12 tiếng (2 lượt / ngày)', () => {
     const wf = readFileSync(join(root, '../.github/workflows/market-news-sync.yml'), 'utf8');
-    expect(wf).toMatch(/cron: '\d+ \*\/3 \* \* \*'/);
+    expect(wf).toMatch(/cron: '\d+ 5,17 \* \* \*'/);
     expect(wf).toContain('/market-news-cron/sync');
   });
 

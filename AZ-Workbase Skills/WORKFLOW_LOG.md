@@ -9535,3 +9535,18 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** giả lập MySQL 8: trước sửa lỗi đúng như báo, sau sửa OK cả 3 trường hợp (toàn bài cũ / có bài mới / chạy lặp), không dòng trùng, gộp danh mục đúng. BE jest toàn bộ xanh. Không cần migration, chỉ deploy backend.
 
 ---
+
+## [2026-12-14 12:10] | Tin tức thị trường: biểu đồ bị ép ~100px + GitHub Actions 3 tiếng -> 12 tiếng | [Status: Success]
+
+**Actor:** Agent
+**Báo lỗi:** tab Biểu đồ chỉ cao ~100px (ảnh chụp). **Yêu cầu:** đổi lịch GitHub Actions từ 3 tiếng sang 12 tiếng.
+
+**Nguyên nhân:** script widget TradingView đặt lại style của `.tradingview-widget-container` thành `height: 100%` của phần tử cha; cha là ô `Space` của antd (không có chiều cao) -> chiều cao 560px gán ở khung chứa bị ghi đè, biểu đồ còn ~100px.
+
+**Sửa:**
+- `MarketChart.tsx`: thêm khung NGOÀI giữ chiều cao cố định (`max(520px, 100vh - 320px)`, mobile 420px), khung chứa script bên trong `height: 100%`; bỏ `Space` bọc ngoài. Kiểm tra trong Chrome với script giả lập đúng hành vi đó: khung + iframe 580px (trước đây sập).
+- `.github/workflows/market-news-sync.yml`: `17 5,17 * * *` = 12:17 + 00:17 giờ VN (cùng lượt Vercel 06:00 -> 3 lượt / ngày). Làm mới khi mở trang vẫn giữ ngưỡng 3 tiếng. Cập nhật mô tả trang + bài hướng dẫn + spec.
+
+**Kiểm thử:** BE market-news 35/35, FE (MarketChart +1, tin-tuc, guides) xanh, tsc sạch. Chỉ deploy frontend + workflow (backend chỉ đổi chú thích / spec).
+
+---

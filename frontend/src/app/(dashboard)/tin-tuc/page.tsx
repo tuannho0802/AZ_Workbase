@@ -63,7 +63,7 @@ function MarketNewsPageContent() {
     <div>
       <PageHeader
         title="Tin tức thị trường"
-        description="Tin tức tiếng Việt từ Investing.com, lịch kinh tế Forex Factory và biểu đồ giá. Tự cập nhật mỗi 3 tiếng."
+        description="Tin tức tiếng Việt từ Investing.com, lịch kinh tế Forex Factory và biểu đồ giá. Tự cập nhật mỗi 12 tiếng và khi mở trang mà tin đã cũ hơn 3 tiếng."
         extra={
           <Space wrap>
             <Typography.Text type={lastFailed ? 'warning' : 'secondary'} style={{ fontSize: 12 }}>

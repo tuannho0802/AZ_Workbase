@@ -7,7 +7,7 @@ import { MarketNewsService } from './market-news.service';
  * Cron đồng bộ Tin tức + Lịch kinh tế. Không JWT - bảo vệ bằng `CRON_SECRET` qua header (`Authorization: Bearer ...`
  * do Vercel Cron tự gửi, hoặc `x-cron-secret`).
  *  - Vercel Cron (vercel.json) hằng ngày 06:00 VN: `?mode=daily` -> đồng bộ + dọn dữ liệu cũ.
- *  - GitHub Actions `.github/workflows/market-news-sync.yml` mỗi 3 tiếng: cập nhật tin.
+ *  - GitHub Actions `.github/workflows/market-news-sync.yml` mỗi 12 tiếng (12:17 + 00:17 VN): cập nhật tin.
  */
 @ApiTags('Market News Cron (nội bộ)')
 @Controller('market-news-cron')

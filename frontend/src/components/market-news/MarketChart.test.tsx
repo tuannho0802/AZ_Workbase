@@ -14,4 +14,13 @@ describe('MarketChart', () => {
     expect(script?.getAttribute('src')).toBe(TRADINGVIEW_WIDGET_SRC);
     expect(JSON.parse(script!.textContent!)).toMatchObject({ symbol: 'OANDA:XAUUSD', theme: 'dark', timezone: 'Asia/Ho_Chi_Minh', interval: '60' });
   });
+
+  it('FIX 14/12: khung ngoài giữ chiều cao cố định (script TradingView đặt lại style khung chứa -> trước đây bị ép ~100px)', () => {
+    render(<MarketChart />);
+    const frame = screen.getByTestId('tradingview-frame');
+    expect(frame.style.height).toMatch(/^max\(520px, .*100vh/); // jsdom chuẩn hoá calc()
+    const host = screen.getByTestId('tradingview-chart');
+    expect(host.parentElement).toBe(frame);
+    expect(host.style.height).toBe('100%');
+  });
 });

@@ -29,7 +29,7 @@ Không có quyền xem thì mục này không hiện ở thanh bên, và mở th
 
 ## Tin tức tự cập nhật thế nào
 
-- Hệ thống tự lấy tin **mỗi 3 tiếng**, và chạy thêm một lượt lúc **06:00 sáng** mỗi ngày. Lượt buổi sáng cũng dọn tin cũ hơn 60 ngày.
+- Hệ thống tự lấy tin **3 lần mỗi ngày**: **06:00**, **12:17** và **00:17** (giờ VN). Lượt 06:00 cũng dọn tin cũ hơn 60 ngày.
 - Khi bạn mở trang mà tin đã cũ hơn 3 tiếng, hệ thống tự lấy tin mới ở chế độ chạy nền. Lúc đó trang hiện dòng "Đang cập nhật tin mới…"; tải lại sau ít phút để xem tin mới.
 - Góc trên hiện thời điểm cập nhật thành công gần nhất. Nếu có chữ "lần gần nhất bị lỗi" nghĩa là nguồn tạm thời không phản hồi; tin cũ vẫn xem bình thường.
 

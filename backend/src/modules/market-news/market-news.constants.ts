@@ -27,7 +27,7 @@ export const NEWS_CATEGORY_CODES = NEWS_FEEDS.map((f) => f.code);
 /**
  * Lịch kinh tế TUẦN NÀY - feed JSON chính thức của Forex Factory (nhà cung cấp dữ liệu faireconomy.media).
  * Forex Factory KHÔNG có bản tiếng Việt -> tên sự kiện được dịch các mẫu phổ biến ở `event-title-vi.ts`.
- * Feed giới hạn tần suất (khoảng 2 lần / 5 phút / IP) - lịch 3 tiếng / lần là an toàn.
+ * Feed giới hạn tần suất (khoảng 2 lần / 5 phút / IP) - lịch 12 tiếng + làm mới khi xem (tối thiểu 3 tiếng) là an toàn.
  */
 export const FF_CALENDAR_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
 

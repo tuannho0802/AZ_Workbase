@@ -1,7 +1,8 @@
-name: Tin tức thị trường - đồng bộ mỗi 3 tiếng
+name: Tin tức thị trường - đồng bộ mỗi 12 tiếng
 
 # Gọi endpoint cron của backend để lấy tin mới từ vn.investing.com + lịch kinh tế Forex Factory.
-# (Vercel Cron gói Hobby chỉ chạy 1 lần / ngày -> lượt hằng ngày 06:00 VN nằm ở backend/vercel.json, lượt 3 tiếng ở đây.)
+# (Vercel Cron gói Hobby chỉ chạy 1 lần / ngày -> lượt hằng ngày 06:00 VN nằm ở backend/vercel.json, lượt 12 tiếng ở đây:
+#  12:17 và 00:17 giờ VN, xen giữa lượt 06:00.)
 # Cần 2 GitHub Secret:
 #   CRON_SECRET      - trùng biến CRON_SECRET của backend trên Vercel
 #   BACKEND_API_URL  - vd https://az-workbase-api.vercel.app/api (không có dấu / ở cuối)
@@ -9,7 +10,7 @@ name: Tin tức thị trường - đồng bộ mỗi 3 tiếng
 # mà dữ liệu đã cũ hơn 3 tiếng.
 on:
   schedule:
-    - cron: '17 */3 * * *'   # phút lẻ để tránh giờ cao điểm của GitHub cron
+    - cron: '17 5,17 * * *'   # 12:17 + 00:17 giờ VN (UTC+7); phút lẻ để tránh giờ cao điểm của GitHub cron
   workflow_dispatch:
 
 concurrency:

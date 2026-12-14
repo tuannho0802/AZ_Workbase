@@ -35,7 +35,7 @@ export function MarketChart() {
   }, [symbol, interval, theme]);
 
   return (
-    <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%' }}>
       <Space wrap>
         <Select
           value={symbol}
@@ -46,15 +46,14 @@ export function MarketChart() {
         />
         <Segmented value={interval} onChange={(v) => setIntervalValue(String(v))} options={CHART_INTERVALS.map((i) => ({ value: i.value, label: i.label }))} />
       </Space>
-      <div
-        ref={hostRef}
-        className="tradingview-widget-container"
-        data-testid="tradingview-chart"
-        style={{ width: '100%', height: isMobile ? 380 : 560, borderRadius: 8, overflow: 'hidden' }}
-      />
+      {/* Lớp NGOÀI giữ chiều cao cố định: script TradingView tự đặt lại style của `.tradingview-widget-container`
+          (height 100% của cha) -> nếu cha không có chiều cao thật, biểu đồ bị ép còn ~100px (lỗi báo 14/12). */}
+      <div data-testid="tradingview-frame" style={{ width: '100%', height: isMobile ? 420 : 'max(520px, calc(100vh - 320px))', borderRadius: 8, overflow: 'hidden' }}>
+        <div ref={hostRef} className="tradingview-widget-container" data-testid="tradingview-chart" style={{ width: '100%', height: '100%' }} />
+      </div>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
         Biểu đồ do TradingView cung cấp (dữ liệu trực tiếp từ TradingView, không lưu ở hệ thống).
       </Typography.Text>
-    </Space>
+    </div>
   );
 }
