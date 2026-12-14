@@ -19,13 +19,15 @@ import {
 } from '@/lib/market-news/market-prefs';
 import {
   TV_SCRIPTS,
-  tvAdvancedChartConfig,
+  TV_WC,
+  tvAdvancedChartAttrs,
   tvMarketOverviewConfig,
   tvNewsConfig,
   tvScreenerConfig,
-  tvTickerConfig,
+  tvTickerAttrs,
   tvWatchlistConfig,
 } from '@/lib/market-news/tradingview';
+import { TvElement } from './TvElement';
 import { TV_FILL_CSS, TvWidget } from './TvWidget';
 
 function Section({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
@@ -100,13 +102,13 @@ export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange:
 
       {visibleCount === 0 && <Typography.Text type="secondary">Đã ẩn hết widget - bấm nút Hiển thị để bật lại.</Typography.Text>}
 
-      {on.ticker && <TvWidget testId="tv-ticker" sizing="content" src={TV_SCRIPTS.ticker} config={tvTickerConfig(theme)} height={isMobile ? 46 : 72} />}
+      {on.ticker && <TvElement testId="tv-ticker" label="dải giá" tag={TV_WC.ticker.tag} src={TV_WC.ticker.src} attrs={tvTickerAttrs(theme)} height={isMobile ? 56 : 72} />}
 
       {(on.chart || on.watchlist) && (
         <div style={{ display: 'grid', gap: 16, gridTemplateColumns: twoCols(on.chart, on.watchlist, '1fr', '340px') }}>
           {on.chart && (
             <Section title={`Biểu đồ ${CHART_SYMBOLS.find((x) => x.value === prefs.symbol)?.label ?? ''}`}>
-              <TvWidget testId="tv-chart" src={TV_SCRIPTS.chart} config={tvAdvancedChartConfig(prefs.symbol, prefs.interval, theme, { compact: isMobile })} height={chartHeight} />
+              <TvElement testId="tv-chart" label="biểu đồ" tag={TV_WC.chart.tag} src={TV_WC.chart.src} attrs={tvAdvancedChartAttrs(prefs.symbol, prefs.interval, theme, { compact: isMobile })} height={chartHeight} />
             </Section>
           )}
           {on.watchlist && (

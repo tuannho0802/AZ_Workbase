@@ -1,5 +1,6 @@
 import { CHART_INTERVALS, CHART_SYMBOLS, tvSymbolOf, VN_TZ } from './market-news.util';
 import type { NewsFeedMode, ScreenerMarket } from './market-prefs';
+import type { TvAttrs } from '@/components/market-news/TvElement';
 
 /**
  * Cấu hình các widget nhúng của TradingView (định dạng script + JSON, tài liệu https://www.tradingview.com/widget-docs/).
@@ -7,8 +8,6 @@ import type { NewsFeedMode, ScreenerMarket } from './market-prefs';
  */
 const BASE = 'https://s3.tradingview.com/external-embedding/';
 export const TV_SCRIPTS = {
-  chart: `${BASE}embed-widget-advanced-chart.js`,
-  ticker: `${BASE}embed-widget-ticker-tape.js`,
   overview: `${BASE}embed-widget-market-overview.js`,
   watchlist: `${BASE}embed-widget-market-quotes.js`,
   screener: `${BASE}embed-widget-screener.js`,
@@ -18,39 +17,41 @@ export const TV_SCRIPTS = {
 type Theme = 'light' | 'dark';
 const LOCALE = 'vi_VN';
 
-/** Biểu đồ nâng cao: đổi mã ngay trong biểu đồ, thanh khoảng ngày, bảng chi tiết + danh sách theo dõi các mã hay dùng. */
-export function tvAdvancedChartConfig(symbol: string, interval: string, theme: Theme, opts: { compact?: boolean } = {}) {
+/**
+ * Web Component (định dạng mới, docs "Manage layout and size"): thuộc tính kebab-case, widget tự lấp đầy khung CSS.
+ * Module nạp từ widgets.tradingview-widget.com (theo hướng dẫn "Set up widget").
+ */
+const WC = 'https://widgets.tradingview-widget.com/w/en/';
+export const TV_WC = {
+  chart: { tag: 'tv-advanced-chart', src: `${WC}tv-advanced-chart.js` },
+  ticker: { tag: 'tv-ticker-tape', src: `${WC}tv-ticker-tape.js` },
+} as const;
+
+/** Khung giờ nội bộ ('D', 'W') -> giá trị của thẻ tv-advanced-chart ('1D', '1W'). */
+const WC_INTERVAL: Record<string, string> = { D: '1D', W: '1W' };
+
+/** Biểu đồ nâng cao: đổi mã ngay trong biểu đồ, thanh khoảng ngày, giờ VN; mobile bỏ thanh vẽ + bảng chi tiết. */
+export function tvAdvancedChartAttrs(symbol: string, interval: string, theme: Theme, opts: { compact?: boolean } = {}): TvAttrs {
   const iv = CHART_INTERVALS.some((x) => x.value === interval) ? interval : 'D';
   return {
-    autosize: true,
     symbol: tvSymbolOf(symbol),
-    interval: iv,
-    timezone: VN_TZ,
+    interval: WC_INTERVAL[iv] ?? iv,
     theme,
-    style: '1',
-    locale: LOCALE,
-    allow_symbol_change: true,
-    withdateranges: true,
-    hide_side_toolbar: !!opts.compact, // mobile: bỏ thanh công cụ vẽ bên trái cho rộng chỗ
-    details: !opts.compact,
-    hotlist: false,
-    calendar: false,
-    watchlist: CHART_SYMBOLS.map((s) => s.tv),
-    save_image: false,
-    support_host: 'https://www.tradingview.com',
+    timezone: VN_TZ,
+    chartType: 'candles',
+    allowSymbolChange: true,
+    showDateRanges: true,
+    showDrawingToolbar: !opts.compact,
+    showDetails: !opts.compact,
+    showHotlist: false,
+    showPopupButton: false,
+    storeSettings: false,
   };
 }
 
-/** Dải giá chạy ngang phía trên. */
-export function tvTickerConfig(theme: Theme) {
-  return {
-    symbols: CHART_SYMBOLS.map((s) => ({ proName: s.tv, title: s.label })),
-    showSymbolLogo: true,
-    isTransparent: false,
-    displayMode: 'adaptive',
-    colorTheme: theme,
-    locale: LOCALE,
-  };
+/** Dải giá chạy ngang phía trên (Ticker Tape). */
+export function tvTickerAttrs(theme: Theme): TvAttrs {
+  return { symbols: CHART_SYMBOLS.map((s) => s.tv), theme, direction: 'horizontal', itemSize: 'compact', hideChart: true, showHover: true };
 }
 
 /** Danh sách theo dõi (bảng giá theo nhóm). */

@@ -8,7 +8,7 @@ vi.mock('@/lib/hooks/useIsMobile', () => ({ useIsMobile: () => mobile }));
 
 import { MarketBoard } from './MarketBoard';
 import { DEFAULT_MARKET_PREFS, type MarketPrefs } from '@/lib/market-news/market-prefs';
-import { TV_SCRIPTS } from '@/lib/market-news/tradingview';
+import { TV_SCRIPTS, TV_WC } from '@/lib/market-news/tradingview';
 import { beforeAll } from 'vitest';
 
 // jsdom không có layout: giả lập khung đo được 332x460 (widget chỉ dựng khi đã đo được kích thước).
@@ -26,13 +26,27 @@ function Host({ initial, onChange }: { initial: MarketPrefs; onChange?: (p: Part
 const scriptOf = (id: string) => screen.getByTestId(id).querySelector('script');
 
 describe('MarketBoard', () => {
-  it('mặc định dựng đủ 6 widget TradingView, mỗi widget 1 script đúng loại, theme theo chế độ đang dùng', () => {
+  it('mặc định dựng đủ 6 widget: biểu đồ + dải giá là Web Component (thẻ tv-*), 4 widget còn lại là script embed; theme theo chế độ đang dùng', () => {
     mobile = false;
     render(<Host initial={DEFAULT_MARKET_PREFS} />);
-    const map: Record<string, string> = { 'tv-ticker': TV_SCRIPTS.ticker, 'tv-chart': TV_SCRIPTS.chart, 'tv-watchlist': TV_SCRIPTS.watchlist, 'tv-overview': TV_SCRIPTS.overview, 'tv-news': TV_SCRIPTS.news, 'tv-screener': TV_SCRIPTS.screener };
+    const map: Record<string, string> = { 'tv-watchlist': TV_SCRIPTS.watchlist, 'tv-overview': TV_SCRIPTS.overview, 'tv-news': TV_SCRIPTS.news, 'tv-screener': TV_SCRIPTS.screener };
     for (const [id, src] of Object.entries(map)) expect(scriptOf(id)?.getAttribute('src')).toBe(src);
-    expect(JSON.parse(scriptOf('tv-chart')!.textContent!)).toMatchObject({ symbol: 'OANDA:XAUUSD', theme: 'dark' });
+    const chart = screen.getByTestId('tv-chart').querySelector(TV_WC.chart.tag)!;
+    expect(chart.getAttribute('symbol')).toBe('OANDA:XAUUSD');
+    expect(chart.getAttribute('theme')).toBe('dark');
+    expect(chart.getAttribute('interval')).toBe('1D');
+    expect(chart.hasAttribute('allow-symbol-change')).toBe(true);
+    expect(screen.getByTestId('tv-ticker').querySelector(TV_WC.ticker.tag)?.getAttribute('symbols')).toContain('OANDA:XAUUSD');
+    expect(document.head.querySelector(`script[type="module"][src="${TV_WC.chart.src}"]`)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Hiển thị \(6\/6\)/ })).toBeTruthy();
+  });
+
+  it('mã / khung giờ đã nhớ được đổ vào thuộc tính của thẻ biểu đồ (đổi tại chỗ đã có test ở TvElement)', () => {
+    mobile = false;
+    render(<Host initial={{ ...DEFAULT_MARKET_PREFS, symbol: 'EURUSD', interval: 'W' }} />);
+    const chart = screen.getByTestId('tv-chart').querySelector(TV_WC.chart.tag)!;
+    expect(chart.getAttribute('symbol')).toBe('FX:EURUSD');
+    expect(chart.getAttribute('interval')).toBe('1W');
   });
 
   it('widget đã tắt thì không dựng; tắt hết -> có hướng dẫn bật lại', () => {
@@ -54,17 +68,21 @@ describe('MarketBoard', () => {
     expect(screen.queryByTestId('tv-screener')).toBeNull();
   });
 
-  it('mobile: biểu đồ gọn (bỏ thanh vẽ), khung giữ chiều cao cố định để iframe lấp đầy (lỗi ~120x150 trước đây)', () => {
+  it('mobile: biểu đồ gọn (bỏ thanh vẽ), khung giữ chiều cao cố định, thẻ tự lấp đầy khung bằng CSS (lỗi ~285x215 trước đây)', () => {
     mobile = true;
     render(<Host initial={DEFAULT_MARKET_PREFS} />);
-    const chart = screen.getByTestId('tv-chart');
-    expect(chart.style.height).toBe('460px');
-    expect(chart.style.minWidth).toMatch(/^0(px)?$/);
-    // Truyền đúng số px đo được (autosize tắt) - widget không phải tự đoán kích thước.
-    expect(JSON.parse(chart.querySelector('script')!.textContent!)).toMatchObject({ hide_side_toolbar: true, details: false, autosize: false, width: 328, height: 456 });
+    const frame = screen.getByTestId('tv-chart');
+    expect(frame.style.height).toBe('460px');
+    expect(frame.style.minWidth).toMatch(/^0(px)?$/);
+    const chart = frame.querySelector(TV_WC.chart.tag)!;
+    expect(chart.hasAttribute('show-drawing-toolbar')).toBe(false);
+    expect(chart.hasAttribute('show-details')).toBe(false);
+    expect(chart.getAttribute('style')).toContain('width:100%');
+    expect(chart.getAttribute('style')).toContain('height:100%');
+    // Không còn truyền kích thước px cho biểu đồ / dải giá (Web Component tự theo CSS).
+    expect(chart.hasAttribute('width')).toBe(false);
+    // Danh sách theo dõi vẫn là script embed cũ, được truyền đúng số px đo được.
     expect(JSON.parse(screen.getByTestId('tv-watchlist').querySelector('script')!.textContent!)).toMatchObject({ width: 328, height: 456 });
-    // Ticker Tape tự quyết chiều cao -> không ép kích thước.
-    expect(JSON.parse(screen.getByTestId('tv-ticker').querySelector('script')!.textContent!)).not.toHaveProperty('width');
     expect([...document.querySelectorAll('style')].some((s) => s.textContent?.includes('.azw-tv iframe'))).toBe(true);
   });
 });

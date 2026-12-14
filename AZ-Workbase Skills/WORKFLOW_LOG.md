@@ -9580,3 +9580,16 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** Chrome với script giả lập bám đúng hành vi script thật (container theo JSON, thay __widget bằng iframe, nội dung vẽ theo kích thước nhận được): mobile 412 (dpr 2.625), xoay ngang 922x412, desktop thu nhỏ xuống 412, desktop 1440 -> mọi widget: khung = iframe = nội dung, không tràn ngang. FE vitest toàn bộ xanh (+ TvWidget: chưa đo được thì không dựng, đúng số px). Chỉ deploy frontend.
 
 ---
+
+## [2026-12-14 14:30] | Tin tức thị trường: biểu đồ + dải giá chuyển sang Web Component TradingView (hết lỗi widget ~285x215 trong khung 588x460) | [Status: Success]
+
+**Actor:** Agent
+**Báo lỗi:** sau bản "truyền px đo được" (commit 09eedfb) biểu đồ và danh sách theo dõi trên mobile (DevTools 664x866) vẫn chỉ ~285x215, phần còn lại của khung trống.
+
+**Docs TradingView (đọc lại 14/12):** từ 10/2026 Advanced Chart / Screener / Economic Calendar / Heatmap / News Feed và (07/2026) Market Overview / Market Data / Ticker Tape có bản Web Component (`<tv-*>`, không iframe, không JSON). Docs "Manage layout and size": widget luôn lấp đầy vùng CSS cho phép; chỉ cần cho khung chứa chiều cao. Embed iframe cũ vẫn chạy nhưng không còn là hướng được duy trì; script cũ còn lắng nghe tin nhắn `tv-widget-resize-iframe` từ bên trong và tự đặt px lên iframe/khung.
+
+**Sửa:** `TvElement.tsx` (mới) dựng thẻ `tv-advanced-chart` / `tv-ticker-tape` 1 lần, đổi thuộc tính tại chỗ (đổi mã / khung giờ / theme không dựng lại), module `https://widgets.tradingview-widget.com/w/en/tv-*.js` nạp 1 lần, có nút "Thử lại" khi bị chặn. `tradingview.ts`: `TV_WC`, `tvAdvancedChartAttrs`, `tvTickerAttrs` (D/W -> 1D/1W); bỏ cấu hình JSON cũ của 2 widget này. `MarketBoard.tsx` dùng `TvElement` cho biểu đồ + ticker.
+**CHƯA đổi:** Danh sách theo dõi, Tổng quan, Tin, Screener vẫn là script embed cũ + `TvWidget` (chưa xác minh được tên thuộc tính bản Web Component của 4 widget này, docs chỉ hiện trong trình tạo mã).
+**Kiểm thử:** vitest market-news + tin-tuc + guides 603/603, eslint sạch. Chưa thử được với TradingView thật (sandbox chặn mạng).
+
+---

@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { TV_SCRIPTS, tvAdvancedChartConfig, tvMarketOverviewConfig, tvNewsConfig, tvScreenerConfig, tvTickerConfig, tvWatchlistConfig } from './tradingview';
+import { TV_SCRIPTS, TV_WC, tvAdvancedChartAttrs, tvMarketOverviewConfig, tvNewsConfig, tvScreenerConfig, tvTickerAttrs, tvWatchlistConfig } from './tradingview';
 import { CHART_SYMBOLS } from './market-news.util';
 
 describe('cấu hình widget TradingView', () => {
   it('script đúng tài liệu (embed-widget-*.js trên s3.tradingview.com)', () => {
     expect(TV_SCRIPTS).toEqual({
-      chart: 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js',
-      ticker: 'https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js',
       overview: 'https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js',
       watchlist: 'https://s3.tradingview.com/external-embedding/embed-widget-market-quotes.js',
       screener: 'https://s3.tradingview.com/external-embedding/embed-widget-screener.js',
@@ -14,18 +12,24 @@ describe('cấu hình widget TradingView', () => {
     });
   });
 
-  it('biểu đồ nâng cao: XAUUSD mặc định, đổi mã trong biểu đồ, giờ VN, tiếng Việt; mobile bỏ thanh vẽ + bảng chi tiết', () => {
-    const c = tvAdvancedChartConfig('XAUUSD', '240', 'dark');
-    expect(c).toMatchObject({ autosize: true, symbol: 'OANDA:XAUUSD', interval: '240', theme: 'dark', timezone: 'Asia/Ho_Chi_Minh', locale: 'vi_VN', allow_symbol_change: true, withdateranges: true, details: true, hide_side_toolbar: false });
-    expect(c.watchlist).toEqual(CHART_SYMBOLS.map((s) => s.tv));
-    expect(tvAdvancedChartConfig('"><script>', 'x', 'light')).toMatchObject({ symbol: 'OANDA:XAUUSD', interval: 'D' });
-    expect(tvAdvancedChartConfig('XAUUSD', 'D', 'light', { compact: true })).toMatchObject({ hide_side_toolbar: true, details: false });
+  it('Web Component: thẻ + module đúng tài liệu (widgets.tradingview-widget.com/w/en/tv-*.js)', () => {
+    expect(TV_WC.chart).toEqual({ tag: 'tv-advanced-chart', src: 'https://widgets.tradingview-widget.com/w/en/tv-advanced-chart.js' });
+    expect(TV_WC.ticker).toEqual({ tag: 'tv-ticker-tape', src: 'https://widgets.tradingview-widget.com/w/en/tv-ticker-tape.js' });
+  });
+
+  it('biểu đồ nâng cao: XAUUSD mặc định, đổi mã trong biểu đồ, giờ VN; D/W đổi thành 1D/1W; mobile bỏ thanh vẽ + bảng chi tiết', () => {
+    const c = tvAdvancedChartAttrs('XAUUSD', '240', 'dark');
+    expect(c).toMatchObject({ symbol: 'OANDA:XAUUSD', interval: '240', theme: 'dark', timezone: 'Asia/Ho_Chi_Minh', allowSymbolChange: true, showDateRanges: true, showDrawingToolbar: true, showDetails: true });
+    expect(tvAdvancedChartAttrs('XAUUSD', 'D', 'light')).toMatchObject({ interval: '1D' });
+    expect(tvAdvancedChartAttrs('XAUUSD', 'W', 'light')).toMatchObject({ interval: '1W' });
+    expect(tvAdvancedChartAttrs('"><script>', 'x', 'light')).toMatchObject({ symbol: 'OANDA:XAUUSD', interval: '1D' });
+    expect(tvAdvancedChartAttrs('XAUUSD', 'D', 'light', { compact: true })).toMatchObject({ showDrawingToolbar: false, showDetails: false });
   });
 
   it('ticker / danh sách theo dõi / tổng quan: đủ các mã hay dùng, theme + locale', () => {
-    const t = tvTickerConfig('light');
-    expect(t.symbols[0]).toEqual({ proName: 'OANDA:XAUUSD', title: 'Vàng (XAU/USD)' });
-    expect(t).toMatchObject({ colorTheme: 'light', locale: 'vi_VN' });
+    const t = tvTickerAttrs('light');
+    expect(t.symbols).toEqual(CHART_SYMBOLS.map((s) => s.tv));
+    expect(t).toMatchObject({ theme: 'light', direction: 'horizontal' });
     const w = tvWatchlistConfig('dark');
     expect(w.symbolsGroups.flatMap((g) => g.symbols.map((s) => s.name)).sort()).toEqual(CHART_SYMBOLS.map((s) => s.tv).sort());
     const o = tvMarketOverviewConfig('dark');
