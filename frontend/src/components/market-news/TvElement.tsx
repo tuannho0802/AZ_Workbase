@@ -45,7 +45,11 @@ export function loadTvModule(src: string): Promise<void> {
   return p;
 }
 
+/** Khung đổi cỡ >= ngưỡng này (px) mới dựng lại thẻ - bỏ qua rung 1-2px (thanh cuộn). */
+export const RESIZE_STEP = 24;
+
 export function TvElement({ tag, src, attrs, height, testId, label }: { tag: string; src: string; attrs: TvAttrs; height: number | string; testId?: string; label: string }) {
+  const boxRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const attrsRef = useRef(attrs);
   const [failed, setFailed] = useState(false);
@@ -79,10 +83,39 @@ export function TvElement({ tag, src, attrs, height, testId, label }: { tag: str
     if (el) applyAttrs(el, JSON.parse(attrsKey) as TvAttrs);
   }, [attrsKey]);
 
+  // Thẻ tv-* chốt kích thước lúc được dựng; kéo rộng/hẹp viewport (hoặc đổi mobile <-> tablet <-> desktop) thì nó giữ cỡ cũ
+  // (lỗi trong ảnh: khung đã rộng 700px nhưng widget vẫn ~350px). Khung đổi cỡ đáng kể -> dựng thẻ mới, đo lại từ đầu.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const read = () => {
+      const r = box.getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height) };
+    };
+    let last = read();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ro = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const now = read();
+        if (now.w <= 0 || now.h <= 0) return;
+        if (Math.abs(now.w - last.w) >= RESIZE_STEP || Math.abs(now.h - last.h) >= RESIZE_STEP) {
+          last = now;
+          setAttempt((n) => n + 1);
+        }
+      }, 250);
+    });
+    ro.observe(box);
+    return () => {
+      clearTimeout(timer);
+      ro.disconnect();
+    };
+  }, []);
+
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   return (
-    <div data-testid={testId} className="azw-tvwc" style={{ position: 'relative', width: '100%', minWidth: 0, height }}>
+    <div ref={boxRef} data-testid={testId} className="azw-tvwc" style={{ position: 'relative', width: '100%', minWidth: 0, height }}>
       <div ref={hostRef} style={{ width: '100%', height: '100%' }} />
       {failed && (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, textAlign: 'center', padding: 12 }}>

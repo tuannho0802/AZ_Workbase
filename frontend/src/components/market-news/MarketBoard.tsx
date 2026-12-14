@@ -5,6 +5,7 @@ import { EyeOutlined } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import { useResolvedThemeMode } from '@/lib/hooks/useResolvedThemeMode';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
+import { useViewMode } from '@/lib/hooks/useViewMode';
 import { CHART_INTERVALS, CHART_SYMBOLS } from '@/lib/market-news/market-news.util';
 import {
   DEFAULT_MARKET_PREFS,
@@ -49,10 +50,11 @@ function Section({ title, extra, children }: { title: string; extra?: ReactNode;
 export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange: (patch: Partial<MarketPrefs>) => void }) {
   const theme = useResolvedThemeMode();
   const isMobile = useIsMobile();
+  const view = useViewMode();
   const on = prefs.widgets;
   const visibleCount = MARKET_WIDGETS.filter((k) => on[k]).length;
-  const chartHeight = isMobile ? 460 : 'max(520px, calc(100vh - 360px))';
-  const boxHeight = isMobile ? 440 : 480;
+  const chartHeight = view === 'mobile' ? 460 : view === 'tablet' ? 560 : 'max(520px, calc(100vh - 360px))';
+  const boxHeight = view === 'mobile' ? 440 : 480;
   const setWidgets = (keys: MarketWidget[]) => onChange({ widgets: Object.fromEntries(MARKET_WIDGETS.map((k) => [k, keys.includes(k)])) as MarketPrefs['widgets'] });
 
   const visibility = (
@@ -102,18 +104,18 @@ export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange:
 
       {visibleCount === 0 && <Typography.Text type="secondary">Đã ẩn hết widget - bấm nút Hiển thị để bật lại.</Typography.Text>}
 
-      {on.ticker && <TvElement testId="tv-ticker" label="dải giá" tag={TV_WC.ticker.tag} src={TV_WC.ticker.src} attrs={tvTickerAttrs(theme)} height={isMobile ? 56 : 72} />}
+      {on.ticker && <TvElement key={`tick-${view}`} testId="tv-ticker" label="dải giá" tag={TV_WC.ticker.tag} src={TV_WC.ticker.src} attrs={tvTickerAttrs(theme)} height={isMobile ? 56 : 72} />}
 
       {(on.chart || on.watchlist) && (
         <div style={{ display: 'grid', gap: 16, gridTemplateColumns: twoCols(on.chart, on.watchlist, '1fr', '340px') }}>
           {on.chart && (
             <Section title={`Biểu đồ ${CHART_SYMBOLS.find((x) => x.value === prefs.symbol)?.label ?? ''}`}>
-              <TvElement testId="tv-chart" label="biểu đồ" tag={TV_WC.chart.tag} src={TV_WC.chart.src} attrs={tvAdvancedChartAttrs(prefs.symbol, prefs.interval, theme, { compact: isMobile })} height={chartHeight} />
+              <TvElement key={`chart-${view}`} testId="tv-chart" label="biểu đồ" tag={TV_WC.chart.tag} src={TV_WC.chart.src} attrs={tvAdvancedChartAttrs(prefs.symbol, prefs.interval, theme, { compact: view === 'mobile' })} height={chartHeight} />
             </Section>
           )}
           {on.watchlist && (
             <Section title="Danh sách theo dõi">
-              <TvWidget testId="tv-watchlist" src={TV_SCRIPTS.watchlist} config={tvWatchlistConfig(theme)} height={on.chart && !isMobile ? chartHeight : boxHeight} />
+              <TvWidget key={`watchlist-${view}`} testId="tv-watchlist" src={TV_SCRIPTS.watchlist} config={tvWatchlistConfig(theme)} height={on.chart && !isMobile ? chartHeight : boxHeight} />
             </Section>
           )}
         </div>
@@ -123,7 +125,7 @@ export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange:
         <div style={{ display: 'grid', gap: 16, gridTemplateColumns: twoCols(on.overview, on.news) }}>
           {on.overview && (
             <Section title="Tổng quan thị trường">
-              <TvWidget testId="tv-overview" src={TV_SCRIPTS.overview} config={tvMarketOverviewConfig(theme)} height={boxHeight} />
+              <TvWidget key={`overview-${view}`} testId="tv-overview" src={TV_SCRIPTS.overview} config={tvMarketOverviewConfig(theme)} height={boxHeight} />
             </Section>
           )}
           {on.news && (
@@ -140,7 +142,7 @@ export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange:
                 />
               }
             >
-              <TvWidget testId="tv-news" src={TV_SCRIPTS.news} config={tvNewsConfig(prefs.newsFeed, prefs.symbol, theme)} height={boxHeight} />
+              <TvWidget key={`news-${view}`} testId="tv-news" src={TV_SCRIPTS.news} config={tvNewsConfig(prefs.newsFeed, prefs.symbol, theme)} height={boxHeight} />
             </Section>
           )}
         </div>
@@ -158,7 +160,7 @@ export function MarketBoard({ prefs, onChange }: { prefs: MarketPrefs; onChange:
             />
           }
         >
-          <TvWidget testId="tv-screener" src={TV_SCRIPTS.screener} config={tvScreenerConfig(prefs.screenerMarket, theme)} height={isMobile ? 460 : 520} />
+          <TvWidget key={`screener-${view}`} testId="tv-screener" src={TV_SCRIPTS.screener} config={tvScreenerConfig(prefs.screenerMarket, theme)} height={isMobile ? 460 : 520} />
         </Section>
       )}
 

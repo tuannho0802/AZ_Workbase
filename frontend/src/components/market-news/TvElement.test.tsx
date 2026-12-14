@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, render } from '@testing-library/react';
 import { applyAttrs, kebab, TvElement } from './TvElement';
 
 describe('TvElement', () => {
@@ -26,5 +26,37 @@ describe('TvElement', () => {
     expect(el.getAttribute('symbol')).toBe('B');
     render(<TvElement tag="tv-test" src={src} label="x" attrs={{}} height={100} />);
     expect(document.head.querySelectorAll(`script[src="${src}"]`).length).toBe(1);
+  });
+
+  it('khung đổi cỡ đáng kể (kéo viewport / đổi view) -> dựng thẻ mới; đổi 1-2px thì giữ nguyên', () => {
+    vi.useFakeTimers();
+    let cb: () => void = () => {};
+    class RO {
+      constructor(fn: () => void) {
+        cb = fn;
+      }
+      observe() {}
+      disconnect() {}
+    }
+    const prevRO = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = RO as unknown as typeof ResizeObserver;
+    let w = 350;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ width: w, height: 460 }) as DOMRect);
+    try {
+      const { container } = render(<TvElement tag="tv-resize" src="https://widgets.example/w/en/tv-resize.js" label="x" attrs={{ symbol: 'A' }} height={460} />);
+      const first = container.querySelector('tv-resize')!;
+      w = 352;
+      act(() => { cb(); vi.advanceTimersByTime(300); });
+      expect(container.querySelector('tv-resize')).toBe(first);
+      w = 700;
+      act(() => { cb(); vi.advanceTimersByTime(300); });
+      const second = container.querySelector('tv-resize')!;
+      expect(second).not.toBe(first);
+      expect(second.getAttribute('symbol')).toBe('A');
+    } finally {
+      spy.mockRestore();
+      globalThis.ResizeObserver = prevRO;
+      vi.useRealTimers();
+    }
   });
 });
