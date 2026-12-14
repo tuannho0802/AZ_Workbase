@@ -9418,3 +9418,27 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** bot `npm test` 188/188.
 
 ---
+
+## [2026-12-14 10:30] | Backend: User tạo N dữ liệu rồi bị xoá mềm / xoá cứng - rà toàn bộ + sửa lỗi xoá cứng 500 | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** kiểm tra mọi module liên quan User tạo / xoá / sửa; thêm / kiểm tra spec cover case User tạo N dữ liệu rồi bị xoá cứng và mềm; sửa chỗ làm hệ thống đứt đoạn.
+
+**Cách rà:**
+1. Đọc từ MySQL thật (information_schema) MỌI khoá ngoại trỏ tới `users.id` + ON DELETE (70 cột / 50 bảng): CASCADE 13, SET NULL 40, NO ACTION / RESTRICT 17 -> đối chiếu với danh sách `UsersService.hardDeleteUser()` tự xử lý.
+2. Kiểm thử thật (backend local + MySQL): tạo User X (admin), gắn X làm người tạo / sửa / phụ trách / duyệt ở khách hàng (5), ghi chú, lịch sử giao khách, nạp tiền (3), công việc định kỳ (3, chính + phụ + giám sát + nhật ký), đơn nghỉ phép (2, người gửi + duyệt), Page (3, tạo + chủ + bảng chủ), bài đăng, số liệu, nhật ký Page, nhóm link (chính + phụ), UTM (2), thông báo gửi, audit log, quản lý phòng ban, người duyệt / người duyệt nghỉ phép của user khác, và X từng XOÁ MỀM user Y. Gọi 52 API đọc của các module ở 3 giai đoạn: X đang hoạt động -> X bị xoá mềm -> X bị xoá cứng.
+
+**Kết quả trước khi sửa:**
+- Xoá mềm: 0 lỗi 5xx ở 52 API; dữ liệu X tạo vẫn còn, quan hệ tới user đã xoá mềm đọc ra null và code đã chặn null.
+- Xoá cứng: **LỖI 500** `Cannot delete or update a parent row ... FK users.deleted_by_id ... ON DELETE NO ACTION` khi X từng xoá mềm người khác -> tài khoản kẹt trong thùng rác. Migration 1779700000000 khai FK này ON DELETE SET NULL nhưng DB thật là NO ACTION (schema lệch migration), hàm xoá cứng tin "DB tự lo" nên không xử lý.
+
+**Files Changed:**
+- `backend/src/modules/users/users.service.ts` `hardDeleteUser()`: set NULL tường minh `users.deleted_by_id`, `customers.deleted_by_id`; bước 5 lưới an toàn trước DELETE; lỗi FK còn sót -> 409 rõ ràng thay vì 500
+- `backend/src/modules/users/helpers/user-references.helper.ts` (mới): đọc information_schema các FK tới users.id còn NO ACTION / RESTRICT, gỡ tham chiếu theo quy tắc chung (NULL được: set NULL; NOT NULL: gán người xoá; trùng UNIQUE ở bảng nối: xoá dòng nối); `referencedTableOf` đọc lỗi FK
+- `backend/src/database/migrations/1786542000000-FixUsersDeletedByFkSetNull.ts` (mới): đưa FK users.deleted_by_id về ON DELETE SET NULL (tìm FK hiện có theo cột, tên bất kỳ; idempotent; dọn giá trị mồ côi trước)
+- `backend/src/database/entities/user.entity.ts`: `deletedBy` khai `onDelete: 'SET NULL'`
+- spec: `user-references.helper.spec.ts` (mới, 4 test), `users.service.spec.ts` (+4: xoá mềm giữ nguyên dữ liệu + khôi phục được; xoá cứng set NULL "ai đã xoá" trước DELETE; lưới an toàn chạy trước DELETE trong cùng transaction; FK còn sót -> 409)
+
+**Kiểm thử:** backend jest 3563/3563 (248 suite). Thật trên MySQL: code mới với schema CÒN lệch -> xoá cứng 200; chạy migration -> FK `FK_users_deleted_by` SET NULL, chạy lại "No migrations"; xoá cứng 200; 52 API x 3 giai đoạn 0 lỗi 5xx; sau xoá cứng: khách hàng / nạp tiền về người xoá, công việc + đơn nghỉ giữ tên chụp lại, Page owner NULL, người duyệt NULL, Y.deleted_by_id NULL. DB thử được khôi phục về trước kiểm thử.
+
+---

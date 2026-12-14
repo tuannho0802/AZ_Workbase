@@ -1001,6 +1001,22 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       await expect(service.softDeleteUser(2, 1)).rejects.toThrow(ForbiddenException);
       expect(mockUsersRepo.update).not.toHaveBeenCalled();
     });
+    it('14/12: User đã tạo N dữ liệu bị XOÁ MỀM -> dữ liệu GIỮ NGUYÊN (không chuyển chủ, không xoá), chỉ khoá tài khoản + phiên', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'B' });
+      mockUsersRepo.update.mockResolvedValue(undefined);
+      mockTransactionManager.query.mockClear();
+      await service.softDeleteUser(2, 1);
+      // Không mở transaction, không câu SQL nào đụng bảng khác (khách hàng, nạp tiền, công việc... vẫn ghi tên người tạo cũ).
+      expect(mockDataSource.transaction).not.toHaveBeenCalled();
+      expect(mockTransactionManager.query).not.toHaveBeenCalled();
+      // Chỉ cập nhật đúng dòng user: đánh dấu xoá + ai xoá.
+      expect(mockUsersRepo.update).toHaveBeenCalledTimes(1); // chỉ đánh dấu deletedAt / deletedById (phiên thu hồi ở kho refresh token riêng)
+      expect(mockUsersRepo.update.mock.calls.every((c: any[]) => c[0] === 2)).toBe(true);
+      // Khôi phục được (chưa mất gì): restoreUser chỉ xoá dấu xoá.
+      mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'B', deletedAt: new Date() });
+      await service.restoreUser(2, 1);
+      expect(mockUsersRepo.update).toHaveBeenLastCalledWith(2, expect.objectContaining({ deletedAt: null, deletedById: null }));
+    });
   });
 
   describe('listTrash - Danh sách tài khoản đã xoá mềm', () => {
@@ -1135,6 +1151,51 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
 
       await expect(service.hardDeleteUser(2, 1)).rejects.toThrow(ForbiddenException);
       expect(mockDataSource.transaction).not.toHaveBeenCalled();
+    });
+    // ===== 14/12: User tạo N dữ liệu rồi bị xoá cứng =====
+    it('14/12 FIX: User từng XOÁ MỀM người khác / khách hàng -> set NULL "ai đã xoá" trước khi xoá (trước đây lỗi FK 500)', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'B', deletedAt: new Date() });
+      await service.hardDeleteUser(2, 1);
+      const calls = mockTransactionManager.query.mock.calls.map((c: any[]) => c[0] as string);
+      const iNullUsers = calls.findIndex((q) => q.includes('UPDATE users SET deleted_by_id = NULL WHERE deleted_by_id = ?'));
+      const iNullCustomers = calls.findIndex((q) => q.includes('UPDATE customers SET deleted_by_id = NULL WHERE deleted_by_id = ?'));
+      const iDelete = calls.findIndex((q) => q.includes('DELETE FROM users WHERE id = ?'));
+      expect(iNullUsers).toBeGreaterThan(-1);
+      expect(iNullCustomers).toBeGreaterThan(-1);
+      expect(iNullUsers).toBeLessThan(iDelete);
+    });
+
+    it('14/12: lưới an toàn quét FK còn chặn xoá (bảng mới / schema lệch) TRƯỚC lệnh DELETE, cùng transaction', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'B', deletedAt: new Date() });
+      mockTransactionManager.query.mockImplementation(async (sql: string) => {
+        if (sql.includes('information_schema')) return [{ t: 'new_reports', c: 'created_by_id', n: 'NO' }];
+        if (sql.startsWith('SELECT COUNT')) return [{ n: 4 }];
+        return [];
+      });
+      try {
+        await service.hardDeleteUser(2, 1);
+        const calls = mockTransactionManager.query.mock.calls.map((c: any[]) => [c[0], c[1]]);
+        const iSweep = calls.findIndex(([q]: any) => q === 'UPDATE `new_reports` SET `created_by_id` = ? WHERE `created_by_id` = ?');
+        const iDelete = calls.findIndex(([q]: any) => String(q).includes('DELETE FROM users WHERE id = ?'));
+        expect(iSweep).toBeGreaterThan(-1);
+        expect(calls[iSweep][1]).toEqual([1, 2]); // NOT NULL -> gán cho người xoá
+        expect(iSweep).toBeLessThan(iDelete);
+      } finally {
+        mockTransactionManager.query.mockReset();
+        mockTransactionManager.query.mockResolvedValue([]);
+      }
+    });
+
+    it('14/12: vẫn còn bảng giữ tham chiếu -> 409 rõ ràng (tài khoản vẫn trong thùng rác), không phải 500', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({ id: 2, name: 'B', deletedAt: new Date() });
+      mockDataSource.transaction.mockRejectedValueOnce(
+        Object.assign(new Error('fk'), {
+          code: 'ER_ROW_IS_REFERENCED_2',
+          sqlMessage: 'Cannot delete or update a parent row: a foreign key constraint fails (`db`.`some_table`, CONSTRAINT `FK_1`)',
+        }),
+      );
+      await expect(service.hardDeleteUser(2, 1)).rejects.toThrow(ConflictException);
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalledWith(1, 'HARD_DELETE_USER', 'user', 2, expect.anything(), null);
     });
   });
 

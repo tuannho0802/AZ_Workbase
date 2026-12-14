@@ -40,6 +40,7 @@ import { ApprovalStatus } from '../../common/enums/approval-status.enum';
 import { DepartmentsService } from '../departments/departments.service';
 import { PositionsService } from '../positions/positions.service';
 import { UsersAccessHelper } from './helpers/users-access.helper';
+import { referencedTableOf, releaseRemainingUserReferences } from './helpers/user-references.helper';
 import { UploadsService } from '../uploads/uploads.service';
 
 /** Loại bỏ field password khỏi object trước khi trả ra API hoặc ghi vào audit log */
@@ -1615,13 +1616,15 @@ export class UsersService {
    *    `customer_note.updated_by`, `customer_group_membership.updated_by`,
    *    `leave_requests.approver_id`/`requester_id` (SET NULL, có snapshot tên ở trên), `link_group.primary_
    *    manager_id`, `link_group_secondary_manager.*`, `link_group_content_
-   *    staff.*`, `users.deleted_by_id`, `utms.primary_manager_id`/`created_by_id` = SET NULL, `utm_secondary_managers.user_id` = CASCADE / `added_by_id` = SET NULL) - KHÔNG cần xử lý tay, DB tự lo khi
+   *    staff.*`, `users.deleted_by_id` (migration khai SET NULL nhưng DB có thể lệch -> giờ set NULL tường minh ở bước 3b), `utms.primary_manager_id`/`created_by_id` = SET NULL, `utm_secondary_managers.user_id` = CASCADE / `added_by_id` = SET NULL) - KHÔNG cần xử lý tay, DB tự lo khi
    *    chạy lệnh DELETE cuối cùng.
    *
    * ⚠️ Khi thêm cột FK trỏ tới `users.id` mới ở bảng khác trong tương lai,
-   * PHẢI cập nhật lại danh sách trong hàm này (không có cơ chế tự phát hiện)
-   * - nếu quên, lệnh DELETE cuối cùng sẽ ném lỗi FK constraint rõ ràng (an
-   * toàn - KHÔNG âm thầm xoá dở dang) chứ không tự ý bỏ qua.
+   * NÊN cập nhật danh sách trong hàm này (xử lý đúng nghĩa nghiệp vụ). Quên
+   * thì bước 5 (lưới an toàn `releaseRemainingUserReferences`, đọc
+   * information_schema của DB đang chạy) tự gỡ theo quy tắc chung (NULL được:
+   * set NULL; NOT NULL: gán người xoá) + ghi cảnh báo trong log; vẫn còn kẹt
+   * thì trả 409 rõ ràng (transaction rollback, không xoá dở) thay vì 500.
    */
   async hardDeleteUser(targetId: number, callerId: number): Promise<{ success: boolean; message: string }> {
     if (targetId === callerId) {
@@ -1734,6 +1737,11 @@ export class UsersService {
 
       // 3b. Audit trail NULL được -> set NULL (tránh gán nhầm lịch sử cho người xoá)
       await manager.query('UPDATE users SET approved_by_id = NULL WHERE approved_by_id = ?', [targetId]);
+      // ⚠️ FIX BUG THẬT (14/12, tái hiện trên MySQL thật): "ai đã xoá mềm" tài khoản / khách hàng khác. Migration khai FK
+      // users.deleted_by_id ON DELETE SET NULL nhưng DB tạo bằng đồng bộ entity là NO ACTION -> User từng xoá mềm người khác
+      // KHÔNG xoá cứng được (500, kẹt trong thùng rác). Set NULL tường minh, không phụ thuộc DB tự lo.
+      await manager.query('UPDATE users SET deleted_by_id = NULL WHERE deleted_by_id = ?', [targetId]);
+      await manager.query('UPDATE customers SET deleted_by_id = NULL WHERE deleted_by_id = ?', [targetId]);
       await manager.query('UPDATE attendance_logs SET matched_user_id = NULL WHERE matched_user_id = ?', [targetId]);
 
       // 4. Xoá hẳn dòng user - các FK còn lại đã có onDelete SET NULL/CASCADE
@@ -1759,7 +1767,17 @@ export class UsersService {
           WHERE l.approver_id = ?`,
         [targetId],
       );
+      // 5. LƯỚI AN TOÀN: FK tới users còn chặn xoá mà các bước trên chưa xử lý (bảng mới quên cập nhật danh sách, schema lệch
+      // migration) -> tự gỡ theo quy tắc chung (NULL được: set NULL; NOT NULL: gán người xoá). Xem user-references.helper.ts.
+      const swept = await releaseRemainingUserReferences(manager, targetId, callerId);
+      if (swept.length)
+        this.logger.warn(`[Users] Xoá cứng user ${targetId}: tự gỡ tham chiếu chưa có xử lý riêng ở ${swept.join(', ')} - nên bổ sung vào hardDeleteUser()`);
       await manager.query('DELETE FROM users WHERE id = ?', [targetId]);
+    }).catch((e) => {
+      // Vẫn còn bảng giữ tham chiếu (hiếm) -> báo rõ thay vì 500 "Internal server error"; transaction đã rollback, không xoá dở.
+      const table = referencedTableOf(e);
+      if (table) throw new ConflictException(`Không xoá vĩnh viễn được: dữ liệu ở bảng "${table}" vẫn tham chiếu tới tài khoản này. Tài khoản vẫn nằm trong thùng rác.`);
+      throw e;
     });
 
     // [9D] Các lệnh `manager.query()` ở trên ghi `department_managers` bằng SQL THÔ nên `RefDataChangeSubscriber` KHÔNG thấy

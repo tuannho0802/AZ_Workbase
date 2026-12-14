@@ -284,7 +284,8 @@ export class User {
   @Column({ name: 'deleted_by_id', nullable: true })
   deletedById: number | null;
 
-  @ManyToOne(() => User, { nullable: true })
+  // Người xoá bị xoá cứng -> NULL (không chặn xoá). Migration FixUsersDeletedByFkSetNull1786542000000.
+  @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'deleted_by_id' })
   deletedBy: User | null;
 }
