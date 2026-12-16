@@ -12,14 +12,16 @@ import { CustomerStats } from '@/lib/types/customer.types';
 interface StatsCardsProps {
   stats: CustomerStats | null;
   loading: boolean;
-  onCardClick?: (type: 'today' | 'status' | 'deposit') => void;
+  onCardClick?: (type: 'today' | 'status' | 'deposit' | 'withdrawal' | 'net') => void;
   /** Ẩn thẻ "Tổng nạp" khi Admin đã ẩn `tab:deposits` cho Position/Department
    * hiện tại (xem PositionVisibilityDrawer.tsx) - thẻ này và cột "Nạp tiền"
    * ở bảng khách hàng cùng hiển thị dữ liệu FTD, chung 1 trường dữ liệu với
    * tab "Lịch sử nạp tiền (FTD)" nên phải ẩn/hiện đồng bộ với nhau. */
   hideDeposit?: boolean;
-  /** Nhãn thẻ Tổng nạp - đổi khi người dùng lọc theo khoảng ngày (không còn là 30 ngày). */
-  depositLabel?: string;
+  /** Kỳ của 3 thẻ tiền (vd "tháng 12/2026") - cùng kỳ với khối "Thống kê khách hàng theo giai đoạn". */
+  periodLabel?: string;
+  /** 3 thẻ tiền lấy số từ khối theo giai đoạn nên có trạng thái tải riêng. */
+  moneyLoading?: boolean;
   /** [W4] Ẩn 2 thẻ mới "Đã rút" + "Nạp thực": true khi Admin ẩn `tab:withdrawals` HOẶC `tab:deposits`
    * (Nạp thực = nạp - rút nên để lộ sẽ suy ra được số đã ẩn). */
   hideFinance?: boolean;
@@ -28,14 +30,10 @@ interface StatsCardsProps {
 const formatUsd = (value: number): string =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
 
-// Nhãn 2 thẻ mới đồng bộ khung thời gian với nhãn "Tổng nạp" (30 ngày mặc định / theo ngày lọc).
-const isFiltered = (depositLabel?: string): boolean => !!depositLabel;
-const withdrawalLabel = (depositLabel?: string): string =>
-  isFiltered(depositLabel) ? 'Đã rút (theo ngày lọc, USD)' : 'Đã rút (30 ngày, USD)';
-const netLabel = (depositLabel?: string): string =>
-  isFiltered(depositLabel) ? 'Nạp thực (theo ngày lọc, USD)' : 'Nạp thực (30 ngày, USD)';
+const moneyTitle = (name: string, periodLabel?: string): string =>
+  periodLabel ? `${name} (${periodLabel}, USD)` : `${name} (USD)`;
 
-export const StatsCards = ({ stats, loading, onCardClick, hideDeposit, depositLabel, hideFinance }: StatsCardsProps) => {
+export const StatsCards = ({ stats, loading, onCardClick, hideDeposit, periodLabel, moneyLoading, hideFinance }: StatsCardsProps) => {
   const cardStyle: React.CSSProperties = {
     cursor: 'pointer',
     transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
@@ -101,7 +99,7 @@ export const StatsCards = ({ stats, loading, onCardClick, hideDeposit, depositLa
       {!hideDeposit && (
         <Col xs={24} sm={12} md={6}>
           <Card
-            loading={loading}
+            loading={moneyLoading}
             variant="borderless"
             className="stat-card"
             style={cardStyle}
@@ -110,7 +108,7 @@ export const StatsCards = ({ stats, loading, onCardClick, hideDeposit, depositLa
             onMouseLeave={normalEffect}
           >
             <Statistic
-              title={depositLabel || 'Tổng nạp (30 ngày, USD)'}
+              title={moneyTitle('Tổng nạp', periodLabel)}
               value={stats?.totalDepositAmount || 0}
               styles={{ content: { color: '#faad14' } }}
               formatter={(value) => new Intl.NumberFormat('en-US', {
@@ -125,9 +123,18 @@ export const StatsCards = ({ stats, loading, onCardClick, hideDeposit, depositLa
       {!hideFinance && !hideDeposit && (
         <>
           <Col xs={24} sm={12} md={6}>
-            <Card loading={loading} variant="borderless" className="stat-card" data-testid="stat-withdrawal">
+            <Card
+              loading={moneyLoading}
+              variant="borderless"
+              className="stat-card"
+              data-testid="stat-withdrawal"
+              style={cardStyle}
+              onClick={() => onCardClick?.('withdrawal')}
+              onMouseEnter={hoverEffect}
+              onMouseLeave={normalEffect}
+            >
               <Statistic
-                title={withdrawalLabel(depositLabel)}
+                title={moneyTitle('Đã rút', periodLabel)}
                 value={stats?.totalWithdrawalAmount || 0}
                 styles={{ content: { color: '#d46b08' } }}
                 formatter={(value) => formatUsd(Number(value))}
@@ -136,9 +143,18 @@ export const StatsCards = ({ stats, loading, onCardClick, hideDeposit, depositLa
             </Card>
           </Col>
           <Col xs={24} sm={12} md={6}>
-            <Card loading={loading} variant="borderless" className="stat-card" data-testid="stat-net-deposit">
+            <Card
+              loading={moneyLoading}
+              variant="borderless"
+              className="stat-card"
+              data-testid="stat-net-deposit"
+              style={cardStyle}
+              onClick={() => onCardClick?.('net')}
+              onMouseEnter={hoverEffect}
+              onMouseLeave={normalEffect}
+            >
               <Statistic
-                title={netLabel(depositLabel)}
+                title={moneyTitle('Nạp thực', periodLabel)}
                 value={stats?.netDepositAmount || 0}
                 styles={{ content: { color: (stats?.netDepositAmount ?? 0) < 0 ? '#cf1322' : '#389e0d' } }}
                 formatter={(value) => formatUsd(Number(value))}

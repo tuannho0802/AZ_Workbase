@@ -38,6 +38,14 @@ export const useAllDepositsStats = (enabled: boolean = false, params?: {
   });
 };
 
+export const useAllWithdrawalsStats = (enabled: boolean, params?: { startDate?: string; endDate?: string }) => {
+  return useQuery({
+    queryKey: ['all-withdrawals-stats', params?.startDate, params?.endDate],
+    queryFn: () => customersApi.getAllWithdrawalsStats(params),
+    enabled,
+  });
+};
+
 /** Thống kê khách theo giai đoạn Ngày/Tuần/Tháng/Năm (khối "Thống kê khách hàng" ở /customers). */
 export const useCustomerPeriodStats = (period: CustomerStatsPeriod, anchor: string) => {
   return useQuery({

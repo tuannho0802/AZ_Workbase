@@ -89,18 +89,45 @@ export interface PeriodStatusFilter {
   dateTo?: string;
 }
 
+export interface PeriodSelection {
+  period: CustomerStatsPeriod;
+  anchor: Dayjs;
+}
+
+/** Nhãn ngắn của kỳ đang xem, dùng cho tiêu đề 3 thẻ tiền. */
+export function formatPeriodLabel(p: { type: CustomerStatsPeriod; from: string; to: string }): string {
+  if (p.type === 'day') return fmtDate(p.from);
+  if (p.type === 'week') return `${dayjs(p.from).format('DD/MM')} - ${fmtDate(p.to)}`;
+  if (p.type === 'month') return `tháng ${dayjs(p.from).format('MM/YYYY')}`;
+  return `năm ${dayjs(p.from).format('YYYY')}`;
+}
+
 interface CustomerPeriodStatsProps {
   /** Ẩn mọi số tiền nạp khi Admin đã ẩn `tab:deposits` (cùng cờ với thẻ "Tổng nạp"/cột "Nạp tiền"). */
   hideDeposit?: boolean;
+  /** Admin ẩn `tab:withdrawals` -> ẩn "Đã rút" / "Nạp thực". */
+  hideWithdrawals?: boolean;
+  /** Kỳ + mốc ngày do trang quản lý (để 3 thẻ tiền phía trên dùng chung). Không truyền -> tự quản lý. */
+  selection?: PeriodSelection;
+  onSelectionChange?: (selection: PeriodSelection) => void;
   /** Status đang được lọc ở bảng (để đánh dấu + đổi nút thành "Bỏ lọc"). */
   activeStatus?: string;
   /** Có truyền thì mỗi status hiện nút "Lọc trạng thái này". */
   onFilterStatus?: (filter: PeriodStatusFilter) => void;
 }
 
-export const CustomerPeriodStats = ({ hideDeposit, activeStatus, onFilterStatus }: CustomerPeriodStatsProps) => {
-  const [period, setPeriod] = useState<CustomerStatsPeriod>('day');
-  const [anchor, setAnchor] = useState<Dayjs>(dayjs());
+export const CustomerPeriodStats = ({
+  hideDeposit,
+  hideWithdrawals,
+  selection,
+  onSelectionChange,
+  activeStatus,
+  onFilterStatus,
+}: CustomerPeriodStatsProps) => {
+  const [ownSelection, setOwnSelection] = useState<PeriodSelection>({ period: 'day', anchor: dayjs() });
+  const { period, anchor } = selection ?? ownSelection;
+  const select = onSelectionChange ?? setOwnSelection;
+  const showWithdrawals = !hideDeposit && !hideWithdrawals;
   // MẶC ĐỊNH LUÔN THU GỌN mỗi lần khối xuất hiện (vào trang/tải lại) - chỉ hiện dòng tóm tắt, bấm "Hiện chi tiết" mới mở.
   // Chủ đích KHÔNG nhớ lựa chọn của lần trước, để lần nào vào trang cũng gọn như nhau.
   const [open, setOpen] = useState(false);
@@ -162,10 +189,7 @@ export const CustomerPeriodStats = ({ hideDeposit, activeStatus, onFilterStatus 
           <Segmented
             value={period}
             options={PERIOD_OPTIONS}
-            onChange={(v) => {
-              setPeriod(v as CustomerStatsPeriod);
-              setAnchor(dayjs());
-            }}
+            onChange={(v) => select({ period: v as CustomerStatsPeriod, anchor: dayjs() })}
           />
           <DatePicker
             picker={picker}
@@ -173,7 +197,7 @@ export const CustomerPeriodStats = ({ hideDeposit, activeStatus, onFilterStatus 
             allowClear={false}
             format={period === 'month' ? 'MM/YYYY' : period === 'year' ? 'YYYY' : 'DD/MM/YYYY'}
             disabledDate={(d) => d.isAfter(dayjs(), 'day')}
-            onChange={(d) => d && setAnchor(d)}
+            onChange={(d) => d && select({ period, anchor: d })}
           />
           <Button
             icon={<DownOutlined style={{ transition: `transform ${COLLAPSE_MS}ms ${COLLAPSE_EASE}`, transform: open ? 'rotate(180deg)' : 'none' }} />}
@@ -198,6 +222,12 @@ export const CustomerPeriodStats = ({ hideDeposit, activeStatus, onFilterStatus 
           <Text>Đã chốt: <Text strong style={{ color: '#52c41a' }}>{cur?.handled.closed ?? 0}</Text></Text>
           {!hideDeposit && (
             <Text>Tiền nạp: <Text strong style={{ color: '#faad14' }}>{fmtUsd(cur?.cash.amount ?? 0)}</Text></Text>
+          )}
+          {showWithdrawals && (
+            <>
+              <Text>Đã rút: <Text strong style={{ color: '#d46b08' }}>{fmtUsd(cur?.cash.withdrawalAmount ?? 0)}</Text></Text>
+              <Text>Nạp thực: <Text strong style={{ color: (cur?.cash.netAmount ?? 0) < 0 ? '#cf1322' : '#389e0d' }}>{fmtUsd(cur?.cash.netAmount ?? 0)}</Text></Text>
+            </>
           )}
         </Space>
       </Collapsible>
@@ -239,6 +269,8 @@ export const CustomerPeriodStats = ({ hideDeposit, activeStatus, onFilterStatus 
                 {stat('Khách nạp', cur?.cash.depositorCount ?? 0, <Text type="secondary" style={{ fontSize: 12 }}>{cur?.cash.depositCount ?? 0} khoản</Text>)}
                 {stat('Nạp đầu (FTD)', cur?.cash.ftdAmount ?? 0, <Text type="secondary" style={{ fontSize: 12 }}>{cur?.cash.ftdCount ?? 0} khách</Text>, undefined, true)}
                 {stat('Nạp lại', cur?.cash.redepositAmount ?? 0, <Text type="secondary" style={{ fontSize: 12 }}>{cur?.cash.redepositCount ?? 0} khoản</Text>, undefined, true)}
+                {showWithdrawals && stat('Đã rút', cur?.cash.withdrawalAmount ?? 0, <Text type="secondary" style={{ fontSize: 12 }}>{cur?.cash.withdrawalCount ?? 0} phiếu</Text>, '#d46b08', true)}
+                {showWithdrawals && stat('Nạp thực', cur?.cash.netAmount ?? 0, undefined, (cur?.cash.netAmount ?? 0) < 0 ? '#cf1322' : '#389e0d', true)}
               </>,
             )}
           </Col>

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { StatsCards } from './StatsCards';
 import type { CustomerStats } from '@/lib/types/customer.types';
 
@@ -44,9 +44,18 @@ describe('StatsCards - Đã rút / Nạp thực', () => {
     expect(screen.queryByTestId('stat-net-deposit')).toBeNull();
   });
 
-  it('nhãn đổi theo khung ngày lọc', () => {
-    render(<StatsCards stats={stats()} loading={false} depositLabel="Tổng nạp (theo ngày lọc, USD)" />);
-    expect(screen.getByText('Đã rút (theo ngày lọc, USD)')).toBeTruthy();
-    expect(screen.getByText('Nạp thực (theo ngày lọc, USD)')).toBeTruthy();
+  it('3 thẻ tiền ghi đúng kỳ đang xem', () => {
+    render(<StatsCards stats={stats()} loading={false} periodLabel="tháng 12/2026" />);
+    expect(screen.getByText('Tổng nạp (tháng 12/2026, USD)')).toBeTruthy();
+    expect(screen.getByText('Đã rút (tháng 12/2026, USD)')).toBeTruthy();
+    expect(screen.getByText('Nạp thực (tháng 12/2026, USD)')).toBeTruthy();
+  });
+
+  it('bấm thẻ Đã rút / Nạp thực -> mở đúng Modal', () => {
+    const onCardClick = vi.fn();
+    render(<StatsCards stats={stats()} loading={false} onCardClick={onCardClick} />);
+    fireEvent.click(screen.getByTestId('stat-withdrawal'));
+    fireEvent.click(screen.getByTestId('stat-net-deposit'));
+    expect(onCardClick.mock.calls).toEqual([['withdrawal'], ['net']]);
   });
 });

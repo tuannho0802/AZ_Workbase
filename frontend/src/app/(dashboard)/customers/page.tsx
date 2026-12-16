@@ -16,10 +16,11 @@ import { BulkAssignModal } from '@/components/customers/BulkAssignModal';
 import { BulkStatusModal } from '@/components/customers/BulkStatusModal';
 import { CustomerForm } from '@/components/customers/CustomerForm';
 import { StatsCards } from '@/components/customers/StatsCards';
-import { CustomerPeriodStats } from '@/components/customers/CustomerPeriodStats';
+import { CustomerPeriodStats, formatPeriodLabel, type PeriodSelection } from '@/components/customers/CustomerPeriodStats';
 import { CustomerDetailDrawer } from '@/components/customers/CustomerDetailDrawer';
 import { StatModals } from '@/components/customers/StatModals';
-import { useCustomersToday, useCustomersByStatus, useAllDepositsStats } from '@/lib/hooks/useCustomerStats';
+import { WithdrawalStatModals } from '@/components/customers/WithdrawalStatModals';
+import { useCustomersToday, useCustomersByStatus, useAllDepositsStats, useAllWithdrawalsStats, useCustomerPeriodStats } from '@/lib/hooks/useCustomerStats';
 import { useCustomers } from '@/lib/hooks/useCustomers';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { fetchUsersForSelect } from '@/lib/hooks/useUsers';
@@ -439,7 +440,13 @@ function CustomersPageContent() {
   const [sortOrder, setSortOrder] = useState<'ASC' | 'DESC'>('DESC');
 
   // States for interactive stats
-  const [modalType, setModalType] = useState<'today' | 'status' | 'deposit' | null>(null);
+  const [modalType, setModalType] = useState<'today' | 'status' | 'deposit' | 'withdrawal' | 'net' | null>(null);
+  // Kỳ thống kê DÙNG CHUNG cho khối "theo giai đoạn", 3 thẻ tiền và Modal của chúng (cùng 1 query -> số luôn khớp).
+  const [periodSelection, setPeriodSelection] = useState<PeriodSelection>({ period: 'month', anchor: dayjs() });
+  const { data: periodData, isLoading: periodLoading } = useCustomerPeriodStats(
+    periodSelection.period,
+    periodSelection.anchor.format('YYYY-MM-DD'),
+  );
   const [depositSortBy, setDepositSortBy] = useState<string>('depositDate');
   const [depositSortOrder, setDepositSortOrder] = useState<'ASC' | 'DESC'>('DESC');
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null);
@@ -457,12 +464,23 @@ function CustomersPageContent() {
   const { data: depositData, isLoading: depositLoadingdetailed } = useAllDepositsStats(
     modalType === 'deposit',
     {
-      startDate: dateRange?.[0]?.format('YYYY-MM-DD') || dateFrom?.format('YYYY-MM-DD') || undefined,
-      endDate: dateRange?.[1]?.format('YYYY-MM-DD') || dateTo?.format('YYYY-MM-DD') || undefined,
+      startDate: dateRange?.[0]?.format('YYYY-MM-DD'),
+      endDate: dateRange?.[1]?.format('YYYY-MM-DD'),
       sortBy: depositSortBy,
       sortOrder: depositSortOrder,
     }
   );
+
+  // Modal "Đã rút" / "Nạp thực" (Nạp thực cần cả 2 danh sách nạp + rút).
+  const moneyRangeParams = {
+    startDate: dateRange?.[0]?.format('YYYY-MM-DD'),
+    endDate: dateRange?.[1]?.format('YYYY-MM-DD'),
+  };
+  const { data: withdrawalData, isLoading: withdrawalLoading } = useAllWithdrawalsStats(
+    modalType === 'withdrawal' || modalType === 'net',
+    moneyRangeParams,
+  );
+  const { data: netDepositData, isLoading: netDepositLoading } = useAllDepositsStats(modalType === 'net', moneyRangeParams);
 
   const { data: customersResponse, isLoading: loading, refetch: refetchCustomers } = useCustomers({
     page,
@@ -622,7 +640,11 @@ function CustomersPageContent() {
   }, [debouncedSearch, source, status, salesUserId, marketingUserId, creatorId, dateFrom, dateTo, joinedGroups, groupId, utmId]);
 
   // Khối "Thống kê theo giai đoạn" độc lập với bộ lọc bảng -> chỉ làm mới khi dữ liệu thật sự đổi (thêm/sửa/xoá/nạp), không chạy theo mỗi lần đổi filter.
-  const refreshPeriodStats = () => queryClient.invalidateQueries({ queryKey: ['customer-stats', 'period'] });
+  const refreshPeriodStats = () => {
+    queryClient.invalidateQueries({ queryKey: ['customer-stats', 'period'] });
+    queryClient.invalidateQueries({ queryKey: ['all-deposits-stats'] });
+    queryClient.invalidateQueries({ queryKey: ['all-withdrawals-stats'] });
+  };
 
   const handleDrawerUpdate = async () => {
     await refetchCustomers();
@@ -1023,16 +1045,31 @@ function CustomersPageContent() {
   return (
     <>
     <StatsCards 
-      stats={stats} 
+      stats={stats && {
+        ...stats,
+        totalDepositAmount: periodData?.current.cash.amount ?? 0,
+        totalWithdrawalAmount: periodData?.current.cash.withdrawalAmount ?? 0,
+        netDepositAmount: periodData?.current.cash.netAmount ?? 0,
+      }}
       loading={statsLoading} 
-      onCardClick={(type) => setModalType(type)}
+      moneyLoading={periodLoading}
+      periodLabel={periodData ? formatPeriodLabel(periodData.period) : undefined}
+      onCardClick={(type) => {
+        // Modal tiền mở ra đúng khoảng ngày của kỳ đang xem (đổi tiếp được trong Modal).
+        if (type === 'deposit' || type === 'withdrawal' || type === 'net') {
+          setDateRange(periodData ? [dayjs(periodData.period.from), dayjs(periodData.period.to)] : null);
+        }
+        setModalType(type);
+      }}
         hideDeposit={hideDepositsTab}
         hideFinance={hideWithdrawalsTab}
-        depositLabel={dateFrom || dateTo ? 'Tổng nạp (theo ngày lọc, USD)' : undefined}
     />
 
     <CustomerPeriodStats
       hideDeposit={hideDepositsTab}
+      hideWithdrawals={hideWithdrawalsTab}
+      selection={periodSelection}
+      onSelectionChange={setPeriodSelection}
       activeStatus={status}
       onFilterStatus={handleFilterFromPeriodStats}
     />
@@ -1272,6 +1309,16 @@ function CustomersPageContent() {
         fetchStats();
         refreshPeriodStats();
       }}
+    />
+
+    <WithdrawalStatModals
+      type={modalType === 'withdrawal' || modalType === 'net' ? modalType : null}
+      onClose={() => setModalType(null)}
+      deposits={netDepositData}
+      withdrawals={withdrawalData}
+      loading={withdrawalLoading || (modalType === 'net' && netDepositLoading)}
+      dateRange={dateRange}
+      onDateRangeChange={setDateRange}
     />
 
     <StatModals

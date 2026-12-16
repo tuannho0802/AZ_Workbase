@@ -13,7 +13,7 @@ const { Text, Link } = Typography;
 const { RangePicker } = DatePicker;
 
 // Quick-select presets for RangePicker
-const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
+export const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
   { label: 'Hôm nay', value: [dayjs().startOf('day'), dayjs().endOf('day')] },
   { label: '7 ngày qua', value: [dayjs().subtract(7, 'day').startOf('day'), dayjs().endOf('day')] },
   { label: '30 ngày qua', value: [dayjs().subtract(30, 'day').startOf('day'), dayjs().endOf('day')] },

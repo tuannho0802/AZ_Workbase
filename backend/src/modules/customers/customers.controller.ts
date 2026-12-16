@@ -104,6 +104,18 @@ export class CustomersController {
     return this.customersService.getAllDepositsStats(user.id, user.role, startDate, endDate, sortBy, safeSortOrder(sortOrder), scope);
   }
 
+  @Get('stats/withdrawals')
+  @RequirePermission('customers.view')
+  @ApiOperation({ summary: 'Lấy danh sách rút tiền cho Dashboard (hỗ trợ lọc theo ngày)' })
+  async getAllWithdrawalsStats(
+    @GetUser() user: any,
+    @GetPermissionScope() scope: string | null | undefined,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.customersService.getAllWithdrawalsStats(user.id, user.role, startDate, endDate, scope);
+  }
+
   @Get('reports/invalid-data')
   @RequirePermission('customers.invalid_report')
   @ApiOperation({

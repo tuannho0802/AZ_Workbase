@@ -3589,7 +3589,9 @@ export class CustomersService {
     const queryBuilder = this.depositsRepository
       .createQueryBuilder('deposit')
       .select(STATS_DEPOSIT_COLUMNS('deposit'))
-      .leftJoin('deposit.customer', 'customer')
+      // innerJoin (không leftJoin): TypeORM gắn `customer.deleted_at IS NULL` vào điều kiện JOIN nên LEFT JOIN
+      // vẫn trả phiếu nạp của khách đã xoá mềm -> tổng ở Modal lệch với thẻ thống kê.
+      .innerJoin('deposit.customer', 'customer')
       .addSelect(['customer.id', 'customer.name'])
       .leftJoin('deposit.createdBy', 'createdBy')
       .addSelect(LIST_USER_COLUMNS('createdBy'))
@@ -3626,6 +3628,44 @@ export class CustomersService {
     // theo startDate/endDate thay vì bỏ trống.
     const DEPOSITS_ROW_CAP = 1000;
     return await queryBuilder.limit(DEPOSITS_ROW_CAP).getMany();
+  }
+
+  /** Danh sách phiếu RÚT cho Modal "Đã rút" / "Nạp thực" ở /customers - cùng phạm vi xem với getAllDepositsStats(). */
+  async getAllWithdrawalsStats(
+    userId: number,
+    userRole: string,
+    startDate?: string,
+    endDate?: string,
+    scope?: string | null,
+  ) {
+    const queryBuilder = this.withdrawalsRepository
+      .createQueryBuilder('withdrawal')
+      .select([
+        'withdrawal.id',
+        'withdrawal.amount',
+        'withdrawal.withdrawalDate',
+        'withdrawal.broker',
+        'withdrawal.note',
+        'withdrawal.createdAt',
+      ])
+      .innerJoin('withdrawal.customer', 'customer')
+      .addSelect(['customer.id', 'customer.name'])
+      .leftJoin('withdrawal.createdBy', 'createdBy')
+      .addSelect(LIST_USER_COLUMNS('createdBy'))
+      .leftJoin('customer.salesUser', 'salesUser')
+      .addSelect(LIST_USER_COLUMNS('salesUser'))
+      .where('customer.deletedAt IS NULL');
+
+    CustomerAccessHelper.applyViewFilter(queryBuilder, userId, userRole, scope);
+
+    if (startDate) {
+      queryBuilder.andWhere('withdrawal.withdrawalDate >= :startDate', { startDate });
+    }
+    if (endDate) {
+      queryBuilder.andWhere('withdrawal.withdrawalDate <= :endDate', { endDate });
+    }
+
+    return await queryBuilder.orderBy('withdrawal.withdrawalDate', 'DESC').limit(1000).getMany();
   }
 
   /**

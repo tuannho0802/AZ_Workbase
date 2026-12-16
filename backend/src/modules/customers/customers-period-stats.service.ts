@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Customer } from '../../database/entities/customer.entity';
 import { CustomerStatus } from '../../database/entities/customer-status.entity';
 import { Deposit } from '../../database/entities/deposit.entity';
+import { Withdrawal } from '../../database/entities/withdrawal.entity';
 import { todayVnStr } from '../../common/utils/date-vn.util';
 import { resolvePreviousReportRange, resolveReportRange } from '../reports/report-range.util';
 import { CustomerAccessHelper } from './helpers/customer-access.helper';
@@ -86,6 +87,8 @@ export class CustomersPeriodStatsService {
     private readonly depositRepo: Repository<Deposit>,
     @InjectRepository(CustomerStatus)
     private readonly statusRepo: Repository<CustomerStatus>,
+    @InjectRepository(Withdrawal)
+    private readonly withdrawalRepo: Repository<Withdrawal>,
   ) {}
 
   private customerBase(viewerId: number, role: string, scope?: string | null) {
@@ -103,6 +106,15 @@ export class CustomersPeriodStatsService {
     return qb;
   }
 
+  private withdrawalBase(viewerId: number, role: string, scope?: string | null) {
+    const qb = this.withdrawalRepo
+      .createQueryBuilder('withdrawal')
+      .innerJoin('withdrawal.customer', 'customer')
+      .where('customer.deletedAt IS NULL');
+    CustomerAccessHelper.applyViewFilter(qb, viewerId, role, scope);
+    return qb;
+  }
+
   /** Số liệu tổng hợp của 1 cửa sổ ngày (dùng cho cả kỳ hiện tại lẫn kỳ trước). */
   private async windowSummary(w: DateWindow, viewerId: number, role: string, scope?: string | null) {
     const params = { from: w.from, to: w.to };
@@ -113,7 +125,7 @@ export class CustomersPeriodStatsService {
     const isFtd =
       'deposit.id = (SELECT d2.id FROM deposits d2 WHERE d2.customer_id = deposit.customer_id ORDER BY d2.deposit_date ASC, d2.id ASC LIMIT 1)';
 
-    const [counts, inputDep, closedDep, cash] = await Promise.all([
+    const [counts, inputDep, closedDep, cash, withdrawal] = await Promise.all([
       this.customerBase(viewerId, role, scope)
         .select('1', '_d')
         .addSelect(`SUM(CASE WHEN ${inInput} THEN 1 ELSE 0 END)`, 'entered')
@@ -140,6 +152,11 @@ export class CustomersPeriodStatsService {
         .addSelect(`SUM(CASE WHEN ${isFtd} THEN deposit.amount ELSE 0 END)`, 'ftdAmount')
         .andWhere('deposit.depositDate BETWEEN :from AND :to', params)
         .getRawOne(),
+      this.withdrawalBase(viewerId, role, scope)
+        .select('SUM(withdrawal.amount)', 'amount')
+        .addSelect('COUNT(*)', 'withdrawalCount')
+        .andWhere('withdrawal.withdrawalDate BETWEEN :from AND :to', params)
+        .getRawOne(),
     ]);
 
     const cashAmount = round2(num(cash?.amount));
@@ -147,6 +164,7 @@ export class CustomersPeriodStatsService {
     const depositorCount = num(cash?.depositorCount);
     const ftdCount = num(cash?.ftdCount);
     const ftdAmount = round2(num(cash?.ftdAmount));
+    const withdrawalAmount = round2(num(withdrawal?.amount));
 
     return {
       input: {
@@ -170,6 +188,10 @@ export class CustomersPeriodStatsService {
         redepositCount: Math.max(0, cashCount - ftdCount),
         redepositAmount: round2(cashAmount - ftdAmount),
         averagePerDepositor: depositorCount > 0 ? round2(cashAmount / depositorCount) : 0,
+        // Đã rút trong kỳ (theo withdrawalDate) và Nạp thực = nạp - rút (có thể âm).
+        withdrawalAmount,
+        withdrawalCount: num(withdrawal?.withdrawalCount),
+        netAmount: round2(cashAmount - withdrawalAmount),
       },
     };
   }

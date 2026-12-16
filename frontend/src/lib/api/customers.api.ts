@@ -229,6 +229,11 @@ export const customersApi = {
     return response.data;
   },
 
+  getAllWithdrawalsStats: async (params?: { startDate?: string; endDate?: string }): Promise<Withdrawal[]> => {
+    const response = await axiosInstance.get<Withdrawal[]>('/customers/stats/withdrawals', { params });
+    return response.data;
+  },
+
   getAllDepositsStats: async (params?: { 
     startDate?: string; 
     endDate?: string;

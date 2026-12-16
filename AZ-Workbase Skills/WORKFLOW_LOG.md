@@ -9684,3 +9684,18 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Việc cần làm phía người dùng:** chạy migration (`npm run migration:run`) sau khi deploy backend.
 
 ---
+
+## [2026-12-16 00:00] | Khách hàng: đồng bộ 3 thẻ tiền với khối thống kê theo giai đoạn + Modal Đã rút / Nạp thực | [Status: Success]
+
+**Actor:** Agent
+**Root Cause:** 3 thẻ Tổng nạp / Đã rút / Nạp thực tính 30 ngày (hoặc theo bộ lọc bảng), khối giai đoạn tính theo kỳ lịch -> hai số khác nhau.
+
+**Solution:**
+- 3 thẻ tiền + Modal dùng kỳ Ngày/Tuần/Tháng/Năm của khối (cùng query `stats/period`), trang mặc định Tháng. 3 thẻ này KHÔNG còn chạy theo bộ lọc bảng.
+- `stats/period` trả thêm `cash.withdrawalAmount/withdrawalCount/netAmount`; endpoint mới `GET /customers/stats/withdrawals` (`customers.view`, cùng phạm vi xem).
+- Thẻ Đã rút / Nạp thực bấm được (`WithdrawalStatModals.tsx`).
+- FIX: `stats/deposits` leftJoin -> innerJoin (trước đây kéo cả phiếu nạp của khách đã xoá mềm).
+
+**Kiểm thử:** BE tsc + nest build + jest 3652/3652; FE next build + vitest toàn bộ (chia shard) xanh. Không có migration.
+
+---

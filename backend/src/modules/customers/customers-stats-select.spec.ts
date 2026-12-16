@@ -32,6 +32,7 @@ function makeQb(calls: Calls) {
   qb.select = chain('select');
   qb.addSelect = chain('addSelect');
   qb.leftJoin = chain('leftJoin');
+  qb.innerJoin = chain('leftJoin'); // chỉ cần ghi lại quan hệ được join
   qb.leftJoinAndSelect = chain('leftJoinAndSelect');
   qb.limit = chain('limit');
   qb.where = chain('where');

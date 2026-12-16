@@ -77,7 +77,9 @@ export interface Withdrawal {
   withdrawalDate: string;
   broker?: string | null;
   note?: string | null;
-  createdBy?: { id: number; name: string } | null;
+  createdBy?: { id: number; name: string; email?: string } | null;
+  /** Chỉ GET /customers/stats/withdrawals trả kèm. */
+  customer?: { id: number; name: string; salesUser?: { id: number; name: string; email?: string } | null };
   createdAt: string;
 }
 
@@ -122,6 +124,10 @@ export interface CustomerPeriodWindowStats {
     redepositCount: number;
     redepositAmount: number;
     averagePerDepositor: number;
+    /** Rút trong kỳ + Nạp thực (= nạp - rút). Optional: BE cũ chưa trả. */
+    withdrawalAmount?: number;
+    withdrawalCount?: number;
+    netAmount?: number;
   };
 }
 
