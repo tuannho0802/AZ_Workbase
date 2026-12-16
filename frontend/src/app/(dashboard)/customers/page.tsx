@@ -16,7 +16,7 @@ import { BulkAssignModal } from '@/components/customers/BulkAssignModal';
 import { BulkStatusModal } from '@/components/customers/BulkStatusModal';
 import { CustomerForm } from '@/components/customers/CustomerForm';
 import { StatsCards } from '@/components/customers/StatsCards';
-import { CustomerPeriodStats, formatPeriodLabel, type PeriodSelection } from '@/components/customers/CustomerPeriodStats';
+import { CustomerPeriodStats, PeriodPicker, formatPeriodLabel, formatPeriodRange, type PeriodSelection } from '@/components/customers/CustomerPeriodStats';
 import { CustomerDetailDrawer } from '@/components/customers/CustomerDetailDrawer';
 import { StatModals } from '@/components/customers/StatModals';
 import { WithdrawalStatModals } from '@/components/customers/WithdrawalStatModals';
@@ -459,8 +459,12 @@ function CustomersPageContent() {
     return '30 ngày gần nhất';
   }, [dateFrom, dateTo]);
 
-  const { data: todayData, isLoading: todayLoading } = useCustomersToday(modalType === 'today');
-  const { data: statusData, isLoading: statusLoadingDetailed } = useCustomersByStatus(modalType === 'status');
+  // STATS-SYNC-01: kỳ dùng chung cho MỌI thẻ phía trên + Modal của chúng (Khách mới / Chốt / Nạp / Rút / Nạp thực).
+  const statsWindow = periodData ? { from: periodData.period.from, to: periodData.period.to } : undefined;
+  const statsPeriodLabel = periodData ? formatPeriodLabel(periodData.period) : undefined;
+  const statsPeriodRange = periodData ? formatPeriodRange(periodData.period) : undefined;
+  const { data: todayData, isLoading: todayLoading } = useCustomersToday(modalType === 'today' && !!statsWindow, statsWindow);
+  const { data: statusData, isLoading: statusLoadingDetailed } = useCustomersByStatus(modalType === 'status' && !!statsWindow, statsWindow);
   const { data: depositData, isLoading: depositLoadingdetailed } = useAllDepositsStats(
     modalType === 'deposit',
     {
@@ -644,6 +648,8 @@ function CustomersPageContent() {
     queryClient.invalidateQueries({ queryKey: ['customer-stats', 'period'] });
     queryClient.invalidateQueries({ queryKey: ['all-deposits-stats'] });
     queryClient.invalidateQueries({ queryKey: ['all-withdrawals-stats'] });
+    queryClient.invalidateQueries({ queryKey: ['customers-today'] });
+    queryClient.invalidateQueries({ queryKey: ['customers-by-status'] });
   };
 
   const handleDrawerUpdate = async () => {
@@ -1044,7 +1050,25 @@ function CustomersPageContent() {
 
   return (
     <>
+    {/* STATS-SYNC-01: dải "Giai đoạn thống kê" - cùng bộ chọn kỳ với khối bên dưới, áp cho TẤT CẢ thẻ phía dưới. */}
+    <div
+      data-testid="stats-period-bar"
+      style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}
+    >
+      <Typography.Text>
+        Giai đoạn thống kê:{' '}
+        <Typography.Text strong>{statsPeriodLabel ? `${statsPeriodLabel.charAt(0).toUpperCase()}${statsPeriodLabel.slice(1)}` : '...'}</Typography.Text>
+        {statsPeriodRange && statsPeriodLabel !== statsPeriodRange && (
+          <Typography.Text type="secondary"> ({statsPeriodRange})</Typography.Text>
+        )}
+      </Typography.Text>
+      <PeriodPicker selection={periodSelection} onChange={setPeriodSelection} />
+    </div>
+
     <StatsCards 
+      periodRange={statsPeriodRange}
+      periodNew={periodData?.current.input.entered ?? 0}
+      periodClosed={periodData?.current.handled.closed ?? 0}
       stats={stats && {
         ...stats,
         totalDepositAmount: periodData?.current.cash.amount ?? 0,
@@ -1053,7 +1077,7 @@ function CustomersPageContent() {
       }}
       loading={statsLoading} 
       moneyLoading={periodLoading}
-      periodLabel={periodData ? formatPeriodLabel(periodData.period) : undefined}
+      periodLabel={statsPeriodLabel}
       onCardClick={(type) => {
         // Modal tiền mở ra đúng khoảng ngày của kỳ đang xem (đổi tiếp được trong Modal).
         if (type === 'deposit' || type === 'withdrawal' || type === 'net') {
@@ -1325,12 +1349,14 @@ function CustomersPageContent() {
       todayVisible={modalType === 'today'}
       onTodayClose={() => setModalType(null)}
       todayData={todayData}
-      todayLoading={todayLoading}
+      todayLoading={todayLoading || !statsWindow}
+      periodLabel={statsPeriodLabel}
+      periodRange={statsPeriodRange}
 
       statusVisible={modalType === 'status'}
       onStatusClose={() => setModalType(null)}
       statusData={statusData}
-      statusLoading={statusLoadingDetailed}
+      statusLoading={statusLoadingDetailed || !statsWindow}
 
       depositVisible={modalType === 'deposit'}
       onDepositClose={() => setModalType(null)}

@@ -96,6 +96,15 @@ const STATS_DEPOSIT_COLUMNS = (alias: string): string[] => [
 ];
 
 
+/** Kỳ thống kê (ngày VN, YYYY-MM-DD, đã kiểm tra hợp lệ) cho các Modal thẻ thống kê ở /customers. */
+export interface StatsDateWindow {
+  from: string;
+  to: string;
+}
+
+/** Số dòng tối đa trả về cho danh sách trong Modal thẻ thống kê (tổng thật trả kèm riêng). */
+const STATS_LIST_CAP = 1000;
+
 @Injectable()
 export class CustomersService {
   constructor(
@@ -359,9 +368,13 @@ export class CustomersService {
           : createCustomerDto.salesUserId
             ? today
             : null,
+        // STATS-SYNC-02: tạo khách ở trạng thái "Đã chốt" mà không nhập Ngày chốt -> lấy hôm nay (giống update()),
+        // nếu không khách sẽ KHÔNG BAO GIỜ được đếm vào "Chốt thành công" của kỳ nào (thống kê theo closedDate).
         closedDate: createCustomerDto.closedDate
           ? new Date(createCustomerDto.closedDate)
-          : null,
+          : createCustomerDto.status === 'closed'
+            ? today
+            : null,
       } as any);
       const saved = await this.customersRepository.save(customer);
 
@@ -3462,7 +3475,7 @@ export class CustomersService {
     return { message: 'Đã thu hồi lượt gán data thành công' };
   }
 
-  async getStatsToday(userId: number, userRole: string, scope?: string | null) {
+  async getStatsToday(userId: number, userRole: string, scope?: string | null, window?: StatsDateWindow) {
     // [AGENT] OLD CODE (giữ để rollback): kéo cả entity Customer + 3 entity User đầy đủ
     //   .createQueryBuilder('customer')
     //   .leftJoinAndSelect('customer.salesUser', 'salesUser')
@@ -3481,13 +3494,16 @@ export class CustomersService {
         .addSelect(LIST_USER_COLUMNS('updatedBy'))
         .where('customer.deletedAt IS NULL');
 
-    let todayQuery = baseQuery().andWhere(
-      "DATE(CONVERT_TZ(customer.createdAt, '+00:00', '+07:00')) = CURDATE()",
-    );
+    // STATS-SYNC-01: có kỳ (from/to) -> "Khách mới" = khách có NGÀY NHẬP (inputDate) trong kỳ, ĐÚNG định nghĩa
+    // "Nhập mới" của khối Thống kê theo giai đoạn (customers-period-stats.service) nên số thẻ = số dòng Modal.
+    // Không có kỳ -> giữ hành vi cũ (tạo hôm nay theo createdAt) cho client cũ.
+    let todayQuery = window
+      ? baseQuery().andWhere('customer.inputDate BETWEEN :winFrom AND :winTo', { winFrom: window.from, winTo: window.to })
+      : baseQuery().andWhere("DATE(CONVERT_TZ(customer.createdAt, '+00:00', '+07:00')) = CURDATE()");
 
-    let historyQuery = baseQuery().andWhere(
-      "DATE(CONVERT_TZ(customer.createdAt, '+00:00', '+07:00')) < CURDATE()",
-    );
+    let historyQuery = window
+      ? baseQuery().andWhere('customer.inputDate < :winFrom', { winFrom: window.from })
+      : baseQuery().andWhere("DATE(CONVERT_TZ(customer.createdAt, '+00:00', '+07:00')) < CURDATE()");
 
     CustomerAccessHelper.applyViewFilter(
       todayQuery,
@@ -3505,6 +3521,15 @@ export class CustomersService {
     // ⚠️ Giới hạn (take) để tránh load toàn bộ bảng vào RAM khi 1 ngày có
     // quá nhiều khách hàng mới (ví dụ sau khi import hàng loạt). Trước đây
     // todayList không có take() nào, sẽ phình to dần theo lượng data nhập vào.
+    if (window) {
+      const [todayList, todayTotal, historyList] = await Promise.all([
+        todayQuery.clone().orderBy('customer.inputDate', 'DESC').addOrderBy('customer.id', 'DESC').limit(STATS_LIST_CAP).getMany(),
+        todayQuery.clone().getCount(),
+        historyQuery.orderBy('customer.inputDate', 'DESC').addOrderBy('customer.id', 'DESC').limit(50).getMany(),
+      ]);
+      return { todayList, todayTotal, historyList };
+    }
+
     const [todayList, historyList] = await Promise.all([
       todayQuery.orderBy('customer.createdAt', 'DESC').limit(500).getMany(),
       historyQuery.orderBy('customer.createdAt', 'DESC').limit(50).getMany(),
@@ -3513,7 +3538,7 @@ export class CustomersService {
     return { todayList, historyList };
   }
 
-  async getStatsByStatus(userId: number, userRole: string, scope?: string | null) {
+  async getStatsByStatus(userId: number, userRole: string, scope?: string | null, window?: StatsDateWindow) {
     // ⚠️ Trước đây hàm này load TOÀN BỘ customer (mọi status) + join salesUser
     // + createdBy vào RAM rồi mới .filter() bằng JS để tách closed/notClosed.
     // Càng nhiều khách hàng, query này càng chậm tuyến tính vì phải kéo hết
@@ -3539,6 +3564,13 @@ export class CustomersService {
     const notClosedQuery = baseQuery().andWhere('customer.status != :status', {
       status: 'closed',
     });
+    // STATS-SYNC-01: có kỳ -> "Đã chốt" = status closed + NGÀY CHỐT trong kỳ (đúng "Đã chốt" của khối theo giai
+    // đoạn); "Chưa chốt" = khách NHẬP trong kỳ mà chưa chốt (cùng tập với thẻ Khách mới, trừ phần đã chốt).
+    if (window) {
+      const params = { winFrom: window.from, winTo: window.to };
+      closedQuery.andWhere('customer.closedDate BETWEEN :winFrom AND :winTo', params);
+      notClosedQuery.andWhere('customer.inputDate BETWEEN :winFrom AND :winTo', params);
+    }
 
     // FIX BUG THẬT (rà soát dynamic RBAC): thiếu tham số `scope` suốt từ
     // đầu - dù helper đã hỗ trợ từ trước, khiến scope cấu hình động ở trang
@@ -3557,7 +3589,7 @@ export class CustomersService {
       scope,
     );
 
-    const STATS_ROW_CAP = 1000;
+    const STATS_ROW_CAP = STATS_LIST_CAP;
     const [closed, notClosed] = await Promise.all([
       closedQuery
         .orderBy('customer.createdAt', 'DESC')
@@ -3569,6 +3601,10 @@ export class CustomersService {
         .getMany(),
     ]);
 
+    if (window) {
+      const [closedTotal, notClosedTotal] = await Promise.all([closedQuery.getCount(), notClosedQuery.getCount()]);
+      return { closed, notClosed, closedTotal, notClosedTotal };
+    }
     return { closed, notClosed };
   }
 

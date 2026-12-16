@@ -9699,3 +9699,21 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** BE tsc + nest build + jest 3652/3652; FE next build + vitest toàn bộ (chia shard) xanh. Không có migration.
 
 ---
+
+## [2026-12-16 15:40] | Khách hàng: mọi thẻ thống kê theo 1 kỳ chung (mặc định trọn tháng hiện tại), dải Giai đoạn thống kê ở đầu trang, sửa Ngày chốt trống | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** thẻ "Chốt thành công" (124, toàn thời gian) lệch "Đã chốt" của khối theo giai đoạn (0, tháng 12). Đồng bộ toàn bộ: mỗi thẻ có thống kê thời gian theo trọn tháng thay vì 30 ngày, mặc định tháng hiện tại; dải trên cùng cũng hiện giai đoạn thống kê chung; thẻ Đã rút / Nạp thực bấm ra Modal danh sách.
+
+**Đã làm:**
+- Dải "Giai đoạn thống kê" ở đầu trang (Ngày / Tuần / Tháng / Năm + chọn mốc, dùng chung state và `PeriodPicker` với khối bên dưới). Mặc định tháng hiện tại, trọn tháng.
+- "Khách mới hôm nay" -> **Khách mới (kỳ)** = Nhập mới của khối; "Chốt thành công" -> **Chốt thành công (kỳ)** = Đã chốt (theo Ngày chốt) của khối. Dưới mỗi thẻ ghi khoảng ngày; Tổng khách hàng ghi "Toàn bộ thời gian".
+- Modal Khách mới / Chốt lấy đúng danh sách của kỳ (`/stats/today` và `/stats/by-status` nhận `from/to`, trả kèm tổng thật). Modal Nạp / Rút / Nạp thực (đã có từ commit trước) giữ nguyên, mở sẵn khoảng ngày của kỳ.
+- Ngày chốt trống: tạo mới / import ở trạng thái Đã chốt giờ tự đặt Ngày chốt; migration `BackfillCustomersClosedDate1786546000000` điền cho dữ liệu cũ.
+- Bài hướng dẫn Khách hàng cập nhật. Bỏ 2 dòng `console.log` thừa trong StatModals.
+
+**Kiểm thử:** BE jest 3660/3660; FE vitest (customers + lib) xanh, `tsc` sạch. Local: migration điền đúng ngày từ Nhật ký (18:30 UTC 09/12 -> 10/12 VN) và Ngày nhập; chụp màn hình desktop + mobile, các thẻ khớp khối bên dưới (9 / 2 / $15,100 / $0 / $15,100), Modal Chốt 2 + 8, Modal Khách mới 9.
+
+**Việc cần làm phía người dùng:** deploy backend + frontend, rồi chạy migration (`npm run migration:run`) để điền Ngày chốt cho khách Đã chốt cũ.
+
+---

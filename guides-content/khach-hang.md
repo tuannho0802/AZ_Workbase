@@ -19,7 +19,7 @@ Các nút trên trang (Thêm, Nhập Excel, Xuất Excel, Gán cho Sales, Xoá..
 
 Từ trên xuống dưới có 4 vùng:
 
-1. **Thẻ thống kê**: Tổng khách hàng, Khách mới hôm nay, Chốt thành công, Tổng nạp. Số liệu **đổi theo bộ lọc** bạn đang chọn.
+1. **Thẻ thống kê**: Tổng khách hàng, Khách mới, Chốt thành công, Tổng nạp, Đã rút, Nạp thực. Các thẻ (trừ Tổng khách hàng) tính theo **Giai đoạn thống kê** chọn ở đầu trang, mặc định là **tháng hiện tại**.
 2. **Bộ lọc & Tìm kiếm**: thu hẹp danh sách theo tên, số điện thoại, UTM, nguồn, trạng thái, khoảng ngày...
 3. **Thanh nút**: **Làm mới**, **Thêm khách hàng**, **Nhập Excel**, **Xuất Excel**, **Gán cho Sales**.
 4. **Bảng khách hàng**: bấm vào **một dòng** để mở **chi tiết** ở khung bên phải. Mặc định khách có **Ngày nhập mới nhất** xếp trên cùng.
@@ -206,11 +206,16 @@ source-tags
 
 ## Thẻ thống kê
 
-- **Tổng khách hàng**, **Khách mới hôm nay**, **Chốt thành công**: bấm vào thẻ để xem danh sách tương ứng.
-- **Tổng nạp (30 ngày, USD)**: bấm để xem chi tiết. Khi bạn lọc theo ngày, tên thẻ đổi thành **Tổng nạp (theo ngày lọc, USD)**.
-- **Đã rút** và **Nạp thực** (= Tổng nạp − Đã rút): tính cùng phạm vi khách và cùng khung ngày với Tổng nạp. **Nạp thực có thể âm** (rút nhiều hơn nạp) và hiện màu đỏ. Hai thẻ này tự ẩn khi quản trị viên ẩn phần Nạp/Rút tiền với bạn.
+- Đầu trang có dải **Giai đoạn thống kê** với các nút **Ngày / Tuần / Tháng / Năm** và ô chọn mốc. Mặc định là **tháng hiện tại**, tính **trọn tháng** (ví dụ 01/12/2026 → 31/12/2026), không phải 30 ngày gần nhất.
+- Dải này và khối **Thống kê khách hàng theo giai đoạn** bên dưới dùng **chung một kỳ**: đổi ở chỗ nào thì cả hai cùng đổi, nên số trên thẻ luôn khớp với khối bên dưới.
+- Dưới mỗi thẻ có dòng ghi khoảng ngày đang tính.
+- **Tổng khách hàng**: toàn bộ khách trong phạm vi bạn được xem (không theo kỳ), ghi rõ "Toàn bộ thời gian".
+- **Khách mới (kỳ)**: khách có **Ngày nhập** trong kỳ (= "Nhập mới" ở khối bên dưới). Bấm để xem danh sách, kèm 50 khách nhập gần nhất trước kỳ.
+- **Chốt thành công (kỳ)**: khách **Đã chốt** có **Ngày chốt** trong kỳ (= "Đã chốt" ở khối bên dưới). Bấm để xem tab **Đã chốt trong kỳ** và **Nhập trong kỳ, chưa chốt**.
+- **Tổng nạp / Đã rút / Nạp thực (kỳ, USD)**: tiền nạp / rút có ngày trong kỳ; **Nạp thực = Tổng nạp − Đã rút**, có thể âm (rút nhiều hơn nạp) và hiện màu đỏ. Bấm thẻ để mở danh sách phiếu nạp, phiếu rút, hoặc danh sách gộp nạp và rút; Modal mở sẵn đúng khoảng ngày của kỳ (đổi tiếp được trong Modal). Đã rút / Nạp thực tự ẩn khi quản trị viên ẩn phần Nạp/Rút tiền với bạn.
+- Các thẻ **không chạy theo bộ lọc của bảng** (Sales, Nguồn, Từ ngày...), để luôn khớp với khối thống kê.
 - Đầu khung chi tiết của từng khách cũng có 3 chỉ số **Tổng nạp / Đã rút / Nạp thực** tính trên **toàn bộ thời gian**.
-- Số liệu luôn tính theo phạm vi khách của bạn và bộ lọc đang chọn, nên mỗi người có thể thấy con số khác nhau.
+- Số liệu luôn tính theo phạm vi khách của bạn, nên mỗi người có thể thấy con số khác nhau.
 
 ## Trên điện thoại
 

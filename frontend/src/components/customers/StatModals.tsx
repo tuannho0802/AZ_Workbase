@@ -23,12 +23,16 @@ export const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
 interface StatModalsProps {
   todayVisible: boolean;
   onTodayClose: () => void;
-  todayData?: { todayList: Customer[]; historyList: Customer[] };
+  todayData?: { todayList: Customer[]; historyList: Customer[]; todayTotal?: number };
   todayLoading: boolean;
+  /** STATS-SYNC-01: kỳ đang xem (vd "tháng 12/2026" + "01/12/2026 → 31/12/2026"). Có -> 2 Modal Khách mới / Chốt
+   * hiện đúng danh sách của kỳ (khớp số trên thẻ). Không có -> nhãn cũ "hôm nay" / toàn bộ. */
+  periodLabel?: string;
+  periodRange?: string;
 
   statusVisible: boolean;
   onStatusClose: () => void;
-  statusData?: { closed: Customer[]; notClosed: Customer[] };
+  statusData?: { closed: Customer[]; notClosed: Customer[]; closedTotal?: number; notClosedTotal?: number };
   statusLoading: boolean;
 
   depositVisible: boolean;
@@ -44,7 +48,7 @@ interface StatModalsProps {
 }
 
 export const StatModals: React.FC<StatModalsProps> = ({
-  todayVisible, onTodayClose, todayData, todayLoading,
+  todayVisible, onTodayClose, todayData, todayLoading, periodLabel, periodRange,
   statusVisible, onStatusClose, statusData, statusLoading,
   depositVisible, onDepositClose, depositData, depositLoading,
   depositDateRange, onDepositDateRangeChange,
@@ -52,8 +56,6 @@ export const StatModals: React.FC<StatModalsProps> = ({
 }) => {
 
   const renderAuditTrail = (record: Customer | Deposit) => {
-    console.log('Tooltip record:', record);
-    console.log('Tooltip updatedBy:', (record as any).updatedBy);
     const creatorName = (record as any).createdBy?.fullName || (record as any).createdBy?.name || 'Không xác định';
     const updaterName = (record as any).updatedBy?.fullName || (record as any).updatedBy?.name;
     const createdAt = record.createdAt ? dayjs(record.createdAt).format('HH:mm DD/MM/YYYY') : '—';
@@ -208,7 +210,12 @@ export const StatModals: React.FC<StatModalsProps> = ({
     <>
       {/* Modal Khách mới hôm nay */}
       <Modal
-        title={<span><CalendarOutlined style={{ color: '#1890ff', marginRight: 8 }} />Khách hàng mới hôm nay</span>}
+        title={
+          <span>
+            <CalendarOutlined style={{ color: '#1890ff', marginRight: 8 }} />
+            {periodLabel ? `Khách mới (${periodLabel})` : 'Khách hàng mới hôm nay'}
+          </span>
+        }
         open={todayVisible}
         onCancel={onTodayClose}
         footer={null}
@@ -216,23 +223,30 @@ export const StatModals: React.FC<StatModalsProps> = ({
         destroyOnHidden
       >
         <Typography.Title level={5} style={{ marginBottom: 12 }}>
-          📅 Hôm nay ({todayData?.todayList?.length || 0} khách)
+          {periodLabel
+            ? `📅 Nhập trong kỳ ${periodRange ?? ''} (${todayData?.todayTotal ?? todayData?.todayList?.length ?? 0} khách)`
+            : `📅 Hôm nay (${todayData?.todayList?.length || 0} khách)`}
         </Typography.Title>
+        {periodLabel && (todayData?.todayTotal ?? 0) > (todayData?.todayList?.length ?? 0) && (
+          <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+            Đang hiện {todayData?.todayList.length} khách mới nhất - lọc &quot;Từ ngày / Đến ngày&quot; ở bảng để xem đủ.
+          </Typography.Text>
+        )}
         <Table
           dataSource={todayData?.todayList}
           columns={customerColumns}
           loading={todayLoading}
           rowKey="id"
-          pagination={false}
+          pagination={periodLabel ? { pageSize: 10, showTotal: (t) => `Tổng ${t} khách` } : false}
           size="small"
-          locale={{ emptyText: 'Chưa có khách mới hôm nay' }}
+          locale={{ emptyText: periodLabel ? 'Không có khách nhập trong kỳ này' : 'Chưa có khách mới hôm nay' }}
           style={{ marginBottom: 32 }}
         />
 
         <Divider />
 
         <Typography.Title level={5} style={{ marginBottom: 12 }}>
-          🕐 Lịch sử nhập khách (50 gần nhất)
+          {periodLabel ? '🕐 Nhập trước kỳ (50 gần nhất)' : '🕐 Lịch sử nhập khách (50 gần nhất)'}
         </Typography.Title>
         <Table
           dataSource={todayData?.historyList}
@@ -247,19 +261,31 @@ export const StatModals: React.FC<StatModalsProps> = ({
 
       {/* Modal Chốt thành công (Tabs) */}
       <Modal
-        title={<span><UserOutlined style={{ color: '#52c41a', marginRight: 8 }} />Thống kê chốt khách</span>}
+        title={
+          <span>
+            <UserOutlined style={{ color: '#52c41a', marginRight: 8 }} />
+            {periodLabel ? `Thống kê chốt khách (${periodLabel})` : 'Thống kê chốt khách'}
+          </span>
+        }
         open={statusVisible}
         onCancel={onStatusClose}
         footer={null}
         width={1000}
         destroyOnHidden
       >
+        {periodLabel && (
+          <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+            Kỳ {periodRange}: &quot;Đã chốt&quot; theo Ngày chốt trong kỳ, &quot;Chưa chốt&quot; là khách nhập trong kỳ chưa chốt.
+          </Typography.Text>
+        )}
         <Tabs
           defaultActiveKey="closed"
           items={[
             {
               key: 'closed',
-              label: `Đã chốt (${statusData?.closed.length || 0})`,
+              label: periodLabel
+                ? `Đã chốt trong kỳ (${statusData?.closedTotal ?? statusData?.closed.length ?? 0})`
+                : `Đã chốt (${statusData?.closed.length || 0})`,
               children: (
                 <Table
                   dataSource={statusData?.closed}
@@ -272,7 +298,9 @@ export const StatModals: React.FC<StatModalsProps> = ({
             },
             {
               key: 'notClosed',
-              label: `Chưa chốt (${statusData?.notClosed.length || 0})`,
+              label: periodLabel
+                ? `Nhập trong kỳ, chưa chốt (${statusData?.notClosedTotal ?? statusData?.notClosed.length ?? 0})`
+                : `Chưa chốt (${statusData?.notClosed.length || 0})`,
               children: (
                 <Table
                   dataSource={statusData?.notClosed}

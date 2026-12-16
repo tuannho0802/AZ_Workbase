@@ -58,4 +58,40 @@ describe('StatsCards - Đã rút / Nạp thực', () => {
     fireEvent.click(screen.getByTestId('stat-net-deposit'));
     expect(onCardClick.mock.calls).toEqual([['withdrawal'], ['net']]);
   });
+
+  // ── STATS-SYNC-01: mọi thẻ theo cùng 1 kỳ (mặc định tháng hiện tại, trọn tháng) ──
+  it('STATS-SYNC-01: Khách mới / Chốt thành công lấy số của KỲ, tiêu đề + dòng khoảng ngày ở từng thẻ', () => {
+    render(
+      <StatsCards
+        stats={stats({ newToday: 26, closedTotal: 124 })}
+        loading={false}
+        periodLabel="tháng 12/2026"
+        periodRange="01/12/2026 → 31/12/2026"
+        periodNew={35}
+        periodClosed={0}
+      />,
+    );
+    expect(screen.getByText('Khách mới (tháng 12/2026)')).toBeTruthy();
+    expect(screen.getByText('Chốt thành công (tháng 12/2026)')).toBeTruthy();
+    expect(screen.getByTestId('stat-new').textContent).toContain('35');
+    expect(screen.getByTestId('stat-closed').textContent).toContain('0');
+    expect(screen.getByTestId('stat-closed').textContent).not.toContain('124');
+    // 5 thẻ theo kỳ (Khách mới, Chốt, Tổng nạp, Đã rút, Nạp thực) đều ghi khoảng ngày; Tổng khách ghi "Toàn bộ thời gian".
+    expect(screen.getAllByText('01/12/2026 → 31/12/2026')).toHaveLength(5);
+    expect(screen.getByTestId('stat-total-caption').textContent).toBe('Toàn bộ thời gian');
+  });
+
+  it('STATS-SYNC-01: bấm Khách mới / Chốt thành công -> mở Modal tương ứng', () => {
+    const onCardClick = vi.fn();
+    render(<StatsCards stats={stats()} loading={false} onCardClick={onCardClick} periodNew={1} periodClosed={1} />);
+    fireEvent.click(screen.getByTestId('stat-new'));
+    fireEvent.click(screen.getByTestId('stat-closed'));
+    expect(onCardClick.mock.calls).toEqual([['today'], ['status']]);
+  });
+
+  it('không truyền số theo kỳ -> giữ nhãn cũ "Khách mới hôm nay" (tương thích)', () => {
+    render(<StatsCards stats={stats()} loading={false} />);
+    expect(screen.getByText('Khách mới hôm nay')).toBeTruthy();
+    expect(screen.queryByTestId('stat-total-caption')).toBeNull();
+  });
 });

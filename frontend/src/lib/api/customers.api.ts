@@ -135,13 +135,19 @@ export const customersApi = {
     return response.data;
   },
 
-  getStatsToday: async (): Promise<{ todayList: Customer[]; historyList: Customer[] }> => {
-    const response = await axiosInstance.get('/customers/stats/today');
+  /** Modal "Khách mới": có `from/to` (kỳ thống kê đang xem) -> khách có Ngày nhập trong kỳ + tổng thật `todayTotal`. */
+  getStatsToday: async (
+    window?: { from: string; to: string },
+  ): Promise<{ todayList: Customer[]; historyList: Customer[]; todayTotal?: number }> => {
+    const response = await axiosInstance.get('/customers/stats/today', { params: window });
     return response.data;
   },
 
-  getStatsByStatus: async (): Promise<{ closed: Customer[]; notClosed: Customer[] }> => {
-    const response = await axiosInstance.get('/customers/stats/by-status');
+  /** Modal "Chốt thành công": có `from/to` -> Đã chốt có Ngày chốt trong kỳ / Nhập trong kỳ chưa chốt (+ tổng thật). */
+  getStatsByStatus: async (
+    window?: { from: string; to: string },
+  ): Promise<{ closed: Customer[]; notClosed: Customer[]; closedTotal?: number; notClosedTotal?: number }> => {
+    const response = await axiosInstance.get('/customers/stats/by-status', { params: window });
     return response.data;
   },
 

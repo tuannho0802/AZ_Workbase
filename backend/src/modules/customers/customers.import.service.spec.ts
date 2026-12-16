@@ -240,6 +240,19 @@ describe('CustomersImportService', () => {
       await expect(service.importExcel(buildCsvFile('Họ và tên,Email\nA,a@a.com\n'), 7)).rejects.toThrow(/số điện thoại/);
     });
 
+    it('STATS-SYNC-02: dòng Đã chốt KHÔNG có Ngày chốt -> Ngày chốt = Ngày nhập của dòng; trạng thái khác -> trống', async () => {
+      const result = await service.importExcel(
+        buildCsvFile('Họ và tên,Số điện thoại,Trạng thái\nA,0901234561,closed\nB,0901234562,pending\n'),
+        7,
+      );
+      expect(result.successCount).toBe(2);
+      const [a, b] = mockManager.insert.mock.calls[0][1];
+      expect(a.status).toBe('closed');
+      expect(a.closedDate).toBeInstanceOf(Date);
+      expect(a.closedDate.getTime()).toBe(a.inputDate.getTime());
+      expect(b.closedDate).toBeNull();
+    });
+
     it('.xlsx: ô SĐT dạng text giữ số 0; ô email dạng hyperlink + ô ngày thật được đọc đúng', async () => {
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet('S');

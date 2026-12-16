@@ -9,18 +9,20 @@ export const useCustomerStatsBase = () => {
   });
 };
 
-export const useCustomersToday = (enabled: boolean = false) => {
+/** `window` = kỳ của khối "Thống kê theo giai đoạn" -> danh sách khớp đúng số trên thẻ "Khách mới". */
+export const useCustomersToday = (enabled: boolean = false, window?: { from: string; to: string }) => {
   return useQuery({
-    queryKey: ['customers-today'],
-    queryFn: () => customersApi.getStatsToday(),
+    queryKey: ['customers-today', window?.from ?? null, window?.to ?? null],
+    queryFn: () => customersApi.getStatsToday(window),
     enabled,
   });
 };
 
-export const useCustomersByStatus = (enabled: boolean = false) => {
+/** `window` = kỳ đang xem -> "Đã chốt" theo Ngày chốt trong kỳ, khớp thẻ "Chốt thành công". */
+export const useCustomersByStatus = (enabled: boolean = false, window?: { from: string; to: string }) => {
   return useQuery({
-    queryKey: ['customers-by-status'],
-    queryFn: () => customersApi.getStatsByStatus(),
+    queryKey: ['customers-by-status', window?.from ?? null, window?.to ?? null],
+    queryFn: () => customersApi.getStatsByStatus(window),
     enabled,
   });
 };

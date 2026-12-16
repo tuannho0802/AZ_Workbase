@@ -223,6 +223,22 @@ describe('CustomersService', () => {
       );
     });
 
+    it('STATS-SYNC-02: tạo ở trạng thái Đã chốt không nhập Ngày chốt -> Ngày chốt = hôm nay; trạng thái khác -> trống', async () => {
+      mockCustomerRepo.create.mockImplementation((input: any) => input);
+      mockCustomerRepo.save.mockImplementation((e: any) => Promise.resolve({ id: 1, ...e }));
+
+      await service.create({ name: 'A', phone: '0912345678', status: 'closed' } as any, 1);
+      const closed = mockCustomerRepo.create.mock.calls.at(-1)[0];
+      expect(closed.closedDate).toBeInstanceOf(Date);
+      expect(closed.closedDate.getTime()).toBe(closed.inputDate.getTime()); // cùng "hôm nay" VN
+
+      await service.create({ name: 'B', phone: '0912345679', status: 'closed', closedDate: '2026-11-03' } as any, 1);
+      expect(mockCustomerRepo.create.mock.calls.at(-1)[0].closedDate.toISOString().slice(0, 10)).toBe('2026-11-03');
+
+      await service.create({ name: 'C', phone: '0912345670', status: 'pending' } as any, 1);
+      expect(mockCustomerRepo.create.mock.calls.at(-1)[0].closedDate).toBeNull();
+    });
+
     it('UTM: có caller -> resolve, lưu utmId + campaign = tên UTM chuẩn (bỏ qua campaign text gửi kèm)', async () => {
       const caller: any = { id: 1, role: 'employee' };
       mockUtmsService.resolveForCustomer.mockResolvedValue({ utmId: 5, campaign: 'FB_Q4' });

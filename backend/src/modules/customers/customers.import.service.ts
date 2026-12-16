@@ -246,7 +246,9 @@ export class CustomersImportService {
          utmId,
         status: validStatusCodes.includes(status) ? status : 'pending',
          broker: broker || null,
-         closedDate: closedDateObj,
+         // STATS-SYNC-02: import khách "Đã chốt" không có Ngày chốt -> lấy Ngày nhập của dòng đó, để khách vẫn được
+         // đếm vào "Chốt thành công" của đúng kỳ (thống kê theo closedDate).
+         closedDate: closedDateObj ?? ((validStatusCodes.includes(status) ? status : 'pending') === 'closed' ? inputDateObj : null),
          inputDate: inputDateObj,
          assignedDate: (user.role === 'employee') ? inputDateObj : null, // Nếu sales import thì tự nhận luôn
          note: note || null,

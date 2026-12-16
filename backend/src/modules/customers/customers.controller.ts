@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, UploadedFile, UseInterceptors, Res, ParseIntPipe } from '@nestjs/common';
 import { safeLimit, safePage, safeSortOrder } from '../../common/utils/pagination.util';
+import { parseStatsWindow } from './helpers/stats-window.util';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiConsumes, ApiBody } from '@nestjs/swagger';
@@ -78,15 +79,27 @@ export class CustomersController {
   @Get('stats/today')
   @RequirePermission('customers.view')
   @ApiOperation({ summary: 'Lấy danh sách khách hàng mới hôm nay' })
-  async getStatsToday(@GetUser() user: any, @GetPermissionScope() scope: string | null | undefined) {
-    return this.customersService.getStatsToday(user.id, user.role, scope);
+  async getStatsToday(
+    @GetUser() user: any,
+    @GetPermissionScope() scope: string | null | undefined,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    // STATS-SYNC-01: from/to = kỳ đang xem ở khối "Thống kê theo giai đoạn" (thiếu cả 2 = hành vi cũ).
+    return this.customersService.getStatsToday(user.id, user.role, scope, parseStatsWindow(from, to));
   }
 
   @Get('stats/by-status')
   @RequirePermission('customers.view')
   @ApiOperation({ summary: 'Lấy danh sách khách hàng theo trạng thái chốt' })
-  async getStatsByStatus(@GetUser() user: any, @GetPermissionScope() scope: string | null | undefined) {
-    return this.customersService.getStatsByStatus(user.id, user.role, scope);
+  async getStatsByStatus(
+    @GetUser() user: any,
+    @GetPermissionScope() scope: string | null | undefined,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    // STATS-SYNC-01: from/to = kỳ đang xem ở khối "Thống kê theo giai đoạn" (thiếu cả 2 = hành vi cũ).
+    return this.customersService.getStatsByStatus(user.id, user.role, scope, parseStatsWindow(from, to));
   }
 
   @Get('stats/deposits')

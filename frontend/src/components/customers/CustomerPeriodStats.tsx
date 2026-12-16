@@ -94,7 +94,49 @@ export interface PeriodSelection {
   anchor: Dayjs;
 }
 
-/** Nhãn ngắn của kỳ đang xem, dùng cho tiêu đề 3 thẻ tiền. */
+/**
+ * Bộ chọn kỳ Ngày / Tuần / Tháng / Năm + mốc ngày. Dùng ở 2 nơi trên /customers (dải "Giai đoạn thống kê" phía trên
+ * các thẻ và khối "Thống kê khách hàng theo giai đoạn") - cùng 1 state nên đổi ở đâu thì cả trang đổi theo.
+ */
+export function PeriodPicker({
+  selection,
+  onChange,
+  size,
+}: {
+  selection: PeriodSelection;
+  onChange: (selection: PeriodSelection) => void;
+  size?: 'small' | 'middle' | 'large';
+}) {
+  const { period, anchor } = selection;
+  const picker = period === 'month' ? 'month' : period === 'year' ? 'year' : 'date';
+  return (
+    <Space wrap size={8}>
+      <Segmented
+        size={size}
+        value={period}
+        options={PERIOD_OPTIONS}
+        onChange={(v) => onChange({ period: v as CustomerStatsPeriod, anchor: dayjs() })}
+      />
+      <DatePicker
+        size={size}
+        picker={picker}
+        value={anchor}
+        allowClear={false}
+        format={period === 'month' ? 'MM/YYYY' : period === 'year' ? 'YYYY' : 'DD/MM/YYYY'}
+        disabledDate={(d) => d.isAfter(dayjs(), 'day')}
+        onChange={(d) => d && onChange({ period, anchor: d })}
+        aria-label="Chọn mốc thời gian thống kê"
+      />
+    </Space>
+  );
+}
+
+/** "01/12/2026 → 31/12/2026" (1 ngày thì chỉ 1 mốc). */
+export function formatPeriodRange(p: { from: string; to: string }): string {
+  return p.from === p.to ? fmtDate(p.from) : `${fmtDate(p.from)} → ${fmtDate(p.to)}`;
+}
+
+/** Nhãn ngắn của kỳ đang xem, dùng cho tiêu đề các thẻ thống kê. */
 export function formatPeriodLabel(p: { type: CustomerStatsPeriod; from: string; to: string }): string {
   if (p.type === 'day') return fmtDate(p.from);
   if (p.type === 'week') return `${dayjs(p.from).format('DD/MM')} - ${fmtDate(p.to)}`;
@@ -135,15 +177,10 @@ export const CustomerPeriodStats = ({
 
   const { data, isLoading, isFetching } = useCustomerPeriodStats(period, anchor.format('YYYY-MM-DD'));
 
-  const picker = period === 'month' ? 'month' : period === 'year' ? 'year' : 'date';
   const cur = data?.current;
   const prev = data?.previous;
 
-  const rangeText = data
-    ? data.period.from === data.period.to
-      ? fmtDate(data.period.from)
-      : `${fmtDate(data.period.from)} → ${fmtDate(data.period.to)}`
-    : '';
+  const rangeText = data ? formatPeriodRange(data.period) : '';
 
   const chartData = useMemo(
     () =>
@@ -186,19 +223,7 @@ export const CustomerPeriodStats = ({
       style={{ marginBottom: 24 }}
       extra={
         <Space wrap>
-          <Segmented
-            value={period}
-            options={PERIOD_OPTIONS}
-            onChange={(v) => select({ period: v as CustomerStatsPeriod, anchor: dayjs() })}
-          />
-          <DatePicker
-            picker={picker}
-            value={anchor}
-            allowClear={false}
-            format={period === 'month' ? 'MM/YYYY' : period === 'year' ? 'YYYY' : 'DD/MM/YYYY'}
-            disabledDate={(d) => d.isAfter(dayjs(), 'day')}
-            onChange={(d) => d && select({ period, anchor: d })}
-          />
+          <PeriodPicker selection={{ period, anchor }} onChange={select} />
           <Button
             icon={<DownOutlined style={{ transition: `transform ${COLLAPSE_MS}ms ${COLLAPSE_EASE}`, transform: open ? 'rotate(180deg)' : 'none' }} />}
             onClick={toggleOpen}

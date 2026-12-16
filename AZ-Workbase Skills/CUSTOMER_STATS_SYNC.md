@@ -1,0 +1,27 @@
+# Đồng bộ thẻ thống kê /customers theo một kỳ chung
+
+Mọi thẻ phía trên trang Khách hàng tính theo **cùng một kỳ** với khối "Thống kê khách hàng theo giai đoạn" (một state `periodSelection`, một query `GET /customers/stats/period`). Mặc định **tháng hiện tại, trọn tháng** (ngày 1 → ngày cuối tháng).
+
+| Thẻ | Số | Modal |
+|---|---|---|
+| Tổng khách hàng | Toàn bộ thời gian (không theo kỳ) | - |
+| Khách mới (kỳ) | `current.input.entered` = khách có `inputDate` trong kỳ | `GET /customers/stats/today?from&to`: nhập trong kỳ (tối đa 1000 + tổng thật) + 50 gần nhất trước kỳ |
+| Chốt thành công (kỳ) | `current.handled.closed` = status closed + `closedDate` trong kỳ | `GET /customers/stats/by-status?from&to`: Đã chốt trong kỳ / Nhập trong kỳ chưa chốt (+ tổng) |
+| Tổng nạp / Đã rút / Nạp thực (kỳ) | `current.cash.*` | Modal nạp / rút / gộp, mở sẵn khoảng ngày của kỳ |
+
+- Dải "Giai đoạn thống kê" ở đầu trang dùng chung `PeriodPicker` với khối bên dưới.
+- `from/to` thiếu cả 2 = hành vi cũ (client cũ). Thiếu 1 đầu / sai định dạng / ngược / quá 1 năm -> 400 (`helpers/stats-window.util.ts`).
+
+## Ngày chốt trống (STATS-SYNC-02)
+
+Khách "Đã chốt" có `closed_date` trống không được đếm vào kỳ nào, nên "Chốt thành công" theo kỳ lệch với số Đã chốt toàn hệ thống.
+- Nguyên nhân: tạo mới / import Excel ở trạng thái Đã chốt không đặt Ngày chốt. Đã sửa: tạo mới -> hôm nay; import -> Ngày nhập của dòng.
+- Migration `BackfillCustomersClosedDate1786546000000` điền cho dữ liệu cũ (chỉ dòng đang trống): ngày (VN) Nhật ký ghi chuyển sang Đã chốt -> Ngày nhập -> ngày tạo.
+
+## Spec
+
+| Id | File |
+|---|---|
+| STATS-SYNC-01 (BE) | `customers/customers-stats-select.spec.ts`, `customers/helpers/stats-window.util.spec.ts` |
+| STATS-SYNC-02 (BE) | `customers/customers.service.spec.ts` (create), `customers/customers.import.service.spec.ts` |
+| STATS-SYNC-01 (FE) | `components/customers/StatsCards.test.tsx`, `components/customers/StatModals.period.test.tsx` |
