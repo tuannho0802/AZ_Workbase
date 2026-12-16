@@ -28,6 +28,7 @@ export interface ExportFilterState {
   joinedGroups?: 'joined' | 'not_joined';
   groupId?: number;
   utmId?: number;
+  depositStatus?: 'deposited' | 'not_deposited';
 }
 
 interface ExportCustomersModalProps {

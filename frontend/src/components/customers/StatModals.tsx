@@ -7,6 +7,7 @@ import type { Dayjs } from 'dayjs';
 import { UserOutlined, CalendarOutlined, DollarOutlined, FilterOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { StatusTag } from './StatusTag';
+import { CustomerNameLink } from './CustomerNameLink';
 import { themeBg, themeBorder } from '@/lib/user-settings/themed-colors';
 
 const { Text, Link } = Typography;
@@ -29,6 +30,8 @@ interface StatModalsProps {
    * hiện đúng danh sách của kỳ (khớp số trên thẻ). Không có -> nhãn cũ "hôm nay" / toàn bộ. */
   periodLabel?: string;
   periodRange?: string;
+  /** CLICK-DRAWER-01: bấm tên khách trong Modal -> mở Drawer Chi tiết khách hàng (Modal vẫn giữ, đóng Drawer là quay lại). */
+  onOpenCustomer?: (customerId: number) => void;
 
   statusVisible: boolean;
   onStatusClose: () => void;
@@ -48,7 +51,7 @@ interface StatModalsProps {
 }
 
 export const StatModals: React.FC<StatModalsProps> = ({
-  todayVisible, onTodayClose, todayData, todayLoading, periodLabel, periodRange,
+  todayVisible, onTodayClose, todayData, todayLoading, periodLabel, periodRange, onOpenCustomer,
   statusVisible, onStatusClose, statusData, statusLoading,
   depositVisible, onDepositClose, depositData, depositLoading,
   depositDateRange, onDepositDateRangeChange,
@@ -93,7 +96,7 @@ export const StatModals: React.FC<StatModalsProps> = ({
       key: 'name',
       render: (text: string, record: Customer) => (
         <Space size={4}>
-          <Text strong style={{ color: '#1890ff' }}>{text}</Text>
+          <CustomerNameLink id={record.id} name={text} onOpen={onOpenCustomer} />
           <Tooltip title={renderAuditTrail(record)}>
             <InfoCircleOutlined style={{ color: '#1890ff', cursor: 'help', fontSize: '12px' }} />
           </Tooltip>
@@ -136,7 +139,7 @@ export const StatModals: React.FC<StatModalsProps> = ({
       title: 'Khách hàng',
       dataIndex: 'customer',
       key: 'customer',
-      render: (cust: any) => cust?.name || 'N/A',
+      render: (cust: any) => <CustomerNameLink id={cust?.id} name={cust?.name || 'N/A'} onOpen={onOpenCustomer} plain />,
     },
     {
       title: 'Số tiền',

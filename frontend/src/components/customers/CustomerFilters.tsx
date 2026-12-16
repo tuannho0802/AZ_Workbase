@@ -42,6 +42,8 @@ interface CustomerFiltersProps {
     // Lọc CỤ THỂ 1 nhóm liên kết (link_groups.id) - kết hợp với joinedGroups.
     groupId?: number;
     utmId?: number;
+    /** DEP-FILTER-01: Đã nạp (có ít nhất 1 phiếu nạp) / Chưa nạp lần nào. */
+    depositStatus?: 'deposited' | 'not_deposited';
   };
   salesUsers: FilterUserOption[];
   marketingUsers: FilterUserOption[];
@@ -391,6 +393,24 @@ export const CustomerFilters: React.FC<CustomerFiltersProps> = ({
               if (!fromDate) return false;
               return current && current.isBefore(fromDate, 'day');
             }}
+          />
+        </Col>
+
+        {/* DEP-FILTER-01: tính trên TOÀN BỘ lịch sử nạp (khác cột "Nạp tiền" chỉ cộng trong khung ngày). */}
+        <Col xs={24} sm={12} md={4}>
+          <label className="block text-sm font-medium mb-1">Nạp tiền</label>
+          <Select
+            placeholder="Tất cả"
+            allowClear
+            aria-label="Lọc khách đã nạp / chưa nạp"
+            style={{ width: '100%' }}
+            value={filters.depositStatus}
+            onChange={(val) => onFiltersChange({ ...filters, depositStatus: val, page: 1 })}
+            options={[
+              { value: 'deposited', label: 'Đã nạp' },
+              { value: 'not_deposited', label: 'Chưa nạp' },
+            ]}
+            title="Đã nạp = khách có ít nhất 1 phiếu nạp (mọi thời điểm)"
           />
         </Col>
       </Row>

@@ -102,6 +102,8 @@ export const customersApi = {
     groupId?: number;
     // Lọc theo UTM (utms.id).
     utmId?: number;
+    // DEP-FILTER-01: khách Đã nạp / Chưa nạp lần nào.
+    depositStatus?: 'deposited' | 'not_deposited';
   }): Promise<PaginatedResponse<Customer>> => {
     const response = await axiosInstance.get('/customers', { params });
     return response.data;

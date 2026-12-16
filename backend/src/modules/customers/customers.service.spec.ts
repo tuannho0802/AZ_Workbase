@@ -2218,6 +2218,27 @@ describe('CustomersService', () => {
       expect(params).toEqual({ cgmGroupId: 7 });
     });
   });
+  describe('DEP-FILTER-01: lọc Đã nạp / Chưa nạp (applyCustomerListFilters)', () => {
+    const run = (depositStatus?: any) => {
+      const qb = { andWhere: jest.fn() };
+      (service as any).applyCustomerListFilters(qb, { depositStatus });
+      return qb.andWhere.mock.calls.map((c: any[]) => c[0]);
+    };
+
+    it('deposited -> EXISTS phiếu nạp (toàn bộ lịch sử, không giới hạn ngày)', () => {
+      const [sql] = run('deposited');
+      expect(sql).toBe('EXISTS (SELECT 1 FROM deposits dep_f WHERE dep_f.customer_id = customer.id)');
+    });
+
+    it('not_deposited -> NOT EXISTS', () => {
+      expect(run('not_deposited')[0]).toMatch(/^NOT EXISTS \(SELECT 1 FROM deposits/);
+    });
+
+    it('không truyền / giá trị lạ -> không thêm điều kiện', () => {
+      expect(run()).toHaveLength(0);
+      expect(run('x')).toHaveLength(0);
+    });
+  });
   describe('buildJoinedGroupsCondition - điều kiện nhóm dùng cho lọc theo CỤM (report trùng SĐT/Email)', () => {
     const build = (j?: 'joined' | 'not_joined', g?: number) =>
       (service as any).buildJoinedGroupsCondition(j, g);

@@ -46,9 +46,11 @@ interface CustomerDetailDrawerProps {
   customerId: number | null;
   onClose: () => void;
   onUpdate?: () => void;
+  /** CLICK-DRAWER-01: mở từ trong 1 Modal thống kê -> đặt cao hơn Modal (1000) để Drawer nằm trên, đóng Drawer là thấy lại Modal. */
+  zIndex?: number;
 }
 
-export const CustomerDetailDrawer = ({ open, customerId, onClose, onUpdate }: CustomerDetailDrawerProps) => {
+export const CustomerDetailDrawer = ({ open, customerId, onClose, onUpdate, zIndex }: CustomerDetailDrawerProps) => {
   const [loading, setLoading] = useState(false);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [activeTab, setActiveTab] = useState('info');
@@ -170,6 +172,7 @@ export const CustomerDetailDrawer = ({ open, customerId, onClose, onUpdate }: Cu
         </Space>
       }
       size="large"
+      zIndex={zIndex}
       onClose={onClose}
       open={open}
       extra={

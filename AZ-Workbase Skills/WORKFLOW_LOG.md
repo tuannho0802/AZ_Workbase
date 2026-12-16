@@ -9717,3 +9717,17 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Việc cần làm phía người dùng:** deploy backend + frontend, rồi chạy migration (`npm run migration:run`) để điền Ngày chốt cho khách Đã chốt cũ.
 
 ---
+
+## [2026-12-16 16:20] | Khách hàng: bấm tên khách trong Modal thẻ thống kê mở Chi tiết khách hàng + bộ lọc Đã nạp / Chưa nạp | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** trong Modal danh sách (Nạp thực...) bấm vào khách để xem Drawer chi tiết; thêm bộ lọc khách đã nạp / chưa nạp.
+
+**Đã làm:**
+- `CustomerNameLink`: tên khách trong 5 Modal thẻ thống kê (Khách mới, Chốt thành công, Tổng nạp, Đã rút, Nạp thực) bấm được, mở Drawer Chi tiết khách hàng nằm trên Modal (`zIndex` 1100). Đóng Drawer thì Modal vẫn còn.
+- Bộ lọc **Nạp tiền** (Đã nạp / Chưa nạp) ở hàng cuối bộ lọc bảng: BE `depositStatus` trong `CustomerFiltersDto` + `applyCustomerListFilters` (EXISTS / NOT EXISTS phiếu nạp, toàn bộ lịch sử) - dùng chung cho danh sách, deep-link, Xuất Excel (Modal xuất dùng lại cùng bộ lọc).
+- Bài hướng dẫn Khách hàng cập nhật.
+
+**Kiểm thử:** BE jest 3663/3663; FE `tsc` sạch, vitest customers + guides xanh. Local: lọc Đã nạp 20 / Chưa nạp 25 khớp đếm SQL trực tiếp, giá trị rác -> 400; chụp màn hình bộ lọc, Drawer mở trên Modal Nạp thực và quay lại Modal sau khi đóng.
+
+---

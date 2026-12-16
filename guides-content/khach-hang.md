@@ -20,7 +20,7 @@ Các nút trên trang (Thêm, Nhập Excel, Xuất Excel, Gán cho Sales, Xoá..
 Từ trên xuống dưới có 4 vùng:
 
 1. **Thẻ thống kê**: Tổng khách hàng, Khách mới, Chốt thành công, Tổng nạp, Đã rút, Nạp thực. Các thẻ (trừ Tổng khách hàng) tính theo **Giai đoạn thống kê** chọn ở đầu trang, mặc định là **tháng hiện tại**.
-2. **Bộ lọc & Tìm kiếm**: thu hẹp danh sách theo tên, số điện thoại, UTM, nguồn, trạng thái, khoảng ngày...
+2. **Bộ lọc & Tìm kiếm**: thu hẹp danh sách theo tên, số điện thoại, UTM, nguồn, trạng thái, khoảng ngày, **Nạp tiền** (Đã nạp / Chưa nạp)... Bộ lọc Nạp tiền tính trên **toàn bộ lịch sử nạp**: "Đã nạp" là khách có ít nhất 1 phiếu nạp ở bất kỳ thời điểm nào, nên có thể khác cột "Nạp tiền" (chỉ cộng trong khung ngày).
 3. **Thanh nút**: **Làm mới**, **Thêm khách hàng**, **Nhập Excel**, **Xuất Excel**, **Gán cho Sales**.
 4. **Bảng khách hàng**: bấm vào **một dòng** để mở **chi tiết** ở khung bên phải. Mặc định khách có **Ngày nhập mới nhất** xếp trên cùng.
 
@@ -213,6 +213,7 @@ source-tags
 - **Khách mới (kỳ)**: khách có **Ngày nhập** trong kỳ (= "Nhập mới" ở khối bên dưới). Bấm để xem danh sách, kèm 50 khách nhập gần nhất trước kỳ.
 - **Chốt thành công (kỳ)**: khách **Đã chốt** có **Ngày chốt** trong kỳ (= "Đã chốt" ở khối bên dưới). Bấm để xem tab **Đã chốt trong kỳ** và **Nhập trong kỳ, chưa chốt**.
 - **Tổng nạp / Đã rút / Nạp thực (kỳ, USD)**: tiền nạp / rút có ngày trong kỳ; **Nạp thực = Tổng nạp − Đã rút**, có thể âm (rút nhiều hơn nạp) và hiện màu đỏ. Bấm thẻ để mở danh sách phiếu nạp, phiếu rút, hoặc danh sách gộp nạp và rút; Modal mở sẵn đúng khoảng ngày của kỳ (đổi tiếp được trong Modal). Đã rút / Nạp thực tự ẩn khi quản trị viên ẩn phần Nạp/Rút tiền với bạn.
+- Trong mọi danh sách mở từ thẻ (Khách mới, Chốt thành công, Tổng nạp, Đã rút, Nạp thực), **bấm tên khách** để mở khung **Chi tiết khách hàng** ngay trên danh sách; đóng khung chi tiết là quay lại danh sách đang xem.
 - Các thẻ **không chạy theo bộ lọc của bảng** (Sales, Nguồn, Từ ngày...), để luôn khớp với khối thống kê.
 - Đầu khung chi tiết của từng khách cũng có 3 chỉ số **Tổng nạp / Đã rút / Nạp thực** tính trên **toàn bộ thời gian**.
 - Số liệu luôn tính theo phạm vi khách của bạn, nên mỗi người có thể thấy con số khác nhau.

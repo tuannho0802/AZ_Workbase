@@ -25,3 +25,9 @@ Khách "Đã chốt" có `closed_date` trống không được đếm vào kỳ 
 | STATS-SYNC-01 (BE) | `customers/customers-stats-select.spec.ts`, `customers/helpers/stats-window.util.spec.ts` |
 | STATS-SYNC-02 (BE) | `customers/customers.service.spec.ts` (create), `customers/customers.import.service.spec.ts` |
 | STATS-SYNC-01 (FE) | `components/customers/StatsCards.test.tsx`, `components/customers/StatModals.period.test.tsx` |
+
+## Bổ sung 16/12/2026
+
+- **CLICK-DRAWER-01**: tên khách trong các Modal thẻ thống kê (Khách mới, Chốt, Tổng nạp, Đã rút, Nạp thực) bấm được -> mở Drawer Chi tiết khách hàng (`CustomerNameLink`). Drawer đặt `zIndex` 1100 khi có Modal đang mở để nằm trên Modal; đóng Drawer là quay lại Modal. Spec: `StatModals.period.test.tsx`, `WithdrawalStatModals.test.tsx`.
+- **DEP-FILTER-01**: bộ lọc bảng "Nạp tiền" (`depositStatus=deposited|not_deposited`): EXISTS / NOT EXISTS phiếu nạp, toàn bộ lịch sử. Áp ở `applyCustomerListFilters` nên dùng chung cho danh sách, định vị deep-link, Xuất Excel. Giá trị lạ -> 400 (DTO). Spec: `customers.service.spec.ts` (DEP-FILTER-01), `CustomerFilters.deposit.test.tsx`.
+- Thẻ "Tổng khách hàng" giữ nguyên là toàn bộ thời gian.

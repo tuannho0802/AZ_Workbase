@@ -348,6 +348,7 @@ function CustomersPageContent() {
           joinedGroups,
           groupId,
           utmId,
+          depositStatus,
         };
         (async () => {
           try {
@@ -366,6 +367,7 @@ function CustomersPageContent() {
                 setJoinedGroups(undefined);
                 setGroupId(undefined);
                 setUtmId(undefined);
+                setDepositStatus(undefined);
                 located = await customersApi.locateInList(parsedId, baseParams);
               }
             }
@@ -420,6 +422,8 @@ function CustomersPageContent() {
   const [dateFrom, setDateFrom] = useState<dayjs.Dayjs | null>(null);
   const [dateTo, setDateTo] = useState<dayjs.Dayjs | null>(null);
   const [joinedGroups, setJoinedGroups] = useState<'joined' | 'not_joined' | undefined>(undefined);
+  // DEP-FILTER-01: lọc khách Đã nạp (có ít nhất 1 phiếu nạp) / Chưa nạp lần nào.
+  const [depositStatus, setDepositStatus] = useState<'deposited' | 'not_deposited' | undefined>(undefined);
   // Lọc CỤ THỂ 1 nhóm liên kết (link_groups.id) - kết hợp với joinedGroups.
   const [groupId, setGroupId] = useState<number | undefined>(undefined);
   // Lọc theo UTM (utms.id) - đi cùng groupId ở mọi nơi build filter (list, stats, export, URL).
@@ -502,6 +506,7 @@ function CustomersPageContent() {
     joinedGroups,
     groupId,
     utmId,
+    depositStatus,
   });
 
   const customers = customersResponse?.data || [];
@@ -630,6 +635,7 @@ function CustomersPageContent() {
         joinedGroups,
         groupId,
         utmId,
+        depositStatus,
       });
       setStats(data);
     } catch (error) {
@@ -641,7 +647,7 @@ function CustomersPageContent() {
 
   useEffect(() => {
     fetchStats();
-  }, [debouncedSearch, source, status, salesUserId, marketingUserId, creatorId, dateFrom, dateTo, joinedGroups, groupId, utmId]);
+  }, [debouncedSearch, source, status, salesUserId, marketingUserId, creatorId, dateFrom, dateTo, joinedGroups, groupId, utmId, depositStatus]);
 
   // Khối "Thống kê theo giai đoạn" độc lập với bộ lọc bảng -> chỉ làm mới khi dữ liệu thật sự đổi (thêm/sửa/xoá/nạp), không chạy theo mỗi lần đổi filter.
   const refreshPeriodStats = () => {
@@ -650,6 +656,12 @@ function CustomersPageContent() {
     queryClient.invalidateQueries({ queryKey: ['all-withdrawals-stats'] });
     queryClient.invalidateQueries({ queryKey: ['customers-today'] });
     queryClient.invalidateQueries({ queryKey: ['customers-by-status'] });
+  };
+
+  // CLICK-DRAWER-01: bấm tên khách trong Modal thống kê -> mở Drawer chi tiết (Modal vẫn mở bên dưới).
+  const openCustomerFromStats = (id: number) => {
+    setSelectedCustomerId(id);
+    setIsDrawerOpen(true);
   };
 
   const handleDrawerUpdate = async () => {
@@ -935,6 +947,7 @@ function CustomersPageContent() {
     if ('joinedGroups' in newFilters) setJoinedGroups(newFilters.joinedGroups);
     if ('groupId' in newFilters) setGroupId(newFilters.groupId);
     if ('utmId' in newFilters) setUtmId(newFilters.utmId);
+    if ('depositStatus' in newFilters) setDepositStatus(newFilters.depositStatus);
     if (newFilters.page) setPage(newFilters.page);
   };
 
@@ -1122,6 +1135,7 @@ function CustomersPageContent() {
                       joinedGroups,
                       groupId,
                       utmId,
+                      depositStatus,
                     }}
                     salesUsers={salesUsersInDept}
                     marketingUsers={marketingUsersInDept}
@@ -1149,6 +1163,7 @@ function CustomersPageContent() {
             joinedGroups,
             groupId,
             utmId,
+            depositStatus,
           }}
               salesUsers={salesUsersInDept}
               marketingUsers={marketingUsersInDept}
@@ -1263,6 +1278,7 @@ function CustomersPageContent() {
     <CustomerDetailDrawer
       open={isDrawerOpen}
       customerId={selectedCustomerId}
+      zIndex={modalType ? 1100 : undefined}
         // ⚠️ ĐỔI HÀNH VI (2026-09-22, theo yêu cầu tường minh của chủ dự án):
         // trước đây đóng Drawer (bấm X / bấm mask / Esc) LUÔN gọi `clearFocus()`
         // - đóng xem xong 1 khách từ thông báo là mất luôn viền cam, dù chỉ
@@ -1295,6 +1311,7 @@ function CustomersPageContent() {
           joinedGroups,
           groupId,
           utmId,
+          depositStatus,
         }}
         sortField={sortField}
         sortOrder={sortOrder}
@@ -1336,6 +1353,7 @@ function CustomersPageContent() {
     />
 
     <WithdrawalStatModals
+      onOpenCustomer={openCustomerFromStats}
       type={modalType === 'withdrawal' || modalType === 'net' ? modalType : null}
       onClose={() => setModalType(null)}
       deposits={netDepositData}
@@ -1346,6 +1364,7 @@ function CustomersPageContent() {
     />
 
     <StatModals
+      onOpenCustomer={openCustomerFromStats}
       todayVisible={modalType === 'today'}
       onTodayClose={() => setModalType(null)}
       todayData={todayData}

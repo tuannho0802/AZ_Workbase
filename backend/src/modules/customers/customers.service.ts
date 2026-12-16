@@ -772,6 +772,7 @@ export class CustomersService {
       | 'joinedGroups'
       | 'groupId'
       | 'utmId'
+      | 'depositStatus'
     >,
   ) {
     const {
@@ -787,6 +788,7 @@ export class CustomersService {
       joinedGroups,
       groupId,
       utmId,
+      depositStatus,
     } = filters;
 
     // Search
@@ -854,6 +856,13 @@ export class CustomersService {
     // xuất hiện lặp lại N lần theo N nhóm đã join, làm sai cả phân trang
     // lẫn COUNT). EXISTS chỉ trả về true/false, không nhân dòng.
     this.applyJoinedGroupsFilter(queryBuilder, joinedGroups, groupId);
+
+    // DEP-FILTER-01: "Đã nạp" = khách có ÍT NHẤT 1 phiếu nạp (toàn bộ lịch sử, không theo khung ngày của cột
+    // "Nạp tiền"); "Chưa nạp" = chưa có phiếu nạp nào. EXISTS (không JOIN) để không nhân dòng / sai COUNT.
+    if (depositStatus === 'deposited' || depositStatus === 'not_deposited') {
+      const exists = 'EXISTS (SELECT 1 FROM deposits dep_f WHERE dep_f.customer_id = customer.id)';
+      queryBuilder.andWhere(depositStatus === 'deposited' ? exists : `NOT ${exists}`);
+    }
   }
 
   /**
@@ -971,6 +980,7 @@ export class CustomersService {
       joinedGroups,
       groupId,
       utmId,
+      depositStatus,
     } = filters;
 
     const qb = this.customersRepository
@@ -992,6 +1002,7 @@ export class CustomersService {
       joinedGroups,
       groupId,
       utmId,
+      depositStatus,
     });
 
     if (sortField === 'totalDeposit30Days') {
@@ -1061,6 +1072,7 @@ export class CustomersService {
       joinedGroups,
       groupId,
       utmId,
+      depositStatus,
     } = filters;
 
     // NEW (PLAN_CPU_OPTIMIZATION_ROUND2 - Mục 7A): đo từng bước, CHỈ khi CPU_TIMING=true (mặc định TẮT -> hành vi y như cũ).
@@ -1124,6 +1136,7 @@ export class CustomersService {
       joinedGroups,
       groupId,
       utmId,
+      depositStatus,
     });
 
     // Calculate and alias the deposit sum based on date range (or default 30 days)
@@ -1185,6 +1198,7 @@ export class CustomersService {
       joinedGroups,
       groupId,
       utmId,
+      depositStatus,
     });
 
     mark('build');

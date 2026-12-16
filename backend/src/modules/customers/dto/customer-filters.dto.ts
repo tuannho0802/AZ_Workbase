@@ -112,6 +112,15 @@ export class CustomerFiltersDto {
   @IsInt()
   groupId?: number;
 
+  @ApiPropertyOptional({
+    example: 'deposited',
+    enum: ['deposited', 'not_deposited'],
+    description: 'Lọc khách đã nạp (có ít nhất 1 phiếu nạp, toàn bộ lịch sử) / chưa nạp lần nào.',
+  })
+  @IsOptional()
+  @IsEnum(['deposited', 'not_deposited'])
+  depositStatus?: 'deposited' | 'not_deposited';
+
   @ApiPropertyOptional({ example: 3, description: 'Lọc theo UTM (id trong /utms)' })
   @IsOptional()
   @Type(() => Number)

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { App } from 'antd';
 
 vi.mock('./StatusTag', () => ({ StatusTag: ({ code }: { code: string }) => <span>{code}</span> }));
@@ -56,5 +56,27 @@ describe('StatModals - theo kỳ thống kê (STATS-SYNC-01)', () => {
     expect(screen.getByText('Thống kê chốt khách (tháng 12/2026)')).toBeTruthy();
     expect(screen.getByText('Đã chốt trong kỳ (1)')).toBeTruthy();
     expect(screen.getByText('Nhập trong kỳ, chưa chốt (34)')).toBeTruthy();
+  });
+
+  it('CLICK-DRAWER-01: bấm tên khách trong Modal Khách mới / Chốt / Tổng nạp -> mở Drawer', () => {
+    const open = vi.fn();
+    render(
+      <App>
+        <StatModals
+          {...base}
+          onOpenCustomer={open}
+          todayVisible
+          statusVisible
+          depositVisible
+          todayData={{ todayList: [cust(11)], historyList: [], todayTotal: 1 }}
+          statusData={{ closed: [cust(12)], notClosed: [] }}
+          depositData={[{ id: 5, amount: 100, depositDate: '2026-12-03', customer: { id: 13, name: 'KH nạp' } } as any]}
+        />
+      </App>,
+    );
+    fireEvent.click(screen.getByText('KH 11'));
+    fireEvent.click(screen.getByText('KH 12'));
+    fireEvent.click(screen.getByText('KH nạp'));
+    expect(open.mock.calls).toEqual([[11], [12], [13]]);
   });
 });

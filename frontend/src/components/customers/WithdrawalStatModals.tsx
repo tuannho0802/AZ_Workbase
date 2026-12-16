@@ -8,6 +8,7 @@ import { MinusCircleOutlined, WalletOutlined } from '@ant-design/icons';
 import { Tag } from '@/components/common/ThemedTag';
 import type { Deposit, Withdrawal } from '@/lib/types/customer.types';
 import { rangePresets } from './StatModals';
+import { CustomerNameLink } from './CustomerNameLink';
 
 const { RangePicker } = DatePicker;
 
@@ -21,6 +22,7 @@ interface LedgerRow {
   kind: 'deposit' | 'withdrawal';
   date: string;
   amount: number;
+  customerId?: number;
   customerName: string;
   salesName: string;
   broker?: string | null;
@@ -35,6 +37,7 @@ const toRow = (kind: LedgerRow['kind'], date: string, r: Deposit | Withdrawal): 
     kind,
     date,
     amount: Number(r.amount),
+    customerId: customer?.id,
     customerName: customer?.name || 'N/A',
     salesName: customer?.salesUser?.name?.trim() || customer?.salesUser?.email || 'N/A',
     broker: r.broker,
@@ -52,6 +55,8 @@ export interface WithdrawalStatModalsProps {
   loading: boolean;
   dateRange: [Dayjs | null, Dayjs | null] | null;
   onDateRangeChange: (dates: [Dayjs | null, Dayjs | null] | null) => void;
+  /** CLICK-DRAWER-01: bấm tên khách -> mở Drawer Chi tiết khách hàng. */
+  onOpenCustomer?: (customerId: number) => void;
 }
 
 export const WithdrawalStatModals = ({
@@ -62,6 +67,7 @@ export const WithdrawalStatModals = ({
   loading,
   dateRange,
   onDateRangeChange,
+  onOpenCustomer,
 }: WithdrawalStatModalsProps) => {
   const isNet = type === 'net';
 
@@ -94,7 +100,11 @@ export const WithdrawalStatModals = ({
           },
         ]
       : []),
-    { title: 'Khách hàng', dataIndex: 'customerName' },
+    {
+      title: 'Khách hàng',
+      dataIndex: 'customerName',
+      render: (name: string, r) => <CustomerNameLink id={r.customerId} name={name} onOpen={onOpenCustomer} plain />,
+    },
     {
       title: 'Số tiền',
       dataIndex: 'amount',
