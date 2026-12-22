@@ -120,6 +120,20 @@ export class LoginIpWhitelistService {
         }
     }
 
+    /** Sửa ghi chú của IP trong whitelist. `null` nếu IP không có trong whitelist. Trả ghi chú cũ / mới để ghi audit. */
+    async updateNote(rawIp: string, note: string | null): Promise<{ id: number; ip: string; before: string | null; after: string | null } | null> {
+        const ip = normalizeIp(rawIp);
+        if (!ip) return null;
+        const rows: Array<{ id: number; ip: string; note: string | null }> = await this.repo.query(
+            `SELECT id, ip, note FROM login_ip_whitelist WHERE ip = ?`,
+            [ip],
+        );
+        if (rows.length === 0) return null;
+        const after = note?.trim() ? note.trim().slice(0, 255) : null;
+        await this.repo.query(`UPDATE login_ip_whitelist SET note = ? WHERE ip = ?`, [after, ip]);
+        return { id: Number(rows[0].id), ip: String(rows[0].ip), before: rows[0].note ?? null, after };
+    }
+
     /** Xoá IP khỏi whitelist. `null` nếu không có dòng. */
     async remove(rawIp: string): Promise<{ id: number; ip: string } | null> {
         const ip = normalizeIp(rawIp);

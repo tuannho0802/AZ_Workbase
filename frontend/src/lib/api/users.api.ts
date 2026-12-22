@@ -1,3 +1,4 @@
+import type { UserLoginIps } from '@/components/security/UserLoginIpCell';
 import axiosInstance from './axios-instance';
 
 export const usersApi = {
@@ -177,6 +178,8 @@ export interface TrashedUser {
   /** 'rejected' = bị từ chối đăng ký (xoá mềm khi từ chối) - kèm `rejectionReason` nếu người duyệt có nhập. */
   approvalStatus?: 'pending' | 'approved' | 'rejected';
   rejectionReason?: string | null;
+  /** USERS-IP-01: chỉ có khi người xem quản lý nhân viên phạm vi toàn hệ thống. */
+  loginIps?: UserLoginIps;
 }
 
 // Tài khoản tự đăng ký đang chờ duyệt (role LUÔN là 'employee' - hardcode ở
@@ -194,4 +197,6 @@ export interface PendingUser {
   // sẵn quan hệ position - người tự đăng ký có thể đã chọn Vị trí qua
   // RegisterDto.positionId).
   position?: { id: number; name: string } | null;
+  /** USERS-IP-01: IP đăng ký / lần thử đăng nhập (chỉ người quản lý nhân viên phạm vi toàn hệ thống). */
+  loginIps?: UserLoginIps;
 }

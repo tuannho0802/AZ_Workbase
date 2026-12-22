@@ -15,6 +15,8 @@ import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
+import { scrollXOf } from '@/lib/utils/table-scroll';
+import { UserLoginIpCell } from '@/components/security/UserLoginIpCell';
 
 const { Text, Paragraph } = Typography;
 
@@ -124,32 +126,38 @@ export const TrashTab = ({ onCountChange, onRestored }: Props) => {
       title: 'Chức vụ',
       dataIndex: 'role',
       key: 'role',
+      width: 110,
       render: (role: string) => <Tag color={getRoleColor(role)}>{role?.toUpperCase()}</Tag>,
     },
     {
       title: 'Phòng ban',
       key: 'department',
+      width: 140,
       render: (_: unknown, record: TrashedUser) => record.department?.name || <Text type="secondary">—</Text>,
     },
     {
       title: 'Vị trí',
       key: 'position',
+      width: 120,
       render: (_: unknown, record: TrashedUser) => record.position?.name || <Text type="secondary">—</Text>,
     },
     {
       title: 'Đã xoá lúc',
       dataIndex: 'deletedAt',
       key: 'deletedAt',
+      width: 140,
       render: (v: string) => dayjs(v).format('DD/MM/YYYY HH:mm'),
     },
     {
       title: 'Người xoá',
       key: 'deletedBy',
+      width: 140,
       render: (_: unknown, record: TrashedUser) => record.deletedBy?.name || <Text type="secondary">—</Text>,
     },
     {
       title: 'Lý do xoá',
       key: 'reason',
+      width: 180,
       render: (_: unknown, record: TrashedUser) =>
         record.approvalStatus === 'rejected' ? (
           <Space orientation="vertical" size={0}>
@@ -160,16 +168,29 @@ export const TrashTab = ({ onCountChange, onRestored }: Props) => {
           <Text type="secondary">—</Text>
         ),
     },
+    // USERS-IP-01: IP của tài khoản đã xoá (vd tài khoản spam tự đăng ký) để chặn ngay tại đây.
+    ...(trashedUsers.some((u) => u.loginIps)
+      ? [{
+          title: 'IP đăng nhập',
+          key: 'loginIps',
+          width: 300,
+          render: (_: unknown, record: TrashedUser) => <UserLoginIpCell loginIps={record.loginIps} email={record.email} />,
+        }]
+      : []),
     {
+      // TRASH-UI-01: cột Thao tác trước đây không có độ rộng + bảng không cuộn ngang -> 2 nút tràn ra ngoài khung (nút
+      // "Xoá vĩnh viễn" bị cắt). Giờ ghim phải, nút nhỏ xếp dọc, bảng cuộn ngang theo tổng độ rộng cột.
       title: 'Thao tác',
       key: 'action',
+      width: 150,
+      fixed: 'right' as const,
       render: (_: unknown, record: TrashedUser) => (
-        <Space>
-          <Button icon={<UndoOutlined />} onClick={() => setRestoring(record)}>
+        <Space orientation="vertical" size={6}>
+          <Button size="small" block icon={<UndoOutlined />} onClick={() => setRestoring(record)}>
             Khôi phục
           </Button>
           {canHardDelete && (
-            <Button danger icon={<DeleteOutlined />} onClick={() => setHardDeleting(record)}>
+            <Button size="small" block danger icon={<DeleteOutlined />} onClick={() => setHardDeleting(record)}>
               Xoá vĩnh viễn
             </Button>
           )}
@@ -221,6 +242,7 @@ export const TrashTab = ({ onCountChange, onRestored }: Props) => {
         rowKey="id"
         locale={{ emptyText: trashedUsers.length === 0 ? '🗑️ Thùng rác trống - chưa có tài khoản nào bị xoá' : 'Không tìm thấy tài khoản nào khớp bộ lọc' }}
         pagination={false}
+        scroll={{ x: scrollXOf(columns) }}
       />
 
       {/* Modal khôi phục */}

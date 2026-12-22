@@ -9764,3 +9764,20 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** BE `tsc` + `nest build` OK, jest 3663/3663, chạy thử backend với mysql2 mới gọi `/customers` + `/customers/stats/period` OK. FE `tsc`, `next build` OK, vitest 1837/1837 (234 file).
 
 ---
+
+## [2026-12-22 11:45] | Nhân viên: sửa ghi chú IP miễn khoá, sửa tràn cột Thao tác tab Đã xoá, hiện IP đăng nhập / đăng ký của từng tài khoản | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** (1) sửa được ghi chú IP ở khối "IP được miễn khoá"; (2) tab Đã xoá bị tràn (nút "Xoá vĩnh viễn" bị cắt); (3) trang Nhân viên phải thấy IP đăng nhập gần nhất của từng tài khoản - có tài khoản `david.perez5357@outlook.com` không rõ từ đâu, không thấy IP để chặn.
+
+**Đã làm:**
+- **IPWL-NOTE-01**: `PATCH /security/ip-whitelist/:ip` (`users.manage` phạm vi toàn hệ thống), audit `IP_WHITELIST_NOTE_UPDATED` (ghi chú cũ / mới). FE: bấm vào ghi chú (hoặc bút chì) để sửa tại chỗ, Enter lưu, không đổi thì không gọi API.
+- **TRASH-UI-01**: tab Đã xoá - mọi cột có độ rộng, bảng cuộn ngang theo tổng độ rộng (`scrollXOf`), cột Thao tác ghim phải, 2 nút nhỏ xếp dọc. Tab Chờ duyệt cũng ghim cột Thao tác.
+- **USERS-IP-01**: BE `UsersService.getLoginIpInfo` trả cho mỗi tài khoản: đăng nhập thành công gần nhất (`users.last_login_ip/at`), lần THỬ đăng nhập gần nhất theo `user_id` hoặc email (`ip_access_logs`, mọi kết quả - thấy được IP tài khoản chưa vào được lần nào / đang chờ duyệt), IP tự đăng ký (audit `USER_SELF_REGISTER` giờ lưu IP thật qua `x-az-client-ip` + user-agent). Gắn `loginIps` (+ cờ quốc gia) vào `GET /users`, `/users/pending-approvals`, `/users/trash` CHỈ khi người xem quản lý nhân viên phạm vi toàn hệ thống. Migration `AddIpAccessLogsUserEmailIndexes1786547000000` thêm index `(user_id, endpoint)`, `(email, endpoint)` cho `ip_access_logs`.
+- FE `UserLoginIpCell`: cột "IP đăng nhập" ở 3 tab (và thẻ mobile), mỗi IP công khai có nút **Chặn** (blacklist vĩnh viễn, lý do ghi email tài khoản). Bài hướng dẫn Nhân viên cập nhật.
+
+**Kiểm thử:** BE jest 3664/3664 (+ IPWL-NOTE-01, đếm action bảo mật 18). FE `tsc` sạch, vitest users + security + lib 1329/1329 (+ UserLoginIpCell, sửa ghi chú whitelist); eslint không thêm lỗi mới. Local: tự đăng ký với `x-az-client-ip: 203.0.113.77` rồi thử đăng nhập khi chờ duyệt -> tab Chờ duyệt / Đã xoá hiện "Đăng ký 203.0.113.77" + "Thử đăng nhập ... bị từ chối"; sửa ghi chú whitelist lưu đúng; chụp màn hình 3 tab.
+
+**Việc cần làm phía người dùng:** deploy backend + frontend, chạy `npm run migration:run` (index mới; chưa chạy vẫn chạy được, chỉ chậm hơn). Tài khoản đã đăng ký TRƯỚC bản này không có IP đăng ký; nếu họ từng thử đăng nhập thì vẫn thấy IP ở dòng "Thử đăng nhập".
+
+---

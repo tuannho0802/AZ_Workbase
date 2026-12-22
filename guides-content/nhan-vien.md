@@ -123,6 +123,16 @@ Chỉ hiện khi bạn có quyền quản lý nhân viên **phạm vi toàn hệ
 - **Gỡ chặn** bất kỳ lúc nào ở cùng khối. Một IP không thể vừa bị chặn vừa nằm trong whitelist: chặn sẽ tự gỡ whitelist, thêm whitelist sẽ tự gỡ chặn.
 - Hệ thống **không cho** chặn IP hiện tại của chính bạn hoặc IP nội bộ (để không tự khoá mình).
 - Lưu ý: nếu IP là mạng dùng chung (văn phòng, 4G), **mọi người** sau IP đó đều bị chặn. Phiên đang mở bị đẩy ra ở lần làm mới phiên kế tiếp, không phải tức thì.
+- Ở khối **IP được miễn khoá**, bấm vào **ghi chú** (hoặc biểu tượng bút chì cạnh ghi chú) để sửa, nhấn Enter để lưu. Xoá hết chữ rồi Enter là xoá ghi chú. Mỗi lần sửa được ghi vào Hoạt động bảo mật.
+
+## IP đăng nhập của từng tài khoản
+
+Cũng chỉ hiện với người quản lý nhân viên **phạm vi toàn hệ thống**. Cột **IP đăng nhập** có ở tab **Danh sách nhân viên**, **Chờ duyệt đăng ký** (tên cột **IP đăng ký / đăng nhập**) và **Đã xoá**:
+
+- **Đăng nhập**: IP của lần đăng nhập thành công gần nhất.
+- **Thử đăng nhập**: lần gần nhất có người đăng nhập bằng email này, kèm kết quả (sai mật khẩu, bị từ chối vì đang chờ duyệt, IP đang bị khoá...). Nhờ dòng này mà tài khoản **chưa vào được lần nào** (vd tài khoản lạ tự đăng ký) vẫn thấy IP.
+- **Đăng ký**: IP lúc tự đăng ký (tài khoản đăng ký từ bản cập nhật này trở đi).
+- Bấm **Chặn** cạnh một IP để chặn vĩnh viễn IP đó ngay (gỡ được ở tab **IP bị khoá**). IP nội bộ không có nút Chặn.
 
 ## Duyệt đăng ký mới
 
@@ -135,7 +145,7 @@ Người tự đăng ký ở trang đăng nhập **luôn** vào trạng thái **
 
 ## Thùng rác: tab Đã xoá
 
-Chỉ người có `users.delete` thấy tab này; nút **Xoá vĩnh viễn** trong tab chỉ hiện với người có thêm `users.hard_delete`. Mỗi dòng cho biết **Đã xoá lúc**, **Người xoá** và **Lý do xoá** (có nội dung khi là tài khoản bị từ chối đăng ký).
+Chỉ người có `users.delete` thấy tab này; nút **Xoá vĩnh viễn** trong tab chỉ hiện với người có thêm `users.hard_delete`. Mỗi dòng cho biết **Đã xoá lúc**, **Người xoá**, **Lý do xoá** (có nội dung khi là tài khoản bị từ chối đăng ký) và **IP đăng nhập** (nếu bạn có quyền xem). Bảng rộng thì cuộn ngang, cột **Thao tác** (Khôi phục / Xoá vĩnh viễn) luôn ghim bên phải.
 
 - **Khôi phục**: tài khoản đăng nhập được lại và quay về **Danh sách nhân viên**. Riêng tài khoản từng bị **từ chối đăng ký** thì khi khôi phục sẽ quay về **Đang chờ duyệt** để duyệt lại, chứ không tự có quyền đăng nhập.
 - **Xoá vĩnh viễn**: chỉ làm được với tài khoản **đã ở thùng rác** (phải xoá mềm trước). **Không thể hoàn tác.** Khách hàng, khoản nạp và các dữ liệu khác đang đứng tên người đó sẽ **chuyển sang cho chính bạn** (người bấm xoá); lịch sử giao nhận data liên quan đến người đó bị xoá hẳn. Hãy chắc chắn trước khi bấm **Tôi hiểu, xoá vĩnh viễn**.

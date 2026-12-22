@@ -454,7 +454,7 @@ export class AuthService {
    *    bot không biết đã bị phát hiện (tránh bot thích nghi/thử lại field
    *    khác).
    */
-  async register(dto: RegisterDto, clientIp?: string) {
+  async register(dto: RegisterDto, clientIp?: string, userAgent?: string) {
     // Honeypot: bot điền -> giả vờ thành công, không làm gì thêm.
     if (dto.website && dto.website.trim().length > 0) {
       this.logger.warn(
@@ -491,6 +491,9 @@ export class AuthService {
       user.id,
       null,
       { email: user.email, name: user.name },
+      // USERS-IP-01: lưu IP đăng ký -> trang Nhân viên hiện "Đăng ký từ IP" (kể cả tài khoản chưa đăng nhập lần nào).
+      clientIp ? String(clientIp).slice(0, 45) : undefined,
+      userAgent ? String(userAgent).slice(0, 500) : undefined,
     );
 
     return {

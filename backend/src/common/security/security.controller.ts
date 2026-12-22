@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
@@ -15,7 +15,7 @@ import { IpGeoService, isPrivateIp } from './ip-geo.service';
 import { IpAccessLogService } from './ip-access-log.service';
 import { SECURITY_CONFIG_LIMITS, SecurityConfigService } from './security-config.service';
 import { SecurityActivityService } from './security-activity.service';
-import { AddIpBlacklistDto, AddIpWhitelistDto, GetIpAccessDetailDto, GetIpAccessDto, GetSecurityEventsDto, SetIpCountryDto, UpdateSecurityConfigDto } from './dto/security-activity.dto';
+import { AddIpBlacklistDto, AddIpWhitelistDto, GetIpAccessDetailDto, GetIpAccessDto, GetSecurityEventsDto, SetIpCountryDto, UpdateIpWhitelistNoteDto, UpdateSecurityConfigDto } from './dto/security-activity.dto';
 import { SECURITY_AUDIT_ACTIONS } from './security-audit';
 import { resolveListWindow } from '../../modules/periodic-tasks/helpers/list-window.helper';
 
@@ -120,6 +120,31 @@ export class SecurityController {
       detail: { whitelistedIp: added.ip, note: dto.note ?? null, clearedBlock: added.clearedBlock, removedBlacklist: added.removedBlacklist },
     });
     return { success: true, message: 'Đã thêm IP vào whitelist', ip: added.ip, clearedBlock: added.clearedBlock, removedBlacklist: added.removedBlacklist };
+  }
+
+  @Patch('ip-whitelist/:ip')
+  @RequirePermission('users.manage')
+  @ApiOperation({ summary: 'Sửa ghi chú của 1 IP trong whitelist (không đổi IP). Ghi audit IP_WHITELIST_NOTE_UPDATED' })
+  async updateWhitelistNote(
+    @Param('ip') ip: string,
+    @Body() dto: UpdateIpWhitelistNoteDto,
+    @Req() req: { user: { id: number; role: string }; ip?: string; headers?: Record<string, unknown> },
+    @GetPermissionScope() scope?: string | null,
+  ) {
+    this.assertGlobalScope(req.user.role, scope);
+    if (!normalizeIp(ip)) throw new BadRequestException('Địa chỉ IP không hợp lệ');
+    const updated = await this.whitelist.updateNote(ip, dto.note ?? null);
+    if (!updated) throw new NotFoundException('IP này không có trong whitelist.');
+    const ua = typeof req.headers?.['user-agent'] === 'string' ? (req.headers['user-agent'] as string) : null;
+    this.auditService.logSecurityEventAsync({
+      userId: req.user.id,
+      action: 'IP_WHITELIST_NOTE_UPDATED',
+      entityId: updated.id,
+      ip: normalizeIp(req.ip),
+      userAgent: ua,
+      detail: { whitelistedIp: updated.ip, noteBefore: updated.before, note: updated.after },
+    });
+    return { success: true, message: 'Đã cập nhật ghi chú', ip: updated.ip, note: updated.after };
   }
 
   @Delete('ip-whitelist/:ip')

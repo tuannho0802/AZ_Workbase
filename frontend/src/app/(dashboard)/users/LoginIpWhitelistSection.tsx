@@ -76,9 +76,41 @@ export const LoginIpWhitelistSection = () => {
         });
     };
 
+    // IPWL-NOTE-01: sửa ghi chú tại chỗ (bấm bút chì / chữ ghi chú). Không đổi gì thì không gọi API.
+    const handleNoteChange = async (record: IpWhitelistItem, value: string) => {
+        const next = value.trim();
+        if (next === (record.note ?? '').trim()) return;
+        try {
+            await securityApi.updateIpWhitelistNote(record.ip, next);
+            message.success(next ? `Đã cập nhật ghi chú của ${record.ip}` : `Đã xoá ghi chú của ${record.ip}`);
+            await queryClient.invalidateQueries({ queryKey: WHITELIST_QUERY_KEY });
+        } catch (err) {
+            message.error(getApiErrorMessage(err, 'Cập nhật ghi chú thất bại'));
+        }
+    };
+
     const columns: ColumnsType<IpWhitelistItem> = [
         { title: 'IP', dataIndex: 'ip', key: 'ip', render: (v: string, r) => <IpWithFlag ip={v} countryCode={r.countryCode} ipKind={r.ipKind} geoSource={r.geoSource} /> },
-        { title: 'Ghi chú', dataIndex: 'note', key: 'note', render: (v: string | null) => v || '—' },
+        {
+            title: 'Ghi chú',
+            dataIndex: 'note',
+            key: 'note',
+            render: (v: string | null, r) => (
+                <Text
+                    data-testid={`whitelist-note-${r.ip}`}
+                    type={v ? undefined : 'secondary'}
+                    editable={{
+                        text: v ?? '',
+                        maxLength: 255,
+                        tooltip: 'Sửa ghi chú',
+                        triggerType: ['icon', 'text'],
+                        onChange: (value) => handleNoteChange(r, value),
+                    }}
+                >
+                    {v || '—'}
+                </Text>
+            ),
+        },
         { title: 'Người thêm', dataIndex: 'createdByName', key: 'createdByName', render: (v: string | null) => v || '—' },
         { title: 'Thêm lúc', dataIndex: 'createdAgoSeconds', key: 'createdAgoSeconds', render: (s: number) => formatAgo(s) },
         {

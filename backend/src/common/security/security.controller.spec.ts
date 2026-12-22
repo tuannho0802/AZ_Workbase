@@ -5,7 +5,7 @@ import { PermissionScope } from '../../database/entities/role-permission.entity'
 
 describe('SecurityController (P3.3)', () => {
     let ipBlocks: { list: jest.Mock; unblock: jest.Mock };
-    let whitelist: { list: jest.Mock; add: jest.Mock; remove: jest.Mock };
+    let whitelist: { list: jest.Mock; add: jest.Mock; remove: jest.Mock; updateNote: jest.Mock };
     let blacklist: { list: jest.Mock; add: jest.Mock; remove: jest.Mock };
     let config: { get: jest.Mock };
     let audit: { logActionAsync: jest.Mock; logSecurityEventAsync: jest.Mock };
@@ -21,7 +21,7 @@ describe('SecurityController (P3.3)', () => {
         config = { get: jest.fn().mockResolvedValue({ ipMaxFailedAttempts: 10, ipWindowMinutes: 10, ipLockMinutes: 5, accountLockMinutes: 5 }) };
         audit = { logActionAsync: jest.fn(), logSecurityEventAsync: jest.fn() };
         activity = { listEvents: jest.fn().mockResolvedValue({ data: [] }), summary: jest.fn().mockResolvedValue({ lockedToday: 1 }) };
-        whitelist = { list: jest.fn().mockResolvedValue([{ ip: '9.9.9.9' }]), add: jest.fn(), remove: jest.fn() };
+        whitelist = { list: jest.fn().mockResolvedValue([{ ip: '9.9.9.9' }]), add: jest.fn(), remove: jest.fn(), updateNote: jest.fn() };
         ipGeo = {
             enrich: jest.fn(async (rows: any[]) => rows.map((r) => ({ ...r, countryCode: 'VN', ipKind: 'public', geoSource: 'vercel' }))),
             setManual: jest.fn().mockResolvedValue({ ip: '1.2.3.4', before: null, after: 'VN' }),
@@ -160,8 +160,24 @@ describe('SecurityController (P3.3)', () => {
             expect(audit.logSecurityEventAsync).not.toHaveBeenCalled();
         });
 
+        it('IPWL-NOTE-01: sửa ghi chú -> lưu + audit IP_WHITELIST_NOTE_UPDATED (cũ / mới); không có IP -> 404; IP sai -> 400; scope phòng ban -> 403', async () => {
+            whitelist.updateNote.mockResolvedValueOnce({ id: 4, ip: '1.2.3.4', before: 'Từ tab IP bị khoá', after: 'Văn phòng HCM' });
+            const res = await ctl.updateWhitelistNote('1.2.3.4', { note: 'Văn phòng HCM' }, adminReq, PermissionScope.ALL);
+            expect(whitelist.updateNote).toHaveBeenCalledWith('1.2.3.4', 'Văn phòng HCM');
+            expect(res).toEqual(expect.objectContaining({ success: true, note: 'Văn phòng HCM' }));
+            expect(audit.logSecurityEventAsync).toHaveBeenCalledWith(
+                expect.objectContaining({ action: 'IP_WHITELIST_NOTE_UPDATED', entityId: 4, detail: { whitelistedIp: '1.2.3.4', noteBefore: 'Từ tab IP bị khoá', note: 'Văn phòng HCM' } }),
+            );
+            audit.logSecurityEventAsync.mockClear();
+            whitelist.updateNote.mockResolvedValueOnce(null);
+            await expect(ctl.updateWhitelistNote('1.2.3.4', { note: 'x' }, adminReq, PermissionScope.ALL)).rejects.toThrow(NotFoundException);
+            await expect(ctl.updateWhitelistNote('abc def', { note: 'x' }, adminReq, PermissionScope.ALL)).rejects.toThrow(BadRequestException);
+            await expect(ctl.updateWhitelistNote('1.2.3.4', { note: 'x' }, dept, PermissionScope.DEPARTMENT)).rejects.toThrow(ForbiddenException);
+            expect(audit.logSecurityEventAsync).not.toHaveBeenCalled();
+        });
+
         it('actions: có 2 action whitelist mới', () => {
-            expect(ctl.actions()).toEqual(expect.arrayContaining(['IP_WHITELIST_ADDED', 'IP_WHITELIST_REMOVED']));
+            expect(ctl.actions()).toEqual(expect.arrayContaining(['IP_WHITELIST_ADDED', 'IP_WHITELIST_REMOVED', 'IP_WHITELIST_NOTE_UPDATED']));
         });
     });
 

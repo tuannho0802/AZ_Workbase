@@ -83,6 +83,7 @@ export class UsersController {
     const canSeeSessions =
       (req.user.role === 'admin' && !!req.user.isRootAdmin) ||
       (await this.permissionsService.hasPermission(req.user.role, 'users.sessions', req.user.departmentId, req.user.positionId)).allowed;
+    const canSeeIps = await this.canSeeLoginIps(req);
     const result = await this.usersService.findAll(req.user.id, req.user.role, scope, {
       includeSessionCount: canSeeSessions,
       role,
@@ -105,7 +106,37 @@ export class UsersController {
       const g = geo.get(u.lastLoginIp);
       return Object.assign(u, { lastLoginIpCountryCode: g?.countryCode ?? null, lastLoginIpKind: g?.ipKind ?? 'public' });
     });
-    return { ...result, data };
+    return { ...result, data: canSeeIps ? await this.attachLoginIps(data) : data };
+  }
+
+  /**
+   * USERS-IP-01: chỉ người quản lý nhân viên PHẠM VI TOÀN HỆ THỐNG (cùng điều kiện với tab "IP bị khoá" /
+   * SecurityController.assertGlobalScope) mới thấy IP đăng nhập / đăng ký của từng tài khoản.
+   */
+  private async canSeeLoginIps(req: any): Promise<boolean> {
+    if (req.user?.role === 'admin') return true;
+    const perm = await this.permissionsService.hasPermission(req.user.role, 'users.manage', req.user.departmentId, req.user.positionId);
+    return perm.allowed && perm.scope === 'all';
+  }
+
+  /** Gắn `loginIps` (đăng nhập thành công / lần thử gần nhất / IP đăng ký) + cờ quốc gia cho danh sách user. */
+  private async attachLoginIps<T extends { id: number; email?: string | null }>(users: T[]): Promise<Array<T & { loginIps: unknown }>> {
+    const info = await this.usersService.getLoginIpInfo(users);
+    const geo = await this.ipGeo.resolveMany(
+      [...info.values()].flatMap((i) => [i.lastLogin?.ip, i.lastAttempt?.ip, i.register?.ip]),
+    );
+    const withGeo = <X extends { ip: string } | null>(x: X) =>
+      x ? { ...x, countryCode: geo.get(x.ip)?.countryCode ?? null, ipKind: geo.get(x.ip)?.ipKind ?? 'public' } : null;
+    return users.map((u) => {
+      const i = info.get(Number(u.id));
+      return Object.assign(u, {
+        loginIps: {
+          lastLogin: withGeo(i?.lastLogin ?? null),
+          lastAttempt: withGeo(i?.lastAttempt ?? null),
+          register: withGeo(i?.register ?? null),
+        },
+      });
+    });
   }
 
   @Get('me')
@@ -121,7 +152,9 @@ export class UsersController {
   @ApiOperation({ summary: 'Danh sách tài khoản tự đăng ký đang chờ duyệt (Admin/Assistant toàn bộ, Manager chỉ phòng ban mình quản lý)' })
   async getPendingApprovals(@Request() req: any, @GetPermissionScope() scope?: string | null) {
     const users = await this.usersService.findPendingApprovals(req.user.id, req.user.role, scope);
-    return this.usersService.signAvatarUrls(users);
+    const signed = await this.usersService.signAvatarUrls(users);
+    // USERS-IP-01: thấy IP đăng ký / lần thử đăng nhập của tài khoản chờ duyệt để chặn spam ngay từ đầu.
+    return (await this.canSeeLoginIps(req)) ? this.attachLoginIps(signed as any[]) : signed;
   }
 
   // ⚠️ THỨ TỰ QUAN TRỌNG: `Get('trash')` PHẢI đứng TRƯỚC `Get(':id')` bên
@@ -131,8 +164,9 @@ export class UsersController {
   @Get('trash')
   @RequirePermission('users.delete')
   @ApiOperation({ summary: 'Danh sách tài khoản đã xoá mềm (thùng rác)' })
-  async getTrash() {
-    return this.usersService.listTrash();
+  async getTrash(@Request() req: any) {
+    const users = await this.usersService.listTrash();
+    return (await this.canSeeLoginIps(req)) ? this.attachLoginIps(users) : users;
   }
 
   @Get(':id')

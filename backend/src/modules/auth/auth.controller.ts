@@ -4,6 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { getClientIp } from '../../common/security/client-ip';
 import { ChangePasswordRequiredDto } from './dto/change-password-required.dto';
 import { AllowWhenPasswordChangeRequired } from '../../common/decorators/allow-when-password-change-required.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -45,7 +46,10 @@ export class AuthController {
   async register(@Body() dto: RegisterDto, @Req() req: any) {
     // `req.ip` chỉ đúng IP thật (thay vì IP proxy) nhờ `trust proxy` đã bật
     // trong main.ts - xem comment ở đó để biết vì sao bắt buộc phải có.
-    return this.authService.register(dto, req.ip);
+    // USERS-IP-01: IP thật của người đăng ký - đăng ký đi qua route trung gian của FE (`register/route.ts`) nên `req.ip`
+    // chỉ là IP hạ tầng FE; lấy `x-az-client-ip` như throttler. Chỉ dùng để HIỂN THỊ / chặn tay ở trang Nhân viên.
+    const ua = typeof req.headers?.['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
+    return this.authService.register(dto, getClientIp(req) ?? req.ip, ua);
   }
 
   @Post('login')

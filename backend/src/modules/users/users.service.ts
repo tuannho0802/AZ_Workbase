@@ -53,6 +53,13 @@ function omitPassword<T extends { password?: unknown }>(obj: T): Omit<T, 'passwo
 const REFRESH_STORE_MAX_ATTEMPTS = 3;
 const nowEpochSeconds = () => Math.floor(Date.now() / 1000);
 
+/** USERS-IP-01: IP của 1 tài khoản (trang Nhân viên). Mỗi mục null = chưa có dữ liệu. */
+export interface UserLoginIpInfo {
+  lastLogin: { ip: string; at: string | null } | null;
+  lastAttempt: { ip: string; at: string | null; outcome: string } | null;
+  register: { ip: string; at: string | null } | null;
+}
+
 @Injectable()
 export class UsersService {
   private readonly logger = new Logger(UsersService.name);
@@ -255,6 +262,76 @@ export class UsersService {
     );
     for (const r of rows) map.set(Number(r.id), Math.max(Number(r.s), 0));
     return map;
+  }
+
+  /**
+   * USERS-IP-01: thông tin IP của nhiều tài khoản cho trang Nhân viên (chỉ người quản lý nhân viên phạm vi toàn hệ thống
+   * được xem - controller kiểm quyền). Mỗi user:
+   *  - `lastLogin`: IP + lúc đăng nhập THÀNH CÔNG gần nhất (`users.last_login_ip` / `last_login_at`).
+   *  - `lastAttempt`: lần GỌI ĐĂNG NHẬP gần nhất (mọi kết quả: sai mật khẩu, chờ duyệt bị từ chối, bị khoá...) theo
+   *    `user_id` hoặc email trong `ip_access_logs` - thấy được IP của tài khoản chưa đăng nhập thành công lần nào.
+   *  - `register`: IP tự đăng ký (audit `USER_SELF_REGISTER`, có IP từ bản này).
+   * Từng nguồn lỗi (chưa chạy migration / bảng chưa có) -> bỏ qua nguồn đó, không ném.
+   */
+  async getLoginIpInfo(users: Array<{ id: number; email?: string | null }>): Promise<Map<number, UserLoginIpInfo>> {
+    const out = new Map<number, UserLoginIpInfo>();
+    const ids = [...new Set(users.map((u) => Number(u.id)).filter((id) => Number.isInteger(id) && id > 0))];
+    if (!ids.length) return out;
+    for (const id of ids) out.set(id, { lastLogin: null, lastAttempt: null, register: null });
+    const ph = (n: number) => Array.from({ length: n }, () => '?').join(',');
+    const toIso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
+
+    try {
+      const rows: Array<{ id: number; ip: string | null; at: Date | null }> = await this.usersRepository.query(
+        `SELECT id, last_login_ip AS ip, last_login_at AS at FROM users WHERE id IN (${ph(ids.length)}) AND last_login_ip IS NOT NULL`,
+        ids,
+      );
+      for (const r of rows) if (r.ip) out.get(Number(r.id))!.lastLogin = { ip: r.ip, at: toIso(r.at) };
+    } catch {
+      this.logger.warn('USERS-IP-01: không đọc được last_login_ip');
+    }
+
+    const byEmail = new Map<string, number>();
+    for (const u of users) if (u.email) byEmail.set(String(u.email).toLowerCase(), Number(u.id));
+    const emails = [...byEmail.keys()];
+    try {
+      const rows: Array<{ user_id: number | null; email: string | null; ip: string; outcome: string; created_at: Date }> =
+        await this.usersRepository.query(
+          `SELECT l.user_id, l.email, l.ip, l.outcome, l.created_at FROM ip_access_logs l
+            WHERE l.id IN (
+              SELECT MAX(id) FROM ip_access_logs WHERE endpoint = 'auth/login' AND user_id IN (${ph(ids.length)}) GROUP BY user_id
+              ${emails.length ? `UNION SELECT MAX(id) FROM ip_access_logs WHERE endpoint = 'auth/login' AND email IN (${ph(emails.length)}) GROUP BY email` : ''}
+            )`,
+          [...ids, ...emails],
+        );
+      for (const r of rows) {
+        const id = r.user_id != null && out.has(Number(r.user_id)) ? Number(r.user_id) : byEmail.get(String(r.email ?? '').toLowerCase());
+        if (id == null) continue;
+        const info = out.get(id)!;
+        const at = toIso(r.created_at);
+        if (!info.lastAttempt || (at && (!info.lastAttempt.at || at > info.lastAttempt.at))) {
+          info.lastAttempt = { ip: r.ip, at, outcome: r.outcome };
+        }
+      }
+    } catch {
+      this.logger.warn('USERS-IP-01: không đọc được ip_access_logs');
+    }
+
+    try {
+      const rows: Array<{ entity_id: number; ip_address: string | null; created_at: Date }> = await this.usersRepository.query(
+        `SELECT entity_id, ip_address, created_at FROM audit_logs
+          WHERE action = 'USER_SELF_REGISTER' AND entity_type = 'user' AND entity_id IN (${ph(ids.length)}) AND ip_address IS NOT NULL
+          ORDER BY id DESC`,
+        ids,
+      );
+      for (const r of rows) {
+        const info = out.get(Number(r.entity_id));
+        if (info && !info.register && r.ip_address) info.register = { ip: r.ip_address, at: toIso(r.created_at) };
+      }
+    } catch {
+      this.logger.warn('USERS-IP-01: không đọc được IP đăng ký');
+    }
+    return out;
   }
 
   /** `last_login_ip` của nhiều user (chỉ trả user có giá trị). Lỗi (chưa chạy migration) -> Map rỗng, không ném. */

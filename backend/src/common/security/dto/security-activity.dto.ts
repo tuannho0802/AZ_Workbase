@@ -104,6 +104,12 @@ export class AddIpWhitelistDto {
   note?: string;
 }
 
+/** Sửa ghi chú của 1 IP trong whitelist. Rỗng / null = xoá ghi chú. */
+export class UpdateIpWhitelistNoteDto {
+  @ApiPropertyOptional({ example: 'Văn phòng HCM', nullable: true })
+  @IsOptional() @IsString() @MaxLength(255)
+  note?: string | null;
+}
 
 /** P3.7: chặn IP chủ động. `durationHours` bỏ trống/null = vĩnh viễn. Định dạng IP do `normalizeIp` kiểm ở controller. */
 export class AddIpBlacklistDto {

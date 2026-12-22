@@ -148,6 +148,9 @@ export const securityApi = {
     removeIpBlacklist: async (ip: string): Promise<{ success: boolean }> =>
         (await axiosInstance.delete(`/security/ip-blacklist/${encodeURIComponent(ip)}`)).data,
 
+    /** Sửa ghi chú 1 IP trong whitelist (rỗng = xoá ghi chú). */
+    updateIpWhitelistNote: async (ip: string, note: string): Promise<{ success: boolean; ip: string; note: string | null }> =>
+        (await axiosInstance.patch(`/security/ip-whitelist/${encodeURIComponent(ip)}`, { note })).data,
     removeIpWhitelist: async (ip: string): Promise<{ success: boolean }> =>
         (await axiosInstance.delete(`/security/ip-whitelist/${encodeURIComponent(ip)}`)).data,
 };

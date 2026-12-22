@@ -48,6 +48,7 @@ import { LoginLockTag } from '@/components/users/LoginLockTag';
 import { UserSessionsModal } from '@/components/sessions/UserSessionsModal';
 import { themeText } from '@/lib/user-settings/themed-colors';
 import { scrollXOf } from '@/lib/utils/table-scroll';
+import { UserLoginIpCell } from '@/components/security/UserLoginIpCell';
 
 
 /**
@@ -146,6 +147,7 @@ function UserMobileCard({
           </div>
         )}
         <Text style={{ fontSize: 11, color: '#bfbfbf' }}>ID: {record.id}</Text>
+        {record.loginIps && <UserLoginIpCell loginIps={record.loginIps} email={record.email} compact />}
         {canSessions && <Text style={{ fontSize: 12, color: themeText('#595959') }}>Thiết bị đăng nhập: {record.sessionCount ?? 0}</Text>}
       </div>
 
@@ -586,6 +588,14 @@ export default function UsersPage() {
         </Space>
       ),
     },
+    // USERS-IP-01: IP đăng nhập / thử đăng nhập / đăng ký - BE chỉ trả `loginIps` cho người quản lý nhân viên phạm vi
+    // toàn hệ thống, nên cột chỉ hiện khi dữ liệu có trường này.
+    ...(users.some((u) => u.loginIps) ? [{
+      title: 'IP đăng nhập',
+      key: 'loginIps',
+      width: 300,
+      render: (_: unknown, record: any) => <UserLoginIpCell loginIps={record.loginIps} email={record.email} compact />,
+    }] : []),
     ...(canSessionsPerm ? [{
       title: 'Số thiết bị',
       key: 'sessionCount',

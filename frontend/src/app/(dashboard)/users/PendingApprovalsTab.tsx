@@ -25,6 +25,8 @@ import { useAuthStore } from '@/lib/stores/auth.store';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
 import { ResponsiveTable } from '@/components/common/ResponsiveTable';
+import { scrollXOf } from '@/lib/utils/table-scroll';
+import { UserLoginIpCell } from '@/components/security/UserLoginIpCell';
 
 const { Text, Paragraph } = Typography;
 
@@ -192,9 +194,20 @@ export const PendingApprovalsTab = ({ onCountChange }: Props) => {
       key: 'createdAt',
       render: (v: string) => dayjs(v).format('DD/MM/YYYY HH:mm'),
     },
+    // USERS-IP-01: IP đăng ký / lần thử đăng nhập -> nhận ra tài khoản lạ và chặn IP trước khi duyệt.
+    ...(pendingUsers.some((u) => u.loginIps)
+      ? [{
+          title: 'IP đăng ký / đăng nhập',
+          key: 'loginIps',
+          width: 300,
+          render: (_: unknown, record: PendingUser) => <UserLoginIpCell loginIps={record.loginIps} email={record.email} />,
+        }]
+      : []),
     {
       title: 'Thao tác',
       key: 'action',
+      width: 210,
+      fixed: 'right' as const,
       render: (_: unknown, record: PendingUser) => (
         <Space>
           <Button type="primary" icon={<CheckOutlined />} onClick={() => openApprove(record)}>
@@ -251,6 +264,7 @@ export const PendingApprovalsTab = ({ onCountChange }: Props) => {
         rowKey="id"
         locale={{ emptyText: pendingUsers.length === 0 ? '✅ Không có tài khoản nào đang chờ duyệt' : 'Không tìm thấy tài khoản nào khớp bộ lọc' }}
         pagination={false}
+        scroll={{ x: scrollXOf(columns) }}
       />
 
       {/* Modal Duyệt - cho phép chỉnh role/phòng ban ngay lúc duyệt, đỡ phải sửa lại lần 2 */}
