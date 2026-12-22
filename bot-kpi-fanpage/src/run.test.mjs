@@ -946,7 +946,7 @@ test('v1.1.8: trình duyệt CHẾT giữa lượt (song song) -> mở lại tr�
     assert.equal(opened, 2, 'mở lại trình duyệt 1 lần');
     assert.deepEqual([...sent].sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
     assert.deepEqual(r.pagesFailed, []);
-    assert.ok(logs.some((l) => /Mở lại trình duyệt \(lần 1\/3\)/.test(l)));
+    assert.ok(logs.some((l) => /Mở lại trình duyệt \(lần 1\)/.test(l)));
   } finally {
     cfg.scanConcurrency = old;
   }
@@ -991,18 +991,144 @@ test('v1.1.8: 6 Page LIỀN lỗi -> mở lại trình duyệt 1 lần rồi qu�
   assert.ok(logs.some((l) => /6 Page liền lỗi -> mở lại trình duyệt/.test(l)));
 });
 
-test('v1.1.8: trình duyệt chết MÃI -> mở lại tối đa 3 lần rồi dừng lượt (Page chưa quét không bị đánh dấu đã gửi)', async () => {
+test('v1.2.3: trình duyệt chết MÃI ở 1 Page -> mở lại 1 lần, sập lần 2 thì TẠM BỎ QUA Page (không ném lỗi cả lượt), Page khác vẫn gửi', async () => {
+  let opened = 0;
+  const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+  const deps = { ...fakeBrowser, openBrowser: async () => (opened++, fakeBrowser.openBrowser()) };
+  const scanPage = async (_t, url) => {
+    if (url.endsWith('/a')) throw new BrowserClosedError('Trình duyệt bị đóng / sập');
+    return { clips: [{ externalId: '1', publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+  };
+  const sent = [];
+  const logs = [];
+  const r = await runScan({ api: okApi(sent), mode: 'date', date: '2026-12-01', log: (m) => logs.push(m), deps: { ...deps, scanPage } });
+  assert.deepEqual(sent, [2], 'Page B vẫn gửi');
+  assert.deepEqual(r.deferred.map((d) => d.id), [1]);
+  assert.deepEqual(r.pagesFailed, ['A']);
+  assert.equal(r.status, 'success');
+  assert.ok(opened <= 3);
+  assert.ok(logs.some((l) => /TẠM BỎ QUA "A" \(sập 2 lần\)/.test(l)));
+  assert.match(r.message, /tạm bỏ qua 1 Page vì trình duyệt sập \(bot tự quét bù sau\): A/);
+});
+
+test('v1.2.3: 2 tab, trình duyệt sập -> GIẢM còn 1 tab cho phần còn lại của lượt, mọi Page vẫn gửi', async () => {
+  const old = cfg.scanConcurrency;
+  cfg.scanConcurrency = 2;
+  try {
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    const pages6 = Array.from({ length: 6 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
+    let dead = false;
+    let calls = 0;
+    let running = 0;
+    let maxAfterCrash = 0;
+    let crashed = false;
+    const deps = parallelBrowser([]);
+    const ob = deps.openBrowser;
+    deps.openBrowser = async () => ((dead = false), ob());
+    const scanPage = async (_t, url) => {
+      running++;
+      if (crashed) maxAfterCrash = Math.max(maxAfterCrash, running);
+      if (++calls === 2) dead = true;
+      await new Promise((r) => setTimeout(r, 10));
+      running--;
+      if (dead) {
+        crashed = true;
+        throw new BrowserClosedError('Trình duyệt bị đóng / sập: page.evaluate: Browser closed.');
+      }
+      return { clips: [{ externalId: url.slice(-1), publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+    };
+    const sent = [];
+    const logs = [];
+    const r = await runScan({ api: { ...okApi(sent), listPages: async () => pages6 }, mode: 'date', date: '2026-12-01', log: (m) => logs.push(m), deps: { ...deps, scanPage } });
+    assert.deepEqual([...sent].sort(), [1, 2, 3, 4, 5, 6]);
+    assert.equal(r.deferred, undefined);
+    assert.equal(maxAfterCrash, 1, 'sau khi sập chỉ còn 1 tab chạy');
+    assert.ok(logs.some((l) => /giảm còn 1 tab cho phần còn lại của lượt/.test(l)));
+  } finally {
+    cfg.scanConcurrency = old;
+  }
+});
+
+test('v1.2.3: 1 Page TREO (không bao giờ xong) -> quá giới hạn cứng thì bỏ qua Page đó, mở lại trình duyệt, quét tiếp', async () => {
+  const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+  let opened = 0;
+  let closedBrowsers = 0;
+  const deps = { ...fakeBrowser, openBrowser: async () => (opened++, { page: {}, close: async () => closedBrowsers++ }) };
+  const scanPage = async (_t, url) => {
+    if (url.endsWith('/a')) return new Promise(() => {}); // treo mãi như "Ngọc Luxury" 980 phút
+    return { clips: [{ externalId: '1', publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+  };
+  const sent = [];
+  const logs = [];
+  const r = await runScan({ api: okApi(sent), mode: 'date', date: '2026-12-01', log: (m) => logs.push(m), deps: { ...deps, scanPage, pageHangMs: 60 } });
+  assert.deepEqual(sent, [2]);
+  assert.equal(r.deferred[0].id, 1);
+  assert.match(r.deferred[0].reason, /treo/);
+  assert.equal(opened, 2, 'mở lại trình duyệt sau khi treo');
+  assert.ok(closedBrowsers >= 2, 'đóng trình duyệt treo + trình duyệt cuối lượt');
+  assert.ok(logs.some((l) => /treo quá/.test(l)));
+});
+
+test('v1.2.3: trình duyệt sập LIÊN TỤC -> tối đa 8 lần mở lại rồi DỪNG GỌN (không ném lỗi), Page chưa quét chuyển quét bù', async () => {
   let opened = 0;
   const deps = { ...fakeBrowser, openBrowser: async () => (opened++, fakeBrowser.openBrowser()) };
+  const pages12 = Array.from({ length: 12 }, (_, k) => ({ id: k + 1, name: `P${k + 1}`, url: `https://www.facebook.com/p${k + 1}` }));
   const scanPage = async () => {
     throw new BrowserClosedError('Trình duyệt bị đóng / sập');
   };
   const sent = [];
-  await assert.rejects(runScan({ api: okApi(sent), mode: 'date', date: '2026-12-01', log: () => {}, deps: { ...deps, scanPage } }), /Trình duyệt bị đóng/);
-  assert.equal(opened, 4, 'mở lần đầu + 3 lần mở lại');
+  const logs = [];
+  const r = await runScan({ api: { ...okApi(sent), listPages: async () => pages12 }, mode: 'date', date: '2026-12-01', log: (m) => logs.push(m), deps: { ...deps, scanPage } });
+  assert.equal(opened, 9, 'mở lần đầu + 8 lần mở lại');
   assert.deepEqual(sent, []);
+  assert.equal(r.deferred.length, 12, 'mọi Page chuyển quét bù');
+  assert.equal(r.status, 'failed');
+  assert.ok(logs.some((l) => /DỪNG lượt cho máy nghỉ/.test(l)));
 });
 
+test('v1.2.3: phiên Facebook hỏng (không phải sập) vẫn giữ giới hạn 3 lần mở lại rồi báo lỗi như cũ', async () => {
+  const { NotLoggedInError } = await import('./facebook.mjs');
+  let opened = 0;
+  const deps = { ...fakeBrowser, openBrowser: async () => (opened++, fakeBrowser.openBrowser()) };
+  const scanPage = async () => {
+    throw new NotLoggedInError('Phiên lạ', 'weird');
+  };
+  await assert.rejects(runScan({ api: okApi([]), mode: 'date', date: '2026-12-01', log: () => {}, deps: { ...deps, scanPage } }), /Phiên lạ/);
+  assert.equal(opened, 4);
+});
+
+test('v1.2.3: maxTabs=1 (quét bù Page bị bỏ qua) -> chỉ 1 tab dù cài 2', async () => {
+  const old = cfg.scanConcurrency;
+  cfg.scanConcurrency = 2;
+  try {
+    const at = new Date(kpiWindow('2026-12-01').start.getTime() + 3600_000).toISOString();
+    let running = 0;
+    let max = 0;
+    const scanPage = async () => {
+      max = Math.max(max, ++running);
+      await new Promise((r) => setTimeout(r, 10));
+      running--;
+      return { clips: [{ externalId: '1', publishedAt: at, views: 1, likes: 0, comments: 0 }], followers: 5, diag: diag() };
+    };
+    await runScan({ api: okApi([]), mode: 'date', date: '2026-12-01', maxTabs: 1, log: () => {}, deps: { ...parallelBrowser([]), scanPage } });
+    assert.equal(max, 1);
+  } finally {
+    cfg.scanConcurrency = old;
+  }
+});
+
+test('v1.2.3: closeBrowserSafely - Chromium treo khi đóng -> giết tiến trình sau thời hạn', async () => {
+  const { closeBrowserSafely } = await import('./run.mjs');
+  let killed = null;
+  const hung = { close: () => new Promise(() => {}), browser: { process: () => ({ kill: (sig) => (killed = sig) }) } };
+  const t0 = Date.now();
+  await closeBrowserSafely(hung, 30);
+  assert.equal(killed, 'SIGKILL');
+  assert.ok(Date.now() - t0 < 1000);
+  let killed2 = false;
+  await closeBrowserSafely({ close: async () => {}, browser: { process: () => ({ kill: () => (killed2 = true) }) } }, 30);
+  assert.equal(killed2, false, 'đóng được bình thường thì không giết');
+});
 
 test('v1.1.8: số tab tối đa theo RAM máy (VPS 2 GB -> 1 tab)', async () => {
   const { tabCapForRam } = await import('./common.mjs');

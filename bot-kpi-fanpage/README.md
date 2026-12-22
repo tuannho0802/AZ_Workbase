@@ -184,6 +184,15 @@ Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 - **Nghỉ giữa 2 Page** mặc định 15 giây (trước 30), dao động ±30%. Máy đã cài giữ số đang đặt trong `bot.env` - đổi ở giao diện bot nếu muốn.
 - **Cảnh báo link trỏ nhầm Page**: tên Page trên Facebook khác hẳn tên trong Workbase -> nhật ký + Chi tiết lượt quét ghi `⚠ Tên trên Facebook: "..."`.
 
+### Bản v1.2.3 (22/12): trình duyệt SẬP / TREO không còn làm hỏng cả lượt
+- Log Tổng kết tuần 21/12 (VPS A12, 2 GB RAM, 2 tab): Chromium sập 5 lần (thiếu RAM), bản cũ mở lại tối đa 3 lần rồi báo **LỖI cả lượt** (10/26 Page chưa quét); lịch thử lại 60 phút sau quét lại **cả tuần** -> sập tiếp, lặp mãi. Một tab còn **treo** ở "Ngọc Luxury" hơn 16 giờ (giao diện hiện "980 phút").
+- **Sập -> giảm tab**: mỗi lần trình duyệt sập bot giảm 1 tab cho phần còn lại của lượt rồi mở lại, quét tiếp.
+- **Tự bỏ qua Page gây sập**: Page đang quét lúc trình duyệt sập 2 lần (hoặc treo quá giờ) bị **tạm bỏ qua**, các Page khác quét tiếp. Chi tiết lượt quét ghi "Tạm bỏ qua (...) - bot tự quét bù sau".
+- **Tự quét bù**: Page bị bỏ qua vào hàng đợi "Chờ quét bù sau khi trình duyệt sập" (giao diện bot, ô Page): bot quét lại **riêng Page đó bằng 1 tab** sau 15 / 30 / 45 phút, đúng chế độ + các ngày của lượt gốc (Tổng kết tuần vẫn gửi chế độ cập nhật). Thử tối đa 3 lần; lượt lịch sau vẫn bù ngày còn thiếu.
+- **Không lặp lại cả lượt**: lượt sáng / tối / tổng kết tuần chỉ "lỗi" vì các Page đã tạm bỏ qua thì được tính là xong (không quét lại cả lượt sau 60 phút).
+- **Giới hạn cứng mỗi Page** = `PAGE_BUDGET_SECONDS` + 8 phút (0 = tắt ngân sách -> 30 phút): quá giờ coi như treo, đóng trình duyệt rồi quét tiếp. Đóng trình duyệt quá 15 giây thì giết tiến trình Chromium.
+- Sập quá 8 lần trong 1 lượt -> dừng gọn (không báo LỖI cả lượt), Page chưa quét chuyển sang quét bù. Phiên Facebook hỏng (đăng xuất / checkpoint) giữ nguyên cách cũ.
+
 ### Bản v1.2.2 (14/12): sửa cảnh báo sai "Tên Page trên Facebook là (20+)"
 - Log 14/12 (VPS A12): MỌI Page bị cảnh báo "Tên Page trên Facebook là "(20+)", khác tên trong Workbase -> kiểm tra lại link Page" và cột Chẩn đoán trên web tô cam. Nguyên nhân: tài khoản Facebook có 20+ thông báo chưa đọc -> tiêu đề tab là "(20+) Facebook"; bot chỉ bỏ được dạng "(5)" nên lấy nhầm "(20+)" làm tên Page. Giờ bỏ mọi dạng "(5)", "(20+)", "(99+)"; tên chỉ là số thông báo / chữ "Facebook" thì không so khớp.
 - Nhật ký bài viết gọn hơn: Facebook (đã đăng nhập) thường không hiện link giờ đăng trên dòng thời gian, bot đọc bài từ dữ liệu trang (đường chính, không phải lỗi) -> 1 dòng "Bài viết: đọc N bài có giờ đăng từ dữ liệu trang". Dòng chi tiết "? Dòng thời gian 0 bài..." chỉ còn khi dữ liệu trang cũng không có bài nào.

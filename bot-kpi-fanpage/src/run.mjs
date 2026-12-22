@@ -173,6 +173,65 @@ export const THROTTLE_COOLDOWN_MS = 3 * 60_000;
 export const MAX_THROTTLE_EVENTS = 3;
 /** v1.1.8: số Page LIỀN lỗi thì mở lại trình duyệt. */
 export const FAIL_STREAK_REOPEN = 6;
+/**
+ * v1.2.3 - TRÌNH DUYỆT SẬP / TREO giữa lượt (nhật ký Tổng kết tuần 21/12, VPS 2 GB chạy 2 tab: sập 5 lần, mở lại hết 3 lần
+ * -> cả lượt báo LỖI, 10/26 Page chưa quét; lịch thử lại 60 phút sau quét lại CẢ TUẦN -> sập tiếp, lặp mãi; 1 tab treo
+ * "Ngọc Luxury" hơn 16 giờ):
+ *  - Mỗi lần sập: GIẢM 1 tab cho phần còn lại của lượt (RAM là nguyên nhân hay gặp nhất), mở lại rồi quét tiếp.
+ *  - Page đang quét lúc trình duyệt sập `PAGE_CRASH_LIMIT` lần (hoặc treo quá giờ) -> TẠM BỎ QUA Page đó, lượt chạy tiếp các
+ *    Page khác; bot tự QUÉT BÙ riêng Page đó sau (1 tab, xem crash-retry.mjs) thay vì quét lại cả lượt.
+ *  - Sập quá `MAX_CRASH_REOPENS` lần / lượt -> dừng GỌN: Page chưa quét chuyển sang quét bù, Page đã gửi giữ nguyên (không ném
+ *    lỗi cả lượt như trước).
+ *  - Mỗi Page có GIỚI HẠN CỨNG (ngân sách thời gian + `PAGE_HANG_GRACE_MS`): quá giờ = coi như treo -> mở lại trình duyệt.
+ *  - Đóng trình duyệt có hạn giờ: Chromium treo không đóng được thì giết tiến trình.
+ */
+export const PAGE_CRASH_LIMIT = 2;
+export const MAX_CRASH_REOPENS = 8;
+export const PAGE_HANG_GRACE_MS = 8 * 60_000;
+export const BROWSER_CLOSE_TIMEOUT_MS = 15_000;
+
+/** Giới hạn cứng 1 Page (ms): ngân sách thời gian quét + thời gian gửi / dự phòng. Ngân sách 0 (không giới hạn) -> 30 phút. */
+export function pageHangLimitMs(budgetSeconds = config.pageBudgetSeconds) {
+  return budgetSeconds > 0 ? budgetSeconds * 1000 + PAGE_HANG_GRACE_MS : 30 * 60_000;
+}
+
+/** Chờ `promise` tối đa `ms`; quá giờ -> ném BrowserClosedError (đánh dấu `hang`) để mở lại trình duyệt. */
+export async function withHangGuard(promise, ms, label) {
+  let timer;
+  const guard = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const e = new BrowserClosedError(`Page "${label}" treo quá ${Math.round(ms / 60000)} phút (trình duyệt không phản hồi)`);
+      e.hang = true;
+      reject(e);
+    }, ms);
+  });
+  promise.catch(() => {}); // lượt bị bỏ dở vì treo: lỗi về sau (khi trình duyệt bị đóng) không thành lỗi "unhandled"
+  try {
+    return await Promise.race([promise, guard]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Đóng trình duyệt tối đa `ms`; Chromium treo -> giết tiến trình (không để cả lượt đứng chờ mãi). */
+export async function closeBrowserSafely(b, ms = BROWSER_CLOSE_TIMEOUT_MS) {
+  if (!b) return;
+  let timer;
+  const closed = await Promise.race([
+    Promise.resolve()
+      .then(() => b.close?.())
+      .then(() => true, () => true),
+    new Promise((r) => {
+      timer = setTimeout(() => r(false), ms);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (!closed) {
+    try {
+      b.browser?.process?.()?.kill?.('SIGKILL');
+    } catch {}
+  }
+}
 
 /**
  * v1.1.7 - ĐIỀU TỐC kiểu AIMD (như TCP / Scrapy AutoThrottle): số tab chạy được `limit` (1..max) + hệ số nghỉ `factor` (1..4).
@@ -365,10 +424,13 @@ export async function runScan({
   onScanState = () => {},
   /** true = người dùng bấm "Dừng quét": dừng trước Page kế tiếp (Page đang quét dở vẫn quét xong, đã gửi thì giữ). */
   shouldStop = () => false,
+  /** v1.2.3: số tab tối đa cho lượt này (quét bù Page bị bỏ qua vì trình duyệt sập -> 1 tab). */
+  maxTabs = null,
   // Cho test thay trình duyệt / hàm quét Facebook bằng bản giả.
   deps: depsIn = {},
 }) {
   const deps = { ...DEFAULT_DEPS, ...depsIn };
+  const tabCapOf = () => Math.min(deps.tabCap ?? tabCapForRam(), maxTabs > 0 ? maxTabs : Infinity);
   const baseLog = log;
   if (mode === 'backfill') return runBackfill({ api, date, runId, dryRun, log, onProgress, report, deps, onSession, shouldStop });
   const now = new Date();
@@ -516,7 +578,7 @@ export async function runScan({
   // v1.1.7: lượt TỰ ĐỘNG cần biết clip web đang có để chống xoá nhầm (guardEntries).
   const guard = GUARD_MODES.has(mode) && !dryRun;
   baseLog(
-    `Cài đặt lượt này: nghỉ ${config.pageDelaySeconds} giây giữa 2 Page, ${Math.max(1, Math.min(config.scanConcurrency, deps.tabCap ?? tabCapForRam(), pages.length))} tab song song, ` +
+    `Cài đặt lượt này: nghỉ ${config.pageDelaySeconds} giây giữa 2 Page, ${Math.max(1, Math.min(config.scanConcurrency, tabCapOf(), pages.length))} tab song song, ` +
       `chờ mở trang ${config.navTimeoutSeconds} giây, tối đa ${config.pageBudgetSeconds || '∞'} giây / Page, tab Video ${config.videoTab === 'always' ? 'luôn quét' : 'tự bỏ khi vô ích'}, ` +
       `mở reel ${config.engagementOpen === 'always' ? 'luôn' : 'thông minh'}.`,
   );
@@ -532,7 +594,7 @@ export async function runScan({
   let browser = await openVerifiedBrowser({ deps, log: baseLog, onSession });
   /** Phiên hỏng giữa lượt -> đóng trình duyệt, đổi phiên dự phòng (nếu có) rồi mở lại. Không còn phiên -> ném lỗi. */
   const reopen = async () => {
-    await browser.close().catch(() => {});
+    await closeBrowserSafely(browser);
     browser = null;
     browser = await openVerifiedBrowser({ deps, log: baseLog, onSession });
   };
@@ -710,12 +772,14 @@ export async function runScan({
   // phòng) rồi quét tiếp từ Page dở.
   // v1.1.7: ĐIỀU TỐC (createThrottle) - Facebook chặn tạm / mở trang quá hạn -> giảm nửa số tab, nghỉ gấp đôi, cả lượt dừng nhận
   // Page mới một lúc; Page sạch liền -> tăng dần lại. Page lâu nhất lần trước chạy trước (orderLongestFirst).
-  const ramCap = deps.tabCap ?? tabCapForRam();
-  const wantTabs = Math.max(1, Math.min(config.scanConcurrency, ramCap, pages.length));
-  if (config.scanConcurrency > ramCap)
+  const ramCap = tabCapOf();
+  let wantTabs = Math.max(1, Math.min(config.scanConcurrency, ramCap, pages.length));
+  if (maxTabs > 0 && config.scanConcurrency > maxTabs && maxTabs < (deps.tabCap ?? tabCapForRam()))
+    baseLog(`Lượt quét bù Page bị bỏ qua: chạy ${ramCap} tab cho nhẹ máy.`);
+  else if (config.scanConcurrency > ramCap)
     baseLog(`Máy có ${ramGb()} GB RAM -> chỉ chạy ${ramCap} tab (cài ${config.scanConcurrency} tab): nhiều tab Facebook trên máy ít RAM làm Chromium sập giữa lượt.`);
   else if (config.scanIgnoreRam && deps.tabCap == null && wantTabs > tabCapForRam(undefined, false))
-    baseLog(`Đã BỎ giới hạn theo RAM: chạy ${wantTabs} tab trên máy ${ramGb()} GB RAM (thiếu RAM thì bot tự mở lại trình duyệt và quét tiếp).`);
+    baseLog(`Đã BỎ giới hạn theo RAM: chạy ${wantTabs} tab trên máy ${ramGb()} GB RAM (trình duyệt sập thì bot tự giảm số tab, tạm bỏ qua Page gây sập và quét bù Page đó sau).`);
   const durations = pageDurationStore.get();
   let queue = pages.map((p, i) => ({ p, i }));
   let throttle = null;
@@ -726,6 +790,16 @@ export async function runScan({
   let sessionError = null;
   let throttledOut = null;
   let reopens = 0;
+  /** v1.2.3: số lần trình duyệt sập / treo trong lượt; số lần sập của từng Page; Page tạm bỏ qua (quét bù sau). */
+  let crashReopens = 0;
+  const pageCrashes = new Map();
+  const deferred = [];
+  const deferPage = (p, reason) => {
+    if (deferred.some((d) => d.id === p.id)) return;
+    deferred.push({ id: p.id, name: p.name, reason });
+    failed.push(p.name);
+    report.pages.push({ fanpageId: p.id, name: String(p.name).slice(0, 200), ok: false, error: `Tạm bỏ qua (${reason}) - bot tự quét bù sau`.slice(0, 500), durationMs: 0 });
+  };
   let finished = 0;
   let failStreak = 0;
   const tick = () => new Promise((r) => setTimeout(r, 200));
@@ -847,7 +921,7 @@ export async function runScan({
           const t0 = Date.now();
           const failedBefore = failed.length;
           try {
-            await scanOne(item.p, item.i, slot, plog);
+            await withHangGuard(scanOne(item.p, item.i, slot, plog), deps.pageHangMs ?? pageHangLimitMs(), item.p.name);
             // v1.1.8: nhiều Page LIỀN lỗi (vd trình duyệt hỏng kiểu lạ) -> mở lại trình duyệt 1 lần thay vì đốt hết danh sách Page.
             failStreak = failed.length > failedBefore ? failStreak + 1 : 0;
             if (failStreak >= FAIL_STREAK_REOPEN && !sessionError) {
@@ -877,7 +951,16 @@ export async function runScan({
                 onProgress(`Facebook chặn tạm - nghỉ ${Math.round(wait / 60000)} phút`);
               }
             } else if (e.kind === 'browser_closed') {
-              plog(`  ! ${String(e.message).split('\n')[0]} -> mở lại trình duyệt rồi quét lại "${item.p.name}"`);
+              const crashes = (pageCrashes.get(item.p.id) ?? 0) + 1;
+              pageCrashes.set(item.p.id, crashes);
+              if (e.hang || crashes >= PAGE_CRASH_LIMIT) {
+                // Page này làm trình duyệt sập / treo nhiều lần -> bỏ khỏi lượt, quét bù riêng sau (không chặn cả lượt).
+                queue = queue.filter((q) => q !== item);
+                deferPage(item.p, e.hang ? 'trình duyệt treo khi quét' : `trình duyệt sập ${crashes} lần khi quét`);
+                plog(`  ! ${String(e.message).split('\n')[0]} -> TẠM BỎ QUA "${item.p.name}" (${e.hang ? 'treo quá giờ' : `sập ${crashes} lần`}), bot tự quét bù riêng Page này sau`);
+              } else {
+                plog(`  ! ${String(e.message).split('\n')[0]} -> mở lại trình duyệt rồi quét lại "${item.p.name}"`);
+              }
               sessionError ??= e;
             } else {
               plog(`  ! ${String(e.message).split('\n')[0]} -> kiểm tra / đổi phiên rồi quét lại Page này`);
@@ -915,10 +998,24 @@ export async function runScan({
       }
       if (stoppedAt != null || !queue.length || throttledOut) break;
       if (sessionError) {
-        // Phiên hỏng / trình duyệt chết: đổi phiên dự phòng / mở lại trình duyệt (tối đa 3 lần / lượt). Không còn phiên dùng được ->
-        // openVerifiedBrowser ném lỗi. Page chưa quét vẫn nằm trong hàng đợi (không bị đánh dấu lỗi).
-        if (++reopens > 3) throw sessionError;
-        if (sessionError.kind === 'browser_closed') baseLog(`Mở lại trình duyệt (lần ${reopens}/3), còn ${queue.length} Page chưa quét...`);
+        if (sessionError.kind === 'browser_closed') {
+          // v1.2.3: trình duyệt sập / treo -> không ném lỗi cả lượt. Quá MAX_CRASH_REOPENS lần -> dừng gọn, Page còn lại quét bù sau.
+          if (++crashReopens > MAX_CRASH_REOPENS) {
+            baseLog(`Trình duyệt sập ${crashReopens - 1} lần trong lượt này -> DỪNG lượt cho máy nghỉ; ${queue.length} Page chưa quét chuyển sang quét bù sau (Page đã gửi giữ nguyên).`);
+            for (const q of queue) deferPage(q.p, 'chưa quét (trình duyệt sập nhiều lần trong lượt)');
+            queue = [];
+            break;
+          }
+          if (wantTabs > 1) {
+            wantTabs--;
+            baseLog(`Trình duyệt sập khi chạy ${wantTabs + 1} tab -> giảm còn ${wantTabs} tab cho phần còn lại của lượt (máy ${ramGb()} GB RAM).`);
+          }
+          baseLog(`Mở lại trình duyệt (lần ${crashReopens}), còn ${queue.length} Page chưa quét...`);
+          if (!queue.length) break;
+        } else if (++reopens > 3) {
+          // Phiên hỏng: đổi phiên dự phòng / mở lại (tối đa 3 lần / lượt). Không còn phiên dùng được -> openVerifiedBrowser ném lỗi.
+          throw sessionError;
+        }
         await reopen();
       }
     }
@@ -930,7 +1027,7 @@ export async function runScan({
     throw e;
   } finally {
     onScanState(null);
-    if (browser) await browser.close();
+    if (browser) await closeBrowserSafely(browser);
   }
   // Chi tiết lượt quét theo đúng thứ tự Page trên web (chạy song song thì Page xong không theo thứ tự).
   const order = new Map(pages.map((p, i) => [p.id, i]));
@@ -938,13 +1035,13 @@ export async function runScan({
   if (throttledOut) {
     const message = `Facebook chặn tạm ${throttle?.events} lần (thao tác quá nhanh) - dừng sau ${started}/${pages.length} Page, Page đã gửi được giữ nguyên. Lượt sau quét tiếp các ngày còn thiếu.`;
     log(message);
-    return { status: 'failed', message, dates: allDates, pagesOk: Math.max(0, started - failed.length - skipped.length - noReelPages.length), pagesFailed: failed, pages: report.pages };
+    return { status: 'failed', message, dates: allDates, pagesOk: Math.max(0, started - failed.length - skipped.length - noReelPages.length), pagesFailed: failed, pages: report.pages, ...(deferred.length ? { deferred } : {}) };
   }
 
   if (stoppedAt != null) {
     const message = `${STOPPED_MSG} sau ${stoppedAt}/${pages.length} Page${sent.size ? ` - đã gửi ${[...sent].join(', ')} cho các Page đã quét` : ''}.`;
     log(message);
-    return { status: 'failed', stopped: true, message, dates: allDates, pagesOk: Math.max(0, stoppedAt - failed.length - skipped.length - noReelPages.length), pagesFailed: failed, pages: report.pages };
+    return { status: 'failed', stopped: true, message, dates: allDates, pagesOk: Math.max(0, stoppedAt - failed.length - skipped.length - noReelPages.length), pagesFailed: failed, pages: report.pages, ...(deferred.length ? { deferred } : {}) };
   }
   // Chỉ chế độ catchup / lượt sáng mới dời mốc "đã gửi tới ngày" (quét lại 1 ngày lẻ không làm mất ngày ở giữa); Page lỗi -> chưa dời.
   if ((mode === 'catchup' || mode === 'morning' || mode === 'evening') && !dryRun && !failed.length) {
@@ -954,16 +1051,19 @@ export async function runScan({
   }
   const pagesOk = pages.length - failed.length - skipped.length - noReelPages.length;
   if (failed.length) log(`Có Page quét lỗi (${failed.join(', ')}). Lần chạy sau sẽ quét lại các ngày này.`);
+  if (deferred.length) log(`Tạm bỏ qua ${deferred.length} Page vì trình duyệt sập / treo: ${deferred.map((d) => d.name).join(', ')} -> bot tự quét bù riêng từng Page (1 tab) sau ít phút.`);
   const skippedText =
     (skipped.length ? `, bỏ qua (không thấy video, giữ số cũ): ${skipped.join(', ')}` : '') +
     (noReelPages.length ? `, Page mới chưa có reel: ${noReelPages.join(', ')}` : '');
   const fixedUrls = report.pages.filter((x) => x.urlFixed).length;
   const fixedText = (fixedUrls ? `, sửa ${fixedUrls} link chia sẻ` : '') + (alreadyDone.length ? `, bỏ qua ${alreadyDone.length} Page đã đủ số liệu chốt` : '');
+  const failedOnly = failed.filter((n) => !deferred.some((d) => d.name === n));
+  const deferredText = deferred.length ? `; tạm bỏ qua ${deferred.length} Page vì trình duyệt sập (bot tự quét bù sau): ${deferred.map((d) => d.name).join(', ')}` : '';
   const message = dryRun
     ? `Quét thử (không gửi) ${allDates.join(', ')}: ${pagesOk}/${pages.length} Page OK${skippedText}`
     : weekly
-      ? `Tổng kết tuần ${fmtDm(allDates[0])} - ${fmtDm(allDates[allDates.length - 1])}: ${pagesOk}/${pages.length} Page OK; ${describeUpdates(updateTotals)}${failed.length ? `; lỗi: ${failed.join(', ')}` : ''}${skippedText}${fixedText}`
-      : `Đã gửi ${[...sent].join(', ') || '(không có)'}: ${pagesOk}/${pages.length} Page OK, ${postsCreated} bài đăng mới${failed.length ? `, lỗi: ${failed.join(', ')}` : ''}${skippedText}${fixedText}`;
+      ? `Tổng kết tuần ${fmtDm(allDates[0])} - ${fmtDm(allDates[allDates.length - 1])}: ${pagesOk}/${pages.length} Page OK; ${describeUpdates(updateTotals)}${failedOnly.length ? `; lỗi: ${failedOnly.join(', ')}` : ''}${skippedText}${fixedText}${deferredText}`
+      : `Đã gửi ${[...sent].join(', ') || '(không có)'}: ${pagesOk}/${pages.length} Page OK, ${postsCreated} bài đăng mới${failedOnly.length ? `, lỗi: ${failedOnly.join(', ')}` : ''}${skippedText}${fixedText}${deferredText}`;
   log('Xong.');
   return {
     status: (failed.length || skipped.length) && pagesOk === 0 ? 'failed' : 'success',
@@ -974,6 +1074,7 @@ export async function runScan({
     pages: report.pages,
     ...(alreadyDone.length ? { alreadyDone: alreadyDone.length } : {}),
     ...(weekly ? { updates: updateTotals } : {}),
+    ...(deferred.length ? { deferred } : {}),
   };
 }
 

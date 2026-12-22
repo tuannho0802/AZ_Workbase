@@ -460,7 +460,13 @@ function render(s) {
         ? `<div class="small" style="color:var(--warn)">Hàng đợi bù (${pg.queue.length} Page, lần lượt từng Page${s.config.newPageBackfill ? '' : ' - đang TẮT tự bù'}):</div>` +
           pg.queue.slice(0, 6).map((q) => `<div class="small">• ${esc(q.name)}: ${q.days} ngày (${esc(q.dates)})${q.source !== 'auto' ? ' <span class="muted">- theo yêu cầu</span>' : ''}${q.failAt ? ' <span class="muted">- lỗi, thử lại sau</span>' : ''}</div>`).join('') +
           (pg.queue.length > 6 ? `<div class="small muted">… +${pg.queue.length - 6} Page</div>` : '')
-        : `<div class="small muted">Mọi Page đủ ngày đã chốt${pg.coverageAt ? ` (kiểm tra ${esc(ago(pg.coverageAt))})` : ''}</div>`);
+        : `<div class="small muted">Mọi Page đủ ngày đã chốt${pg.coverageAt ? ` (kiểm tra ${esc(ago(pg.coverageAt))})` : ''}</div>`) +
+      // v1.2.3: Page tạm bỏ qua vì trình duyệt sập / treo -> quét bù riêng (1 tab).
+      (pg.crashRetry?.length
+        ? `<div class="small" style="color:var(--warn)">Chờ quét bù sau khi trình duyệt sập (${pg.crashRetry.length} Page, 1 tab):</div>` +
+          pg.crashRetry.slice(0, 6).map((q) => `<div class="small">• ${esc(q.name)}${q.mode === 'weekly' ? ' (tổng kết tuần)' : ''}: lần ${q.attempts}/3, ${new Date(q.notBefore) > new Date() ? `lúc ${esc(vn(q.notBefore))}` : 'sắp chạy'}</div>`).join('') +
+          (pg.crashRetry.length > 6 ? `<div class="small muted">… +${pg.crashRetry.length - 6} Page</div>` : '')
+        : '');
   const sc = s.schedule || {};
   if (document.activeElement !== $('sched-morning') && document.activeElement !== $('sched-evening') && document.activeElement !== $('sched-weekly') && document.activeElement !== $('sched-weekly-day') && !schedDirty) {
     $('sched-morning').value = s.config.scheduleMorning || ''; $('sched-evening').value = s.config.scheduleEvening || '';

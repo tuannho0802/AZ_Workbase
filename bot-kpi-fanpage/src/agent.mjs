@@ -50,6 +50,7 @@ import { dateRange, describeUpdates, isBeforeKpiStart, planDates, runScan, sessi
 import { planPageBackfill } from './page-sync.mjs';
 import { runFollowerWatch } from './follower-watch.mjs';
 import { buildQueue, describeDates, mergeQueue, nextItem } from './coverage-queue.mjs';
+import { CRASH_RETRY_MAX, enqueueCrashRetry, nextCrashRetry, removeCrashRetry } from './crash-retry.mjs';
 import { dueSlot, fmtHHMM, nextSlotAt, nextWeeklyAt, parseHHMM, vnClock, WEEKDAY_LABEL, weeklyDue, weeklyScanDates, weekDatesOf } from './schedule.mjs';
 import { startUiServer, UiError } from './ui-server.mjs';
 import { adoptServerName, agentFields, cleanName, loadAgentIdentity, setAgentName } from './agent-id.mjs';
@@ -121,6 +122,11 @@ let pagePlan = null; // kết quả planPageBackfill gần nhất
 const PAGE_LIST_FALLBACK_MS = 30 * 60 * 1000;
 // HÀNG ĐỢI BÙ TỪNG PAGE (v1.0.6): Page mới thêm / còn thiếu ngày đã chốt -> quét lần lượt từng Page đúng các ngày nó thiếu.
 let fillQueue = readState().fillQueue ?? [];
+// v1.2.3: Page bị TẠM BỎ QUA vì trình duyệt sập / treo -> quét bù riêng từng Page (1 tab) sau ít phút, không quét lại cả lượt.
+let crashRetry = readState().crashRetry ?? [];
+const saveCrashRetry = () => writeState({ crashRetry });
+/** Lượt chỉ "lỗi" vì các Page đã tạm bỏ qua (đã xếp quét bù) -> coi như xong, không lặp lại cả lượt sau 60 phút. */
+const onlyDeferredFailed = (r) => !!r?.deferred?.length && (r.pagesFailed ?? []).every((n) => r.deferred.some((d) => d.name === n)) && (r.pagesOk ?? 0) > 0;
 let coverageAt = 0;
 let pagesChanged = true; // vừa chạy / danh sách Page đổi -> hỏi độ phủ ngay
 const COVERAGE_REFRESH_MS = 30 * 60 * 1000;
@@ -402,6 +408,28 @@ async function runFillItem(item, runId) {
   return r;
 }
 
+/** v1.2.3: quét bù 1 Page bị bỏ qua vì trình duyệt sập (1 tab). Sập tiếp -> execute() tự xếp lại với số lần thử +1. */
+async function runCrashRetry(item) {
+  crashRetry = removeCrashRetry(crashRetry, item);
+  saveCrashRetry();
+  log(`Quét bù "${item.name}" (bị bỏ qua vì ${item.reason || 'trình duyệt sập'}), lần ${item.attempts}/${CRASH_RETRY_MAX}, 1 tab.`);
+  const r = await execute({
+    mode: item.mode,
+    dates: item.dates,
+    pageIds: [item.id],
+    pageName: item.name,
+    source: 'schedule',
+    maxTabs: 1,
+    retryAttempt: item.attempts,
+  });
+  if (r.stopped) {
+    // Dừng bằng tay -> trả lại hàng đợi (không tính 1 lần thử), chạy tiếp khi hết tạm dừng.
+    crashRetry = [...removeCrashRetry(crashRetry, item), { ...item, notBefore: Date.now() }];
+    saveCrashRetry();
+  }
+  return r;
+}
+
 /** Yêu cầu "Kéo số liệu Page mới" từ web: xếp hàng đợi rồi báo lượt web xong ngay (từng Page chạy lượt riêng). */
 async function queueFromWeb(runId) {
   const items = await refreshCoverage({ force: true, source: 'web' });
@@ -424,7 +452,8 @@ async function runSlot(slot) {
     log(`Lượt ${slot === 'morning' ? 'sáng' : 'tối'} đã dừng bằng tay - chạy lại sau khi hết tạm dừng tự quét.`);
     return r;
   }
-  const ok = slot === 'morning' ? r.status === 'success' && !planDates({ mode: 'catchup' }).finals.length : r.status === 'success';
+  const ok =
+    onlyDeferredFailed(r) || (slot === 'morning' ? r.status === 'success' && !planDates({ mode: 'catchup' }).finals.length : r.status === 'success');
   if (ok) {
     writeState({ slotDone: { ...(readState().slotDone ?? {}), [slot]: day } });
     delete slotFailAt[slot];
@@ -451,7 +480,8 @@ async function runWeekly(cycle) {
     log('Tổng kết tuần đã dừng bằng tay - chạy lại sau khi hết tạm dừng tự quét.');
     return r;
   }
-  if (r.status === 'success') {
+  // v1.2.3: chỉ còn Page bị bỏ qua vì trình duyệt sập (đã xếp quét bù riêng) -> tuần coi như xong, KHÔNG quét lại cả tuần.
+  if (r.status === 'success' || onlyDeferredFailed(r)) {
     writeState({ weeklyDone: cycle });
     weeklyFailAt = 0;
   } else {
@@ -550,7 +580,7 @@ async function beat(status) {
 
 const SOURCE_LABEL = { web: 'Admin bấm "Quét ngay" trên web', schedule: 'theo lịch', manual: 'bấm "Quét ngay" ở giao diện trên máy bot' };
 
-async function execute({ mode, date, dates, pageIds, pageName, verify = false, write, source, runId }) {
+async function execute({ mode, date, dates, pageIds, pageName, verify = false, write, source, runId, maxTabs = null, retryAttempt = 0 }) {
   if (!(holdingLock = acquireLock())) {
     const message = 'Bot đang bận (đang có 1 lượt quét khác chạy trên máy này).';
     log(message);
@@ -602,7 +632,7 @@ async function execute({ mode, date, dates, pageIds, pageName, verify = false, w
     if (config.pollMode !== 'off') void beat('running').catch(() => {}); // báo web ngay: đang chạy lượt nào, chu kỳ ngắn
     runLog(`Bắt đầu ${label} (${SOURCE_LABEL[source] || source}) trên máy ${agentLabel()}, bot v${VERSION}${fleet ? ` - máy này phụ trách ${fleet.count}/${fleet.total} Page` : ''}`);
     stopRequested = false;
-    result = await runScan({ api, mode, date, dates, pageIds, verify, ...(write ? { write } : {}), runId, log: runLog, onProgress: (m) => (progress = m), onScanState: (st) => (scanState = st), report, onSession: setFbCheck, shouldStop: () => stopRequested || stopping });
+    result = await runScan({ api, mode, date, dates, pageIds, verify, ...(write ? { write } : {}), ...(maxTabs ? { maxTabs } : {}), runId, log: runLog, onProgress: (m) => (progress = m), onScanState: (st) => (scanState = st), report, onSession: setFbCheck, shouldStop: () => stopRequested || stopping });
     stickyError = '';
     // v1.1.6: nhớ kết quả Tổng kết tuần gần nhất (giao diện bot hiện ở khung "Tổng kết tuần").
     if (mode === 'weekly') writeState({ lastWeekly: { at: new Date().toISOString(), status: result.status, message: String(result.message ?? '').slice(0, 500), dates: dates ?? [], source } });
@@ -627,6 +657,14 @@ async function execute({ mode, date, dates, pageIds, pageName, verify = false, w
     busy = false;
   }
   watchAt = 0; // sau mỗi lượt quét: có Page follower đột biến thì kiểm tra lại khi rảnh
+  if (result?.deferred?.length) {
+    const { queue, givenUp } = enqueueCrashRetry(crashRetry, result.deferred, { mode, dates: result.dates ?? dates ?? (date ? [date] : []), attempt: retryAttempt });
+    crashRetry = queue;
+    saveCrashRetry();
+    const queued = result.deferred.filter((d) => !givenUp.some((g) => g.id === Number(d.id)));
+    if (queued.length) log(`Xếp ${queued.length} Page bị bỏ qua vào hàng đợi quét bù (1 tab, ~${15 * (retryAttempt + 1)} phút nữa): ${queued.map((d) => d.name).join(', ')}.`);
+    if (givenUp.length) log(`  ! Đã quét bù ${CRASH_RETRY_MAX} lần vẫn sập: ${givenUp.map((g) => g.name).join(', ')} - bỏ khỏi hàng đợi (lượt lịch sau tự bù ngày còn thiếu). Nên kiểm tra RAM máy / Page này.`);
+  }
   lastResult = { startedAt, finishedAt: new Date().toISOString(), source, mode, date, ...result };
   return result;
 }
@@ -816,6 +854,13 @@ async function loop() {
     const wk = loggedIn && !viewerOpen() && !manualOpen() && !autoPaused() ? weeklyDue(new Date(), weeklyCfg(), readState().weeklyDone ?? null, weeklyFailAt, RETRY_AFTER_FAIL_MS) : null;
     if (wk) {
       await runWeekly(wk);
+      continue;
+    }
+
+    // v1.2.3: QUÉT BÙ Page bị bỏ qua vì trình duyệt sập / treo - từng Page, 1 tab, đúng chế độ + ngày của lượt gốc.
+    const retry = loggedIn && !viewerOpen() && !manualOpen() && !autoPaused() ? nextCrashRetry(crashRetry) : null;
+    if (retry) {
+      await runCrashRetry(retry);
       continue;
     }
 
@@ -1048,6 +1093,7 @@ const routes = {
       syncedAt: pageSync?.at ?? null,
       source: pageSync?.source ?? null,
       queue: fillQueue.map((q) => ({ id: q.id, name: q.name, days: q.dates.length, dates: describeDates(q.dates), source: q.source, failAt: q.failAt || null })),
+      crashRetry: crashRetry.map((q) => ({ id: q.id, name: q.name, mode: q.mode, dates: describeDates(q.dates), attempts: q.attempts, notBefore: new Date(q.notBefore).toISOString(), reason: q.reason })),
       coverageAt: coverageAt ? new Date(coverageAt).toISOString() : null,
     },
     schedule: {

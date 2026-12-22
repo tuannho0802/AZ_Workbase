@@ -275,3 +275,7 @@ Backend mới + bot cũ / chưa migration: chạy như 1 máy (không chia). Bot
 ## 24. Bot v1.2.2 (14/12): sửa cảnh báo sai tên Page "(20+)"
 
 **Chỉ phát hành bot** `bot-v1.2.2` (trên `main` đang là bot 1.2.1; không đổi backend / frontend, không migration). Tiêu đề tab "(20+) Facebook" (tài khoản có 20+ thông báo) bị lấy làm tên Page -> cảnh báo "trỏ nhầm Page" ở mọi Page; nhật ký bài viết gọn hơn khi đọc bài từ dữ liệu trang.
+
+## 25. Bot v1.2.3 (22/12): trình duyệt sập / treo không làm hỏng cả lượt
+
+**Chỉ phát hành bot** `bot-v1.2.3` (áp sau v1.2.2; không đổi backend / frontend, không migration). Trình duyệt sập -> giảm tab, tạm bỏ qua Page gây sập (2 lần) / treo quá giờ rồi quét tiếp; Page bị bỏ qua được quét bù riêng bằng 1 tab sau 15 / 30 / 45 phút (tối đa 3 lần); lượt lịch chỉ lỗi vì Page đã bỏ qua thì không chạy lại cả lượt. Máy VPS 2 GB RAM nên để **1 tab** (bỏ `SCAN_IGNORE_RAM`) nếu vẫn sập thường xuyên.

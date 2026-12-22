@@ -9731,3 +9731,22 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** BE jest 3663/3663; FE `tsc` sạch, vitest customers + guides xanh. Local: lọc Đã nạp 20 / Chưa nạp 25 khớp đếm SQL trực tiếp, giá trị rác -> 400; chụp màn hình bộ lọc, Drawer mở trên Modal Nạp thực và quay lại Modal sau khi đóng.
 
 ---
+
+## [2026-12-22 10:40] | Bot v1.2.3: trình duyệt sập / treo không làm hỏng cả lượt - giảm tab, tạm bỏ qua Page gây sập, tự quét bù | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** nhật ký Tổng kết tuần 21/12 (VPS A12, 2 GB RAM, 2 tab): Chromium sập liên tục, cả lượt báo LỖI; giao diện bot treo "Tab 2: quét Ngọc Luxury 980 phút". Sửa lỗi, tự bỏ qua Page và quét bù sau để không lặp lỗi; phát hành bản mới.
+
+**Nguyên nhân:** (1) bản cũ mở lại trình duyệt tối đa 3 lần / lượt rồi NÉM LỖI cả lượt (10/26 Page chưa quét); (2) Tổng kết tuần lỗi -> 60 phút sau quét lại CẢ TUẦN với 2 tab -> sập tiếp, lặp mãi; (3) không có giới hạn cứng mỗi Page -> 1 tab treo (Chromium không phản hồi) giữ cả lượt hơn 16 giờ; đóng trình duyệt treo cũng có thể chờ mãi.
+
+**Đã làm (`run.mjs`, `crash-retry.mjs`, `agent.mjs`, giao diện bot):**
+- Mỗi lần sập: giảm 1 tab cho phần còn lại của lượt, mở lại, quét tiếp. Page sập 2 lần / treo -> TẠM BỎ QUA (Chi tiết lượt ghi rõ), lượt chạy tiếp. Sập quá 8 lần -> dừng gọn, Page còn lại chuyển quét bù (không ném lỗi). Phiên Facebook hỏng giữ giới hạn 3 lần như cũ.
+- Giới hạn cứng mỗi Page = `PAGE_BUDGET_SECONDS` + 8 phút (`withHangGuard`); đóng trình duyệt quá 15 giây thì giết tiến trình (`closeBrowserSafely`).
+- Hàng đợi quét bù (state `crashRetry`): từng Page, 1 tab (`maxTabs`), đúng chế độ + ngày của lượt gốc (tuần -> weekly cập nhật), sau 15 / 30 / 45 phút, tối đa 3 lần. Lượt sáng / tối / tuần chỉ lỗi vì Page đã bỏ qua -> tính là xong (không chạy lại cả lượt). Giao diện bot hiện danh sách "Chờ quét bù sau khi trình duyệt sập".
+- Version 1.2.3, README + DEPLOY mục 25.
+
+**Kiểm thử:** `npm test` 198/198 (thêm: bỏ qua Page sập 2 lần, giảm còn 1 tab sau khi sập, Page treo vượt giới hạn cứng, sập liên tục dừng gọn sau 8 lần, phiên hỏng vẫn báo lỗi sau 3 lần, `maxTabs=1`, giết Chromium treo khi đóng, hàng đợi quét bù).
+
+**Phát hành:** commit `[release]` -> bot-v1.2.3; VPS tự cập nhật (hoặc bấm "Cập nhật ngay"). Không đổi backend / frontend.
+
+---
