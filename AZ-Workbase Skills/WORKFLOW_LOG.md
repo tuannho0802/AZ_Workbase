@@ -9781,3 +9781,15 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Việc cần làm phía người dùng:** deploy backend + frontend, chạy `npm run migration:run` (index mới; chưa chạy vẫn chạy được, chỉ chậm hơn). Tài khoản đã đăng ký TRƯỚC bản này không có IP đăng ký; nếu họ từng thử đăng nhập thì vẫn thấy IP ở dòng "Thử đăng nhập".
 
 ---
+
+## 2026-12-22 — Hotfix: migration index ip_access_logs làm đứng prod (USERS-IP-02) [deploy]
+
+**Sự cố:** `npm run migration:run` trên prod treo ở `CREATE INDEX idx_ip_access_logs_user_endpoint`, toàn bộ web không tải được dù deploy báo ổn.
+**Nguyên nhân:** `CREATE INDEX` chờ khoá metadata vô hạn (đang có câu SELECT dài trên `ip_access_logs`, vd. câu tra IP đăng nhập chưa có index). Mọi INSERT log của interceptor API / đăng nhập xếp hàng sau nó, mà request lại `await` việc ghi log -> mọi request API đứng.
+**Sửa:**
+- Migration 1786547000000: `SET SESSION lock_wait_timeout = 5` + `ALTER TABLE ... ADD INDEX ..., ALGORITHM=INPLACE, LOCK=NONE`; bận quá 5 s thì bỏ cuộc với thông báo rõ (chạy lại lúc ít người dùng), idempotent.
+- `IpAccessApiLogInterceptor.safeRecord` và `AuthService.trackIpAccess`: chờ ghi log tối đa 1,5 s rồi trả response, ghi tiếp chạy nền -> log không bao giờ làm treo request được nữa.
+- `UsersService.getLoginIpInfo`: `MAX_EXECUTION_TIME(1500)` + JOIN bảng dẫn xuất thay cho `IN (subquery)`.
+**Kiểm thử:** jest backend 3665/3665 (thêm test treo ghi log). Local MariaDB: giữ khoá bảng bằng 1 transaction khác -> migration báo lỗi sau 5 s, INSERT vẫn chạy; bảng rảnh -> tạo index OK.
+
+---

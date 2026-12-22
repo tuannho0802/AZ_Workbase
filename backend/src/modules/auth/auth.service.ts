@@ -42,6 +42,9 @@ import { IpAccessLogService, IpAccessOutcome } from '../../common/security/ip-ac
 //   export const LOGIN_LOCK_MINUTES = 5;
 // NEW: ngưỡng/thời gian khoá lấy từ bảng `security_config` qua SecurityConfigService (cache ~30s, kẹp giá trị hợp lệ).
 
+/** USERS-IP-02: thời gian tối đa đăng nhập / làm mới phiên chờ ghi log IP (xem trackIpAccess). */
+const TRACK_IP_MAX_WAIT_MS = 1500;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -187,7 +190,10 @@ export class AuthService {
     ip: string | null; countryCode: string | null; endpoint: 'auth/login' | 'auth/refresh';
     outcome: IpAccessOutcome; userId?: number | null; email?: string | null; userAgent?: string | null;
   }): Promise<void> {
-    try {
+    // USERS-IP-02: đăng nhập / làm mới phiên chờ ghi log tối đa TRACK_IP_MAX_WAIT_MS. Bảng log bị khoá (vd. đang
+    // CREATE INDEX) thì vẫn đăng nhập được; việc ghi tiếp tục chạy nền.
+    let timer: NodeJS.Timeout | undefined;
+    const work = (async () => {
       const whitelisted = args.outcome === 'ip_locked' ? false : await this.loginIpWhitelist.isWhitelisted(args.ip);
       await Promise.all([
         this.ipGeo.record(args.ip, args.countryCode),
@@ -196,8 +202,13 @@ export class AuthService {
           ipStatus: args.outcome === 'ip_locked' ? 'blocked' : whitelisted ? 'whitelisted' : 'normal',
         }),
       ]);
-    } catch (err) {
+    })().catch((err) => {
       this.logger.warn(`Không ghi được theo dõi IP: ${err instanceof Error ? err.message : 'lỗi không rõ'}`);
+    });
+    try {
+      await Promise.race([work, new Promise<void>((resolve) => { timer = setTimeout(resolve, TRACK_IP_MAX_WAIT_MS); })]);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 

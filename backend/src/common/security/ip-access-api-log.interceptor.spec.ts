@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 import { HTTP_CODE_METADATA } from '@nestjs/common/constants';
 import { firstValueFrom, lastValueFrom, of, throwError } from 'rxjs';
 import {
-    IpAccessApiLogInterceptor,
+    API_LOG_MAX_WAIT_MS, IpAccessApiLogInterceptor,
     isExcludedApiPath,
     successStatus,
     toEndpointGroup,
@@ -276,5 +276,21 @@ describe('IpAccessApiLogInterceptor', () => {
         });
         await run(makeCtx(authedReq()));
         expect(done).toBe(true);
+    });
+
+    it('USERS-IP-02: ghi log bị treo (bảng đang bị khoá) -> response vẫn trả sau API_LOG_MAX_WAIT_MS, không treo theo', async () => {
+        jest.useFakeTimers();
+        try {
+            apiLog.record.mockReturnValue(new Promise(() => { /* không bao giờ xong */ }));
+            let out: unknown = 'chưa xong';
+            const p = run(makeCtx(authedReq()), { id: 1 }).then((v) => { out = v; });
+            await jest.advanceTimersByTimeAsync(API_LOG_MAX_WAIT_MS - 1);
+            expect(out).toBe('chưa xong');
+            await jest.advanceTimersByTimeAsync(1);
+            await p;
+            expect(out).toEqual({ id: 1 });
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });

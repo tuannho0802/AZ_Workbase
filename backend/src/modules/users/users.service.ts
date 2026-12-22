@@ -297,11 +297,15 @@ export class UsersService {
     try {
       const rows: Array<{ user_id: number | null; email: string | null; ip: string; outcome: string; created_at: Date }> =
         await this.usersRepository.query(
-          `SELECT l.user_id, l.email, l.ip, l.outcome, l.created_at FROM ip_access_logs l
-            WHERE l.id IN (
-              SELECT MAX(id) FROM ip_access_logs WHERE endpoint = 'auth/login' AND user_id IN (${ph(ids.length)}) GROUP BY user_id
-              ${emails.length ? `UNION SELECT MAX(id) FROM ip_access_logs WHERE endpoint = 'auth/login' AND email IN (${ph(emails.length)}) GROUP BY email` : ''}
-            )`,
+          // USERS-IP-02: chặn trần 1,5 s (MySQL 8; MariaDB coi hint là comment). Câu này từng quét cả bảng khi chưa có
+          // index -> giữ khoá metadata lâu, CREATE INDEX phải xếp hàng sau nó và mọi INSERT log xếp sau CREATE INDEX = cả prod đứng.
+          // Quá hạn -> lỗi -> catch bên dưới, trang Nhân viên vẫn hiện (thiếu dòng "Thử đăng nhập").
+          `SELECT /*+ MAX_EXECUTION_TIME(1500) */ l.user_id, l.email, l.ip, l.outcome, l.created_at
+             FROM ip_access_logs l
+             JOIN (
+               SELECT MAX(id) AS id FROM ip_access_logs WHERE endpoint = 'auth/login' AND user_id IN (${ph(ids.length)}) GROUP BY user_id
+               ${emails.length ? `UNION SELECT MAX(id) FROM ip_access_logs WHERE endpoint = 'auth/login' AND email IN (${ph(emails.length)}) GROUP BY email` : ''}
+             ) t ON t.id = l.id`,
           [...ids, ...emails],
         );
       for (const r of rows) {

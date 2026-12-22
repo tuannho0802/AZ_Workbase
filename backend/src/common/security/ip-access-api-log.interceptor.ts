@@ -58,6 +58,9 @@ export function successStatus(method: string | undefined, httpCode: unknown): nu
  * không nhét vào `JwtStrategy.validate()` (đường nóng). Việc ghi `await` trong response (serverless có thể cắt tác vụ
  * chạy nền sau khi trả lời) nhưng chỉ request ĐẦU của mỗi thùng 1 phút mới chạm DB; lỗi ghi bị nuốt trong service.
  */
+/** USERS-IP-02: thời gian tối đa 1 request chờ ghi log API (xem safeRecord). */
+export const API_LOG_MAX_WAIT_MS = 1500;
+
 @Injectable()
 export class IpAccessApiLogInterceptor implements NestInterceptor {
     constructor(private readonly apiLog: IpAccessApiLogService) { }
@@ -95,11 +98,22 @@ export class IpAccessApiLogInterceptor implements NestInterceptor {
     }
 
     /** `record()` đã tự nuốt lỗi; bọc thêm lần nữa vì log KHÔNG BAO GIỜ được làm hỏng (hay đổi mã lỗi của) request thật. */
+    /**
+     * USERS-IP-02: chờ ghi log tối đa `API_LOG_MAX_WAIT_MS`. Khi bảng `ip_access_logs` bị khoá (vd. đang CREATE INDEX)
+     * INSERT log treo -> trước đây treo luôn MỌI request API của người đã đăng nhập (cả prod đứng). Giờ quá hạn thì trả
+     * response bình thường, INSERT vẫn tiếp tục chạy nền và tự kết thúc/lỗi (đã được record() nuốt).
+     */
     private async safeRecord(input: ApiHitInput): Promise<void> {
+        let timer: NodeJS.Timeout | undefined;
         try {
-            await this.apiLog.record(input);
+            await Promise.race([
+                this.apiLog.record(input),
+                new Promise<void>((resolve) => { timer = setTimeout(resolve, API_LOG_MAX_WAIT_MS); }),
+            ]);
         } catch {
             // nuốt: xem comment trên
+        } finally {
+            if (timer) clearTimeout(timer);
         }
     }
 }
