@@ -21,6 +21,7 @@ describe('AuthService - Đăng ký công khai + chặn đăng nhập chưa duy�
   let service: AuthService;
 
   const mockUsersService = {
+    recordLoginAttemptIp: jest.fn().mockResolvedValue(undefined),
     findByEmailIncludingDeleted: jest.fn(),
     createPendingRegistration: jest.fn(),
     saveRefreshToken: jest.fn(),
@@ -710,6 +711,14 @@ describe('AuthService - Đăng ký công khai + chặn đăng nhập chưa duy�
       isActive: true, deletedAt: null, approvalStatus: ApprovalStatus.APPROVED,
     });
     const last = () => mockIpAccessLog.record.mock.calls.at(-1)![0];
+
+    it('USERS-IP-03: mỗi lần thử đăng nhập lưu IP + kết quả lên tài khoản (theo id, không có id thì theo email)', async () => {
+      mockUsersService.findByEmailIncludingDeleted.mockResolvedValue(null);
+      await expect(service.login({ email: 'ghost@x.com', password: 'x' } as any, '9.9.9.9')).rejects.toThrow();
+      expect(mockUsersService.recordLoginAttemptIp).toHaveBeenLastCalledWith(
+        expect.objectContaining({ email: 'ghost@x.com', ip: '9.9.9.9', outcome: 'unknown_email' }),
+      );
+    });
 
     it('email lạ -> unknown_email + quốc gia từ header', async () => {
       mockUsersService.findByEmailIncludingDeleted.mockResolvedValue(null);

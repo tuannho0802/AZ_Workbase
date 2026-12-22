@@ -268,8 +268,8 @@ export class UsersService {
    * USERS-IP-01: thông tin IP của nhiều tài khoản cho trang Nhân viên (chỉ người quản lý nhân viên phạm vi toàn hệ thống
    * được xem - controller kiểm quyền). Mỗi user:
    *  - `lastLogin`: IP + lúc đăng nhập THÀNH CÔNG gần nhất (`users.last_login_ip` / `last_login_at`).
-   *  - `lastAttempt`: lần GỌI ĐĂNG NHẬP gần nhất (mọi kết quả: sai mật khẩu, chờ duyệt bị từ chối, bị khoá...) theo
-   *    `user_id` hoặc email trong `ip_access_logs` - thấy được IP của tài khoản chưa đăng nhập thành công lần nào.
+   *  - `lastAttempt`: lần GỌI ĐĂNG NHẬP gần nhất (mọi kết quả: sai mật khẩu, chờ duyệt bị từ chối, bị khoá...) từ cột
+   *    `users.last_attempt_*` - thấy được IP của tài khoản chưa đăng nhập thành công lần nào.
    *  - `register`: IP tự đăng ký (audit `USER_SELF_REGISTER`, có IP từ bản này).
    * Từng nguồn lỗi (chưa chạy migration / bảng chưa có) -> bỏ qua nguồn đó, không ném.
    */
@@ -291,34 +291,20 @@ export class UsersService {
       this.logger.warn('USERS-IP-01: không đọc được last_login_ip');
     }
 
-    const byEmail = new Map<string, number>();
-    for (const u of users) if (u.email) byEmail.set(String(u.email).toLowerCase(), Number(u.id));
-    const emails = [...byEmail.keys()];
+    // USERS-IP-03: lần thử đăng nhập gần nhất đọc từ cột trên `users` (ghi lúc đăng nhập + backfill bằng migration
+    // 1786548000000), KHÔNG quét `ip_access_logs` nữa (bảng log rất lớn; câu quét đó từng góp phần làm đứng prod).
+    // Chưa chạy migration -> cột chưa có -> bỏ qua, trang vẫn hiện "Chưa xác nhận IP".
     try {
-      const rows: Array<{ user_id: number | null; email: string | null; ip: string; outcome: string; created_at: Date }> =
-        await this.usersRepository.query(
-          // USERS-IP-02: chặn trần 1,5 s (MySQL 8; MariaDB coi hint là comment). Câu này từng quét cả bảng khi chưa có
-          // index -> giữ khoá metadata lâu, CREATE INDEX phải xếp hàng sau nó và mọi INSERT log xếp sau CREATE INDEX = cả prod đứng.
-          // Quá hạn -> lỗi -> catch bên dưới, trang Nhân viên vẫn hiện (thiếu dòng "Thử đăng nhập").
-          `SELECT /*+ MAX_EXECUTION_TIME(1500) */ l.user_id, l.email, l.ip, l.outcome, l.created_at
-             FROM ip_access_logs l
-             JOIN (
-               SELECT MAX(id) AS id FROM ip_access_logs WHERE endpoint = 'auth/login' AND user_id IN (${ph(ids.length)}) GROUP BY user_id
-               ${emails.length ? `UNION SELECT MAX(id) FROM ip_access_logs WHERE endpoint = 'auth/login' AND email IN (${ph(emails.length)}) GROUP BY email` : ''}
-             ) t ON t.id = l.id`,
-          [...ids, ...emails],
-        );
+      const rows: Array<{ id: number; ip: string | null; at: Date | null; outcome: string | null }> = await this.usersRepository.query(
+        `SELECT id, last_attempt_ip AS ip, last_attempt_at AS at, last_attempt_outcome AS outcome FROM users
+          WHERE id IN (${ph(ids.length)}) AND last_attempt_ip IS NOT NULL`,
+        ids,
+      );
       for (const r of rows) {
-        const id = r.user_id != null && out.has(Number(r.user_id)) ? Number(r.user_id) : byEmail.get(String(r.email ?? '').toLowerCase());
-        if (id == null) continue;
-        const info = out.get(id)!;
-        const at = toIso(r.created_at);
-        if (!info.lastAttempt || (at && (!info.lastAttempt.at || at > info.lastAttempt.at))) {
-          info.lastAttempt = { ip: r.ip, at, outcome: r.outcome };
-        }
+        if (r.ip) out.get(Number(r.id))!.lastAttempt = { ip: r.ip, at: toIso(r.at), outcome: r.outcome ?? 'unknown' };
       }
     } catch {
-      this.logger.warn('USERS-IP-01: không đọc được ip_access_logs');
+      this.logger.warn('USERS-IP-03: chưa có cột last_attempt_ip (chưa chạy migration 1786548000000)');
     }
 
     try {
@@ -336,6 +322,26 @@ export class UsersService {
       this.logger.warn('USERS-IP-01: không đọc được IP đăng ký');
     }
     return out;
+  }
+
+  /**
+   * USERS-IP-03: lưu IP của lần thử đăng nhập gần nhất lên chính tài khoản (theo id, không có id thì theo email).
+   * Email so theo collation của cột (không phân biệt hoa thường, dùng được index unique). Email không tồn tại -> không dòng nào bị đổi. Lỗi (chưa chạy migration 1786548000000) -> bỏ qua, không ném.
+   */
+  async recordLoginAttemptIp(args: { userId?: number | null; email?: string | null; ip: string | null; outcome: string }): Promise<void> {
+    if (!args.ip) return;
+    const byId = typeof args.userId === 'number' && Number.isInteger(args.userId) && args.userId > 0;
+    const email = typeof args.email === 'string' ? args.email.trim() : '';
+    if (!byId && !email) return;
+    try {
+      await this.usersRepository.query(
+        `UPDATE users SET last_attempt_ip = ?, last_attempt_at = NOW(), last_attempt_outcome = ?
+          WHERE ${byId ? 'id = ?' : 'email = ?'} LIMIT 1`,
+        [args.ip.slice(0, 45), args.outcome.slice(0, 32), byId ? args.userId : email],
+      );
+    } catch {
+      this.logger.warn('USERS-IP-03: không lưu được IP thử đăng nhập (chưa chạy migration 1786548000000?)');
+    }
   }
 
   /** `last_login_ip` của nhiều user (chỉ trả user có giá trị). Lỗi (chưa chạy migration) -> Map rỗng, không ném. */

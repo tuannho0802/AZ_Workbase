@@ -9793,3 +9793,16 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** jest backend 3665/3665 (thêm test treo ghi log). Local MariaDB: giữ khoá bảng bằng 1 transaction khác -> migration báo lỗi sau 5 s, INSERT vẫn chạy; bảng rảnh -> tạo index OK.
 
 ---
+
+## 2026-12-22 — Bỏ index ip_access_logs, lưu IP thử đăng nhập lên users + backfill (USERS-IP-03) [deploy]
+
+**Sự cố:** sau hotfix USERS-IP-02, `npm run migration:run` trên prod lần nào cũng báo "Lock wait timeout" ở 1786547000000: lệnh `CREATE INDEX` của lần chạy đầu (Ctrl+C không dừng phía server) vẫn giữ/chờ khoá bảng `ip_access_logs`.
+**Sửa:**
+- 1786547000000 thành migration rỗng (không đụng `ip_access_logs` nữa).
+- Migration mới 1786548000000: thêm `users.last_attempt_ip/_at/_outcome` (lock_wait 5 s, thử 6 lần, thất bại thì in lệnh `KILL` cho phiên đang giữ khoá); backfill từ `ip_access_logs` (chỉ đọc, 1 lượt quét gom MAX(id) theo user_id/email; điền cả `last_login_ip` còn trống từ lần đăng nhập thành công). Backfill lỗi/bận -> bỏ qua, in cảnh báo + danh sách KILL, migration vẫn thành công.
+- `npm run backfill:login-ip`: chạy lại riêng phần backfill (idempotent).
+- `AuthService.trackIpAccess` -> `UsersService.recordLoginAttemptIp` mỗi lần thử đăng nhập; `getLoginIpInfo` đọc từ `users`, bỏ hẳn câu quét `ip_access_logs`.
+- UI: không có dữ liệu IP -> "Chưa xác nhận IP"; guide nhan-vien.md cập nhật.
+**Kiểm thử:** jest backend 3669/3669; vitest UserLoginIpCell + users OK; local MariaDB: backfill đúng (tài khoản chỉ có log theo email -> IP + "denied"); giả lập CREATE INDEX kẹt -> migration vẫn thành công, in KILL; sau đó `backfill:login-ip` điền đủ; đăng nhập sai qua API -> lưu `last_attempt_*`.
+
+---

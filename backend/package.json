@@ -22,6 +22,7 @@
     "typeorm:ts": "ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js",
     "migration:generate": "npm run typeorm:ts -- migration:generate src/database/migrations/$npm_config_name -d src/database/data-source.ts",
     "migration:run": "npm run typeorm:ts -- migration:run -d src/database/data-source.ts",
+    "backfill:login-ip": "ts-node -r tsconfig-paths/register scripts/backfill-login-ip.ts",
     "migration:revert": "npm run typeorm:ts -- migration:revert -d src/database/data-source.ts",
     "sim:cross-delete": "node scripts/sim-cross-delete.mjs",
     "migration:show": "npm run typeorm:ts -- migration:show -d src/database/data-source.ts",

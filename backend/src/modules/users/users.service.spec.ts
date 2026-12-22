@@ -1950,4 +1950,44 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       });
     });
   });
+
+  describe('USERS-IP-03: IP thử đăng nhập lưu trên users', () => {
+    beforeEach(() => mockUsersRepo.query.mockReset());
+
+    it('recordLoginAttemptIp: có userId -> UPDATE theo id; chỉ có email -> theo email; không IP -> không làm gì', async () => {
+      mockUsersRepo.query.mockResolvedValue({ affectedRows: 1 });
+      await service.recordLoginAttemptIp({ userId: 7, email: 'a@x.com', ip: '1.2.3.4', outcome: 'wrong_password' });
+      expect(mockUsersRepo.query.mock.calls[0][0]).toContain('WHERE id = ?');
+      expect(mockUsersRepo.query.mock.calls[0][1]).toEqual(['1.2.3.4', 'wrong_password', 7]);
+
+      await service.recordLoginAttemptIp({ email: ' David@Outlook.com ', ip: '5.6.7.8', outcome: 'denied' });
+      expect(mockUsersRepo.query.mock.calls[1][0]).toContain('WHERE email = ?');
+      expect(mockUsersRepo.query.mock.calls[1][1]).toEqual(['5.6.7.8', 'denied', 'David@Outlook.com']);
+
+      await service.recordLoginAttemptIp({ userId: 7, ip: null, outcome: 'success' });
+      expect(mockUsersRepo.query).toHaveBeenCalledTimes(2);
+    });
+
+    it('recordLoginAttemptIp: chưa chạy migration (cột chưa có) -> nuốt lỗi', async () => {
+      mockUsersRepo.query.mockRejectedValue(new Error("Unknown column 'last_attempt_ip'"));
+      await expect(service.recordLoginAttemptIp({ userId: 7, ip: '1.2.3.4', outcome: 'success' })).resolves.toBeUndefined();
+    });
+
+    it('getLoginIpInfo đọc lần thử từ users, KHÔNG quét ip_access_logs; thiếu cột -> vẫn trả, lastAttempt = null', async () => {
+      mockUsersRepo.query.mockImplementation(async (sql: string) => {
+        if (sql.includes('last_attempt_ip')) return [{ id: 5, ip: '198.51.100.10', at: new Date('2026-12-01T00:00:00Z'), outcome: 'denied' }];
+        return [];
+      });
+      const ok = await service.getLoginIpInfo([{ id: 5, email: 'd@x.com' }]);
+      expect(ok.get(5)!.lastAttempt).toEqual({ ip: '198.51.100.10', at: '2026-12-01T00:00:00.000Z', outcome: 'denied' });
+      expect(mockUsersRepo.query.mock.calls.some(([sql]: [string]) => sql.includes('ip_access_logs'))).toBe(false);
+
+      mockUsersRepo.query.mockImplementation(async (sql: string) => {
+        if (sql.includes('last_attempt_ip')) throw new Error('Unknown column');
+        return [];
+      });
+      const missing = await service.getLoginIpInfo([{ id: 5 }]);
+      expect(missing.get(5)).toEqual({ lastLogin: null, lastAttempt: null, register: null });
+    });
+  });
 });

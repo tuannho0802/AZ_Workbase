@@ -132,6 +132,7 @@ Cũng chỉ hiện với người quản lý nhân viên **phạm vi toàn hệ 
 - **Đăng nhập**: IP của lần đăng nhập thành công gần nhất.
 - **Thử đăng nhập**: lần gần nhất có người đăng nhập bằng email này, kèm kết quả (sai mật khẩu, bị từ chối vì đang chờ duyệt, IP đang bị khoá...). Nhờ dòng này mà tài khoản **chưa vào được lần nào** (vd tài khoản lạ tự đăng ký) vẫn thấy IP.
 - **Đăng ký**: IP lúc tự đăng ký (tài khoản đăng ký từ bản cập nhật này trở đi).
+- **Chưa xác nhận IP**: hệ thống chưa có IP nào của tài khoản này (thường là tài khoản cũ, từ trước khi hệ thống bắt đầu lưu IP). Chỉ cần người đó thử đăng nhập một lần là IP sẽ hiện.
 - Bấm **Chặn** cạnh một IP để chặn vĩnh viễn IP đó ngay (gỡ được ở tab **IP bị khoá**). IP nội bộ không có nút Chặn.
 
 ## Duyệt đăng ký mới

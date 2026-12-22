@@ -89,7 +89,8 @@ export function UserLoginIpCell({ loginIps, email, compact = false }: { loginIps
         rows.push(line('Thử đăng nhập', lastAttempt, LOGIN_OUTCOME_LABEL[lastAttempt.outcome] ?? lastAttempt.outcome));
     }
     if (register && (!compact || !rows.length)) rows.push(line('Đăng ký', register));
-    if (!rows.length) return <Text type="secondary" style={{ fontSize: 12 }}>Chưa đăng nhập lần nào</Text>;
+    // USERS-IP-03: chưa có dữ liệu IP nào (tài khoản cũ trước khi hệ thống lưu IP, chưa từng thử đăng nhập lại).
+    if (!rows.length) return <Text type="secondary" style={{ fontSize: 12 }} data-testid="user-login-ip-unknown">Chưa xác nhận IP</Text>;
     return (
         <Space orientation="vertical" size={2} data-testid="user-login-ip-cell">
             {!lastLogin && <Text type="secondary" style={{ fontSize: 12 }}>Chưa đăng nhập thành công</Text>}

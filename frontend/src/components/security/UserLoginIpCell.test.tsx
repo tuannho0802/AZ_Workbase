@@ -64,4 +64,9 @@ describe('UserLoginIpCell (USERS-IP-01)', () => {
     const { container } = wrap(<UserLoginIpCell loginIps={undefined} />);
     expect(container.querySelector('[data-testid="user-login-ip-cell"]')).toBeNull();
   });
+
+  it('USERS-IP-03: chưa có dữ liệu IP nào -> "Chưa xác nhận IP"', () => {
+    wrap(<UserLoginIpCell loginIps={{ lastLogin: null, lastAttempt: null, register: null }} />);
+    expect(screen.getByText('Chưa xác nhận IP')).toBeTruthy();
+  });
 });

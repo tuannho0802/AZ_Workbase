@@ -197,6 +197,9 @@ export class AuthService {
       const whitelisted = args.outcome === 'ip_locked' ? false : await this.loginIpWhitelist.isWhitelisted(args.ip);
       await Promise.all([
         this.ipGeo.record(args.ip, args.countryCode),
+        args.endpoint === 'auth/login'
+          ? this.usersService.recordLoginAttemptIp({ userId: args.userId, email: args.email, ip: args.ip, outcome: args.outcome })
+          : Promise.resolve(),
         this.ipAccessLog.record({
           ...args,
           ipStatus: args.outcome === 'ip_locked' ? 'blocked' : whitelisted ? 'whitelisted' : 'normal',
