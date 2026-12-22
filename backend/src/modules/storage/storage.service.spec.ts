@@ -288,6 +288,29 @@ describe('StorageService', () => {
     });
   });
 
+  describe('[BUG-FIX S4] bulkDeleteMedia - key trùng lặp trong cùng 1 request', () => {
+    it('cùng 1 key gửi 2 lần -> chỉ xoá/ghi audit 1 lần, succeeded không đếm đôi', async () => {
+      mockSend.mockResolvedValue({});
+
+      const result = await service.bulkDeleteMedia(
+        'avatars',
+        ['avatars/1/A.webp', 'avatars/1/A.webp', 'avatars/2/B.webp'],
+        99,
+      );
+
+      expect(result.succeeded).toEqual([
+        'avatars/1/A.webp',
+        'avatars/2/B.webp',
+      ]);
+      expect(mockSend).toHaveBeenCalledTimes(2);
+      expect(mockUserRepo.update).toHaveBeenCalledTimes(2);
+      const perKeyLogs = mockAuditService.logActionAsync.mock.calls.filter(
+        (c: any[]) => c[1] === 'DELETE_STORAGE_MEDIA',
+      );
+      expect(perKeyLogs).toHaveLength(2);
+    });
+  });
+
   // ----------------------------------------------------------------------
   describe('getUsageFromCache', () => {
     it('trả về null nếu CHƯA từng refresh lần nào (chưa có row settings)', async () => {

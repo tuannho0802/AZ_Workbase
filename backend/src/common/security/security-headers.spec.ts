@@ -35,4 +35,12 @@ describe('securityHeaders (PLAN_HARDENING P3)', () => {
       expect(csp).not.toContain("default-src 'none'");
     }
   });
+
+  it('SECURITY-CRAWL-01: mọi response có X-Robots-Tag noindex và không lộ X-Powered-By', async () => {
+    for (const p of ['/api/customers', '/api/docs', '/']) {
+      const res = await request(app).get(p);
+      expect(res.headers['x-robots-tag']).toContain('noindex');
+      expect(res.headers['x-powered-by']).toBeUndefined();
+    }
+  });
 });

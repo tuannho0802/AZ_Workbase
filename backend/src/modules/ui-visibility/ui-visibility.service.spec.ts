@@ -34,6 +34,8 @@ describe('UiVisibilityService', () => {
     rollbackTransaction: jest.fn(),
     release: jest.fn(),
     manager: {
+      // [AUDIT a2] khoá pessimistic dòng role trong upsertRoleRules() - giá trị trả về không dùng.
+      findOne: jest.fn().mockResolvedValue({ id: 1 }),
       find: jest.fn().mockResolvedValue([]),
       delete: jest.fn(),
       create: jest.fn((_entity, data) => data),
@@ -435,6 +437,78 @@ describe('UiVisibilityService', () => {
       mockVersionService.bump.mockClear();
       service.invalidate('employee', 3);
       expect(mockVersionService.bump).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('[AUDIT a2] thao tác nhanh / đồng thời', () => {
+    it('upsertRoleRules: từ chối elementKey lặp lại trong cùng 1 lần lưu (trước đây scope Phòng ban -> 500 UNIQUE, Toàn cục -> dòng trùng)', async () => {
+      mockRoleRepo.findOneBy.mockResolvedValue({ id: 1, code: 'employee' });
+      mockDepartmentRepo.findOneBy.mockResolvedValue({ id: 2 });
+
+      await expect(
+        service.upsertRoleRules(1, {
+          resource: 'customers',
+          departmentId: 2,
+          rules: [
+            { elementKey: 'field:sales_assignment', visible: false },
+            { elementKey: 'field:sales_assignment', visible: true },
+          ],
+        } as any),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockQueryRunner.startTransaction).not.toHaveBeenCalled();
+    });
+
+    it('upsertRoleRules: khoá pessimistic dòng role TRƯỚC khi delete/insert (2 lần lưu song song được tuần tự hoá)', async () => {
+      mockRoleRepo.findOneBy.mockResolvedValue({ id: 1, code: 'employee' });
+      mockQueryRunner.manager.save.mockResolvedValue(undefined);
+
+      await service.upsertRoleRules(1, {
+        resource: 'customers',
+        rules: [{ elementKey: 'field:sales_assignment', visible: false }],
+      } as any);
+
+      expect(mockQueryRunner.manager.findOne).toHaveBeenCalledWith(
+        RoleEntity,
+        expect.objectContaining({
+          where: { id: 1 },
+          lock: { mode: 'pessimistic_write' },
+        }),
+      );
+      expect(
+        mockQueryRunner.manager.findOne.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        mockQueryRunner.manager.delete.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('cache: query bắt đầu TRƯỚC invalidate() mà xong SAU đó KHÔNG được ghi kết quả cũ vào cache (tránh giữ rule cũ thêm 30s)', async () => {
+      let resolveOld!: (rows: any[]) => void;
+      mockRuleRepo.find
+        .mockImplementationOnce(
+          () =>
+            new Promise((r) => {
+              resolveOld = r;
+            }),
+        ) // query cũ, đang bay
+        .mockResolvedValue([]); // dữ liệu MỚI sau khi Admin bỏ ẩn
+
+      const inflight = service.getHiddenElementKeys('employee', 'customers');
+      await new Promise((r) => setImmediate(r)); // để query cũ kịp gọi find()
+      service.invalidate('employee'); // Admin lưu rule mới đúng lúc này
+      resolveOld([
+        {
+          elementKey: 'field:sales_assignment',
+          visible: false,
+          departmentId: null,
+          positionId: null,
+        },
+      ]);
+      await inflight;
+
+      const fresh = await service.getHiddenElementKeys('employee', 'customers');
+
+      expect(mockRuleRepo.find).toHaveBeenCalledTimes(2); // phải query lại, không dùng cache cũ
+      expect(fresh.has('field:sales_assignment')).toBe(false);
     });
   });
 });

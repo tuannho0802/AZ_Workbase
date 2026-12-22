@@ -83,6 +83,8 @@ export const RESOURCE_LABEL: Record<string, string> = {
   notification_broadcasts: 'Thông báo thủ công',
   guides: 'Hướng dẫn sử dụng',
   market_news: 'Tin tức thị trường',
+  // document_tools.use (migration SeedDocumentToolsPermission) - mặc định mọi role.
+  document_tools: 'Công cụ tài liệu',
 };
 
 export const resourceLabel = (resource: string): string => RESOURCE_LABEL[resource] ?? resource;

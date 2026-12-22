@@ -108,4 +108,25 @@ describe('LinkGroupCustomersService', () => {
       expect(ui.stripHiddenCustomerFields).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), hidden);
     });
   });
+  describe('B4 review', () => {
+    it('B4-15 tìm kiếm: ký tự đại diện LIKE (% _) người dùng gõ được escape', async () => {
+      const customerQb = fakeQb({ many: [], count: 0 });
+      customerRepo.createQueryBuilder.mockReturnValue(customerQb);
+
+      await service.listCustomers(5, { search: ' a_b% ' }, caller);
+
+      const kwCall = customerQb.calls.find(([fn, a]: any) => fn === 'andWhere' && String(a[0]).includes('LIKE :kw'));
+      expect(kwCall[1][1]).toEqual({ kw: '%a\\_b\\%%' });
+    });
+
+    it('B4-15 search chỉ toàn khoảng trắng -> không thêm điều kiện LIKE', async () => {
+      const customerQb = fakeQb({ many: [], count: 0 });
+      customerRepo.createQueryBuilder.mockReturnValue(customerQb);
+
+      await service.listCustomers(5, { search: '   ' }, caller);
+
+      const where = customerQb.calls.filter(([fn]: any) => fn === 'andWhere').map(([, a]: any) => a[0]).join('|');
+      expect(where).not.toContain('LIKE');
+    });
+  });
 });

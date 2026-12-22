@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, Not, In } from 'typeorm';
@@ -119,6 +119,14 @@ export class ZkDeviceService {
   private async getManagedDepartmentIds(managerId: number): Promise<number[]> {
     const departmentManagerRepo = this.departmentRepo.manager.getRepository(DepartmentManager);
     return DepartmentManagerHelper.getManagedDepartmentIds(departmentManagerRepo, managerId);
+  }
+
+  /**
+   * [AUDIT C-ATT-2] Phạm vi 'own' (PermissionGuard gán từ role_permissions) -> chỉ dữ liệu chấm công của CHÍNH người xem.
+   * Admin luôn bypass (cùng nguyên tắc "admin không bao giờ bị khoá" như nhánh phòng ban).
+   */
+  private isOwnScopeOnly(viewerRole: string, scope?: string | null): boolean {
+    return viewerRole !== (Role.ADMIN as string) && scope === (PermissionScope.OWN as string);
   }
 
   private get deviceIp(): string {
@@ -516,6 +524,10 @@ export class ZkDeviceService {
         'matchedUser.departmentId IN (:...deptIds)',
         { deptIds: managedIds },
       );
+    } else if (this.isOwnScopeOnly(viewerRole, scope)) {
+      // [AUDIT C-ATT-2] scope 'own' (vd role nhân viên được cấp `attendance.view` phạm vi "của tôi"): trước đây không
+      // có nhánh nào -> rơi về "không giới hạn" -> xem được log chấm công của MỌI người. Chỉ log đã khớp chính mình.
+      qb.andWhere('log.matchedUserId = :ownViewerId', { ownViewerId: viewerId });
     }
 
     // ⚠️ WEEK-MODE (FE gom Collapse theo tuần): phân trang theo N TUẦN thay vì N
@@ -593,6 +605,11 @@ export class ZkDeviceService {
    * entity vào RAM trước như `remove()` sẽ làm.
    */
   async cleanupOldLogs(olderThan: string, callerId?: number): Promise<{ deleted: number; olderThan: string }> {
+    // [AUDIT C-ATT-4] `@IsDateString()` ở DTO nhận cả chuỗi ISO đầy đủ ("2026-12-22T10:00:00Z") và ngày không có thật
+    // ("2026-02-31") -> ghép thành "<chuỗi> 00:00:00" cho MySQL so sánh với cột DATETIME = mốc xoá KHÔNG xác định. Ngày
+    // trong tương lai thì xoá luôn cả log hôm nay. Chặn ở service (không tin DTO/FE): đúng YYYY-MM-DD, ngày có thật,
+    // và không muộn hơn hôm nay (giờ VN) - log từ hôm nay trở đi không bao giờ là "log cũ".
+    this.assertCleanupDate(olderThan);
     // [AUDIT] Xoá VĨNH VIỄN hàng loạt - không lưu nổi từng dòng, nhưng phải
     // chụp lại "sắp xoá cái gì" (số dòng, khoảng thời gian, số nhân viên bị
     // ảnh hưởng, số dòng chưa khớp nhân viên) TRƯỚC khi DELETE chạy.
@@ -635,6 +652,21 @@ export class ZkDeviceService {
       });
     }
     return { deleted, olderThan };
+  }
+
+  private assertCleanupDate(olderThan: string): void {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(olderThan ?? '');
+    if (!m) {
+      throw new BadRequestException('olderThan phải đúng định dạng YYYY-MM-DD');
+    }
+    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const probe = new Date(Date.UTC(y, mo - 1, d));
+    if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) {
+      throw new BadRequestException(`Ngày ${olderThan} không tồn tại`);
+    }
+    if (olderThan > getVnTodayIsoDate()) {
+      throw new BadRequestException('Không được dọn dẹp log của hôm nay hoặc tương lai - chọn mốc ngày ≤ hôm nay');
+    }
   }
 
   /**
@@ -780,6 +812,9 @@ export class ZkDeviceService {
         'matchedUser.departmentId IN (:...deptIds)',
         { deptIds: managedIds },
       );
+    } else if (this.isOwnScopeOnly(viewerRole, scope)) {
+      // [AUDIT C-ATT-2] xem getAttendanceLogs() - scope 'own' chỉ được thấy bảng tổng hợp của chính mình.
+      qb.andWhere('log.matchedUserId = :ownViewerId', { ownViewerId: viewerId });
     }
 
     const logs = await qb.getMany();
@@ -824,19 +859,23 @@ export class ZkDeviceService {
         ? `u${log.matchedUserId}`
         : `d${log.deviceUserId}`;
 
-      const lastKept = lastKeptTapByGroup.get(groupKey);
+      // recordTime đã là giờ VN nguyên văn (local getter) - lấy ngày trực
+      // tiếp, KHÔNG qua toISOString()/offset nào (xem decode-device-time.util.ts).
+      const dateKey = `${log.recordTime.getFullYear()}-${String(log.recordTime.getMonth() + 1).padStart(2, '0')}-${String(log.recordTime.getDate()).padStart(2, '0')}`;
+      const key = `${groupKey}_${dateKey}`;
+
+      // [AUDIT C-ATT-7] OLD: so với lượt giữ lại gần nhất của groupKey BẤT KỂ NGÀY -> quẹt 23:30 rồi 00:30 hôm sau
+      // (ca đêm / tăng ca qua nửa đêm) thì lượt 00:30 bị coi là "quẹt lặp" và BỎ -> ngày hôm sau mất lượt quẹt đầu
+      // (nếu là lượt duy nhất thì cả ngày biến mất khỏi bảng = hiện như vắng). Chỉ gộp quẹt lặp TRONG CÙNG 1 ngày.
+      const lastKept = lastKeptTapByGroup.get(key);
       if (lastKept && log.recordTime.getTime() - lastKept.getTime() < DUPLICATE_TAP_GAP_MS) {
         // Quẹt liên tiếp quá gần lượt trước đó của CHÍNH người/mã này -> coi
         // là quẹt lặp/retry của cùng 1 lần chấm công, KHÔNG tính thêm - xem
         // giải thích DUPLICATE_TAP_GAP_MS ở trên.
         continue;
       }
-      lastKeptTapByGroup.set(groupKey, log.recordTime);
+      lastKeptTapByGroup.set(key, log.recordTime);
 
-      // recordTime đã là giờ VN nguyên văn (local getter) - lấy ngày trực
-      // tiếp, KHÔNG qua toISOString()/offset nào (xem decode-device-time.util.ts).
-      const dateKey = `${log.recordTime.getFullYear()}-${String(log.recordTime.getMonth() + 1).padStart(2, '0')}-${String(log.recordTime.getDate()).padStart(2, '0')}`;
-      const key = `${groupKey}_${dateKey}`;
       const existing = groups.get(key);
       if (!existing) {
         const isMapped = !!log.matchedUserId;
@@ -1386,6 +1425,9 @@ export class ZkDeviceService {
       mappedUsers.map((u) => [u.zkDeviceUserId as string, u.id]),
     );
 
+    // [AUDIT C-ATT-5] Cùng ngưỡng với ingestLocalLogs(): bỏ log "tương lai" (> 2 ngày) hoặc quá cũ (< 2015) - máy bị
+    // reset giờ (thường về 2000-01-01) / dữ liệu giả mạo SN sẽ không chèn được mốc vô lý vào bảng tổng hợp/export.
+    const maxTime = Date.now() + 2 * 24 * 3600 * 1000;
     const values = lines
       .map((line) => {
         const parts = line.split('\t');
@@ -1399,6 +1441,11 @@ export class ZkDeviceService {
         // xứng local-constructor/local-getter (xem decode-device-time.util.ts).
         const recordTime = new Date(dateTime.replace(' ', 'T'));
         if (Number.isNaN(recordTime.getTime())) return null;
+        if (recordTime.getFullYear() < 2015 || recordTime.getTime() > maxTime) {
+          // Ghi lại nguyên dòng để admin còn đối chiếu (máy đã được ACK nên sẽ không gửi lại dòng này).
+          this.logger.warn(`[ADMS Push] SN=${deviceSerialNumber}: bỏ dòng có giờ vô lý (máy sai giờ?): ${line}`);
+          return null;
+        }
 
         return {
           deviceSerialNumber,

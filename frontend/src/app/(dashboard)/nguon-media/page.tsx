@@ -50,11 +50,14 @@ export default function MediaSourcesPage() {
   // KHÔNG có quyền ghi ở module này (quyết định chốt riêng, khác Customer/
   // ZK Device - module chưa có khái niệm phòng ban gắn với Media Source).
   // remove (Xoá) tách riêng @Roles(ADMIN) - xem canDelete bên dưới.
+  // [B6-06] deps phải có permissionsLoading + kết quả can(): user thường có sẵn TRƯỚC khi /my-permissions tải xong -> deps
+  // cũ [user, router] khiến effect không chạy lại lúc quyền tải xong => thiếu quyền vẫn ở lại trang.
+  const canView = can('media_sources.view');
   useEffect(() => {
-    if (!permissionsLoading && user && !can('media_sources.view')) {
+    if (!permissionsLoading && user && !canView) {
       router.replace('/customers');
     }
-  }, [user, router]);
+  }, [permissionsLoading, user, canView, router]);
 
   const canDelete = can('media_sources.delete');
   // ⚠️ FIX BUG THẬT (rà soát UI Permission - đợt kiểm tra Tabs/component/cột
@@ -73,6 +76,14 @@ export default function MediaSourcesPage() {
   const lockMutation = useLockMediaSource();
   const unlockMutation = useUnlockMediaSource();
   const deleteMutation = useDeleteMediaSource();
+  // [B6-01] Khoá/Mở khoá/Xoá theo dòng: 1 thao tác tại 1 thời điểm. Bấm đúp / bấm dòng khác khi request trước chưa xong
+  // sẽ gửi request trùng, và react-query v5 chỉ gọi onSuccess/onError của lần mutate() CUỐI -> mất toast của lần trước.
+  const rowBusy = lockMutation.isPending || unlockMutation.isPending || deleteMutation.isPending;
+  const togglingId = lockMutation.isPending
+    ? lockMutation.variables
+    : unlockMutation.isPending
+      ? unlockMutation.variables
+      : undefined;
 
   // Filter nhẹ CLIENT-SIDE (danh mục Nguồn media thường rất ít,
   // useMediaSources trả toàn bộ không phân trang).
@@ -136,6 +147,7 @@ export default function MediaSourcesPage() {
   };
 
   const handleToggleLock = (source: MediaSource) => {
+    if (rowBusy) return;
     const mutation = source.isLocked ? unlockMutation : lockMutation;
     mutation.mutate(source.id, {
       onSuccess: () => message.success(source.isLocked ? 'Đã mở khoá' : 'Đã khoá nguồn'),
@@ -144,6 +156,7 @@ export default function MediaSourcesPage() {
   };
 
   const handleDelete = (source: MediaSource) => {
+    if (rowBusy) return;
     deleteMutation.mutate(source.id, {
       onSuccess: () => message.success(`Đã xoá nguồn "${source.name}"`),
       onError: (err: any) => message.error(err?.response?.data?.message || 'Xoá thất bại'),
@@ -194,6 +207,8 @@ export default function MediaSourcesPage() {
               <Button
                 size="small"
                 icon={record.isLocked ? <UnlockOutlined /> : <LockOutlined />}
+                loading={togglingId === record.id}
+                disabled={rowBusy && togglingId !== record.id}
                 onClick={() => handleToggleLock(record)}
               >
                 {record.isLocked ? 'Mở khoá' : 'Khoá'}
@@ -206,7 +221,13 @@ export default function MediaSourcesPage() {
               description="Chỉ xoá được nếu chưa có khách hàng nào đang dùng nguồn này."
               onConfirm={() => handleDelete(record)}
             >
-              <Button size="small" danger icon={<DeleteOutlined />}>
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                loading={deleteMutation.isPending && deleteMutation.variables === record.id}
+                disabled={rowBusy && !(deleteMutation.isPending && deleteMutation.variables === record.id)}
+              >
                 Xoá
               </Button>
             </Popconfirm>

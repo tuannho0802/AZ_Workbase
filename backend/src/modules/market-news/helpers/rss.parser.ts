@@ -13,11 +13,15 @@ export interface RssItem {
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
+/** Mã ký tự hợp lệ -> ký tự; ngoài dải Unicode (vd `&#x110000;`, `&#99999999999;`) -> giữ nguyên chuỗi gốc thay vì ném RangeError
+ * (1 entity hỏng trong 1 item từng làm `parseRss` ném lỗi -> mất TRỌN feed). */
+const fromCode = (m: string, code: number): string => (Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m);
+
 export function decodeXml(s: string): string {
   return s
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (m, h: string) => fromCode(m, parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (m, d: string) => fromCode(m, Number(d)))
     .replace(/&([a-z]+);/gi, (m, n: string) => ENTITIES[n.toLowerCase()] ?? m)
     .trim();
 }

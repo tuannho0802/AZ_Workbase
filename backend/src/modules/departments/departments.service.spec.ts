@@ -316,9 +316,18 @@ describe('DepartmentsService', () => {
   describe('remove - nhân viên trong Thùng rác vẫn giữ department_id (FK NO ACTION)', () => {
     const qbExecute = jest.fn().mockResolvedValue({ affected: 1 });
     const qb: any = { update: jest.fn(() => qb), set: jest.fn(() => qb), where: jest.fn(() => qb), execute: qbExecute };
+    // [AUDIT a2] remove() giờ di dời + xoá trong 1 transaction (departmentRepository.manager.transaction).
+    const removeTx = {
+      createQueryBuilder: jest.fn(() => qb),
+      delete: jest.fn().mockResolvedValue({ affected: 1 }),
+    };
 
     beforeEach(() => {
       (mockUserRepo as any).createQueryBuilder = jest.fn(() => qb);
+      (mockDepartmentRepo as any).manager = {
+        transaction: jest.fn((cb: any) => cb(removeTx)),
+      };
+      removeTx.delete.mockResolvedValue({ affected: 1 });
       mockDepartmentRepo.count.mockResolvedValue(3);
       mockCustomerRepo.count.mockResolvedValue(0);
       mockDepartmentRepo.delete.mockResolvedValue({ affected: 1 });
@@ -331,6 +340,7 @@ describe('DepartmentsService', () => {
       await expect(service.remove(7, {} as any, 1)).rejects.toThrow(/NV đã xoá - trong Thùng rác/);
       expect(mockUserRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: { departmentId: 7 }, withDeleted: true }));
       expect(mockDepartmentRepo.delete).not.toHaveBeenCalled();
+      expect(removeTx.delete).not.toHaveBeenCalled();
     });
 
     it('[DEP-1] có phòng đích: di dời TẤT CẢ (UPDATE không lọc deleted_at) trước khi xoá phòng', async () => {
@@ -342,9 +352,94 @@ describe('DepartmentsService', () => {
       const res = await service.remove(7, { moveUsersToDepartmentId: 2 } as any, 1);
 
       expect(qb.set).toHaveBeenCalledWith({ departmentId: 2 });
-      expect(qbExecute.mock.invocationCallOrder[0]).toBeLessThan(mockDepartmentRepo.delete.mock.invocationCallOrder[0]);
+      expect(qbExecute.mock.invocationCallOrder[0]).toBeLessThan(
+        removeTx.delete.mock.invocationCallOrder[0],
+      );
+      expect(removeTx.delete).toHaveBeenCalledWith(Department, 7);
       expect(mockCustomerRepo.count).toHaveBeenCalledWith({ where: { departmentId: 7 }, withDeleted: true });
       expect(res.movedUsersCount).toBe(1);
+    });
+
+    it('[AUDIT a2] di dời nhân viên VÀ xoá phòng ban nằm trong CÙNG 1 transaction (không còn trạng thái dở dang)', async () => {
+      mockDepartmentRepo.findOne
+        .mockResolvedValueOnce({ id: 7, name: 'Phòng A' })
+        .mockResolvedValueOnce({ id: 2, name: 'Phòng B', isActive: true });
+      mockUserRepo.find.mockResolvedValue([
+        { id: 11, name: 'NV A', deletedAt: null },
+      ]);
+
+      await service.remove(7, { moveUsersToDepartmentId: 2 } as any, 1);
+
+      expect(
+        (mockDepartmentRepo as any).manager.transaction,
+      ).toHaveBeenCalledTimes(1);
+      expect(removeTx.createQueryBuilder).toHaveBeenCalled(); // UPDATE users chạy bằng manager của transaction
+      expect((mockUserRepo as any).createQueryBuilder).not.toHaveBeenCalled(); // KHÔNG chạy ngoài transaction
+      expect(mockDepartmentRepo.delete).not.toHaveBeenCalled();
+    });
+
+    it('[AUDIT a2] DELETE vỡ FK (nhân viên vừa được gán vào phòng giữa chừng) -> 409 Conflict, KHÔNG ghi audit', async () => {
+      mockDepartmentRepo.findOne.mockResolvedValueOnce({
+        id: 7,
+        name: 'Phòng A',
+      });
+      mockUserRepo.find.mockResolvedValue([]); // lúc kiểm tra: phòng trống
+      removeTx.delete.mockRejectedValue(
+        Object.assign(new Error('Cannot delete or update a parent row'), {
+          code: 'ER_ROW_IS_REFERENCED_2',
+          errno: 1451,
+        }),
+      );
+
+      await expect(service.remove(7, {} as any, 1)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+
+    it('[AUDIT a2] chặn di dời nhân viên sang phòng ban đang bị vô hiệu hoá (isActive=false)', async () => {
+      mockDepartmentRepo.findOne
+        .mockResolvedValueOnce({ id: 7, name: 'Phòng A' })
+        .mockResolvedValueOnce({ id: 2, name: 'Phòng cũ', isActive: false });
+      mockUserRepo.find.mockResolvedValue([
+        { id: 11, name: 'NV A', deletedAt: null },
+      ]);
+
+      await expect(
+        service.remove(7, { moveUsersToDepartmentId: 2 } as any, 1),
+      ).rejects.toThrow(BadRequestException);
+      expect(qbExecute).not.toHaveBeenCalled();
+      expect(removeTx.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('[AUDIT a2] create/update - 2 request trùng tên chạy song song', () => {
+    const dupError = () =>
+      Object.assign(new Error("Duplicate entry 'Sales' for key 'name'"), {
+        code: 'ER_DUP_ENTRY',
+        errno: 1062,
+      });
+
+    it('create: cả 2 cùng qua bước check, DB ném ER_DUP_ENTRY -> 409 Conflict thay vì 500', async () => {
+      mockDepartmentRepo.findOne.mockResolvedValue(null);
+      mockDepartmentRepo.create.mockImplementation((d: any) => d);
+      mockDepartmentRepo.save.mockRejectedValue(dupError());
+
+      await expect(service.create({ name: 'Sales' } as any, 1)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+
+    it('update: đổi tên trùng do request song song -> 409 Conflict', async () => {
+      mockDepartmentRepo.findOne
+        .mockResolvedValueOnce({ id: 1, name: 'Kinh doanh' })
+        .mockResolvedValueOnce(null); // check trùng tên: chưa có
+      mockDepartmentRepo.save.mockRejectedValue(dupError());
+
+      await expect(
+        service.update(1, { name: 'Sales' } as any, 1),
+      ).rejects.toThrow(ConflictException);
     });
   });
 });

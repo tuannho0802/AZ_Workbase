@@ -131,6 +131,17 @@ export function buildReadPatch(now: Date = new Date()) {
   return { readAt: now, isRead: true, coalesceKey: null };
 }
 
+/**
+ * [AUDIT C-NOTI-1] "Ẩn" 1 thông báo: set `dismissed_at` + nhả `coalesce_key`. Trước đây CHỈ set `dismissed_at` -> dòng
+ * đã ẩn (chưa đọc) vẫn giữ `coalesce_key` -> sự kiện GỘP kế tiếp của cùng entity (vd "cập nhật khách hàng X") bị
+ * `ON DUPLICATE KEY` nhét vào chính dòng đang ẩn: occurrences++ nhưng KHÔNG hiện ở hộp thư, không tính vào số chưa đọc
+ * (poll lọc `dismissed_at IS NULL`) -> người dùng mất hẳn thông báo mới. Nhả khoá = sự kiện kế tiếp tạo dòng MỚI (đúng
+ * như sau khi đã đọc). Khôi phục (restore) không cần đặt lại khoá: dòng cũ hiện lại như 1 thông báo độc lập.
+ */
+export function buildHidePatch(now: Date = new Date()) {
+  return { dismissedAt: now, coalesceKey: null };
+}
+
 /** Cursor = base64url("<sortAtMs>.<id>") - opaque với client */
 export function encodeCursor(sortAt: Date, id: number): string {
   return Buffer.from(`${sortAt.getTime()}.${id}`).toString('base64url');
@@ -394,10 +405,23 @@ export class NotificationsService {
         );
       }
 
-      await this.notificationRepository.query(
+      const insertResult: unknown = await this.notificationRepository.query(
         this.buildInsertSql(recipients.length, def.coalesce),
         values,
       );
+      // [AUDIT C-NOTI-3] Sự kiện KHÔNG gộp + có `dedupeSuffix` (nhắc hạn, quá hạn, nhắc Page...) gọi lặp
+      // (2 lượt cron chồng nhau, Uptime + Vercel Cron, gọi tay) -> mọi dòng đều trùng `dedupe_key` nên INSERT là
+      // no-op (`id = id`, affectedRows = 0): hộp thư không nhân đôi nhưng trước đây vẫn ĐẨY lại lần 2.
+      // Chỉ bỏ qua khi CHẮC CHẮN không dòng nào mới (affectedRows = 0); trùng một phần vẫn đẩy như cũ.
+      const affectedRows = (insertResult as { affectedRows?: number } | null)
+        ?.affectedRows;
+      if (
+        !def.coalesce &&
+        input.dedupeSuffix !== undefined &&
+        affectedRows === 0
+      ) {
+        return;
+      }
       // Kênh giao thêm (thông báo đẩy) - SAU khi đã ghi hộp thư; tự nuốt lỗi.
       await this.notifyDelivered(delivered);
     } catch (error) {
@@ -565,7 +589,7 @@ export class NotificationsService {
 
     await this.notificationRepository.update(
       { id, recipientId: userId, dismissedAt: IsNull() },
-      { dismissedAt: new Date() },
+      buildHidePatch(),
     );
     return { id, removed: true };
   }
@@ -656,7 +680,7 @@ export class NotificationsService {
     };
     let affected = 0;
     if (action === 'read') affected = (await this.notificationRepository.update(where, buildReadPatch())).affected ?? 0;
-    else if (action === 'hide') affected = (await this.notificationRepository.update(where, { dismissedAt: new Date() })).affected ?? 0;
+    else if (action === 'hide') affected = (await this.notificationRepository.update(where, buildHidePatch())).affected ?? 0;
     else if (action === 'restore') affected = (await this.notificationRepository.update(where, { dismissedAt: null })).affected ?? 0;
     else affected = (await this.notificationRepository.delete(where)).affected ?? 0;
     return { action, affected };

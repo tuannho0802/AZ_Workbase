@@ -32,12 +32,23 @@ describe('NotificationBroadcastsService', () => {
       save: jest.fn((data: any) => Promise.resolve({ id: 42, ...data })),
       insert: jest.fn().mockResolvedValue(undefined),
       delete: jest.fn().mockResolvedValue({ affected: 1 }),
-      createQueryBuilder: jest.fn(() => ({
-        update: jest.fn().mockReturnThis(),
-        set: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        execute: jest.fn().mockResolvedValue(undefined),
-      })),
+      // [AUDIT C-NOTI-2] send() khoá dòng người gửi + tìm lần gửi trùng gần đây trong cùng transaction.
+      findOne: jest.fn().mockResolvedValue({ id: 1 }),
+      recentBroadcasts: [] as any[],
+      createQueryBuilder: jest.fn(() => {
+        const qb: any = {
+          update: jest.fn().mockReturnThis(),
+          set: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          andWhere: jest.fn().mockReturnThis(),
+          orderBy: jest.fn().mockReturnThis(),
+          limit: jest.fn().mockReturnThis(),
+          setLock: jest.fn().mockReturnThis(),
+          getMany: jest.fn(() => Promise.resolve(transactionManager.recentBroadcasts)),
+          execute: jest.fn().mockResolvedValue(undefined),
+        };
+        return qb;
+      }),
     };
 
     service = new NotificationBroadcastsService(
@@ -71,6 +82,24 @@ describe('NotificationBroadcastsService', () => {
     expect(items).toEqual(
       expect.arrayContaining([expect.objectContaining({ userId: 2, category: 'manual', important: true, title: expect.stringContaining('Họp 3h') })]),
     );
+  });
+
+  // [AUDIT C-PUSH-3] Mỗi lần gửi phải có tag/Topic đẩy riêng (entityId = id broadcast) - nếu không, 2 thông báo thủ công
+  // liên tiếp dùng chung Topic -> máy offline chỉ nhận cái sau, cái trước mất khỏi màn hình khoá.
+  it('[C-PUSH-3] send(): item đẩy mang entityId = id lần gửi (tag/Topic riêng từng thông báo thủ công)', async () => {
+    const notifyDelivered = jest.fn().mockResolvedValue(undefined);
+    const withPush = new NotificationBroadcastsService(
+      mockDataSource as any,
+      mockBroadcastRepo as any,
+      mockNotificationRepo as any,
+      mockUserRepo as any,
+      mockAuditService as any,
+      { notifyDelivered } as any,
+    );
+    mockUserRepo.find.mockResolvedValue([{ id: 2, isActive: true, departmentId: 1 }]);
+    mockUserRepo.findOne.mockResolvedValue({ id: 1, name: 'Sếp' });
+    await withPush.send(1, PermissionScope.ALL, { title: 'T', body: 'B', audience: { type: 'USERS', userIds: [2] } as any });
+    expect(notifyDelivered.mock.calls[0][0][0]).toEqual(expect.objectContaining({ entityId: 42, entityType: null }));
   });
 
   describe('send()', () => {
@@ -108,6 +137,73 @@ describe('NotificationBroadcastsService', () => {
         null,
         expect.not.objectContaining({ body: expect.anything() }),
       );
+    });
+
+    // [AUDIT C-NOTI-2] Bấm đúp / 2 tab gửi cùng nội dung: trước đây tạo 2 broadcast -> người nhận thấy 2 thông báo +
+    // 2 lần đẩy. Giờ lần thứ 2 (trong cửa sổ chống trùng, đã tuần tự hoá bằng khoá dòng người gửi) trả lại lần đầu.
+    describe('[C-NOTI-2] chống gửi trùng (double submit)', () => {
+      const dto = { title: 'Họp 3h', body: 'Phòng lớn', audience: { type: 'USERS', userIds: [3, 2] } as any };
+      const setupSend = () => {
+        mockUserRepo.find.mockResolvedValue([
+          { id: 2, isActive: true, departmentId: 1 },
+          { id: 3, isActive: true, departmentId: 1 },
+        ]);
+        mockUserRepo.findOne.mockResolvedValue({ id: 1, name: 'Sếp' });
+        const notifyDelivered = jest.fn().mockResolvedValue(undefined);
+        const svc = new NotificationBroadcastsService(
+          mockDataSource as any,
+          mockBroadcastRepo as any,
+          mockNotificationRepo as any,
+          mockUserRepo as any,
+          mockAuditService as any,
+          { notifyDelivered } as any,
+        );
+        return { svc, notifyDelivered };
+      };
+
+      it('khoá dòng người gửi (pessimistic_write) TRƯỚC khi tìm lần gửi trùng, đọc bằng locking read', async () => {
+        const { svc } = setupSend();
+        await svc.send(1, PermissionScope.ALL, dto);
+        expect(transactionManager.findOne).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ where: { id: 1 }, lock: { mode: 'pessimistic_write' } }),
+        );
+        const qb = transactionManager.createQueryBuilder.mock.results[0].value;
+        expect(qb.setLock).toHaveBeenCalledWith('pessimistic_read');
+        expect(qb.where).toHaveBeenCalledWith('b.senderId = :senderId', { senderId: 1 });
+        expect(transactionManager.findOne.mock.invocationCallOrder[0]).toBeLessThan(qb.getMany.mock.invocationCallOrder[0]);
+      });
+
+      it('đã có lần gửi y hệt vừa xong -> trả lại lần đó: KHÔNG tạo broadcast, KHÔNG insert, KHÔNG audit, KHÔNG đẩy lại', async () => {
+        const { svc, notifyDelivered } = setupSend();
+        // audience_params lưu theo thứ tự khác + dạng chuỗi JSON (MariaDB) - vẫn coi là cùng đối tượng
+        transactionManager.recentBroadcasts = [
+          { id: 77, senderId: 1, title: 'Họp 3h', body: 'Phòng lớn', audienceType: 'USERS', audienceParams: '{"userIds":[2,3]}', recipientCount: 2 },
+        ];
+
+        const res = await svc.send(1, PermissionScope.ALL, dto);
+
+        expect(res).toEqual({ id: 77, recipientCount: 2 });
+        expect(transactionManager.save).not.toHaveBeenCalled();
+        expect(transactionManager.insert).not.toHaveBeenCalled();
+        expect(mockAuditService.logAction).not.toHaveBeenCalled();
+        expect(notifyDelivered).not.toHaveBeenCalled();
+      });
+
+      it('khác nội dung / khác đối tượng / khác hoa-thường -> vẫn gửi mới bình thường', async () => {
+        const { svc, notifyDelivered } = setupSend();
+        transactionManager.recentBroadcasts = [
+          { id: 70, title: 'Họp 3h', body: 'Phòng nhỏ', audienceType: 'USERS', audienceParams: { userIds: [2, 3] }, recipientCount: 2 },
+          { id: 71, title: 'Họp 3h', body: 'Phòng lớn', audienceType: 'USERS', audienceParams: { userIds: [2] }, recipientCount: 1 },
+          { id: 72, title: 'họp 3h', body: 'Phòng lớn', audienceType: 'USERS', audienceParams: { userIds: [2, 3] }, recipientCount: 2 },
+        ];
+
+        const res = await svc.send(1, PermissionScope.ALL, dto);
+
+        expect(res).toEqual({ id: 42, recipientCount: 2 });
+        expect(transactionManager.insert).toHaveBeenCalledTimes(1);
+        expect(notifyDelivered).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('tính năng tắt (NOTIFICATIONS_ENABLED != true) -> 400, không gọi transaction', async () => {

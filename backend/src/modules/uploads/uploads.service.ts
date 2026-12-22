@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { randomBytes } from 'crypto';
 // [AGENT] OLD CODE (giữ để rollback): import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 //   import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 // NEW (Mục 12G): nạp lười AWS SDK - xem common/utils/aws-s3-loader.ts
@@ -51,6 +52,27 @@ const LEAVE_TYPE_LABELS: Record<string, string> = {
   meet_client: 'Gặp khách',
   late_arrival: 'Đi trễ',
 };
+
+/**
+ * [BUG-FIX S1/S2] Thêm hậu tố ngẫu nhiên ngắn (8 hex) trước phần mở rộng - VD
+ * "NguyenVanA_Employee_NghiOm_1_8-9-26_1a2b3c4d.png". Tên "dễ đọc" thuần
+ * deterministic làm 2 lần presign ra CÙNG key:
+ *  - Đính kèm: 2 đơn cùng người/cùng loại phép/cùng ngày đều có ảnh N=1 ->
+ *    PUT của đơn sau GHI ĐÈ ảnh của đơn trước trên B2, 2 đơn cùng trỏ 1
+ *    object, huỷ 1 đơn là xoá mất ảnh của đơn còn lại.
+ *  - Avatar: PUT ảnh mới ghi đè NGAY ảnh đang dùng (trước cả bước xác nhận);
+ *    nếu ảnh mới bị từ chối (quá dung lượng) thì `assertUploadedSizeWithinLimit`
+ *    xoá object -> xoá luôn avatar hiện tại mà DB vẫn trỏ tới (ảnh vỡ). Cache
+ *    ảnh phía FE (useCachedImage, khoá theo object key) cũng giữ ảnh cũ.
+ * Phần tên dễ đọc vẫn giữ nguyên để trang "Dọn dẹp Media" nhận dạng được.
+ */
+export function withUniqueSuffix(fileName: string): string {
+  const suffix = randomBytes(4).toString('hex');
+  const dot = fileName.lastIndexOf('.');
+  return dot > 0
+    ? `${fileName.slice(0, dot)}_${suffix}${fileName.slice(dot)}`
+    : `${fileName}_${suffix}`;
+}
 
 @Injectable()
 export class UploadsService {
@@ -184,6 +206,8 @@ export class UploadsService {
    * ra ĐÚNG 1 key - PUT sau ghi đè PUT trước. `UsersService.updateOwnAvatar`
    * đã tự bỏ qua bước xoá "avatar cũ" khi oldKey === newKey (xem comment ở
    * đó) để không tự xoá nhầm ảnh VỪA upload xong.
+   * -> ĐÃ ĐỔI (BUG-FIX S2): key giờ có thêm hậu tố ngẫu nhiên (withUniqueSuffix),
+   *    mỗi lần presign ra key mới, không còn ghi đè ảnh đang dùng.
    */
   async presignAvatarUpload(userId: number, contentType: string) {
     this.validateContentType(contentType);
@@ -197,7 +221,7 @@ export class UploadsService {
     // buildReadableFileName tự fallback "File.{ext}", KHÔNG được để lỗi ở
     // bước đặt tên chặn mất cả luồng upload avatar.
     const fileName = buildReadableFileName([user?.name, user?.department?.name, user?.role], ext);
-    const key = `avatars/${userId}/${fileName}`;
+    const key = `avatars/${userId}/${withUniqueSuffix(fileName)}`;
 
     const uploadUrl = await loadS3Presigner().getSignedUrl(
       this.s3,
@@ -246,7 +270,7 @@ export class UploadsService {
       formatShortDateVN(new Date()),
       ext,
     );
-    const key = `leave-attachments/${userId}/${fileName}`;
+    const key = `leave-attachments/${userId}/${withUniqueSuffix(fileName)}`;
 
     const uploadUrl = await loadS3Presigner().getSignedUrl(
       this.s3,
@@ -267,9 +291,11 @@ export class UploadsService {
    */
   async assertUploadedSizeWithinLimit(bucket: string, key: string, maxSizeKb: number) {
     let contentLength: number | undefined;
+    let storedContentType: string | undefined;
     try {
       const head = await this.s3.send(new (loadS3Sdk().HeadObjectCommand)({ Bucket: bucket, Key: key }));
       contentLength = head.ContentLength;
+      storedContentType = head.ContentType;
     } catch (error) {
       this.logger.warn(`Không đọc được metadata object vừa upload: ${key}`, error as Error);
       throw new BadRequestException('Không xác nhận được file vừa upload, vui lòng thử lại');
@@ -278,6 +304,22 @@ export class UploadsService {
     if (contentLength && contentLength > maxSizeKb * 1024) {
       await this.deleteObject(bucket, key).catch(() => undefined);
       throw new BadRequestException(`Ảnh vượt quá dung lượng cho phép (${maxSizeKb}KB)`);
+    }
+
+    // [BUG-FIX S3] Presigned PUT KHÔNG ràng buộc Content-Type: s3-request-presigner
+    // luôn đưa `content-type` vào unsignableHeaders, nên client có thể PUT với
+    // `text/html`, `image/svg+xml`... dù lúc presign khai `image/png`. Kiểm lại
+    // Content-Type B2 đã lưu - không phải ảnh JPEG/PNG/WEBP thì xoá + từ chối.
+    const normalizedType = storedContentType
+      ?.split(';')[0]
+      .trim()
+      .toLowerCase() as (typeof ALLOWED_IMAGE_TYPES)[number] | undefined;
+    if (
+      normalizedType !== undefined &&
+      !ALLOWED_IMAGE_TYPES.includes(normalizedType)
+    ) {
+      await this.deleteObject(bucket, key).catch(() => undefined);
+      throw new BadRequestException('Chỉ chấp nhận ảnh JPEG/PNG/WEBP');
     }
   }
 

@@ -6,7 +6,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { Brackets } from 'typeorm';
+import { Brackets, In, MoreThanOrEqual, Not } from 'typeorm';
 import { LeaveRequestsService } from './leave-requests.service';
 import {
   LeaveRequest,
@@ -34,6 +34,12 @@ jest.mock('../../common/utils/week-window.util', () => ({
 describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () => {
   let service: LeaveRequestsService;
 
+  // approve() chốt trạng thái + trừ phép trong 1 transaction (C-LEAVE-3) -
+  // EntityManager giả trả về đúng các repo mock bên dưới để mọi assert cũ
+  // trên mockLeaveRepo.update / mockUserRepo.decrement vẫn giữ nguyên.
+  const mockTxManager: { getRepository: jest.Mock } = {
+    getRepository: jest.fn((entity: unknown): any => (entity === User ? mockUserRepo : mockLeaveRepo)),
+  };
   const mockLeaveRepo = {
     findOne: jest.fn(),
     create: jest.fn((x: any) => x),
@@ -42,6 +48,9 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
     count: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    manager: {
+      transaction: jest.fn(async (cb: (em: any) => Promise<unknown>) => cb(mockTxManager)),
+    },
   };
   const mockUserRepo = {
     decrement: jest.fn(),
@@ -125,6 +134,10 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
     // Chuyển trạng thái/sửa đơn giờ dùng UPDATE có điều kiện (LR-RACE-01..05)
     // - mặc định coi như request này "thắng" (affected = 1).
     mockLeaveRepo.update.mockResolvedValue({ affected: 1 });
+    // Trừ phép có điều kiện (balance >= totalDays) - mặc định đủ phép.
+    mockUserRepo.decrement.mockResolvedValue({ affected: 1 });
+    // Mặc định không có đơn KHÁC dùng chung object ảnh (C-LEAVE-1b).
+    mockAttachmentRepo.find.mockResolvedValue([]);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -1314,6 +1327,7 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
       });
       mockUserRepo.decrement.mockImplementation(async () => {
         order.push('decrement');
+        return { affected: 1 };
       });
 
       const result = await service.approve(1, 2, Role.ADMIN, 'all');
@@ -1389,6 +1403,327 @@ describe('LeaveRequestsService - Phan quyen duyet (PERMISSIONS.md muc 2.6)', () 
         expect.anything(),
       );
       expect(mockUserRepo.increment).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── Audit 22/12/2026 (C-LEAVE-*): các case thao tác thường mâu thuẫn nhau /
+  // IDOR / dữ liệu đầu vào lệch. Mỗi test tái hiện đúng bug trước khi sửa.
+  describe('Audit 22/12/2026 - C-LEAVE', () => {
+    const sickType = { code: 'sick', name: 'Nghỉ ốm', deductsAnnualBalance: false };
+    const baseDto = (over: any = {}) => ({
+      leaveType: 'sick',
+      startDate: '2026-12-22',
+      endDate: '2026-12-22',
+      duration: 'full_day',
+      reason: 'om',
+      ...over,
+    });
+
+    beforeEach(() => {
+      mockLeaveTypesService.assertExists.mockResolvedValue(sickType);
+      mockLeaveTypesService.getByCode.mockResolvedValue({ code: 'annual', deductsAnnualBalance: true });
+      mockAttachmentRepo.create.mockImplementation((x: any) => x);
+      mockAttachmentRepo.save.mockResolvedValue([]);
+      mockLeaveRepo.save.mockImplementation(async (x: any) => ({ id: 30, ...x }));
+    });
+
+    describe('C-LEAVE-1: anh dinh kem cua nguoi khac (IDOR) + object dung chung', () => {
+      it('create() voi key thuoc namespace user KHAC -> 400, khong HEAD/xoa object tren B2, khong tao don', async () => {
+        const victimKey = 'leave-attachments/200/NguyenVanB_Employee_NghiOm_1_22-12-26.png';
+        await expect(
+          service.create(baseDto({ attachmentKeys: [victimKey] }), 100),
+        ).rejects.toThrow(BadRequestException);
+        // assertUploadedSizeWithinLimit() tự XOÁ object quá khổ -> tuyệt đối không được chạm key người khác.
+        expect(mockUploadsService.assertUploadedSizeWithinLimit).not.toHaveBeenCalled();
+        expect(mockLeaveRepo.save).not.toHaveBeenCalled();
+        expect(mockAttachmentRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('create() voi key co ".." (thoat namespace) -> 400', async () => {
+        await expect(
+          service.create(baseDto({ attachmentKeys: ['leave-attachments/100/../200/x.png'] }), 100),
+        ).rejects.toThrow(BadRequestException);
+        expect(mockLeaveRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('create() key cua chinh minh (gui trung 2 lan) -> chi gan 1 dong attachment', async () => {
+        const own = 'leave-attachments/100/NguyenVanA_Employee_NghiOm_1_22-12-26.png';
+        await service.create(baseDto({ attachmentKeys: [own, own] }), 100);
+        expect(mockUploadsService.assertUploadedSizeWithinLimit).toHaveBeenCalledTimes(1);
+        expect(mockAttachmentRepo.save).toHaveBeenCalledWith([{ leaveRequestId: 30, objectKey: own }]);
+      });
+
+      it('cancel() KHONG xoa object B2 dang duoc don KHAC dung chung (key trung ten theo ngay/loai phep)', async () => {
+        const shared = 'leave-attachments/100/A_Employee_NghiOm_1_22-12-26.png';
+        const own = 'leave-attachments/100/A_Employee_NghiOm_2_22-12-26.png';
+        const attachments = [
+          { id: 1, leaveRequestId: 1, objectKey: shared },
+          { id: 2, leaveRequestId: 1, objectKey: own },
+        ];
+        mockLeaveRepo.findOne.mockResolvedValue({ ...pendingRequest(Role.EMPLOYEE, 1), attachments });
+        mockAttachmentRepo.find.mockResolvedValue([{ id: 9, leaveRequestId: 2, objectKey: shared }]);
+
+        await service.cancel(1, 100);
+
+        expect(mockAttachmentRepo.find).toHaveBeenCalledWith({
+          where: { objectKey: In([shared, own]), leaveRequestId: Not(1) },
+        });
+        expect(mockUploadsService.deleteObject).toHaveBeenCalledTimes(1);
+        expect(mockUploadsService.deleteObject).toHaveBeenCalledWith('az-imgs-leave-request-workbase', own);
+        // Dòng attachment CỦA ĐƠN NÀY vẫn bị xoá (đơn #2 giữ dòng của nó).
+        expect(mockAttachmentRepo.remove).toHaveBeenCalledWith(attachments);
+      });
+
+      it('hardDelete() cung bo qua object dang duoc don khac dung', async () => {
+        const shared = 'leave-attachments/100/a.png';
+        mockLeaveRepo.findOne.mockResolvedValue({
+          ...pendingRequest(Role.EMPLOYEE, 1),
+          status: LeaveStatus.CANCELLED,
+          cancelledAt: new Date(),
+          attachments: [{ id: 1, leaveRequestId: 1, objectKey: shared }],
+        });
+        mockLeaveRepo.delete.mockResolvedValue({ affected: 1 });
+        mockAttachmentRepo.find.mockResolvedValue([{ id: 5, leaveRequestId: 3, objectKey: shared }]);
+
+        await service.hardDelete(1, 1, Role.ADMIN, PermissionScope.ALL);
+
+        expect(mockUploadsService.deleteObject).not.toHaveBeenCalled();
+        expect(mockLeaveRepo.delete).toHaveBeenCalledWith(1);
+      });
+    });
+
+    describe('C-LEAVE-2: nguoi duyet tu xu ly don cua CHINH MINH', () => {
+      const ownRequest = (over: any = {}) => ({
+        ...pendingRequest(Role.MANAGER, 3),
+        requesterId: 7,
+        requester: { id: 7, role: Role.MANAGER, departmentId: 3, leaveApproverId: null },
+        ...over,
+      });
+
+      it('Manager quan ly chinh phong ban minh tu duyet don phep nam -> 403, khong chot trang thai, khong tru phep', async () => {
+        mockLeaveRepo.findOne.mockResolvedValue(ownRequest());
+        mockDepartmentManagerRepo.findOne.mockResolvedValue({ departmentId: 3, userId: 7 });
+
+        await expect(service.approve(1, 7, Role.MANAGER, PermissionScope.DEPARTMENT)).rejects.toThrow(
+          ForbiddenException,
+        );
+        expect(mockLeaveRepo.update).not.toHaveBeenCalled();
+        expect(mockUserRepo.decrement).not.toHaveBeenCalled();
+      });
+
+      it('role scope=all (vd Assistant) tu duyet don cua minh -> 403', async () => {
+        mockLeaveRepo.findOne.mockResolvedValue(ownRequest({ requester: { id: 7, departmentId: 3 } }));
+        await expect(service.approve(1, 7, Role.ASSISTANT, PermissionScope.ALL)).rejects.toThrow(ForbiddenException);
+        expect(mockLeaveRepo.update).not.toHaveBeenCalled();
+      });
+
+      it('Admin van duyet duoc don cua chinh minh (loi thoat hiem)', async () => {
+        mockLeaveRepo.findOne.mockResolvedValue(ownRequest());
+        await expect(service.approve(1, 7, Role.ADMIN, PermissionScope.ALL)).resolves.toMatchObject({
+          status: LeaveStatus.APPROVED,
+        });
+      });
+
+      it('tu "sua ho" don DA DUYET cua chinh minh (keo dai ngay nghi) -> 403, khong ghi don', async () => {
+        mockLeaveRepo.findOne.mockResolvedValue(
+          ownRequest({
+            status: LeaveStatus.APPROVED,
+            startDate: '2026-12-22',
+            endDate: '2026-12-22',
+            duration: 'full_day',
+          }),
+        );
+        mockDepartmentManagerRepo.findOne.mockResolvedValue({ departmentId: 3, userId: 7 });
+
+        await expect(
+          service.update(1, { endDate: '2026-12-26' }, 7, Role.MANAGER, PermissionScope.DEPARTMENT),
+        ).rejects.toThrow(ForbiddenException);
+        expect(mockLeaveRepo.update).not.toHaveBeenCalled();
+      });
+
+      it('tu dua don DA DUYET cua minh vao thung rac (tu hoan phep) -> 403', async () => {
+        mockLeaveRepo.findOne.mockResolvedValue(ownRequest({ status: LeaveStatus.APPROVED, cancelledAt: null }));
+        await expect(service.trash(1, 7, Role.ASSISTANT, PermissionScope.ALL)).rejects.toThrow(ForbiddenException);
+        expect(mockLeaveRepo.update).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('C-LEAVE-3: duyet nhieu don phep nam lam so du AM', () => {
+      it('tru phep bang UPDATE co dieu kien balance >= totalDays, trong transaction', async () => {
+        mockLeaveRepo.findOne.mockResolvedValue({ ...pendingRequest(Role.EMPLOYEE, 1), totalDays: 2 });
+
+        await service.approve(1, 2, Role.ADMIN, PermissionScope.ALL);
+
+        expect(mockLeaveRepo.manager.transaction).toHaveBeenCalledTimes(1);
+        expect(mockUserRepo.decrement).toHaveBeenCalledWith(
+          { id: 100, annualLeaveBalance: MoreThanOrEqual(2) },
+          'annualLeaveBalance',
+          2,
+        );
+      });
+
+      it('2 don 3 ngay cung cho duyet, so du 3 -> duyet don 1 OK, don 2 bi 400 (khong am), loi nem TRONG transaction de rollback', async () => {
+        let balance = 3;
+        mockUserRepo.decrement.mockImplementation(async (where: any, _prop: string, by: number) => {
+          if (balance >= where.annualLeaveBalance.value) {
+            balance -= by;
+            return { affected: 1 };
+          }
+          return { affected: 0 };
+        });
+        mockLeaveRepo.findOne
+          .mockResolvedValueOnce({ ...pendingRequest(Role.EMPLOYEE, 1), id: 1, totalDays: 3 })
+          .mockResolvedValueOnce({ ...pendingRequest(Role.EMPLOYEE, 1), id: 2, totalDays: 3 });
+
+        await expect(service.approve(1, 2, Role.ADMIN, PermissionScope.ALL)).resolves.toBeDefined();
+        const second = service.approve(2, 2, Role.ADMIN, PermissionScope.ALL);
+        await expect(second).rejects.toThrow(BadRequestException);
+        await expect(second).rejects.toThrow(/Không đủ phép năm/);
+
+        expect(balance).toBe(0);
+        // Lỗi phát sinh bên trong callback transaction -> DB rollback lệnh chốt APPROVED của đơn 2.
+        expect(mockLeaveRepo.manager.transaction).toHaveBeenCalledTimes(2);
+        await expect(mockLeaveRepo.manager.transaction.mock.results[1].value).rejects.toThrow(BadRequestException);
+        // Không ghi audit "đã duyệt" cho đơn bị chặn.
+        expect(mockAuditService.logActionAsync).toHaveBeenCalledTimes(1);
+      });
+
+      it('loai phep KHONG tru phep nam -> khong goi decrement, van duyet', async () => {
+        mockLeaveTypesService.getByCode.mockResolvedValue({ code: 'unpaid', deductsAnnualBalance: false });
+        mockLeaveRepo.findOne.mockResolvedValue({ ...pendingRequest(Role.EMPLOYEE, 1), leaveType: 'unpaid' });
+        await expect(service.approve(1, 2, Role.ADMIN, PermissionScope.ALL)).resolves.toBeDefined();
+        expect(mockUserRepo.decrement).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('C-LEAVE-4: du lieu ngay/thoi luong khong hop le', () => {
+      it('khoang 3 ngay + "Nua ngay (Sang)" -> 400 (truoc day tru 3 ngay ca ngay nhung cham cong danh X/2)', async () => {
+        await expect(
+          service.create(baseDto({ endDate: '2026-12-24', duration: 'half_day_am' }), 100),
+        ).rejects.toThrow(/Nghỉ nửa ngày chỉ áp dụng/);
+        expect(mockLeaveRepo.save).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['2026-02-30', 'ngay khong ton tai (JS tu doi sang 02/03)'],
+        ['abc', 'chuoi rac (Invalid Date -> totalDays NaN -> 500)'],
+        ['2026-12-22T17:00:00.000Z', 'ISO kem gio (lech ngay theo mui gio may chu)'],
+      ])('startDate=%s (%s) -> 400', async (startDate) => {
+        await expect(service.create(baseDto({ startDate, endDate: '2026-12-31' }), 100)).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(mockLeaveRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('duration la gia tri la -> 400', async () => {
+        await expect(service.create(baseDto({ duration: 'two_hours' }), 100)).rejects.toThrow(
+          /Thời lượng nghỉ không hợp lệ/,
+        );
+      });
+
+      it('khoang > 366 ngay (tran cot DECIMAL(4,1)) -> 400', async () => {
+        await expect(
+          service.create(baseDto({ startDate: '2026-01-01', endDate: '2029-01-01' }), 100),
+        ).rejects.toThrow(BadRequestException);
+      });
+
+      it('khong gui duration, don 1 ngay -> tinh 1 ngay ca ngay (truoc day 0.5 ngay nhung luu full_day)', async () => {
+        await service.create(baseDto({ duration: undefined }), 100);
+        expect(mockLeaveRepo.create).toHaveBeenCalledWith(
+          expect.objectContaining({ duration: 'full_day', totalDays: 1 }),
+        );
+      });
+
+      it('update(): keo don Nua ngay thanh nhieu ngay ma khong doi duration -> 400, khong ghi don', async () => {
+        mockLeaveRepo.findOne.mockResolvedValue({
+          ...pendingRequest(Role.EMPLOYEE, 1),
+          startDate: '2026-12-22',
+          endDate: '2026-12-22',
+          duration: 'half_day_pm',
+          totalDays: 0.5,
+        });
+        await expect(
+          service.update(1, { endDate: '2026-12-23' }, 1, Role.ADMIN, PermissionScope.ALL),
+        ).rejects.toThrow(/Nghỉ nửa ngày chỉ áp dụng/);
+        expect(mockLeaveRepo.update).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('C-LEAVE-6: GET /approved-range khong gioi han khoang', () => {
+      it('1900-01-01 -> 2100-12-31 -> 400, khong query DB', async () => {
+        await expect(service.findApprovedInRange('1900-01-01', '2100-12-31')).rejects.toThrow(BadRequestException);
+        expect(mockLeaveRepo.createQueryBuilder).not.toHaveBeenCalled();
+      });
+
+      it('to truoc from -> 400', async () => {
+        await expect(service.findApprovedInRange('2026-12-31', '2026-12-01')).rejects.toThrow(BadRequestException);
+      });
+
+      it('1 thang (bang cham cong) -> van query binh thuong', async () => {
+        const qb = buildQueryBuilderMock([]);
+        mockLeaveRepo.createQueryBuilder.mockReturnValue(qb);
+        await expect(service.findApprovedInRange('2026-12-01', '2026-12-31')).resolves.toEqual([]);
+        expect(qb.where).toHaveBeenCalledWith('leave.status = :status', { status: LeaveStatus.APPROVED });
+      });
+    });
+
+    it('reject(): reason khong phai chuoi (vd so) -> 400 thay vi TypeError 500', async () => {
+      mockLeaveRepo.findOne.mockResolvedValue(pendingRequest(Role.EMPLOYEE, 1));
+      await expect(service.reject(1, 2, 123 as any, Role.ADMIN, PermissionScope.ALL)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockLeaveRepo.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('[BUG-FIX S9] create() - chặn IDOR attachmentKeys', () => {
+    const base = {
+      leaveType: 'meet_client',
+      startDate: '2026-09-18',
+      endDate: '2026-09-18',
+      duration: 'full_day',
+      reason: 'gap khach',
+    };
+
+    beforeEach(() => {
+      mockLeaveTypesService.assertExists.mockResolvedValue({
+        code: 'meet_client',
+        deductsAnnualBalance: false,
+        name: 'Gặp khách',
+      });
+      mockAttachmentRepo.create.mockImplementation((x: any) => x);
+      mockAttachmentRepo.save.mockResolvedValue([]);
+      mockAttachmentRepo.find.mockResolvedValue([]);
+      mockLeaveRepo.save.mockResolvedValue({ id: 30, totalDays: 1 });
+    });
+
+    it.each([
+      'leave-attachments/999/GiayKham_B.png',
+      'leave-attachments/100/../999/GiayKham_B.png',
+      'avatars/100/a.png',
+    ])('key %s của người khác/sai namespace -> 400, KHÔNG tạo đơn', async (key) => {
+      await expect(
+        service.create({ ...base, attachmentKeys: [key] }, 100),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockLeaveRepo.save).not.toHaveBeenCalled();
+      expect(mockAttachmentRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('key đã gắn với đơn khác -> 400, KHÔNG tạo đơn', async () => {
+      const key = 'leave-attachments/100/A_1_18-9-26_aa11bb22.png';
+      mockAttachmentRepo.find.mockResolvedValue([{ id: 7, objectKey: key }]);
+      await expect(
+        service.create({ ...base, attachmentKeys: [key] }, 100),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockLeaveRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('key trùng lặp trong 1 request -> chỉ lưu 1 dòng đính kèm', async () => {
+      const key = 'leave-attachments/100/A_1_18-9-26_aa11bb22.png';
+      await service.create({ ...base, attachmentKeys: [key, key] }, 100);
+      expect(mockAttachmentRepo.save).toHaveBeenCalledWith([
+        { leaveRequestId: 30, objectKey: key },
+      ]);
     });
   });
 });

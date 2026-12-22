@@ -108,6 +108,43 @@ describe('PushSubscriptionsService', () => {
     );
   });
 
+  // [AUDIT C-PUSH-1] 2 request đăng ký CÙNG endpoint song song (mở app + trang Cài đặt cùng "làm mới thiết bị"): cả 2
+  // thấy chưa có -> cùng INSERT -> request sau dính UNIQUE endpoint_hash -> 500. Giờ: chạy lại 1 lần theo nhánh cập nhật.
+  it('[C-PUSH-1] register song song cùng endpoint: INSERT dính ER_DUP_ENTRY -> cập nhật dòng vừa được tạo, không 500', async () => {
+    const { svc, subRepo } = setup();
+    const winner = {
+      id: 9,
+      userId: 5,
+      endpointHash: hashEndpoint(EP),
+      deviceLabel: 'Chrome · Windows',
+      platform: 'windows',
+      isActive: true,
+      failCount: 0,
+      createdAt: new Date(),
+      lastSeenAt: new Date(),
+      lastSuccessAt: null,
+    };
+    subRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
+    const dup = Object.assign(new Error("Duplicate entry 'x' for key 'endpoint_hash'"), {
+      driverError: { code: 'ER_DUP_ENTRY' },
+    });
+    subRepo.save.mockRejectedValueOnce(dup);
+
+    const r = await svc.register(5, { endpoint: EP, keys: KEYS }, UA);
+
+    expect(r.id).toBe(9);
+    expect(subRepo.findOne).toHaveBeenCalledTimes(2);
+    expect(subRepo.save).toHaveBeenCalledTimes(2);
+    expect(subRepo.save).toHaveBeenLastCalledWith(expect.objectContaining({ id: 9, userId: 5, p256dh: KEYS.p256dh }));
+  });
+
+  it('[C-PUSH-1] lỗi DB khác khi đăng ký -> vẫn ném ra (không nuốt, không thử lại)', async () => {
+    const { svc, subRepo } = setup();
+    subRepo.save.mockRejectedValueOnce(new Error('db down'));
+    await expect(svc.register(5, { endpoint: EP, keys: KEYS }, UA)).rejects.toThrow('db down');
+    expect(subRepo.save).toHaveBeenCalledTimes(1);
+  });
+
   it('register endpoint của người khác (máy dùng chung): chuyển chủ + bật lại + đổi tên', async () => {
     const { svc, subRepo } = setup();
     subRepo.findOne.mockResolvedValue({

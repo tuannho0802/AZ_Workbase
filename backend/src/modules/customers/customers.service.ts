@@ -50,6 +50,10 @@ import { BulkOperationsService } from '../bulk-operations/bulk-operations.servic
 import { BULK_TYPE_CUSTOMER_ASSIGN } from '../bulk-operations/bulk-operations.constants';
 import { toDateOnly, BulkAssignBeforeItem } from './customers-bulk.service';
 import {
+  DOUBLE_SUBMIT_WINDOW_SECONDS,
+  lockCustomerRow,
+} from './helpers/double-submit.guard';
+import {
   CustomerNotifySnapshot,
   diffCustomerForNotification,
   excludeRecipients,
@@ -1986,14 +1990,47 @@ export class CustomersService {
       throw new BadRequestException('Số tiền phải lớn hơn 0');
     }
 
-    const deposit = this.depositsRepository.create({
-      ...dto,
-      customer: { id: customerId } as any,
-      createdById: userId,
-      createdBy_OLD: userId, // ← Populate legacy NOT NULL column
+    // [B1] Cột `date`: chỉ lấy YYYY-MM-DD (IsDateString cho phép cả chuỗi ISO có giờ/offset) - giống phiếu rút.
+    const depositDate = String(dto.depositDate).slice(0, 10);
+    const broker = dto.broker ?? null;
+    const note = dto.note ?? null;
+
+    // [B1] FIX double-submit: bấm "Lưu" 2 lần (hoặc FE retry) trước đây tạo 2 phiếu nạp y hệt -> Tổng nạp bị nhân đôi.
+    // Khoá hàng khách (FOR UPDATE) để các request cùng khách chạy tuần tự, rồi nếu phiếu GIỐNG HỆT của CHÍNH người
+    // này vừa được tạo trong DOUBLE_SUBMIT_WINDOW_SECONDS giây thì trả lại phiếu đó (idempotent) thay vì tạo thêm.
+    const depositManager = this.depositsRepository.manager;
+    const tx = await depositManager.transaction(async (em) => {
+      await lockCustomerRow(em, customerId);
+      const repo = em.getRepository(Deposit);
+      const dup = await repo
+        .createQueryBuilder('deposit')
+        .where('deposit.customerId = :customerId', { customerId })
+        .andWhere('deposit.createdById = :userId', { userId })
+        .andWhere('deposit.amount = :amount', { amount: dto.amount })
+        .andWhere('deposit.depositDate = :depositDate', { depositDate })
+        .andWhere('deposit.broker <=> :broker', { broker })
+        .andWhere('deposit.note <=> :note', { note })
+        .andWhere(
+          `deposit.createdAt >= (NOW() - INTERVAL ${DOUBLE_SUBMIT_WINDOW_SECONDS} SECOND)`,
+        )
+        .orderBy('deposit.id', 'DESC')
+        .getOne();
+      if (dup) return { saved: dup, replayed: true };
+
+      const deposit = repo.create({
+        ...dto,
+        depositDate: depositDate as unknown as Date,
+        customer: { id: customerId } as Customer,
+        createdById: userId,
+        createdBy_OLD: userId, // ← Populate legacy NOT NULL column
+      });
+      return { saved: await repo.save(deposit), replayed: false };
     });
 
-    const savedDeposit = await this.depositsRepository.save(deposit);
+    const { saved: savedDeposit, replayed } = tx;
+    if (replayed) {
+      return savedDeposit;
+    }
 
     this.auditService.logActionAsync(
       userId,
@@ -2070,10 +2107,26 @@ export class CustomersService {
     return this.loadDepositWithCreator(depositId);
   }
 
-  async deleteDeposit(id: number, userId?: number) {
+  async deleteDeposit(
+    id: number,
+    userId?: number,
+    userRole?: string,
+    scope?: string | null,
+  ) {
     const deposit = await this.depositsRepository.findOne({ where: { id } });
     if (!deposit) {
       throw new NotFoundException('Không tìm thấy bản ghi nạp tiền');
+    }
+    // [B1] FIX IDOR: `customers.delete` cấu hình được cho role khác Admin (scope own/department) nhưng trước đây
+    // xoá phiếu nạp KHÔNG kiểm phạm vi -> xoá được phiếu nạp (dữ liệu tài chính) của khách NGOÀI phạm vi chỉ
+    // bằng cách đoán id. Cùng cổng phạm vi với createDeposit()/updateDepositNote() và xoá phiếu rút.
+    if (userRole !== undefined) {
+      await this.assertCustomerAccessible(
+        deposit.customerId,
+        userId as number,
+        userRole,
+        scope,
+      );
     }
     const result = await this.depositsRepository.remove(deposit);
 
@@ -2433,6 +2486,13 @@ export class CustomersService {
     reason?: string,
     scope?: string | null,
   ) {
+    // [B1] FIX: DTO không có @ArrayUnique -> `customerIds: [1, 1]` (FE gửi trùng khi chọn cùng dòng ở 2 trang /
+    // bấm chọn-tất-cả 2 lần) chèn 2 dòng assignment ACTIVE trùng cặp + đếm "Thành công" gấp đôi; `salesUserIds: [5, 5]`
+    // làm số user tìm thấy (1) ≠ số id gửi lên (2) -> 400 "không tồn tại hoặc bị khóa: " với danh sách RỖNG.
+    // Khử trùng tại đây (giữ thứ tự: sales ĐẦU TIÊN vẫn là Sales chính) thay vì đổi API thành 400.
+    customerIds = Array.from(new Set(customerIds));
+    salesUserIds = Array.from(new Set(salesUserIds));
+
     const userRepo = this.customersRepository.manager.getRepository(User);
 
     // Validate target users exist and are active
@@ -2483,6 +2543,31 @@ export class CustomersService {
     // như bản gốc.
     // ============================================================
 
+    // Authorization check theo đúng bảng phân quyền (xem
+    // CustomerAccessHelper): Admin/Assistant được gán mọi khách hàng;
+    // Manager chỉ được gán khách hàng thuộc phòng ban mình quản lý.
+    // Employee: GIỮ NGUYÊN quy tắc gốc chặt hơn 1 chút so với phạm vi
+    // xem/sửa thông thường - chỉ được khởi tạo gán khi khách hàng CHƯA
+    // có ai (customer.salesUserId === null) và chính họ là người tạo,
+    // HOẶC khi chính họ đang là sales chính hiện tại (re-delegate lead
+    // của mình cho đồng nghiệp) - KHÔNG cho phép "giật" 1 khách hàng đã
+    // thuộc về người khác chỉ vì họ là người tạo ra data ban đầu.
+    // Trả null = được phép; chuỗi = thông điệp lỗi (giữ nguyên format bản gốc).
+    const denyReason = (customer: Customer): string | null => {
+      const msg = `Khách hàng ID ${customer.id}: Bạn không có quyền chia khách hàng ID ${customer.id} không thuộc quản lý của bạn.`;
+      if (isAllScope) return null;
+      if (isDepartmentScope) {
+        return customer.departmentId == null ||
+          !callerManagedDepartmentIds.includes(customer.departmentId)
+          ? msg
+          : null;
+      }
+      const isUnassignedCreator =
+        customer.salesUserId === null && customer.createdById === callerId;
+      const isPrimarySales = customer.salesUserId === callerId;
+      return !isUnassignedCreator && !isPrimarySales ? msg : null;
+    };
+
     // Bước 1: Lấy TẤT CẢ customer liên quan trong 1 query duy nhất
     // (thay vì N query findOne riêng lẻ)
     const customers = await this.customersRepository.find({
@@ -2492,7 +2577,7 @@ export class CustomersService {
 
     // Bước 2: Duyệt qua từng customerId để check tồn tại + phân quyền
     // (thuần in-memory, không còn query trong vòng lặp này)
-    const authorizedCustomers: Customer[] = [];
+    let authorizedCustomers: Customer[] = [];
 
     for (const customerId of customerIds) {
       const customer = customerMap.get(customerId);
@@ -2503,106 +2588,118 @@ export class CustomersService {
         continue;
       }
 
-      // Authorization check theo đúng bảng phân quyền (xem
-      // CustomerAccessHelper): Admin/Assistant được gán mọi khách hàng;
-      // Manager chỉ được gán khách hàng thuộc phòng ban mình quản lý.
-      // Employee: GIỮ NGUYÊN quy tắc gốc chặt hơn 1 chút so với phạm vi
-      // xem/sửa thông thường - chỉ được khởi tạo gán khi khách hàng CHƯA
-      // có ai (customer.salesUserId === null) và chính họ là người tạo,
-      // HOẶC khi chính họ đang là sales chính hiện tại (re-delegate lead
-      // của mình cho đồng nghiệp) - KHÔNG cho phép "giật" 1 khách hàng đã
-      // thuộc về người khác chỉ vì họ là người tạo ra data ban đầu.
-      if (isAllScope) {
-        // Được phép, không cần kiểm tra thêm.
-      } else if (isDepartmentScope) {
-        if (
-          customer.departmentId == null ||
-          !callerManagedDepartmentIds.includes(customer.departmentId)
-        ) {
-          results.errors.push(
-            `Khách hàng ID ${customerId}: Bạn không có quyền chia khách hàng ID ${customerId} không thuộc quản lý của bạn.`,
-          );
-          results.failed++;
-          continue;
-        }
-      } else {
-        const isUnassignedCreator =
-          customer.salesUserId === null && customer.createdById === callerId;
-        const isPrimarySales = customer.salesUserId === callerId;
-
-        if (!isUnassignedCreator && !isPrimarySales) {
-          // Giữ nguyên format message y hệt bản gốc (ForbiddenException bị
-          // catch rồi ghép thêm prefix "Khách hàng ID X: " phía trước)
-          results.errors.push(
-            `Khách hàng ID ${customerId}: Bạn không có quyền chia khách hàng ID ${customerId} không thuộc quản lý của bạn.`,
-          );
-          results.failed++;
-          continue;
-        }
+      const deny = denyReason(customer);
+      if (deny) {
+        results.errors.push(deny);
+        results.failed++;
+        continue;
       }
 
       authorizedCustomers.push(customer);
     }
 
     let operation: { operationId: number; undoExpiresInSeconds: number } | null = null;
+    // Các cặp (khách, người) vừa tạo mới - dùng gộp thông báo ở Bước 6.
+    const createdPairKeys = new Set<string>();
     if (authorizedCustomers.length > 0) {
-      const authorizedIds = authorizedCustomers.map((c) => c.id);
-
-      // Bước 3: Lấy TẤT CẢ assignment "active" đã tồn tại cho các cặp
-      // (customer, sales) liên quan trong 1 query duy nhất (thay vì
-      // N*M query findOneBy riêng lẻ)
-      const existingAssignments = await this.assignmentRepository.find({
-        where: {
-          customerId: In(authorizedIds),
-          assignedToId: In(salesUserIds),
-          status: AssignmentStatus.ACTIVE,
-        },
-      });
-      const existingSet = new Set(
-        existingAssignments.map((a) => `${a.customerId}-${a.assignedToId}`),
-      );
-
-      // Bước 4: Gom toàn bộ assignment mới cần tạo, insert 1 lần (bulk insert)
-      // thay vì N*M lệnh save() riêng lẻ. Điều kiện "chỉ tạo nếu chưa tồn
-      // tại" giữ nguyên y hệt bản gốc (kiểm tra qua existingSet).
-      const newAssignments: Partial<CustomerAssignment>[] = [];
-      // Các cặp (khách, người) vừa tạo mới - dùng gộp thông báo ở Bước 6.
-      const createdPairKeys = new Set<string>();
-      for (const customer of authorizedCustomers) {
-        for (const targetUserId of salesUserIds) {
-          const key = `${customer.id}-${targetUserId}`;
-          if (!existingSet.has(key)) {
-            createdPairKeys.add(key);
-            newAssignments.push({
-              customerId: customer.id,
-              assignedById: callerId,
-              assignedToId: targetUserId,
-              previousAssigneeId: customer.salesUserId || null,
-              status: AssignmentStatus.ACTIVE,
-              reason: reason || 'Bulk assign',
-            });
-          }
-        }
-      }
+      const primaryUserId = salesUserIds[0];
 
       // [AGENT] OLD CODE (giữ để rollback): Bước 4-5 chạy lẻ ngoài transaction:
       //   if (newAssignments.length > 0) { await this.assignmentRepository.insert(newAssignments); }
       //   if (salesUserIds.length > 0) { ...2 câu createQueryBuilder().update(Customer) đặt Sales chính... }
       // [P7] Bước 4-5 + ghi `bulk_operations` cùng 1 transaction: ảnh chụp luôn khớp thay đổi; lỗi = rollback hết.
-      const primaryUserId = salesUserIds[0];
-      const needPrimary = salesUserIds.length > 0 ? authorizedCustomers.filter((c) => !c.salesUserId) : [];
-      const idsNeedAssignedDate = needPrimary.filter((c) => !c.assignedDate).map((c) => c.id);
-      const idsKeepAssignedDate = needPrimary.filter((c) => c.assignedDate).map((c) => c.id);
-      const touchedIds = new Set(needPrimary.map((c) => c.id));
-      const beforeItems: BulkAssignBeforeItem[] = authorizedCustomers.map((c) => ({
-        id: c.id,
-        salesUserId: c.salesUserId ?? null,
-        assignedDate: toDateOnly(c.assignedDate),
-        updatedById: c.updatedById ?? null,
-        touched: touchedIds.has(c.id),
-      }));
+      //
+      // [B1] FIX RACE (double-click "Chia data" / 2 quản lý chia CÙNG khách cùng lúc): trước đây Bước 3 (đọc lượt
+      // gán ACTIVE đang có) và "khách đã có Sales chính chưa" đọc NGOÀI transaction, không khoá -> 2 request song
+      // song cùng thấy "chưa có" -> (1) chèn 2 dòng ACTIVE trùng cặp (khách, sales), (2) request sau GHI ĐÈ Sales
+      // chính request trước vừa đặt (lost update), (3) khách bị xoá mềm / đổi chủ giữa chừng vẫn bị chia. Giờ khoá
+      // các hàng `customers` (SELECT ... FOR UPDATE, theo thứ tự PK) rồi ĐỌC LẠI + kiểm quyền lại trên dữ liệu đã khoá.
+      const manager = this.customersRepository.manager;
+      const outcome = await manager.transaction(async (em) => {
+        const lockedRows = await em.getRepository(Customer).find({
+          where: {
+            id: In(authorizedCustomers.map((c) => c.id)),
+            deletedAt: IsNull(),
+          },
+          lock: { mode: 'pessimistic_write' },
+        });
+        const lockedMap = new Map(lockedRows.map((c) => [c.id, c]));
+        const finalCustomers: Customer[] = [];
+        const lateErrors: string[] = [];
+        for (const c of authorizedCustomers) {
+          const fresh = lockedMap.get(c.id);
+          if (!fresh) {
+            lateErrors.push(`Khách hàng ID ${c.id} không tồn tại`);
+            continue;
+          }
+          const deny = denyReason(fresh);
+          if (deny) {
+            lateErrors.push(deny);
+            continue;
+          }
+          finalCustomers.push(fresh);
+        }
+        if (finalCustomers.length === 0) {
+          return { finalCustomers, lateErrors, operation: null };
+        }
+        const authorizedIds = finalCustomers.map((c) => c.id);
 
-      operation = await this.customersRepository.manager.transaction(async (em) => {
+        // Bước 3: Lấy TẤT CẢ assignment "active" đã tồn tại cho các cặp
+        // (customer, sales) liên quan trong 1 query duy nhất (thay vì
+        // N*M query findOneBy riêng lẻ) - TRONG transaction, sau khi đã khoá khách.
+        const existingAssignments = await em
+          .getRepository(CustomerAssignment)
+          .find({
+            where: {
+              customerId: In(authorizedIds),
+              assignedToId: In(salesUserIds),
+              status: AssignmentStatus.ACTIVE,
+            },
+          });
+        const existingSet = new Set(
+          existingAssignments.map((a) => `${a.customerId}-${a.assignedToId}`),
+        );
+
+        // Bước 4: Gom toàn bộ assignment mới cần tạo, insert 1 lần (bulk insert)
+        // thay vì N*M lệnh save() riêng lẻ. Điều kiện "chỉ tạo nếu chưa tồn
+        // tại" giữ nguyên y hệt bản gốc (kiểm tra qua existingSet).
+        const newAssignments: Partial<CustomerAssignment>[] = [];
+        for (const customer of finalCustomers) {
+          for (const targetUserId of salesUserIds) {
+            const key = `${customer.id}-${targetUserId}`;
+            if (!existingSet.has(key) && !createdPairKeys.has(key)) {
+              createdPairKeys.add(key);
+              newAssignments.push({
+                customerId: customer.id,
+                assignedById: callerId,
+                assignedToId: targetUserId,
+                previousAssigneeId: customer.salesUserId || null,
+                status: AssignmentStatus.ACTIVE,
+                reason: reason || 'Bulk assign',
+              });
+            }
+          }
+        }
+
+        const needPrimary =
+          salesUserIds.length > 0
+            ? finalCustomers.filter((c) => !c.salesUserId)
+            : [];
+        const idsNeedAssignedDate = needPrimary
+          .filter((c) => !c.assignedDate)
+          .map((c) => c.id);
+        const idsKeepAssignedDate = needPrimary
+          .filter((c) => c.assignedDate)
+          .map((c) => c.id);
+        const touchedIds = new Set(needPrimary.map((c) => c.id));
+        const beforeItems: BulkAssignBeforeItem[] = finalCustomers.map((c) => ({
+          id: c.id,
+          salesUserId: c.salesUserId ?? null,
+          assignedDate: toDateOnly(c.assignedDate),
+          updatedById: c.updatedById ?? null,
+          touched: touchedIds.has(c.id),
+        }));
+
         // Bước 4: bulk insert các assignment mới.
         if (newAssignments.length > 0) {
           await em.getRepository(CustomerAssignment).insert(newAssignments);
@@ -2637,7 +2734,7 @@ export class CustomersService {
             .map((a) => ({ id: a.id, customerId: a.customerId }));
         }
         const stamps = await this.bulkOperations.readCustomerStamps(em, [...touchedIds]);
-        return this.bulkOperations.record(em, {
+        const recorded = await this.bulkOperations.record(em, {
           type: BULK_TYPE_CUSTOMER_ASSIGN,
           actorId: callerId,
           payloadBefore: { items: beforeItems },
@@ -2645,10 +2742,20 @@ export class CustomersService {
             assignments: createdAssignments,
             stamps: [...touchedIds].map((id) => ({ id, ut: stamps.get(id) ?? null })),
           },
-          affectedCount: authorizedCustomers.length,
+          affectedCount: finalCustomers.length,
         });
+        return { finalCustomers, lateErrors, operation: recorded };
       });
 
+      operation = outcome.operation;
+      authorizedCustomers = outcome.finalCustomers;
+      for (const err of outcome.lateErrors) {
+        results.errors.push(err);
+        results.failed++;
+      }
+    }
+
+    if (authorizedCustomers.length > 0) {
       // Bước 6: Ghi audit log cho từng customer thành công - vẫn 1 dòng log
       // / customer y hệt bản gốc. Dùng logActionAsync() (fire-and-forget qua
       // waitUntil()) thay vì await Promise.all(...) — response không còn
@@ -2876,6 +2983,9 @@ export class CustomersService {
     }
 
     qb.orderBy('customer.createdAt', 'DESC')
+      // [B1] Tie-breaker: import/tạo hàng loạt cho nhiều khách CÙNG created_at -> OFFSET/LIMIT trên thứ tự không
+      // xác định làm 1 khách hiện ở 2 trang và khách khác biến mất khi chuyển trang.
+      .addOrderBy('customer.id', 'DESC')
       .offset((page - 1) * limit)
       .limit(limit);
 
@@ -3033,6 +3143,9 @@ export class CustomersService {
 
     const [customers, total] = await query
       .orderBy('customer.updatedAt', 'DESC')
+      // [B1] Tie-breaker: bulkAssign/bulk-status UPDATE cả lô trong 1 câu -> hàng trăm khách CÙNG updated_at, phân
+      // trang OFFSET trên thứ tự không xác định -> trùng/sót khách giữa các trang của tab "Đã assign".
+      .addOrderBy('customer.id', 'DESC')
       .offset(skip)
       .limit(limit)
       .getManyAndCount();
@@ -3302,71 +3415,105 @@ export class CustomersService {
       );
     }
 
-    // ⚠️ Chụp "trước khi sửa" NGAY Ở ĐÂY (trước bất kỳ mutation nào bên dưới)
-    // - mirror `CustomersService.update()`/`UsersService.update()`.
-    const before = this.buildAssignmentAuditSnapshot(assignment);
-
-    if (dto.reason !== undefined) {
-      assignment.reason = dto.reason;
+    // [B1] Khách đã vào Thùng rác: relation `customer` bị TypeORM lọc `deleted_at IS NULL` -> null, code cũ ném
+    // TypeError ở `customer.salesUserId` khi đổi người -> 500. Trả 404 rõ ràng.
+    if (!assignment.customer) {
+      throw new CustomerNotFoundException();
     }
 
     // Thông báo (Phase 3): chỉ báo khi ĐỔI NGƯỜI (đổi lý do thì im lặng).
-    let assigneeChange: { previousId: number; newId: number } | null = null;
+    // `as` để TS không thu hẹp về `null` (biến được gán bên trong callback transaction).
+    let assigneeChange = null as { previousId: number; newId: number } | null;
+    let before: Record<string, unknown> = {};
 
-    if (
-      dto.assignedToId !== undefined &&
-      dto.assignedToId !== assignment.assignedToId
-    ) {
-      const userRepo = this.customersRepository.manager.getRepository(User);
-      const newUser = await userRepo.findOneBy({
-        id: dto.assignedToId,
-        isActive: true,
+    // [B1] FIX RACE: trước đây đọc - kiểm - ghi KHÔNG transaction/khoá, rồi `save()` CẢ entity đã đọc từ trước.
+    // Ví dụ: A bấm "Thu hồi" trong lúc B đang "Đổi người nhận" cùng lượt gán -> save() của B ghi đè `status`
+    // RECLAIMED về ACTIVE (hồi sinh lượt gán đã thu hồi) + đặt lại Sales chính; 2 người đổi 2 lượt gán khác nhau
+    // sang CÙNG 1 sales cùng lúc -> cả 2 lọt qua bước kiểm trùng -> 2 dòng ACTIVE trùng cặp. Giờ khoá hàng khách
+    // (FOR UPDATE, cùng thứ tự khoá với reclaim/bulkAssign) rồi ĐỌC LẠI lượt gán + kiểm trùng trong transaction.
+    const manager = this.customersRepository.manager;
+    const saved = await manager.transaction(async (em) => {
+      await lockCustomerRow(em, assignment.customerId);
+      const assignmentRepo = em.getRepository(CustomerAssignment);
+      const fresh = await assignmentRepo.findOne({
+        where: { id: assignmentId },
+        relations: ['customer', 'assignedTo', 'previousAssignee'],
       });
-      if (!newUser) {
+      if (!fresh || fresh.status !== AssignmentStatus.ACTIVE) {
         throw new BadRequestException(
-          `Nhân viên ID ${dto.assignedToId} không tồn tại hoặc đã bị khóa`,
+          'Chỉ có thể sửa lượt gán đang ở trạng thái active (chưa bị thu hồi/chuyển giao)',
         );
       }
-
-      // Không cho đổi sang người ĐÃ có 1 lượt gán active KHÁC cho CHÍNH
-      // khách hàng này (tránh 2 dòng active trùng cặp customer/assignedTo).
-      const duplicate = await this.assignmentRepository.findOne({
-        where: {
-          customerId: assignment.customerId,
-          assignedToId: dto.assignedToId,
-          status: AssignmentStatus.ACTIVE,
-        },
-      });
-      if (duplicate) {
-        throw new BadRequestException(
-          `Nhân viên ID ${dto.assignedToId} đã có 1 lượt gán active khác cho khách hàng này rồi`,
-        );
+      if (!fresh.customer) {
+        throw new CustomerNotFoundException();
       }
 
-      const oldAssignedToId = assignment.assignedToId;
-      assigneeChange = { previousId: oldAssignedToId, newId: dto.assignedToId };
-      // ⚠️ FIX BUG THẬT (TypeORM Relation Precedence - xem
-      // `SKILL_NESTJS_BACKEND.md` mục 13, mirror `CustomersService.update()`
-      // đổi department): phải gán CẢ object quan hệ `previousAssignee`
-      // (không chỉ `previousAssigneeId` số) bằng chính người đang giữ
-      // TRƯỚC lúc đổi (`assignment.assignedTo` hiện tại, trước dòng gán đè
-      // `newUser` bên dưới) - nếu không, `buildAssignmentAuditSnapshot()`
-      // sau khi save đọc `previousAssignee` cũ/rỗng thay vì người vừa bị
-      // thay thế.
-      assignment.previousAssignee = assignment.assignedTo ?? null;
-      assignment.previousAssigneeId = oldAssignedToId;
-      assignment.assignedToId = dto.assignedToId;
-      assignment.assignedTo = newUser;
+      // ⚠️ Chụp "trước khi sửa" NGAY Ở ĐÂY (trước bất kỳ mutation nào bên dưới)
+      // - mirror `CustomersService.update()`/`UsersService.update()`.
+      before = this.buildAssignmentAuditSnapshot(fresh);
 
-      const customer = assignment.customer;
-      if (customer.salesUserId === oldAssignedToId) {
-        customer.salesUserId = dto.assignedToId;
-        customer.updatedById = callerId;
-        await this.customersRepository.save(customer);
+      if (dto.reason !== undefined) {
+        fresh.reason = dto.reason;
       }
-    }
 
-    const saved = await this.assignmentRepository.save(assignment);
+      if (
+        dto.assignedToId !== undefined &&
+        dto.assignedToId !== fresh.assignedToId
+      ) {
+        const userRepo = this.customersRepository.manager.getRepository(User);
+        const newUser = await userRepo.findOneBy({
+          id: dto.assignedToId,
+          isActive: true,
+        });
+        if (!newUser) {
+          throw new BadRequestException(
+            `Nhân viên ID ${dto.assignedToId} không tồn tại hoặc đã bị khóa`,
+          );
+        }
+
+        // Không cho đổi sang người ĐÃ có 1 lượt gán active KHÁC cho CHÍNH
+        // khách hàng này (tránh 2 dòng active trùng cặp customer/assignedTo).
+        const duplicate = await assignmentRepo.findOne({
+          where: {
+            customerId: fresh.customerId,
+            assignedToId: dto.assignedToId,
+            status: AssignmentStatus.ACTIVE,
+          },
+        });
+        if (duplicate) {
+          throw new BadRequestException(
+            `Nhân viên ID ${dto.assignedToId} đã có 1 lượt gán active khác cho khách hàng này rồi`,
+          );
+        }
+
+        const oldAssignedToId = fresh.assignedToId;
+        assigneeChange = {
+          previousId: oldAssignedToId,
+          newId: dto.assignedToId,
+        };
+        // ⚠️ FIX BUG THẬT (TypeORM Relation Precedence - xem
+        // `SKILL_NESTJS_BACKEND.md` mục 13, mirror `CustomersService.update()`
+        // đổi department): phải gán CẢ object quan hệ `previousAssignee`
+        // (không chỉ `previousAssigneeId` số) bằng chính người đang giữ
+        // TRƯỚC lúc đổi (`fresh.assignedTo` hiện tại, trước dòng gán đè
+        // `newUser` bên dưới) - nếu không, `buildAssignmentAuditSnapshot()`
+        // sau khi save đọc `previousAssignee` cũ/rỗng thay vì người vừa bị
+        // thay thế.
+        fresh.previousAssignee = fresh.assignedTo ?? null;
+        fresh.previousAssigneeId = oldAssignedToId;
+        fresh.assignedToId = dto.assignedToId;
+        fresh.assignedTo = newUser;
+
+        const customer = fresh.customer;
+        if (customer.salesUserId === oldAssignedToId) {
+          customer.salesUserId = dto.assignedToId;
+          customer.updatedById = callerId;
+          await em.getRepository(Customer).save(customer);
+        }
+      }
+
+      return assignmentRepo.save(fresh);
+    });
 
     this.auditService.logActionAsync(
       callerId,
@@ -3391,10 +3538,10 @@ export class CustomersService {
           type: 'customer.assignment_changed',
           actorId: callerId,
           entity: { type: 'customer', id: assignment.customerId },
-          entityName: assignment.customer?.name ?? '',
-          // `customer.salesUserId` đã được đồng bộ theo người mới ở trên (nếu là chính)
+          entityName: saved.customer?.name ?? assignment.customer?.name ?? '',
+          // `customer.salesUserId` đã được đồng bộ theo người mới ở trên (nếu là chính) - đọc từ bản ĐÃ khoá/lưu.
           recipients: {
-            customer: { salesUserId: assignment.customer?.salesUserId ?? null },
+            customer: { salesUserId: saved.customer?.salesUserId ?? null },
             newUserIds: [change.newId],
             previousUserIds: [change.previousId],
           },
@@ -3444,25 +3591,56 @@ export class CustomersService {
       );
     }
 
-    assignment.status = AssignmentStatus.RECLAIMED;
-    assignment.reclaimedAt = new Date();
-    assignment.reclaimedById = callerId;
-    await this.assignmentRepository.save(assignment);
-
-    const customer = assignment.customer;
-    if (customer.salesUserId === assignment.assignedToId) {
-      const remainingActive = await this.assignmentRepository.find({
-        where: {
-          customerId: assignment.customerId,
-          status: AssignmentStatus.ACTIVE,
-        },
-        order: { assignedAt: 'ASC' },
-      });
-      customer.salesUserId =
-        remainingActive.length > 0 ? remainingActive[0].assignedToId : null;
-      customer.updatedById = callerId;
-      await this.customersRepository.save(customer);
+    // [B1] Khách đã vào Thùng rác: relation `customer` bị TypeORM lọc `deleted_at IS NULL` -> null, code cũ ném
+    // TypeError ở `customer.salesUserId` -> 500. Trả 404 rõ ràng (khôi phục khách trước rồi mới thu hồi).
+    if (!assignment.customer) {
+      throw new CustomerNotFoundException();
     }
+
+    // [B1] FIX RACE: trước đây đọc - kiểm - ghi KHÔNG transaction/khoá. (1) Bấm "Thu hồi" 2 lần -> cả 2 request
+    // cùng thấy ACTIVE -> 2 audit + 2 thông báo. (2) Thu hồi ĐỒNG THỜI 2 lượt gán A (chính) và B (phụ) của cùng 1
+    // khách: request A tính "còn B active" -> đặt Sales chính = B, request B đọc customer CŨ (chính = A) nên không
+    // đụng -> khách kẹt Sales chính = B dù B đã bị thu hồi. Giờ khoá hàng khách (FOR UPDATE) rồi ĐỌC LẠI lượt gán +
+    // khách trong cùng transaction; mọi thao tác trên lượt gán của cùng 1 khách chạy tuần tự.
+    const manager = this.customersRepository.manager;
+    const customer = await manager.transaction(async (em) => {
+      await lockCustomerRow(em, assignment.customerId);
+      const assignmentRepo = em.getRepository(CustomerAssignment);
+      const fresh = await assignmentRepo.findOne({
+        where: { id: assignmentId },
+        relations: ['customer'],
+      });
+      if (!fresh || fresh.status !== AssignmentStatus.ACTIVE) {
+        throw new BadRequestException(
+          'Lượt gán này đã được thu hồi hoặc chuyển giao trước đó rồi',
+        );
+      }
+      if (!fresh.customer) {
+        throw new CustomerNotFoundException();
+      }
+
+      fresh.status = AssignmentStatus.RECLAIMED;
+      fresh.reclaimedAt = new Date();
+      fresh.reclaimedById = callerId;
+      await assignmentRepo.save(fresh);
+
+      const freshCustomer = fresh.customer;
+      if (freshCustomer.salesUserId === fresh.assignedToId) {
+        const remainingActive = await assignmentRepo.find({
+          where: {
+            customerId: fresh.customerId,
+            status: AssignmentStatus.ACTIVE,
+          },
+          // [B1] Tie-breaker theo id: bulkAssign chèn nhiều lượt gán CÙNG `assigned_at` -> thứ tự không xác định.
+          order: { assignedAt: 'ASC', id: 'ASC' },
+        });
+        freshCustomer.salesUserId =
+          remainingActive.length > 0 ? remainingActive[0].assignedToId : null;
+        freshCustomer.updatedById = callerId;
+        await em.getRepository(Customer).save(freshCustomer);
+      }
+      return freshCustomer;
+    });
 
     this.auditService.logActionAsync(
       callerId,
@@ -3670,6 +3848,8 @@ export class CustomersService {
     const sortField =
       sortBy === 'amount' ? 'deposit.amount' : 'deposit.depositDate';
     queryBuilder.orderBy(sortField, sortOrder);
+    // [B1] Tie-breaker id: nhiều phiếu cùng ngày/cùng số tiền + cắt 1000 dòng -> tập trả về không ổn định.
+    queryBuilder.addOrderBy('deposit.id', 'DESC');
 
     // ⚠️ Giới hạn số dòng trả về: trước đây .getMany() không có take(), nên
     // khi bảng deposits lớn dần (không lọc theo ngày), API Dashboard này sẽ
@@ -3715,7 +3895,12 @@ export class CustomersService {
       queryBuilder.andWhere('withdrawal.withdrawalDate <= :endDate', { endDate });
     }
 
-    return await queryBuilder.orderBy('withdrawal.withdrawalDate', 'DESC').limit(1000).getMany();
+    // [B1] Tie-breaker id: cắt 1000 dòng trên thứ tự không xác định (nhiều phiếu cùng ngày) -> mỗi lần tải ra 1 tập khác.
+    return await queryBuilder
+      .orderBy('withdrawal.withdrawalDate', 'DESC')
+      .addOrderBy('withdrawal.id', 'DESC')
+      .limit(1000)
+      .getMany();
   }
 
   /**
@@ -3815,6 +4000,8 @@ export class CustomersService {
 
     const [data, total] = await qb
       .orderBy('customer.deletedAt', 'DESC')
+      // [B1] Tie-breaker id: nhiều khách xoá trong cùng 1 giây -> phân trang không ổn định.
+      .addOrderBy('customer.id', 'DESC')
       .offset((page - 1) * limit)
       .limit(limit)
       .getManyAndCount();
@@ -4127,6 +4314,8 @@ export class CustomersService {
     // bản ghi thực sự được tạo trong hệ thống).
     const [data, total] = await qb
       .orderBy('customer.createdAt', 'DESC')
+      // [B1] Tie-breaker id (cùng lý do getUnassigned): phân trang ổn định khi nhiều khách cùng created_at.
+      .addOrderBy('customer.id', 'DESC')
       .offset((page - 1) * limit)
       .limit(limit)
       .getManyAndCount();

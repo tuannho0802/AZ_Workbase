@@ -30,6 +30,11 @@ import {
   UpdatePushSubscriptionDto,
 } from './dto/push.dto';
 
+const isDuplicateEntry = (error: unknown): boolean => {
+  const e = error as { code?: string; driverError?: { code?: string } } | null;
+  return e?.code === 'ER_DUP_ENTRY' || e?.driverError?.code === 'ER_DUP_ENTRY';
+};
+
 /** Tối đa thiết bị / người - đăng ký thứ 11 thay thế thiết bị lâu không dùng nhất. */
 export const MAX_PUSH_DEVICES = 10;
 
@@ -224,6 +229,23 @@ export class PushSubscriptionsService {
       throw new BadRequestException('Khoá mã hoá thông báo không hợp lệ');
     }
     const endpointHash = hashEndpoint(dto.endpoint);
+    try {
+      return await this.upsertDevice(userId, dto, endpointHash, userAgent);
+    } catch (error) {
+      // [AUDIT C-PUSH-1] 2 lần đăng ký CÙNG endpoint chạy song song (mở app + trang Cài đặt cùng làm mới thiết bị, bấm
+      // "Bật" 2 lần, SW báo đổi khoá...) đều thấy "chưa có" rồi cùng INSERT -> lần sau dính UNIQUE `endpoint_hash`
+      // -> 500 dù thiết bị đã được đăng ký. Bản kia đã ghi xong -> chạy lại đúng 1 lần, lần này đi nhánh cập nhật.
+      if (!isDuplicateEntry(error)) throw error;
+      return this.upsertDevice(userId, dto, endpointHash, userAgent);
+    }
+  }
+
+  private async upsertDevice(
+    userId: number,
+    dto: RegisterPushSubscriptionDto,
+    endpointHash: string,
+    userAgent?: string,
+  ): Promise<PushDeviceView> {
     const info = deviceInfoFromUserAgent(userAgent);
     const now = new Date();
     const existing = await this.subRepo.findOne({ where: { endpointHash } });

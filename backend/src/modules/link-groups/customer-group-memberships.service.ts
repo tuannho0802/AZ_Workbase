@@ -218,20 +218,41 @@ export class CustomerGroupMembershipsService {
     if (!customer) throw new NotFoundException('Không tìm thấy khách hàng');
     if (!group) throw new NotFoundException('Không tìm thấy nhóm này');
 
-    let membership = await this.membershipRepo.findOne({ where: { customerId, groupId } });
+    // Áp trạng thái mới lên 1 row, trả về trạng thái CŨ (để ghi audit).
+    // [B4-09] Gửi lại joined=true cho khách đã join giữ nguyên joinedAt gốc (trước đây bị reset về "bây giờ"
+    // mỗi lần FE gửi lại / double-click, làm sai mốc "đã join từ ngày nào").
+    const apply = (m: CustomerGroupMembership): boolean => {
+      const was = !!m.joined;
+      m.joined = joined;
+      if (!joined) m.joinedAt = null;
+      else if (!was || !m.joinedAt) m.joinedAt = new Date();
+      m.updatedBy = userId;
+      return was;
+    };
 
-    if (!membership) {
-      membership = this.membershipRepo.create({ customerId, groupId });
+    const membership = await this.membershipRepo.findOne({ where: { customerId, groupId } });
+    let wasJoined: boolean;
+    let saved: CustomerGroupMembership;
+    if (membership) {
+      wasJoined = apply(membership);
+      saved = await this.membershipRepo.save(membership);
+    } else {
+      const fresh = this.membershipRepo.create({ customerId, groupId });
+      wasJoined = apply(fresh);
+      try {
+        saved = await this.membershipRepo.save(fresh);
+      } catch (err: unknown) {
+        // [B4-08] Bấm Switch 2 lần liên tiếp / 2 tab: cả 2 request đều thấy "chưa có row" rồi cùng INSERT ->
+        // request sau dính UNIQUE(group_id, customer_id) -> trước đây 500. Đọc lại row vừa được tạo và cập nhật nó.
+        const e = err as { code?: string; driverError?: { code?: string } } | null | undefined;
+        const dup = (e?.code ?? e?.driverError?.code) === 'ER_DUP_ENTRY';
+        if (!dup) throw err;
+        const raced = await this.membershipRepo.findOne({ where: { customerId, groupId } });
+        if (!raced) throw err;
+        wasJoined = apply(raced);
+        saved = await this.membershipRepo.save(raced);
+      }
     }
-
-    // [AUDIT] trạng thái CŨ (chưa có row = chưa join) - chụp trước khi ghi đè.
-    const wasJoined = !!membership.joined;
-
-    membership.joined = joined;
-    membership.joinedAt = joined ? new Date() : null;
-    membership.updatedBy = userId;
-
-    const saved = await this.membershipRepo.save(membership);
 
     // Chỉ ghi log khi trạng thái THỰC SỰ đổi (tránh nhiễu khi FE gửi lại cùng giá trị).
     if (wasJoined !== joined) {

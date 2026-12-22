@@ -340,6 +340,11 @@ export class FanpagesService {
 
     async remove(id: number, user: FanpageCaller): Promise<{ deleted: true }> {
         const page = await this.access.assertPageAccess(user, 'fanpages.delete', id, 'Bạn không có quyền xoá Page này');
+        // Xoá vĩnh viễn CHỈ với Page đã lưu trữ (giao diện chỉ cho xoá ở tab "Đã lưu trữ"). Chặn ở BE để gọi API trực tiếp
+        // hoặc danh sách cũ (người khác vừa "Bỏ lưu trữ" Page) không xoá nhầm Page đang hoạt động.
+        if (page.archivedAt == null) {
+            throw new ConflictException('Chỉ xoá vĩnh viễn được Page đã lưu trữ - hãy lưu trữ Page trước (Page có thể vừa được người khác bỏ lưu trữ).');
+        }
         const [postCount, noteCount] = await Promise.all([
             this.repo.manager.count('FanpagePost', { where: { fanpageId: id } }),
             this.repo.manager.count('FanpageNote', { where: { fanpageId: id } }),
@@ -355,6 +360,23 @@ export class FanpagesService {
             await em.query('UPDATE customers SET fanpage_id = NULL, updated_at = updated_at WHERE fanpage_id = ?', [id]);
             await em.query('DELETE FROM fanpage_kpi_page_states WHERE fanpage_id = ?', [id]);
             await em.query('DELETE FROM fanpage_follower_watch WHERE fanpage_id = ?', [id]);
+            // Page đang là Page CHÍNH (ghi công) của UTM dùng chung với Page khác: FK CASCADE xoá dòng liên kết -> UTM mất Page chính
+            // và khách của UTM rơi về "Chưa quy về Page" (lách luật R10 "không gỡ Page chính khi còn Page khác"). Nâng Page gắn
+            // UTM sớm nhất còn lại (ưu tiên Page chưa lưu trữ) lên Page chính - giống gộp UTM X12. Xoá dòng của Page này TRƯỚC để
+            // nhả khoá UNIQUE(primary_utm_id).
+            const primaryRows: Array<{ utm_id: number | string }> =
+                (await em.query('SELECT utm_id FROM fanpage_utms WHERE fanpage_id = ? AND primary_utm_id IS NOT NULL', [id])) ?? [];
+            if (primaryRows.length) {
+                await em.query('DELETE FROM fanpage_utms WHERE fanpage_id = ?', [id]);
+                for (const r of primaryRows) {
+                    const next: Array<{ id: number | string }> =
+                        (await em.query(
+                            'SELECT fu.id FROM fanpage_utms fu INNER JOIN fanpages f ON f.id = fu.fanpage_id WHERE fu.utm_id = ? ORDER BY f.archived_at IS NULL DESC, fu.id ASC LIMIT 1',
+                            [Number(r.utm_id)],
+                        )) ?? [];
+                    if (next.length) await em.query('UPDATE fanpage_utms SET primary_utm_id = utm_id WHERE id = ?', [Number(next[0].id)]);
+                }
+            }
             await em.delete(Fanpage, id);
         });
         this.auditService.logActionAsync(user.id, 'DELETE_FANPAGE', 'fanpage', id, snap, null);

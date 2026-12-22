@@ -160,6 +160,32 @@ describe('MarketNewsService.syncAll', () => {
     const daily = await svc.syncAll('cron_daily', { cleanup: true });
     expect(daily.cleanup).toEqual({ news: 2, calendar: 1 });
   });
+
+  it('[N3] 2 lượt cùng lúc trên 1 instance (nhiều người mở trang khi tin cũ / bấm "Đồng bộ ngay" lúc lượt nền chạy) -> chỉ 1 lượt tải nguồn', async () => {
+    const { svc, runRepo, fetcher } = build();
+    // DB chưa có dòng 'running' nào lúc cả 2 request cùng kiểm tra (dòng chỉ được ghi sau khi kiểm tra xong).
+    runRepo.findOne.mockResolvedValue(null);
+    fetcher.text.mockResolvedValue(rss([]));
+    fetcher.json.mockResolvedValue([]);
+    const [a, b] = await Promise.all([svc.syncAll('auto'), svc.syncAll('manual')]);
+    expect([a, b].filter((r) => r.skipped === 'RUNNING')).toHaveLength(1);
+    expect(fetcher.text).toHaveBeenCalledTimes(NEWS_FEEDS.length);
+    expect(fetcher.json).toHaveBeenCalledTimes(1);
+    expect(runRepo.save).toHaveBeenCalledTimes(2); // 1 lượt x (tin + lịch)
+    // Lượt trước xong -> lượt sau chạy bình thường (cờ được nhả kể cả khi lỗi).
+    await svc.syncAll('cron');
+    expect(fetcher.json).toHaveBeenCalledTimes(2);
+  });
+
+  it('[N3] lượt trước ném lỗi -> cờ single-flight vẫn được nhả', async () => {
+    const { svc, runRepo, fetcher } = build();
+    runRepo.findOne.mockRejectedValueOnce(new Error('DB down'));
+    await expect(svc.syncAll('cron')).rejects.toThrow('DB down');
+    runRepo.findOne.mockResolvedValue(null);
+    fetcher.text.mockResolvedValue(rss([]));
+    fetcher.json.mockResolvedValue([]);
+    expect((await svc.syncAll('cron')).skipped).toBeUndefined();
+  });
 });
 
 describe('MarketNewsService.refreshInBackgroundIfStale', () => {

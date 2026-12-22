@@ -1,6 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, UpdateQueryBuilder } from 'typeorm';
 import { PeriodicTask } from '../../database/entities/periodic-task.entity';
 import { todayVnStr } from '../../common/utils/date-vn.util';
 import { addDaysToDateString } from './helpers/list-window.helper';
@@ -88,21 +88,38 @@ export class PeriodicTaskAutoOverdueService {
     let deadlinePassedNotified = 0;
     if (!dryRun) {
       const now = new Date();
+      // C-TASK-2: SELECT ứng viên và UPDATE là 2 bước tách rời (không khoá dòng). Giữa 2 bước người dùng có thể đã bấm
+      // Hoàn thành / xoá Task / Quản lý khoá tay / gia hạn kỳ, hoặc 1 instance cron khác (Vercel Cron + gọi tay) vừa chạy.
+      // [AGENT] OLD CODE: UPDATE chỉ `whereInIds(...)` -> Task vừa Hoàn thành vẫn bị đánh dấu quá hạn + KHOÁ, khoá tay
+      // vừa đặt bị ghi đè `locked_by_id = NULL` + ghi chú tự động. Nay lặp lại điều kiện ngay trong câu UPDATE.
+      const stillEligible = (qb: UpdateQueryBuilder<PeriodicTask>) => {
+        qb.andWhere('deleted_at IS NULL');
+        qb.andWhere(
+          'status_id IN (SELECT s.id FROM periodic_task_statuses s WHERE s.is_overdue_tracked = 1 AND s.is_done_state = 0 AND s.code NOT IN (:...doneCodes))',
+          { doneCodes: [...COMPLETED_STATUS_CODES] },
+        );
+      };
       for (let i = 0; i < toMark.length; i += CHUNK) {
-        await this.taskRepo
+        const qb = this.taskRepo
           .createQueryBuilder()
           .update(PeriodicTask)
           .set({ overdueMarkedAt: now, overdueMarkedById: null })
           .whereInIds(toMark.slice(i, i + CHUNK))
-          .execute();
+          .andWhere('overdue_marked_at IS NULL')
+          .andWhere('period_end_date <= :overdueCutoff', { overdueCutoff: overdueCutoffPeriodEnd });
+        stillEligible(qb);
+        await qb.execute();
       }
       for (let i = 0; i < toLock.length; i += CHUNK) {
-        await this.taskRepo
+        const qb = this.taskRepo
           .createQueryBuilder()
           .update(PeriodicTask)
           .set({ isLocked: true, lockedAt: now, lockedById: null, lockNote: AUTO_LOCK_NOTE })
           .whereInIds(toLock.slice(i, i + CHUNK))
-          .execute();
+          .andWhere('is_locked = :notLocked', { notLocked: 0 })
+          .andWhere('period_end_date < :cutoff', { cutoff: cutoffPeriodEnd });
+        stillEligible(qb);
+        await qb.execute();
       }
       // Báo người phụ trách + người giám sát (gộp "N công việc" theo người nhận). Task vừa bị KHOÁ trong cùng đợt chỉ
       // nhận thông báo khoá (khoá đã ngầm là quá hạn) - tránh 2 thông báo cho cùng 1 Task.

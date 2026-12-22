@@ -122,11 +122,21 @@ export class AttendanceExportService {
     query: QueryAttendanceLogDto,
     viewerId: number,
     viewerRole: string,
+    scope?: string | null,
   ): Promise<{ buffer: Buffer; filename: string }> {
+    // [AUDIT C-ATT-1/C-ATT-3] Bỏ các tham số phân trang theo TUẦN (nếu client lỡ gửi kèm) - export luôn là 1 trang
+    // phẳng `limit = EXPORT_MAX_ROWS`; còn `weeksPerPage` thì service trả về đúng 1 cửa sổ tuần -> file thiếu dữ liệu.
+    // `scope` chuyển nguyên xuống service để áp đúng phạm vi phòng ban / của chính mình như màn xem.
+    const flatQuery: QueryAttendanceLogDto = { ...query };
+    delete flatQuery.weeksPerPage;
+    delete flatQuery.weekStart;
+    delete flatQuery.weekPage;
+    delete flatQuery.weekLimit;
     const { data } = await this.zkDeviceService.getAttendanceLogs(
-      { ...query, page: 1, limit: EXPORT_MAX_ROWS },
+      { ...flatQuery, page: 1, limit: EXPORT_MAX_ROWS },
       viewerId,
       viewerRole,
+      scope,
     );
 
     // [AGENT] OLD CODE: const workbook = new ExcelJS.Workbook();
@@ -164,11 +174,15 @@ export class AttendanceExportService {
     query: QueryAttendanceSummaryDto,
     viewerId: number,
     viewerRole: string,
+    scope?: string | null,
   ): Promise<{ buffer: Buffer; filename: string }> {
+    const flatQuery: QueryAttendanceSummaryDto = { ...query };
+    delete flatQuery.weeksPerPage;
     const { data } = await this.zkDeviceService.getAttendanceSummary(
-      { ...query, page: 1, limit: EXPORT_MAX_ROWS },
+      { ...flatQuery, page: 1, limit: EXPORT_MAX_ROWS },
       viewerId,
       viewerRole,
+      scope,
     );
 
     // [AGENT] OLD CODE: const workbook = new ExcelJS.Workbook();

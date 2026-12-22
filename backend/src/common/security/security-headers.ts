@@ -75,6 +75,9 @@ export function securityHeaders(
   res: Response,
   next: NextFunction,
 ): void {
+  // [SECURITY-CRAWL-01] BE là API nội bộ + Swagger có mật khẩu: cấm máy tìm kiếm index mọi response (landing page `/`,
+  // `/api/docs`, JSON). Kèm `public/robots.txt` (Disallow: /) cho bot tuân thủ chuẩn.
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
   const handler = isHtmlPath(req.path) ? htmlHelmet : apiHelmet;
   handler(req, res, next);
 }

@@ -88,7 +88,9 @@ describe('UploadsService', () => {
 
       const result = await service.presignAvatarUpload(12, 'image/png');
 
-      expect(result.key).toBe('avatars/12/NguyenVanA_PhongHoTroKyThuat_Admin.png');
+      expect(result.key).toMatch(
+        /^avatars\/12\/NguyenVanA_PhongHoTroKyThuat_Admin_[0-9a-f]{8}\.png$/,
+      );
       expect(result.uploadUrl).toBe(`https://signed.example.com/${result.key}`);
     });
 
@@ -102,7 +104,9 @@ describe('UploadsService', () => {
 
       const result = await service.presignAvatarUpload(20, 'image/webp');
 
-      expect(result.key).toBe('avatars/20/TranThiB_Employee.webp');
+      expect(result.key).toMatch(
+        /^avatars\/20\/TranThiB_Employee_[0-9a-f]{8}\.webp$/,
+      );
     });
 
     it('vẫn đặt tên KEY THEO NAMESPACE userId - 2 người trùng tên/phòng ban/role tuyệt đối không đụng key nhau', async () => {
@@ -113,8 +117,12 @@ describe('UploadsService', () => {
       const result1 = await service.presignAvatarUpload(1, 'image/png');
       const result2 = await service.presignAvatarUpload(2, 'image/png');
 
-      expect(result1.key).toBe('avatars/1/VoVanC_Sales_Employee.png');
-      expect(result2.key).toBe('avatars/2/VoVanC_Sales_Employee.png');
+      expect(result1.key).toMatch(
+        /^avatars\/1\/VoVanC_Sales_Employee_[0-9a-f]{8}\.png$/,
+      );
+      expect(result2.key).toMatch(
+        /^avatars\/2\/VoVanC_Sales_Employee_[0-9a-f]{8}\.png$/,
+      );
       expect(result1.key).not.toBe(result2.key);
     });
 
@@ -123,7 +131,7 @@ describe('UploadsService', () => {
 
       const result = await service.presignAvatarUpload(999, 'image/jpeg');
 
-      expect(result.key).toBe('avatars/999/File.jpeg');
+      expect(result.key).toMatch(/^avatars\/999\/File_[0-9a-f]{8}\.jpeg$/);
     });
 
     it('vẫn ném BadRequestException nếu contentType không hợp lệ, KHÔNG gọi tới userRepository', async () => {
@@ -139,7 +147,9 @@ describe('UploadsService', () => {
 
       const result = await service.presignAttachmentUpload(7, 'image/png', LeaveType.SICK, 1);
 
-      expect(result.key).toBe('leave-attachments/7/NguyenVanA_Employee_NghiOm_1_8-9-26.png');
+      expect(result.key).toMatch(
+        /^leave-attachments\/7\/NguyenVanA_Employee_NghiOm_1_8-9-26_[0-9a-f]{8}\.png$/,
+      );
       jest.useRealTimers();
     });
 
@@ -153,7 +163,9 @@ describe('UploadsService', () => {
       const result2 = await service.presignAttachmentUpload(7, 'image/png', LeaveType.SICK, 2);
 
       expect(result1.key).not.toBe(result2.key);
-      expect(result2.key).toBe('leave-attachments/7/NguyenVanA_Employee_NghiOm_2_8-9-26.png');
+      expect(result2.key).toMatch(
+        /^leave-attachments\/7\/NguyenVanA_Employee_NghiOm_2_8-9-26_[0-9a-f]{8}\.png$/,
+      );
       jest.useRealTimers();
     });
 
@@ -163,8 +175,53 @@ describe('UploadsService', () => {
 
       const result = await service.presignAttachmentUpload(999, 'image/jpeg', LeaveType.ANNUAL, 3);
 
-      expect(result.key).toBe('leave-attachments/999/PhepNam_3_1-1-26.jpeg');
+      expect(result.key).toMatch(
+        /^leave-attachments\/999\/PhepNam_3_1-1-26_[0-9a-f]{8}\.jpeg$/,
+      );
       jest.useRealTimers();
+    });
+  });
+
+  describe('[BUG-FIX S1/S2] key không được trùng giữa 2 lần presign (ghi đè file khác)', () => {
+    it('S1: 2 đơn nghỉ phép CÙNG người/CÙNG loại/CÙNG ngày, ảnh N=1 -> 2 key KHÁC nhau (đơn sau không ghi đè ảnh đơn trước)', async () => {
+      jest.useFakeTimers().setSystemTime(new Date(2026, 8, 8));
+      mockUserRepo.findOne.mockResolvedValue({
+        id: 7,
+        name: 'Nguyễn Văn A',
+        role: 'employee',
+      });
+
+      const firstRequest = await service.presignAttachmentUpload(
+        7,
+        'image/png',
+        LeaveType.SICK,
+        1,
+      );
+      const secondRequest = await service.presignAttachmentUpload(
+        7,
+        'image/png',
+        LeaveType.SICK,
+        1,
+      );
+
+      expect(firstRequest.key).not.toBe(secondRequest.key);
+      jest.useRealTimers();
+    });
+
+    it('S2: upload avatar lần 2 (chưa đổi tên/phòng/role) -> key MỚI, không ghi đè avatar đang dùng trước khi xác nhận', async () => {
+      const user = {
+        id: 12,
+        name: 'Nguyễn Văn A',
+        role: 'admin',
+        department: { name: 'Sales' },
+      };
+      mockUserRepo.findOne.mockResolvedValue(user);
+
+      const current = await service.presignAvatarUpload(12, 'image/png');
+      const next = await service.presignAvatarUpload(12, 'image/png');
+
+      expect(next.key).not.toBe(current.key);
+      expect(next.key.startsWith('avatars/12/')).toBe(true);
     });
   });
 
@@ -225,6 +282,58 @@ describe('UploadsService', () => {
       expect(mockSend).toHaveBeenCalledTimes(2);
       const deleteCommand = mockSend.mock.calls[1][0];
       expect(deleteCommand.commandName).toBe('DeleteObjectCommand');
+    });
+  });
+
+  describe('[BUG-FIX S3] assertUploadedSizeWithinLimit kiểm Content-Type thật đã lưu trên B2', () => {
+    it('object được PUT với Content-Type text/html (presign không ký content-type) -> xoá + BadRequest', async () => {
+      mockSend
+        .mockResolvedValueOnce({
+          ContentLength: 10 * 1024,
+          ContentType: 'text/html',
+        }) // HeadObjectCommand
+        .mockResolvedValueOnce({}); // DeleteObjectCommand
+
+      await expect(
+        service.assertUploadedSizeWithinLimit(
+          'az-imgs-avatars-workbase',
+          'avatars/1/A_1a2b3c4d.png',
+          1024,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      const deleteCommand = mockSend.mock.calls[1][0];
+      expect(deleteCommand.commandName).toBe('DeleteObjectCommand');
+    });
+
+    it('image/svg+xml cũng bị từ chối (SVG có thể chứa script)', async () => {
+      mockSend
+        .mockResolvedValueOnce({
+          ContentLength: 1024,
+          ContentType: 'image/svg+xml',
+        })
+        .mockResolvedValueOnce({});
+      await expect(
+        service.assertUploadedSizeWithinLimit(
+          'az-imgs-avatars-workbase',
+          'avatars/1/A_1a2b3c4d.png',
+          1024,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('ảnh hợp lệ (kể cả có tham số charset/viết hoa) -> cho qua, không xoá', async () => {
+      mockSend.mockResolvedValueOnce({
+        ContentLength: 1024,
+        ContentType: 'IMAGE/PNG; charset=binary',
+      });
+      await expect(
+        service.assertUploadedSizeWithinLimit(
+          'az-imgs-avatars-workbase',
+          'avatars/1/A_1a2b3c4d.png',
+          1024,
+        ),
+      ).resolves.toBeUndefined();
+      expect(mockSend).toHaveBeenCalledTimes(1);
     });
   });
 

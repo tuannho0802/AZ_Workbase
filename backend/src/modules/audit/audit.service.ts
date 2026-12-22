@@ -6,7 +6,7 @@ import { isPrivateIp } from '../../common/security/ip-geo.service';
 import { normalizeIp } from '../../common/security/client-ip';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, In, And, MoreThanOrEqual } from 'typeorm';
+import { Repository, LessThan, In, Not, And, MoreThanOrEqual } from 'typeorm';
 import { waitUntil } from '@vercel/functions';
 import { AuditLog } from '../../database/entities/audit-log.entity';
 import { Setting } from '../../database/entities/setting.entity';
@@ -39,6 +39,11 @@ export function resolveAuditCustomerId(
   if (explicit != null && Number.isInteger(Number(explicit)) && Number(explicit) > 0) return Number(explicit);
   if (entityType === 'customer' && Number.isInteger(entityId) && entityId > 0) return entityId;
   return null;
+}
+
+/** Escape `\\`, `%`, `_` cho mệnh đề LIKE (MySQL dùng `\\` làm ký tự escape mặc định). */
+export function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 /** Giống cách TypeORM ghi cột `json`: JSON.stringify, null/undefined -> NULL. */
@@ -377,7 +382,10 @@ export class AuditService {
     // TÊN KHÁCH HÀNG (đối tượng bị tác động) - không còn OR với user.name
     // như bản cũ.
     if (customerSearch) {
-      qb.andWhere('customer.name LIKE :customerSearch', { customerSearch: `%${customerSearch}%` });
+      // [AUDIT A3] Escape ký tự đại diện của LIKE: trước đây gõ "%" hoặc "_" (VD tìm "Nguyen_A") khớp MỌI khách.
+      qb.andWhere('customer.name LIKE :customerSearch', {
+        customerSearch: `%${escapeLike(customerSearch)}%`,
+      });
     }
 
     // ⚠️ WEEK-MODE (FE gom Collapse theo tuần): phân trang theo N TUẦN thay vì N
@@ -497,13 +505,16 @@ export class AuditService {
       LessThan(vnFilterBoundUtc(toDay, 'toExclusive')),
     ) as unknown as Date;
 
-    const count = await this.auditLogRepository.count({
-      where: { createdAt: createdAtInRange }
+    // [AUDIT A3] (1) Trước đây COUNT rồi DELETE là 2 câu riêng -> `count` báo về lệch số thật đã xoá khi có log
+    // được ghi/xoá xen giữa; giờ lấy `affected` của chính câu DELETE. (2) Giữ lại sự kiện bảo mật
+    // (RETENTION_PROTECTED_AUDIT_ACTIONS) - đúng mặc định của `cleanupByRanges` và job Retention; endpoint cũ này
+    // trước đây xoá luôn cả chúng, đi vòng qua lớp bảo vệ đó. Muốn xoá cả sự kiện bảo mật: dùng cleanup-ranges
+    // với `includeSecurityEvents=true`.
+    const result = await this.auditLogRepository.delete({
+      createdAt: createdAtInRange,
+      action: Not(In(RETENTION_PROTECTED_AUDIT_ACTIONS)),
     });
-
-    await this.auditLogRepository.delete({
-      createdAt: createdAtInRange
-    });
+    const count = Number(result?.affected ?? 0);
 
     await this.logAction(adminId, 'ADMIN_CLEANUP_AUDIT_LOGS', 'audit_log', 0, { from, to, count }, null);
     return { success: true, count };
@@ -546,9 +557,17 @@ export class AuditService {
   }
 
   async bulkDelete(ids: number[], adminId: number) {
-    await this.auditLogRepository.delete({ id: In(ids) });
-    await this.logAction(adminId, 'ADMIN_BULK_DELETE_AUDIT_LOGS', 'audit_log', 0, { ids }, null);
-    return { success: true };
+    const result = await this.auditLogRepository.delete({ id: In(ids) });
+    const deleted = Number(result?.affected ?? 0);
+    await this.logAction(
+      adminId,
+      'ADMIN_BULK_DELETE_AUDIT_LOGS',
+      'audit_log',
+      0,
+      { ids, deleted },
+      null,
+    );
+    return { success: true, deleted };
   }
 
   // Automation

@@ -76,8 +76,12 @@ export function UtmManagersModal({ open, onClose, utmId, utmName }: Props) {
     );
   };
 
+  // [B6-07] Gỡ 1 người tại 1 thời điểm: loading chỉ bám `variables` của lần mutate() CUỐI và react-query v5 bỏ
+  // onSuccess/onError của lần trước -> gỡ B khi A chưa xong = nút A bấm lại được (gỡ trùng) + mất toast/lỗi của A.
+  const removingId = removeMutation.isPending ? removeMutation.variables?.userId : undefined;
+
   const handleRemove = (userId: number, name: string) => {
-    if (!utmId) return;
+    if (!utmId || removeMutation.isPending) return;
     removeMutation.mutate(
       { utmId, userId },
       {
@@ -149,7 +153,8 @@ export function UtmManagersModal({ open, onClose, utmId, utmName }: Props) {
                     danger
                     type="text"
                     icon={<DeleteOutlined />}
-                    loading={removeMutation.isPending && removeMutation.variables?.userId === m.id}
+                    loading={removingId === m.id}
+                    disabled={removingId !== undefined && removingId !== m.id}
                   />
                 </Popconfirm>,
               ]

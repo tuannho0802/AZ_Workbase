@@ -123,6 +123,8 @@ import { SimpleList } from '@/components/common/SimpleList';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { CustomerQuickFilterButton, CustomerQuickFilters, EMPTY_CUSTOMER_QUICK_FILTERS } from '@/components/common/customer-quick-filter';
 import { PeriodTypeTag } from '@/components/periodic-tasks/PeriodTypeTag';
+import { useInFlightGuard } from '@/lib/periodic-tasks/in-flight-guard';
+import { diffSecondaryAssignees } from '@/lib/periodic-tasks/secondary-assignee-diff';
 import { themeText } from '@/lib/user-settings/themed-colors';
 
 const { Title, Text } = Typography;
@@ -853,7 +855,12 @@ function PeriodicTasksPageContent() {
         setModalOpen(true);
     };
 
+    // C-TASK-11: double-click "Lưu"/OK hoặc Enter liên tiếp trước khi `confirmLoading` kịp render -> 2 lần POST = 2 Task
+    // trùng (hoặc 2 PATCH + 2 lượt gán phụ trách phụ). Cờ đồng bộ chặn lượt thứ 2 tới khi lượt đầu xong.
+    const submitGuard = useInFlightGuard();
     const handleSubmit = async () => {
+        if (!submitGuard.tryStart()) return;
+        let handedOff = false;
         try {
             const values = await form.validateFields();
             const { periodRange, periodEndTime, ...rest } = values;
@@ -874,16 +881,25 @@ function PeriodicTasksPageContent() {
             // đang chọn dở trước khi diff, để không phụ thuộc việc người
             // dùng có nhớ bấm "Gán" hay không.
             const finalCustomerIds = Array.from(new Set([...customerIds, ...pendingCustomerIdsToAdd]));
-            const finalSecondaryAssigneeIds = Array.from(
-                new Set([...secondaryAssigneeIds, ...pendingSecondaryUserIds]),
-            );
+            // C-TASK-6: "chính khác phụ" - người vừa chọn làm Phụ trách chính bị loại khỏi danh sách phụ (BE tự gỡ dòng
+            // phụ của người đó khi đổi chính). [AGENT] OLD CODE: Array.from(new Set([...secondaryAssigneeIds, ...pendingSecondaryUserIds]))
+            const secondaryDiff = diffSecondaryAssignees({
+                original: editingTask ? originalSecondaryAssigneeIds : [],
+                selected: secondaryAssigneeIds,
+                pending: pendingSecondaryUserIds,
+                primaryId: payload.primaryAssigneeId ?? editingTask?.primaryAssigneeId,
+            });
+            const finalSecondaryAssigneeIds = secondaryDiff.final;
 
             if (editingTask) {
                 const editingTaskId = editingTask.id;
+                handedOff = true;
                 updateMutation.mutate(
                     { id: editingTaskId, data: payload, title: payload.title },
                     {
+                        onCancel: () => submitGuard.finish(),
                         onSuccess: () => {
+                            submitGuard.finish();
                             message.success('Đã cập nhật Công việc định kỳ');
                             // Diff Customer đã chọn với danh sách gốc lúc mở modal
                             // (chỉ thực hiện khi CÓ quyền `link_customer` - nếu
@@ -917,12 +933,8 @@ function PeriodicTasksPageContent() {
                             // ẩn riêng như `link_customer` - xem JSDoc đầu
                             // `TaskLinksModal.tsx`).
                             if (canEdit) {
-                                const secondaryToAdd = finalSecondaryAssigneeIds.filter(
-                                    (id) => !originalSecondaryAssigneeIds.includes(id),
-                                );
-                                const secondaryToRemove = originalSecondaryAssigneeIds.filter(
-                                    (id) => !finalSecondaryAssigneeIds.includes(id),
-                                );
+                                const secondaryToAdd = secondaryDiff.toAdd;
+                                const secondaryToRemove = secondaryDiff.toRemove;
                                 secondaryToAdd.forEach((userId) => {
                                     addSecondaryMutation.mutate(
                                         { taskId: editingTaskId, userId },
@@ -943,12 +955,15 @@ function PeriodicTasksPageContent() {
                             setModalOpen(false);
                         },
                         onError: (err: any) => {
+                            submitGuard.finish();
                             message.error(err?.response?.data?.message || 'Cập nhật thất bại');
                         },
                     },
                 );
             } else {
+                handedOff = true;
                 createMutation.mutate(payload, {
+                    onSettled: () => submitGuard.finish(),
                     onSuccess: (newTask) => {
                         message.success('Đã tạo Công việc định kỳ mới');
                         // Gắn Khách hàng đã chọn (nếu có) NGAY SAU KHI tạo -
@@ -997,6 +1012,8 @@ function PeriodicTasksPageContent() {
             }
         } catch {
             // lỗi validate form - antd tự hiển thị
+        } finally {
+            if (!handedOff) submitGuard.finish();
         }
     };
 
@@ -1023,7 +1040,11 @@ function PeriodicTasksPageContent() {
 
     const handleConfirmDelete = () => {
         if (!deletingTask) return;
+        // C-TASK-11: double-click OK -> DELETE lần 2 trả 404 -> toast "Xoá thất bại" dù đã xoá.
+        if (!submitGuard.tryStart(`delete:${deletingTask.id}`)) return;
+        const deletingId = deletingTask.id;
         deleteMutation.mutate(deletingTask.id, {
+            onSettled: () => submitGuard.finish(`delete:${deletingId}`),
             onSuccess: () => {
                 message.success(`Đã xoá "${deletingTask.title}"`);
                 setDeletingTask(null);
@@ -1047,9 +1068,13 @@ function PeriodicTasksPageContent() {
 
     const handleConfirmLock = () => {
         if (!lockingTask) return;
+        // C-TASK-11: double-click OK -> 2 lần khoá = 2 dòng lịch sử "Khoá" + 2 thông báo cho người phụ trách.
+        if (!submitGuard.tryStart(`lock:${lockingTask.id}`)) return;
+        const lockingId = lockingTask.id;
         lockMutation.mutate(
             { id: lockingTask.id, lockNote: lockNoteInput.trim() || undefined },
             {
+                onSettled: () => submitGuard.finish(`lock:${lockingId}`),
                 onSuccess: () => {
                     message.success(`Đã khoá "${lockingTask.title}"`);
                     setLockingTask(null);

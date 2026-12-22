@@ -52,6 +52,7 @@ export const DEFAULT_SIDEBAR_GROUPS: SidebarGroupConfig[] = [
   { id: 'marketing', name: 'Fanpage & Marketing', keys: ['fanpage', 'quan-ly-utm', 'nguon-media', 'nhom-lien-ket'] },
   { id: 'org', name: 'Tổ chức', keys: ['users', 'phong-ban', 'vi-tri', 'quan-ly-phu-trach', 'phan-quyen', 'quan-ly-status-khach'] },
   { id: 'system', name: 'Hệ thống', keys: ['audit-logs', 'security-activity', 'system-health', 'storage-img'] },
+  { id: 'tools', name: 'Công cụ', keys: ['cong-cu-tai-lieu'] },
   { id: 'personal', name: 'Cá nhân', keys: ['profile', 'nhom-toi-quan-ly', 'huong-dan', 'cai-dat'] },
 ];
 

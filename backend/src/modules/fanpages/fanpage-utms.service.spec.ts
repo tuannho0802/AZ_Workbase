@@ -207,3 +207,26 @@ describe('FanpageUtmsService.chipsForPages', () => {
         expect(out.get(3)).toEqual([]);
     });
 });
+describe('FanpageUtmsService - Page đã lưu trữ là bản ghi đóng (FE khoá tab UTM, BE phải chặn API trực tiếp)', () => {
+    it('setUtms trên Page đã lưu trữ -> 409, không ghi (không thể thành Page chính ghi công của UTM mới)', async () => {
+        const t = setup([], [U(10)]);
+        t.access.assertPageAccess.mockResolvedValueOnce({ id: 1, name: 'Page 1', archivedAt: new Date('2026-12-01') } as never);
+        await expect(t.svc.setUtms(1, [10], user)).rejects.toBeInstanceOf(ConflictException);
+        expect(t.dataSource.transaction).not.toHaveBeenCalled();
+        expect(t.manager.insert).not.toHaveBeenCalled();
+    });
+
+    it('setPrimary lên Page đã lưu trữ -> 409, không đổi Page chính', async () => {
+        const t = setup(
+            [
+                { fanpageId: 1, utmId: 10, primaryUtmId: null },
+                { fanpageId: 2, utmId: 10, primaryUtmId: 10 },
+            ],
+            [U(10)],
+            { editScope: 'all' },
+        );
+        t.access.assertPageAccess.mockResolvedValueOnce({ id: 1, name: 'Page 1', archivedAt: new Date('2026-12-01') } as never);
+        await expect(t.svc.setPrimary(1, 10, user)).rejects.toBeInstanceOf(ConflictException);
+        expect(t.manager.update).not.toHaveBeenCalled();
+    });
+});

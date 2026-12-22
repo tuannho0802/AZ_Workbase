@@ -63,6 +63,8 @@ describe('CustomersService', () => {
   };
   const mockEm = {
     getRepository: jest.fn((entity: unknown) => (entity === CustomerAssignment ? mockAssignmentRepo : mockCustomerRepo)),
+    // [B1] reclaim/updateAssignment khoá hàng khách bằng `SELECT ... FOR UPDATE` trong transaction.
+    query: jest.fn().mockResolvedValue([]),
     createQueryBuilder: jest.fn((...args: unknown[]) => (mockCustomerRepo.createQueryBuilder as (...a: unknown[]) => unknown)(...args)),
   };
   const mockBulkOperations = {
@@ -445,6 +447,8 @@ describe('CustomersService', () => {
       // trả về 1 bản ghi -> coi là đã trùng
       mockAssignmentRepo.findOne
         .mockResolvedValueOnce({ ...baseAssignment })
+        // [B1] lần 2: đọc lại lượt gán TRONG transaction (sau khi khoá hàng khách)
+        .mockResolvedValueOnce({ ...baseAssignment })
         .mockResolvedValueOnce({ id: 20 });
 
       await expect(
@@ -455,6 +459,7 @@ describe('CustomersService', () => {
     it('đổi assignedToId thành công + cập nhật customer.salesUserId nếu assignment đang là chủ sở hữu chính', async () => {
       mockAssignmentRepo.findOne
         .mockResolvedValueOnce({ ...baseAssignment }) // lấy assignment đang sửa
+        .mockResolvedValueOnce({ ...baseAssignment, customer: { ...baseAssignment.customer } }) // [B1] đọc lại trong transaction
         .mockResolvedValueOnce(null); // check trùng -> không trùng
       mockUserRepo.findOneBy.mockResolvedValue({ id: 7, isActive: true, name: 'Sales 7' });
       mockAssignmentRepo.save.mockImplementation((a: any) => Promise.resolve(a));
@@ -546,6 +551,7 @@ describe('CustomersService', () => {
           return qb;
         }),
         orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
         skip: jest.fn().mockReturnThis(),
         offset: jest.fn().mockReturnThis(),
         take: jest.fn().mockReturnThis(),
@@ -643,6 +649,7 @@ describe('CustomersService', () => {
           return qb;
         }),
         orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
         skip: jest.fn().mockReturnThis(),
         offset: jest.fn().mockReturnThis(),
         take: jest.fn().mockReturnThis(),
@@ -1143,6 +1150,7 @@ describe('CustomersService', () => {
         where: jest.fn().mockReturnThis(),
         andWhere: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
         skip: jest.fn().mockReturnThis(),
         offset: jest.fn().mockReturnThis(),
         take: jest.fn().mockReturnThis(),
@@ -1681,7 +1689,10 @@ describe('CustomersService', () => {
         });
 
         it('đổi người → assignment_changed (mới/cũ + sales chính SAU khi đồng bộ)', async () => {
-          mockAssignmentRepo.findOne.mockResolvedValueOnce(makeAssignment()).mockResolvedValueOnce(null);
+          mockAssignmentRepo.findOne
+            .mockResolvedValueOnce(makeAssignment())
+            .mockResolvedValueOnce(makeAssignment()) // [B1] đọc lại trong transaction
+            .mockResolvedValueOnce(null);
           userRepo.findOneBy.mockResolvedValue({ id: 7, isActive: true, name: 'S7' });
           mockAssignmentRepo.save.mockImplementation((a: any) => Promise.resolve(a));
           mockCustomerRepo.save.mockResolvedValue({});

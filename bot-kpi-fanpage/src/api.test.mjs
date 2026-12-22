@@ -359,3 +359,30 @@ test('v1.1.9 nhiều máy: gửi mã máy (query + body), nhận phần Page; ba
     },
   );
 });
+
+test('bắt đầu lượt: thử lại sau timeout gửi CÙNG requestKey (web trả lại lượt cũ, không tạo lượt trùng)', async () => {
+  const keys = [];
+  await withServer(
+    (req, res) => {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        keys.push(JSON.parse(raw).requestKey);
+        const reply = () => (res.writeHead(200, { 'content-type': 'application/json' }), res.end(JSON.stringify({ id: 'r1' })));
+        // Lần đầu: web đã ghi nhưng trả lời chậm quá thời gian chờ của bot.
+        if (keys.length === 1) setTimeout(reply, 400);
+        else reply();
+      });
+    },
+    async (base) => {
+      const api = createApi(base, 's', { timeoutMs: 150, retryDelayMs: 1 });
+      assert.equal(await api.startRun({ source: 'schedule', mode: 'today' }), 'r1');
+      assert.equal(keys.length, 2);
+      assert.ok(keys[0]);
+      assert.equal(keys[1], keys[0]);
+      // Lượt mới -> mã mới.
+      await api.startRun({ source: 'schedule', mode: 'today' });
+      assert.notEqual(keys[2], keys[0]);
+    },
+  );
+});

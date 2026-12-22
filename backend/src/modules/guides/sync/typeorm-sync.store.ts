@@ -26,6 +26,8 @@ interface Lookups {
  */
 export class TypeOrmSyncStore implements SyncStore {
   private lookups: Lookups | null = null;
+  /** `updated_at` lúc loadDbGuides() đọc - planner quyết định "update an toàn" dựa trên trạng thái ĐÓ. */
+  private loadedUpdatedAt = new Map<number, Date>();
 
   constructor(
     private readonly ds: DataSource,
@@ -61,6 +63,7 @@ export class TypeOrmSyncStore implements SyncStore {
       relations: { guideRoles: true, guidePositions: true, guideDepartments: true, guidePermissions: true },
       order: { id: 'ASC' },
     });
+    this.loadedUpdatedAt = new Map(rows.map((g) => [g.id, g.updatedAt]));
     return rows.map((g) => ({
       id: g.id,
       sourceHash: g.sourceHash ?? null,
@@ -143,6 +146,8 @@ export class TypeOrmSyncStore implements SyncStore {
       isPublished: spec.published,
       requiredPermissions: spec.permissions,
       ...this.idsOf(spec),
+      // Bài bị sửa tay trên UI SAU lúc đọc kế hoạch -> GuidesService trả 409 (báo "error"), không ghi đè mất bản sửa tay.
+      ...(this.loadedUpdatedAt.has(id) ? { expectedUpdatedAt: new Date(this.loadedUpdatedAt.get(id)!).toISOString() } : {}),
     } as UpdateGuideDto;
     await this.guides.update(id, dto, this.actor);
   }

@@ -2,7 +2,7 @@
 
 import { passwordPolicyRules, PASSWORD_POLICY_HINT } from '@/lib/utils/password-policy';
 import { PasswordExpiryField } from '@/components/users/PasswordExpiryField';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Table,
   Card,
@@ -77,6 +77,7 @@ function UserMobileCard({
   onEdit,
   onResetPass,
   onDelete,
+  canManage,
   canDelete,
   canUnlock,
   onUnlock,
@@ -89,6 +90,8 @@ function UserMobileCard({
   onEdit: (r: any) => void;
   onResetPass: (r: any) => void;
     onDelete: (r: any) => void;
+  /** Có `users.manage` - quyết định nút "Sửa"/"Reset Pass" (đối xứng cột Thao tác ở bảng desktop). */
+  canManage: boolean;
     canDelete: boolean;
   canUnlock: boolean;
   onUnlock: (r: UnlockableUser) => void;
@@ -176,23 +179,30 @@ function UserMobileCard({
         </Button>
       )}
 
+      {/* FIX (rà soát quyền UI): trước đây 2 nút "Sửa"/"Reset Pass" trên thẻ mobile hiện VÔ ĐIỀU KIỆN - người chỉ có
+          `users.view` (không có `users.manage`) vẫn thấy và mở được form sửa/đặt lại mật khẩu (bấm Lưu mới bị BE 403),
+          trong khi bảng desktop đã ẩn đúng theo `canManage`. */}
       <div style={{ display: 'flex', gap: 8 }}>
-        <Button
-          size="small"
-          icon={<EditOutlined />}
-          style={{ flex: 1 }}
-          onClick={() => onEdit(record)}
-        >
-          Sửa
-        </Button>
-        <Button
-          size="small"
-          icon={<KeyOutlined />}
-          style={{ flex: 1 }}
-          onClick={() => onResetPass(record)}
-        >
-          Reset Pass
-        </Button>
+        {canManage && (
+          <Button
+            size="small"
+            icon={<EditOutlined />}
+            style={{ flex: 1 }}
+            onClick={() => onEdit(record)}
+          >
+            Sửa
+          </Button>
+        )}
+        {canManage && (
+          <Button
+            size="small"
+            icon={<KeyOutlined />}
+            style={{ flex: 1 }}
+            onClick={() => onResetPass(record)}
+          >
+            Reset Pass
+          </Button>
+        )}
         {canDelete && (
           <Button
             size="small"
@@ -220,6 +230,17 @@ export default function UsersPage() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isResetOpen, setIsResetOpen] = useState(false);
+  // FIX (bấm đúp / Enter 2 lần): trước đây Modal Thêm/Sửa và Modal Reset Pass KHÔNG có `confirmLoading` cũng không
+  // chặn gửi lặp -> bấm OK 2 lần nhanh tạo 2 request POST /users (nhân viên trùng hoặc lần 2 báo lỗi "email đã tồn
+  // tại" dù lần 1 đã thành công). State để hiện loading trên nút, ref để chặn ngay cả khi 2 lần bấm rơi vào cùng 1
+  // lượt render (state chưa kịp cập nhật).
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [resetSaving, setResetSaving] = useState(false);
+  const resetSavingRef = useRef(false);
+  // FIX (phản hồi về sai thứ tự): chỉ áp kết quả của lần gọi `fetchUsers` MỚI NHẤT - đổi filter/trang/gõ tìm kiếm
+  // nhanh sinh nhiều request song song, request cũ về sau trước đây đè lên danh sách của filter mới.
+  const fetchSeqRef = useRef(0);
   const [editingUser, setEditingUser] = useState<any>(null);
   // P5: nhân viên đang mở modal "Thiết bị đăng nhập".
   const [sessionsUser, setSessionsUser] = useState<{ id: number; name: string } | null>(null);
@@ -270,6 +291,7 @@ export default function UsersPage() {
   }, []);
 
   const fetchUsers = async () => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const res = await usersApi.getUsers({
@@ -281,15 +303,17 @@ export default function UsersPage() {
         isActive: filterIsActive,
         search: debouncedUserSearch || undefined,
       });
+      if (seq !== fetchSeqRef.current) return; // đã có request mới hơn - bỏ kết quả cũ
       if (res && res.data) {
         setUsers(res.data);
         setTotal(res.total);
       }
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       console.error(err);
       message.error('Lấy danh sách nhân viên thất bại');
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   };
 
@@ -414,8 +438,10 @@ export default function UsersPage() {
   };
 
   const handleSave = async (values: any) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
     try {
-      setLoading(true);
       const payload: any = {
         name: values.name,
         phone: values.phone || undefined,
@@ -480,11 +506,15 @@ export default function UsersPage() {
         message.error('Có lỗi xảy ra khi lưu thông tin nhân viên');
       }
     } finally {
-      setLoading(false);
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
   const handleResetPassword = async (values: any) => {
+    if (resetSavingRef.current) return;
+    resetSavingRef.current = true;
+    setResetSaving(true);
     try {
       await usersApi.resetPassword(editingUser.id, values);
       message.success('Đã đặt lại mật khẩu thành công');
@@ -492,6 +522,9 @@ export default function UsersPage() {
       resetForm.resetFields();
     } catch (error: any) {
       message.error(error.response?.data?.message || 'Lỗi khi đặt lại mật khẩu');
+    } finally {
+      resetSavingRef.current = false;
+      setResetSaving(false);
     }
   };
 
@@ -698,6 +731,7 @@ export default function UsersPage() {
               onEdit={openEdit}
               onResetPass={openResetPass}
               onDelete={handleSoftDelete}
+              canManage={canManage}
               canUnlock={canManage}
               onUnlock={handleUnlockLogin}
               onLockExpire={fetchUsers}
@@ -819,6 +853,7 @@ export default function UsersPage() {
         open={isModalOpen}
         onCancel={() => setIsModalOpen(false)}
         onOk={() => form.submit()}
+        confirmLoading={saving}
       >
         <Form form={form} layout="vertical" onFinish={handleSave}>
           <Form.Item
@@ -891,6 +926,9 @@ export default function UsersPage() {
             <Select
               placeholder="Chọn vai trò"
               loading={rolesLoading}
+              // FIX: BE chặn cứng tự đổi role của chính mình (UsersService.update(): ForbiddenException khi
+              // id === callerId và role khác role hiện có) - khoá ô ở FE để không chọn được rồi mới nhận 403.
+              disabled={isEditingSelf}
               options={roleOptions}
               // ⚠️ MỚI - hiện màu Tag (đúng màu Admin đã cấu hình ở /phan-quyen,
               // xem `roles.color`) ngay trên ô Select, không chỉ ở dropdown -
@@ -1110,6 +1148,7 @@ export default function UsersPage() {
         open={isResetOpen}
         onCancel={() => setIsResetOpen(false)}
         onOk={() => resetForm.submit()}
+        confirmLoading={resetSaving}
       >
         <Form form={resetForm} layout="vertical" onFinish={handleResetPassword}>
           <Form.Item name="newPassword" label="Mật khẩu mới" rules={passwordPolicyRules} extra={PASSWORD_POLICY_HINT}>

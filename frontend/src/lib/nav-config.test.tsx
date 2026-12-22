@@ -151,3 +151,13 @@ describe('nav-config: Tin tức thị trường', () => {
     expect(getVisibleNavItems('employee', () => false).some((i) => i.key === 'tin-tuc')).toBe(false);
   });
 });
+
+describe('nav-config: Công cụ tài liệu', () => {
+  it('trỏ /cong-cu-tai-lieu, gate theo document_tools.use (route guard của trang dùng cùng key)', async () => {
+    const { DOC_TOOLS_PATH, DOC_TOOLS_PERMISSION } = await import('@/lib/doc-tools/tools');
+    const item = NAV_ITEMS.find((i) => i.key === 'cong-cu-tai-lieu');
+    expect(item).toMatchObject({ path: DOC_TOOLS_PATH, permission: DOC_TOOLS_PERMISSION, roles: null });
+    expect(getVisibleNavItems('employee', (k) => k === 'document_tools.use').some((i) => i.key === 'cong-cu-tai-lieu')).toBe(true);
+    expect(getVisibleNavItems('admin', () => false).some((i) => i.key === 'cong-cu-tai-lieu')).toBe(false);
+  });
+});

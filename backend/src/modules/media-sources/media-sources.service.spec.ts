@@ -244,4 +244,65 @@ describe('MediaSourcesService', () => {
             expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
         });
     });
+    // ===== B4 review: race / dữ liệu biên (thao tác nhanh, double-click, tên lệch hoa thường/khoảng trắng) =====
+    describe('B4 review - race & dữ liệu biên', () => {
+        const dupErr = () => Object.assign(new Error("Duplicate entry 'Zalo'"), { code: 'ER_DUP_ENTRY' });
+
+        it('B4-01 create: 2 request tạo cùng tên đồng thời -> lần 2 dính UNIQUE ở DB -> 409 (không phải 500)', async () => {
+            mockMediaSourceRepo.findOne.mockResolvedValue(null); // cả 2 đều qua bước "đã tồn tại?"
+            mockMediaSourceRepo.create.mockImplementation((x) => x);
+            mockMediaSourceRepo.save.mockRejectedValue(dupErr());
+
+            await expect(service.create({ name: 'Zalo' }, 1)).rejects.toThrow(ConflictException);
+            expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+        });
+
+        it('B4-01 create: tên có khoảng trắng thừa/NBSP được chuẩn hoá trước khi kiểm trùng và lưu', async () => {
+            mockMediaSourceRepo.findOne.mockResolvedValue(null);
+            mockMediaSourceRepo.create.mockImplementation((x) => x);
+            mockMediaSourceRepo.save.mockImplementation((x) => Promise.resolve({ id: 9, ...x }));
+
+            await service.create({ name: '  Zalo\u00A0 OA  ' });
+
+            expect(mockMediaSourceRepo.findOne).toHaveBeenCalledWith({ where: { name: 'Zalo OA' } });
+            expect(mockMediaSourceRepo.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Zalo OA' }));
+        });
+
+        it('B4-01 create: tên chỉ toàn khoảng trắng -> 400', async () => {
+            await expect(service.create({ name: '   ' })).rejects.toThrow(BadRequestException);
+            expect(mockMediaSourceRepo.save).not.toHaveBeenCalled();
+        });
+
+        it('B4-02 update: đổi tên chỉ khác hoa/thường (collation _ci tìm thấy CHÍNH nó) -> phải cho đổi, không 409', async () => {
+            const source = { id: 1, name: 'facebook', color: '#1877F2', sortOrder: 0 };
+            mockMediaSourceRepo.findOne
+                .mockResolvedValueOnce(source) // nguồn cần sửa
+                .mockResolvedValueOnce(source); // kiểm trùng theo collation _ci -> trả về chính nó
+            mockMediaSourceRepo.save.mockImplementation((s) => Promise.resolve(s));
+
+            const result = await service.update(1, { name: 'Facebook' });
+
+            expect(result.name).toBe('Facebook');
+        });
+
+        it('B4-01 update: đổi tên đồng thời trùng nguồn khác -> UNIQUE ở DB -> 409', async () => {
+            mockMediaSourceRepo.findOne
+                .mockResolvedValueOnce({ id: 1, name: 'Facebook', color: '#1877F2', sortOrder: 0 })
+                .mockResolvedValueOnce(null);
+            mockMediaSourceRepo.save.mockRejectedValue(dupErr());
+
+            await expect(service.update(1, { name: 'TikTok' })).rejects.toThrow(ConflictException);
+        });
+
+        it('B4-12 update: color/sortOrder = null (IsOptional bỏ qua null) KHÔNG được ghi null vào cột NOT NULL', async () => {
+            const source = { id: 1, name: 'Facebook', color: '#1877F2', sortOrder: 3 };
+            mockMediaSourceRepo.findOne.mockResolvedValue(source);
+            mockMediaSourceRepo.save.mockImplementation((s) => Promise.resolve(s));
+
+            const result = await service.update(1, { color: null, sortOrder: null } as any);
+
+            expect(result.color).toBe('#1877F2');
+            expect(result.sortOrder).toBe(3);
+        });
+    });
 });

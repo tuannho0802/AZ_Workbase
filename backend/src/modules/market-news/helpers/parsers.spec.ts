@@ -90,3 +90,21 @@ describe('translateEventTitle', () => {
     expect(translateEventTitle('Westpac Consumer Sentiment')).toBeNull();
   });
 });
+
+describe('rss.parser - feed "độc" (review N)', () => {
+  it('[N1] entity số ngoài dải Unicode trong 1 item không làm mất TRỌN feed (trước đây RangeError)', () => {
+    const xml = `<rss><channel>
+<item><title>Hỏng &#x110000; &#99999999999;</title><link>https://vn.investing.com/a</link><pubDate>2026-12-14 03:00:00</pubDate></item>
+<item><title>Bình thường &#273;</title><link>https://vn.investing.com/b</link><pubDate>2026-12-14 03:00:00</pubDate></item>
+</channel></rss>`;
+    expect(() => parseRss(xml)).not.toThrow();
+    const items = parseRss(xml);
+    expect(items.map((i) => i.title)).toEqual(['Hỏng &#x110000; &#99999999999;', 'Bình thường đ']);
+  });
+
+  it('[N1] DOCTYPE/ENTITY tự khai báo KHÔNG được mở rộng (không có billion-laughs)', () => {
+    const xml = `<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "AAAAAAAAAA"><!ENTITY b "&a;&a;&a;&a;&a;">]>
+<rss><channel><item><title>&b;</title><link>https://vn.investing.com/a</link><pubDate>2026-12-14 03:00:00</pubDate></item></channel></rss>`;
+    expect(parseRss(xml)[0].title).toBe('&b;');
+  });
+});

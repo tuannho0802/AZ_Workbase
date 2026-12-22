@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { ChartSkeleton } from '@/components/common/ChartSkeleton';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { App, Card, Typography, Select, Space, Button, Alert, Input, Tooltip, Avatar, DatePicker, Tabs } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
@@ -196,6 +196,7 @@ export default function InvalidDataReportPage() {
   // khách hàng (1 giá trị trùng có thể ứng với ≥2 dòng).
   const [duplicateGroupCount, setDuplicateGroupCount] = useState<number | undefined>(undefined);
 
+  const fetchSeqRef = useRef(0);
   const [pagination, setPagination] = useState<TablePaginationConfig>({
     current: 1,
     pageSize: 20,
@@ -252,6 +253,11 @@ export default function InvalidDataReportPage() {
     const caf = 'createdAtFrom' in opts ? opts.createdAtFrom : (createdAtFrom?.format('YYYY-MM-DD') || undefined);
     const cat = 'createdAtTo' in opts ? opts.createdAtTo : (createdAtTo?.format('YYYY-MM-DD') || undefined);
 
+    // B5-04: chỉ áp dụng response của lần gọi MỚI NHẤT - đổi nhanh loại lỗi
+    // (vd "Trùng SĐT" - query nặng - sang "Ngày tương lai") hoặc bấm nhanh
+    // nhiều trang, request cũ về SAU sẽ ghi đè bảng + phân trang bằng dữ liệu
+    // của loại/trang cũ trong khi dropdown đã hiện lựa chọn mới.
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const res = await customersApi.getInvalidDataReport({
@@ -270,6 +276,7 @@ export default function InvalidDataReportPage() {
         createdAtFrom: caf || undefined,
         createdAtTo: cat || undefined,
       });
+      if (seq !== fetchSeqRef.current) return;
       setData(res.data);
       setDuplicateGroupCount(res.duplicateGroupCount);
       setPagination({
@@ -280,7 +287,7 @@ export default function InvalidDataReportPage() {
     } catch (error) {
       console.error('Failed to fetch invalid data report:', error);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   };
 

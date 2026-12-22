@@ -13,6 +13,7 @@ interface QbState {
   exprByAlias: Record<string, string>;
   groupBys: string[];
   joins: any[][];
+  leftJoins: any[][];
   params: Record<string, any>;
   wheres: string[];
 }
@@ -26,7 +27,7 @@ describe('ReportsGroupQualityService', () => {
   let resolver: (s: QbState) => any[];
 
   function createQb(): any {
-    const s: QbState = { aliases: [], exprByAlias: {}, groupBys: [], joins: [], params: {}, wheres: [] };
+    const s: QbState = { aliases: [], exprByAlias: {}, groupBys: [], joins: [], leftJoins: [], params: {}, wheres: [] };
     states.push(s);
     const qb: any = new Proxy(
       {},
@@ -46,6 +47,7 @@ describe('ReportsGroupQualityService', () => {
           if (prop === 'innerJoin' || prop === 'leftJoin')
             return (...args: any[]) => {
               if (prop === 'innerJoin') s.joins.push(args);
+              else s.leftJoins.push(args);
               if (args[3]) Object.assign(s.params, args[3]);
               return qb;
             };
@@ -182,6 +184,30 @@ describe('ReportsGroupQualityService', () => {
       if (perGroup) expect(usesDirectMembership(s)).toBe(true);
       else expect(usesCollapsed(s)).toBe(true);
     }
+  });
+
+  it('B3-05: TB ngày join -> nạp đầu KHÔNG bị lệch theo số khoản nạp (leftJoin deposits nhân dòng) - mỗi (khách, nhóm) chỉ tính 1 lần', async () => {
+    // Tái hiện: khách A join ngày 0, nạp đầu ngày 1, có 10 khoản nạp; khách B join ngày 0, nạp đầu ngày 30, 1 khoản.
+    // Đúng = (1 + 30) / 2 = 15.5. Trước khi sửa AVG chạy trên MỌI dòng nạp -> (10*1 + 30) / 11 ≈ 3.6.
+    await build().getGroupQualityReport(query, 1, Role.ADMIN, PermissionScope.ALL);
+    const metricQs = states.filter((s) => s.aliases.includes('avgDays'));
+    expect(metricQs.length).toBeGreaterThanOrEqual(2); // theo nhóm + dòng tổng (+ kỳ trước)
+    for (const s of metricQs) {
+      // query có leftJoin deposits (nhân dòng) -> biểu thức AVG phải tự khoá về đúng 1 dòng nạp / khách
+      expect(s.leftJoins.some((j) => j[0] === 'customer.deposits')).toBe(true);
+      const fd = s.leftJoins.find((j) => typeof j[0] === 'string' && j[0].includes('first_dep'));
+      expect(fd).toBeDefined();
+      expect(fd![0]).toContain('MIN(id) AS one_deposit_id');
+      expect(s.exprByAlias.avgDays).toContain('deposit.id = fd.one_deposit_id');
+    }
+
+    // Mô phỏng đúng ngữ nghĩa SQL trên các dòng (khách x khoản nạp) mà query tạo ra.
+    const rows = [
+      ...Array.from({ length: 10 }, (_, i) => ({ customer: 'A', depositId: 100 + i, oneDepositId: 100, days: 1 })),
+      { customer: 'B', depositId: 200, oneDepositId: 200, days: 30 },
+    ];
+    const counted = rows.filter((r) => r.depositId === r.oneDepositId).map((r) => r.days);
+    expect(counted.reduce((a, b) => a + b, 0) / counted.length).toBe(15.5);
   });
 
   it('lọc groupId/categoryId áp cả nhánh join thẳng lẫn bảng thu gọn', async () => {

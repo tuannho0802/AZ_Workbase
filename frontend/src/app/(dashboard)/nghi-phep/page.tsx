@@ -30,6 +30,7 @@ import { LeaveCalendarView } from '@/components/leave-requests/LeaveCalendarView
 import { WeeklyLazySection } from '@/components/common/WeeklyLazySection';
 import { useLeaveWeekList, useInvalidateLeaveLists } from '@/lib/hooks/useLeaveWeekList';
 import { useDebounce } from '@/lib/hooks/useDebounce';
+import { createSubmitLock, getLeaveDurationError, isStaleLeaveError } from '@/lib/utils/leaveRequestForm';
 import dayjs, { Dayjs } from 'dayjs';
 import { themeText } from '@/lib/user-settings/themed-colors';
 
@@ -153,6 +154,9 @@ export default function LeaveRequestsPage() {
   const [attachmentUploaderKey, setAttachmentUploaderKey] = useState(0);
   const [isMobile, setIsMobile] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // Khoá đồng bộ chống bấm đúp "Tạo đơn" (xem createSubmitLock) - `submitting`
+  // chỉ bật sau khi validate xong + render lại nên không đủ.
+  const [submitLock] = useState(createSubmitLock);
   const [form] = Form.useForm();
   // Filter + phân trang: chạy ở SERVER (BE `GET /leave-requests/mine/paged`,
   // week-mode) - client chỉ giữ 1 tuần/lần (lazy-load khi mở panel) nên không
@@ -321,7 +325,7 @@ export default function LeaveRequestsPage() {
     }
   };
 
-  const handleCreateRequest = async (values: any) => {
+  const handleCreateRequest = (values: any) => submitLock.run(async () => {
     // Giữ lại key vừa upload (nếu có) ở scope ngoài try - cần để dọn rác
     // trong catch nếu bước tạo đơn thất bại SAU KHI ảnh đã lỡ lên B2 rồi.
     let uploadedKeys: string[] = [];
@@ -367,7 +371,7 @@ export default function LeaveRequestsPage() {
     } finally {
       setSubmitting(false);
     }
-  };
+  });
 
   const handleCancel = async (id: number) => {
     modal.confirm({
@@ -378,8 +382,12 @@ export default function LeaveRequestsPage() {
           await leaveRequestsApi.cancel(id);
           message.success('Đã hủy đơn');
           invalidateLeaveLists();
-        } catch {
-          message.error('Hủy đơn thất bại');
+        } catch (err: unknown) {
+          // Đơn vừa được duyệt/từ chối/huỷ ở nơi khác (409) -> danh sách đang
+          // cũ, tải lại để nút "Hủy" biến mất thay vì để người dùng bấm lại.
+          if (isStaleLeaveError(err)) invalidateLeaveLists();
+          const apiMessage = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+          message.error(apiMessage || 'Hủy đơn thất bại');
         }
       }
     });
@@ -631,6 +639,15 @@ export default function LeaveRequestsPage() {
             name="duration"
             label="Thời lượng"
             initialValue="full_day"
+            dependencies={['dateRange']}
+            rules={[
+              ({ getFieldValue }) => ({
+                validator: (_: unknown, value: string) => {
+                  const error = getLeaveDurationError(getFieldValue('dateRange'), value);
+                  return error ? Promise.reject(new Error(error)) : Promise.resolve();
+                },
+              }),
+            ]}
           >
             <Select
               options={[

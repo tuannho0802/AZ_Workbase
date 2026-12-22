@@ -123,6 +123,43 @@ describe('UserPreferencesService', () => {
     expect(out.themeMode).toBe('dark');
   });
 
+  it('[A3] 2 lần lưu ĐẦU TIÊN đồng thời: lần thua vướng UNIQUE(user_id) -> đọc lại dòng vừa tạo và cập nhật, KHÔNG 500, KHÔNG ghi đè field kia', async () => {
+    const dup = Object.assign(
+      new Error("Duplicate entry '8' for key 'UQ_user_preferences_user'"),
+      { code: 'ER_DUP_ENTRY', errno: 1062 },
+    );
+    const winnerRow = {
+      id: 1,
+      userId: 8,
+      themeMode: 'dark',
+      primaryColor: null,
+      fontFamily: 'default',
+      fontSize: null,
+      density: 'comfortable',
+      sidebarTheme: 'dark',
+      sidebarConfig: null,
+    };
+    prefRepo.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(winnerRow);
+    prefRepo.save.mockRejectedValueOnce(dup);
+    const out = await service.updateMine(8, { density: 'compact' });
+    expect(out).toMatchObject({ themeMode: 'dark', density: 'compact' });
+    expect(prefRepo.save).toHaveBeenCalledTimes(2);
+    expect(prefRepo.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 1, themeMode: 'dark', density: 'compact' }),
+    );
+  });
+
+  it('[A3] lỗi DB khác khi tạo dòng mới -> vẫn ném ra (không nuốt lỗi)', async () => {
+    prefRepo.findOne.mockResolvedValueOnce(null);
+    prefRepo.save.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.updateMine(8, { density: 'compact' })).rejects.toThrow(
+      'db down',
+    );
+    expect(prefRepo.save).toHaveBeenCalledTimes(1);
+  });
+
   it("chế độ 'Theo hệ thống' (system) được lưu và trả lại đúng; giá trị lạ trong DB -> 'light'", async () => {
     prefRepo.findOne.mockResolvedValueOnce(null);
     await expect(service.updateMine(4, { themeMode: 'system' })).resolves.toMatchObject({ themeMode: 'system' });

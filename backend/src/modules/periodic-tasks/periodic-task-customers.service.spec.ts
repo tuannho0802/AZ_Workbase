@@ -96,3 +96,69 @@ describe('PeriodicTaskCustomersService - attachCustomerCountToList', () => {
     ]);
   });
 });
+
+describe('PeriodicTaskCustomersService - C-TASK-4 gắn Khách hàng song song', () => {
+  let service: PeriodicTaskCustomersService;
+  const qb: any = {
+    select: jest.fn().mockReturnThis(),
+    leftJoinAndSelect: jest.fn().mockReturnThis(),
+    innerJoin: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    getMany: jest.fn(),
+  };
+  const linkRepo = { find: jest.fn(), create: jest.fn((x) => x), save: jest.fn() };
+  const customerRepo = { createQueryBuilder: jest.fn(() => qb), find: jest.fn() };
+  const tasksService = {
+    findForChecklist: jest.fn(),
+    assertEditableWhenLocked: jest.fn(),
+    notifyTaskSafely: jest.fn(),
+    emitTaskNotification: jest.fn(),
+    getSecondaryAssigneeIds: jest.fn(),
+  };
+  const auditService = { logActionAsync: jest.fn() };
+  const rootAdmin = { id: 1, role: Role.ADMIN, isRootAdmin: true };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    tasksService.findForChecklist.mockResolvedValue({ id: 10, title: 'T', primaryAssigneeId: 5, isLocked: false });
+    tasksService.assertEditableWhenLocked.mockResolvedValue(undefined);
+    // Quyền xem: cả 2 khách đều trong phạm vi; danh sách trả về cuối hàm: rỗng (không quan trọng ở đây).
+    qb.getMany.mockResolvedValueOnce([{ id: 1 }, { id: 2 }]).mockResolvedValue([]);
+    customerRepo.find.mockImplementation(async ({ where }: any) => (where.id.value as number[]).map((id) => ({ id, name: `KH ${id}` })));
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        PeriodicTaskCustomersService,
+        { provide: getRepositoryToken(PeriodicTaskCustomer), useValue: linkRepo },
+        { provide: getRepositoryToken(Customer), useValue: customerRepo },
+        { provide: PeriodicTasksService, useValue: tasksService },
+        { provide: PermissionsService, useValue: { hasPermission: jest.fn() } },
+        { provide: PeriodicTaskAuditService, useValue: auditService },
+      ],
+    }).compile();
+    service = module.get(PeriodicTaskCustomersService);
+  });
+
+  it('request song song vừa gắn KH 1 -> INSERT dính UNIQUE -> đọc lại, chỉ gắn KH 2 còn thiếu (không 500, không mất KH 2), log đúng KH 2', async () => {
+    // Lúc lọc: chưa có gì. INSERT [1,2] dính ER_DUP_ENTRY vì request kia vừa gắn KH 1. Đọc lại: KH 1 đã có.
+    linkRepo.find.mockResolvedValueOnce([]).mockResolvedValueOnce([{ customerId: 1 }]);
+    linkRepo.save.mockRejectedValueOnce({ code: 'ER_DUP_ENTRY', errno: 1062 }).mockResolvedValueOnce(undefined);
+
+    await expect(service.addCustomers(10, { customerIds: [1, 2] }, rootAdmin, 'all')).resolves.toEqual([]);
+
+    expect(linkRepo.save).toHaveBeenCalledTimes(2);
+    expect(linkRepo.save).toHaveBeenLastCalledWith([{ taskId: 10, customerId: 2, linkedById: 1 }]);
+    expect(auditService.logActionAsync).toHaveBeenCalledWith(10, 1, 'customer_linked', null, { customers: [{ id: 2, name: 'KH 2' }] });
+  });
+
+  it('request kia đã gắn HẾT -> không chèn lại, không ghi log/thông báo', async () => {
+    linkRepo.find.mockResolvedValueOnce([]).mockResolvedValueOnce([{ customerId: 1 }, { customerId: 2 }]);
+    linkRepo.save.mockRejectedValueOnce({ code: 'ER_DUP_ENTRY' });
+
+    await service.addCustomers(10, { customerIds: [1, 2] }, rootAdmin, 'all');
+
+    expect(linkRepo.save).toHaveBeenCalledTimes(1);
+    expect(auditService.logActionAsync).not.toHaveBeenCalled();
+    expect(tasksService.notifyTaskSafely).not.toHaveBeenCalled();
+  });
+});

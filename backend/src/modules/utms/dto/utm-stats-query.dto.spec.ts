@@ -45,4 +45,9 @@ describe('UtmStatsQueryDto (bộ lọc nhanh)', () => {
     expect(ok.obj).toMatchObject({ utmIds: [1], page: 2, limit: 20 });
     expect((await parse(UtmStatsCustomersQueryDto, { limit: '51' })).errors.length).toBeGreaterThan(0);
   });
+  it('B4-17 DTO khách: search > 100 ký tự / status > 50 ký tự -> lỗi validate', async () => {
+    expect((await parse(UtmStatsCustomersQueryDto, { search: 'a'.repeat(101) })).errors.length).toBeGreaterThan(0);
+    expect((await parse(UtmStatsCustomersQueryDto, { status: 's'.repeat(51) })).errors.length).toBeGreaterThan(0);
+    expect((await parse(UtmStatsCustomersQueryDto, { search: 'a'.repeat(100), status: 'closed' })).errors).toHaveLength(0);
+  });
 });

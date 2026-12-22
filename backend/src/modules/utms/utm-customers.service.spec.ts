@@ -147,4 +147,15 @@ describe('UtmCustomersService', () => {
       expect(res.totalPages).toBe(1);
     });
   });
+  it('B4-15 tìm kiếm: ký tự đại diện LIKE (% _ \\) do người dùng gõ được escape - gõ "%" không trả về MỌI khách', async () => {
+    managers.getManagers.mockResolvedValue({});
+    qb.getManyAndCount = jest.fn().mockResolvedValue([[], 0]);
+    await svc.listCustomers(3, { search: ' 50%_off ' } as any, caller, 'own');
+    expect(qb.andWhere).toHaveBeenCalledWith('(customer.name LIKE :kw OR customer.phone LIKE :kw)', { kw: '%50\\%\\_off%' });
+
+    jest.clearAllMocks();
+    repo.createQueryBuilder.mockImplementation(() => qb);
+    await svc.listForUtms([1], { from: '2026-01-01', to: '2026-01-31', search: '%' }, caller, 'own');
+    expect(qb.andWhere).toHaveBeenCalledWith('(customer.name LIKE :kw OR customer.phone LIKE :kw)', { kw: '%\\%%' });
+  });
 });

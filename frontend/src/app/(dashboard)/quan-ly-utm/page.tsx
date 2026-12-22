@@ -117,6 +117,12 @@ export default function QuanLyUtmPage() {
   const bulkActive = useBulkSetUtmActive();
   const bulkDelete = useBulkDeleteUtm();
   const bulkBusy = bulkActive.isPending || bulkDelete.isPending;
+  // [B6-07] Khoá/Mở khoá/Xoá theo dòng: 1 thao tác tại 1 thời điểm. Loading chỉ bám `variables` của lần mutate() CUỐI và
+  // react-query v5 bỏ onSuccess/onError của các lần trước -> khoá UTM A rồi khoá B khi A chưa xong = nút A hết loading
+  // (bấm lại được) + mất toast/báo lỗi của A.
+  const togglingId = setActive.isPending ? setActive.variables?.id : undefined;
+  const deletingId = deleteMutation.isPending ? deleteMutation.variables : undefined;
+  const rowBusy = togglingId !== undefined || deletingId !== undefined || bulkBusy;
   // Chỉ chọn trong 1 tab tại 1 thời điểm (đổi tab -> xoá chọn) để không thao tác nhầm dòng đang ẩn.
   const [selected, setSelected] = useState<number[]>([]);
   const [pageSize, setPageSize] = useState(20);
@@ -144,7 +150,8 @@ export default function QuanLyUtmPage() {
     [allScoped],
   );
 
-  const handleToggleActive = (u: UtmView) =>
+  const handleToggleActive = (u: UtmView) => {
+    if (rowBusy) return;
     setActive.mutate(
       { id: u.id, active: !u.isActive },
       {
@@ -152,12 +159,15 @@ export default function QuanLyUtmPage() {
         onError: (e) => toastApiError(message, e, 'Đổi trạng thái UTM thất bại'),
       },
     );
+  };
 
-  const handleDelete = (u: UtmView) =>
+  const handleDelete = (u: UtmView) => {
+    if (rowBusy) return;
     deleteMutation.mutate(u.id, {
       onSuccess: () => message.success(`Đã xoá UTM "${u.name}"`),
       onError: (e) => toastApiError(message, e, 'Xoá UTM thất bại'),
     });
+  };
 
   // Báo kết quả hàng loạt: toast tóm tắt; nếu có mục lỗi thì mở hộp thoại liệt kê UTM nào lỗi vì sao.
   // Mục thành công bị bỏ khỏi vùng chọn, mục lỗi giữ lại để người dùng thấy/thử lại.
@@ -360,7 +370,8 @@ export default function QuanLyUtmPage() {
             <Button
               size="small"
               icon={u.isActive ? <LockOutlined /> : <UnlockOutlined />}
-              loading={setActive.isPending && setActive.variables?.id === u.id}
+              loading={togglingId === u.id}
+              disabled={rowBusy && togglingId !== u.id}
             >
               {u.isActive ? 'Khoá' : 'Mở khoá'}
             </Button>
@@ -380,7 +391,13 @@ export default function QuanLyUtmPage() {
             cancelText="Huỷ"
             onConfirm={() => handleDelete(u)}
           >
-            <Button size="small" danger icon={<DeleteOutlined />} loading={deleteMutation.isPending && deleteMutation.variables === u.id} />
+            <Button
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              loading={deletingId === u.id}
+              disabled={rowBusy && deletingId !== u.id}
+            />
           </Popconfirm>
         )}
       </Space>

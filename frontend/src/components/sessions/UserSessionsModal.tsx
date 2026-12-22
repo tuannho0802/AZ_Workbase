@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { App, Button, Modal, Popconfirm } from 'antd';
 import { LogoutOutlined } from '@ant-design/icons';
 import { sessionsApi, type SessionView } from '@/lib/api/sessions.api';
@@ -24,23 +24,37 @@ export function UserSessionsModal({
     const [revokingId, setRevokingId] = useState<string | null>(null);
     const [revokingAll, setRevokingAll] = useState(false);
 
+    // FIX (đóng/mở nhanh cho 2 nhân viên): Modal này luôn mounted (không đổi key theo nhân viên), nên danh sách của
+    // nhân viên A về muộn (sau khi đã đóng và mở cho B) từng ghi đè lên danh sách của B -> hiện thiết bị của A dưới
+    // tiêu đề của B, bấm "Đăng xuất" gửi `revokeOfUser(B, sid-của-A)`. Chỉ nhận kết quả của lần tải mới nhất (đóng
+    // modal cũng tăng số thứ tự nên kết quả của lần mở trước luôn bị bỏ).
+    const loadSeqRef = useRef(0);
+
     const load = useCallback(async () => {
         if (!user) return;
+        const seq = ++loadSeqRef.current;
+        const isStale = () => seq !== loadSeqRef.current;
         setLoading(true);
         try {
             const res = await sessionsApi.listOfUser(user.id);
+            if (isStale()) return;
             setSessions(res.sessions);
         } catch (err) {
+            if (isStale()) return;
             message.error(getApiErrorMessage(err, 'Không tải được danh sách thiết bị'));
             setSessions([]);
         } finally {
-            setLoading(false);
+            if (!isStale()) setLoading(false);
         }
     }, [user, message]);
 
     useEffect(() => {
         if (user) load();
-        else setSessions([]);
+        else {
+            loadSeqRef.current++; // bỏ mọi kết quả đang chờ của lần mở trước
+            setSessions([]);
+            setLoading(false);
+        }
     }, [user, load]);
 
     const handleRevoke = async (s: SessionView) => {

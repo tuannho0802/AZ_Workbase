@@ -1,4 +1,4 @@
-import { ArrayMaxSize, IsArray, IsInt, IsOptional, IsString, Matches, Max, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsInt, IsOptional, IsString, Matches, Max, Min, MaxLength } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -82,10 +82,12 @@ export class UtmStatsCustomersQueryDto extends UtmStatsFilterDto {
   @ApiPropertyOptional({ example: 'Nguyễn', description: 'Tìm theo tên hoặc SĐT' })
   @IsOptional()
   @IsString()
+  @MaxLength(100) // [B4-17] chặn chuỗi tìm kiếm khổng lồ (LIKE '%...%' quét cả bảng)
   search?: string;
 
   @ApiPropertyOptional({ example: 'closed', description: 'Mã trạng thái khách' })
   @IsOptional()
   @IsString()
+  @MaxLength(50)
   status?: string;
 }

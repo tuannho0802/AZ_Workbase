@@ -175,6 +175,31 @@ describe('ZkDeviceService.getAttendanceSummary (13A-1)', () => {
     expect(alice6.status).toBe('early_leave');
   });
 
+  // [AUDIT C-ATT-7] Gộp quẹt lặp (< 2 tiếng) trước đây không xét ranh giới ngày: 23:30 rồi 00:30 hôm sau -> lượt 00:30
+  // bị bỏ -> ngày hôm sau biến mất khỏi bảng (hiện như vắng mặt).
+  it('[C-ATT-7] quẹt 23:30 và 00:30 hôm sau (< 2 tiếng) -> KHÔNG gộp qua nửa đêm, hôm sau vẫn có dòng chấm công', async () => {
+    const mk = (id: number, time: string) => ({
+      id, deviceSerialNumber: 'SN', deviceUserId: '1', recordTime: t(time),
+      matchedUserId: 1, matchedUser: userAlice, statusCode: '0', verifyMode: '1', source: 'device_push',
+    });
+    const qb = buildQb('selected', [
+      mk(1, '2026-10-30T08:00:00'),
+      mk(2, '2026-10-30T23:30:00'),
+      mk(3, '2026-10-31T00:30:00'),
+      mk(4, '2026-10-31T00:40:00'), // vẫn là quẹt lặp của 00:30 cùng ngày -> bị gộp như cũ
+    ]);
+    mockAttendanceLogRepo.createQueryBuilder.mockReturnValue(qb);
+    const res = await service.getAttendanceSummary({ page: 1, limit: 100 } as any, 1, Role.ADMIN, PermissionScope.ALL);
+
+    const d31 = res.data.find((r: any) => r.date === '2026-10-31');
+    expect(d31).toBeDefined();
+    expect(d31!.checkIn).toBe('2026-10-31T00:30:00');
+    expect(d31!.logCount).toBe(1);
+    const d30 = res.data.find((r: any) => r.date === '2026-10-30')!;
+    expect(d30.logCount).toBe(2);
+    expect(d30.checkOut).toBe('2026-10-30T23:30:00');
+  });
+
   describe('hôm nay chưa chấm ra = "đang làm việc", ngày đã qua = "thiếu chấm ra"', () => {
     afterEach(() => jest.useRealTimers());
 
@@ -259,6 +284,20 @@ describe('ZkDeviceService.getAttendanceSummary (13A-1)', () => {
       const { res, qb } = await run('selected', { page: 1, limit: 31 }, 'custom_role' as any, PermissionScope.DEPARTMENT);
       expect(res).toEqual({ data: [], total: 0, page: 1, limit: 31, totalPages: 0 });
       expect(qb.getMany).not.toHaveBeenCalled();
+    });
+  });
+
+  // [AUDIT C-ATT-2] scope 'own' trước đây KHÔNG có nhánh lọc -> người chỉ được xem "của tôi" thấy bảng tổng hợp
+  // chấm công của toàn công ty (kể cả mã máy chưa map).
+  describe('[C-ATT-2] phạm vi "own" chỉ thấy chấm công của chính mình', () => {
+    it('scope OWN -> lọc log.matchedUserId = viewerId', async () => {
+      const { qb } = await run('selected', {}, 'employee' as any, PermissionScope.OWN);
+      expect(qb.andWhere).toHaveBeenCalledWith('log.matchedUserId = :ownViewerId', { ownViewerId: 1 });
+    });
+
+    it('Admin không bao giờ bị giới hạn bởi scope OWN', async () => {
+      const { qb } = await run('selected', {}, Role.ADMIN, PermissionScope.OWN);
+      expect(qb.andWhere).not.toHaveBeenCalledWith('log.matchedUserId = :ownViewerId', expect.anything());
     });
   });
 });

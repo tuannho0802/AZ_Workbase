@@ -15,6 +15,7 @@ describe('PeriodicTaskAutoOverdueService', () => {
       update: jest.fn().mockReturnThis(),
       set: jest.fn().mockReturnThis(),
       whereInIds: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
       execute: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     return qb;
@@ -133,5 +134,31 @@ describe('PeriodicTaskAutoOverdueService', () => {
       { id: 8, periodEnd: '2026-09-26' },
     ]);
     expect(res.deadlinePassedNotified).toBe(2);
+  });
+
+  it('C-TASK-2: UPDATE lặp lại điều kiện (chưa đánh dấu / chưa khoá / chưa xoá / trạng thái còn tính quá hạn) - Task vừa Hoàn thành hoặc vừa khoá tay giữa SELECT và UPDATE không bị ghi đè', async () => {
+    const { service, updateQbs } = setup([
+      { id: 1, periodEndDate: '2026-09-10', overdueMarkedAt: null, isLocked: false },
+    ]);
+    await service.runSweep();
+
+    const markQb = updateQbs.find((q) => 'overdueMarkedAt' in q.set.mock.calls[0][0]);
+    const markConds = (markQb.andWhere.mock.calls as any[][]).map((c) => String(c[0]));
+    expect(markConds).toContain('overdue_marked_at IS NULL');
+    expect(markConds).toContain('deleted_at IS NULL');
+    expect(markConds.some((c) => c.includes('periodic_task_statuses') && c.includes('is_done_state = 0') && c.includes('is_overdue_tracked = 1'))).toBe(true);
+    const markPeriod = (markQb.andWhere.mock.calls as any[][]).find((c) => String(c[0]).includes('period_end_date <='));
+    expect(markPeriod?.[1]).toEqual({ overdueCutoff: '2026-09-25' });
+
+    const lockQb = updateQbs.find((q) => 'isLocked' in q.set.mock.calls[0][0]);
+    const lockConds = (lockQb.andWhere.mock.calls as any[][]).map((c) => String(c[0]));
+    // Khoá tay đặt giữa chừng (is_locked = 1) -> KHÔNG ghi đè locked_by_id / lock_note bằng khoá tự động.
+    expect(lockConds).toContain('is_locked = :notLocked');
+    expect(lockConds).toContain('deleted_at IS NULL');
+    // Task được gia hạn giữa chừng -> không còn quá ân hạn -> không khoá.
+    const lockPeriod = (lockQb.andWhere.mock.calls as any[][]).find((c) => String(c[0]).includes('period_end_date <'));
+    expect(lockPeriod?.[1]).toEqual({ cutoff: '2026-09-21' });
+    const statusCond = (lockQb.andWhere.mock.calls as any[][]).find((c) => String(c[0]).includes('periodic_task_statuses'));
+    expect(statusCond?.[1]).toEqual({ doneCodes: ['in_review', 'done', 'completed'] });
   });
 });

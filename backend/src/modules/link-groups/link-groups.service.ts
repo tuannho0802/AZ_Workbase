@@ -8,6 +8,14 @@ import { User } from '../../database/entities/user.entity';
 import { CreateLinkGroupDto } from './dto/create-link-group.dto';
 import { UpdateLinkGroupDto } from './dto/update-link-group.dto';
 import { AuditService } from '../audit/audit.service';
+import { LinkGroupSecondaryManager } from '../../database/entities/link-group-secondary-manager.entity';
+import { LinkGroupContentStaff } from '../../database/entities/link-group-content-staff.entity';
+import { normalizeSearchableText } from '../../common/utils/text-normalize.util';
+
+const dbErrCode = (err: unknown): string | undefined => {
+  const e = err as { code?: string; driverError?: { code?: string } } | null | undefined;
+  return e?.code ?? e?.driverError?.code;
+};
 
 @Injectable()
 export class LinkGroupsService {
@@ -65,29 +73,51 @@ export class LinkGroupsService {
     }
   }
 
+  /** [B4-04] Chuẩn hoá tên (NBSP/zero-width -> dấu cách, gộp khoảng trắng, trim); rỗng -> 400. */
+  private normalizeName(raw: string): string {
+    const name = normalizeSearchableText(raw);
+    if (!name) throw new BadRequestException('Tên nhóm là bắt buộc');
+    return name;
+  }
+
   async create(dto: CreateLinkGroupDto, callerId?: number): Promise<LinkGroup> {
+    const name = this.normalizeName(dto.name);
     const category = await this.categoryRepo.findOne({ where: { id: dto.categoryId } });
     if (!category) {
       throw new NotFoundException('Không tìm thấy category này');
     }
 
     const existing = await this.groupRepo.findOne({
-      where: { categoryId: dto.categoryId, name: dto.name },
+      where: { categoryId: dto.categoryId, name },
     });
     if (existing) {
-      throw new ConflictException(`Nhóm "${dto.name}" đã tồn tại trong category "${category.name}"`);
+      throw new ConflictException(`Nhóm "${name}" đã tồn tại trong category "${category.name}"`);
     }
 
     await this.validatePrimaryManagerId(dto.primaryManagerId);
 
     const created = this.groupRepo.create({
       categoryId: dto.categoryId,
-      name: dto.name,
+      name,
       url: dto.url,
       sortOrder: dto.sortOrder ?? 0,
       primaryManagerId: dto.primaryManagerId ?? null,
     });
-    const saved = await this.groupRepo.save(created);
+    let saved: LinkGroup;
+    try {
+      saved = await this.groupRepo.save(created);
+    } catch (err) {
+      const code = dbErrCode(err);
+      // [B4-04] 2 request cùng tên đồng thời -> UNIQUE(category_id, name) ở DB chặn -> 409 thay vì 500.
+      if (code === 'ER_DUP_ENTRY') {
+        throw new ConflictException(`Nhóm "${name}" đã tồn tại trong category "${category.name}"`);
+      }
+      // [B4-04] Category bị xoá song song (sau bước kiểm tra ở trên) -> FK chặn insert -> 404.
+      if (code === 'ER_NO_REFERENCED_ROW_2' || code === 'ER_NO_REFERENCED_ROW') {
+        throw new NotFoundException('Không tìm thấy category này');
+      }
+      throw err;
+    }
     if (callerId) {
       this.auditService.logActionAsync(callerId, 'CREATE_LINK_GROUP', 'link_group', saved.id, null, saved);
     }
@@ -101,23 +131,47 @@ export class LinkGroupsService {
     }
     const before = { ...group };
 
-    if (dto.name && dto.name !== group.name) {
+    const newName = dto.name != null ? this.normalizeName(dto.name) : null;
+    if (newName && newName !== group.name) {
       const existing = await this.groupRepo.findOne({
-        where: { categoryId: group.categoryId, name: dto.name },
+        where: { categoryId: group.categoryId, name: newName },
       });
-      if (existing) {
-        throw new ConflictException(`Nhóm "${dto.name}" đã tồn tại trong category này`);
+      // [B4-02] collation _ci: đổi chỉ khác hoa/thường tìm thấy CHÍNH nó -> không phải trùng.
+      if (existing && existing.id !== group.id) {
+        throw new ConflictException(`Nhóm "${newName}" đã tồn tại trong category này`);
       }
-      group.name = dto.name;
+      group.name = newName;
     }
-    if (dto.url !== undefined) group.url = dto.url;
-    if (dto.sortOrder !== undefined) group.sortOrder = dto.sortOrder;
+    // [B4-12] @IsOptional() cho qua null -> không ghi null vào cột NOT NULL (url/sort_order).
+    if (dto.url != null) group.url = dto.url;
+    if (dto.sortOrder != null) group.sortOrder = dto.sortOrder;
+    let newPrimaryId: number | null = null;
     if (dto.primaryManagerId !== undefined) {
       await this.validatePrimaryManagerId(dto.primaryManagerId);
+      if (dto.primaryManagerId != null && dto.primaryManagerId !== group.primaryManagerId) {
+        newPrimaryId = dto.primaryManagerId;
+      }
       group.primaryManagerId = dto.primaryManagerId;
     }
 
-    const saved = await this.groupRepo.save(group);
+    let saved: LinkGroup;
+    try {
+      saved = await this.groupRepo.manager.transaction(async (manager) => {
+        const result = await manager.getRepository(LinkGroup).save(group);
+        if (newPrimaryId != null) {
+          // [B4-14] Quản lý chính mới đang là Quản lý phụ / Nhân viên Content -> gỡ khỏi 2 bảng đó (cùng quy tắc
+          // addSecondaryManager/addContentStaff "không thể vừa là chính vừa là phụ", và giống UTM transferPrimary).
+          await manager.delete(LinkGroupSecondaryManager, { groupId: group.id, userId: newPrimaryId });
+          await manager.delete(LinkGroupContentStaff, { groupId: group.id, userId: newPrimaryId });
+        }
+        return result;
+      });
+    } catch (err) {
+      if (dbErrCode(err) === 'ER_DUP_ENTRY') {
+        throw new ConflictException(`Nhóm "${group.name}" đã tồn tại trong category này`);
+      }
+      throw err;
+    }
     if (callerId) {
       this.auditService.logActionAsync(callerId, 'UPDATE_LINK_GROUP', 'link_group', saved.id, before, saved);
     }
@@ -146,22 +200,29 @@ export class LinkGroupsService {
   }
 
   async remove(id: number, callerId?: number): Promise<{ deleted: true }> {
-    const group = await this.groupRepo.findOne({ where: { id } });
-    if (!group) {
-      throw new NotFoundException('Không tìm thấy nhóm này');
-    }
+    // [B4-06] FK customer_group_memberships.group_id là ON DELETE CASCADE: nếu "đếm membership" và "xoá" tách rời,
+    // 1 lượt tick "đã join" song song giữa 2 bước sẽ bị CASCADE xoá mất âm thầm. Khoá dòng group (FOR UPDATE) rồi
+    // mới đếm + xoá trong CÙNG transaction.
+    const snapshot = await this.groupRepo.manager.transaction(async (manager) => {
+      const groupRepo = manager.getRepository(LinkGroup);
+      const group = await groupRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!group) {
+        throw new NotFoundException('Không tìm thấy nhóm này');
+      }
 
-    const membershipCount = await this.membershipRepo.count({ where: { groupId: id } });
-    if (membershipCount > 0) {
-      throw new BadRequestException(
-        `Không thể xoá "${group.name}" vì đang có ${membershipCount} khách hàng có dữ liệu "đã join" gắn với nhóm này. Hãy dùng chức năng Ẩn thay vì Xoá.`,
-      );
-    }
+      const membershipCount = await manager.getRepository(CustomerGroupMembership).count({ where: { groupId: id } });
+      if (membershipCount > 0) {
+        throw new BadRequestException(
+          `Không thể xoá "${group.name}" vì đang có ${membershipCount} khách hàng có dữ liệu "đã join" gắn với nhóm này. Hãy dùng chức năng Ẩn thay vì Xoá.`,
+        );
+      }
 
-    // [AUDIT] `repo.remove(entity)` của TypeORM XOÁ `id` khỏi object sau khi
-    // xoá -> phải chụp snapshot TRƯỚC khi gọi remove().
-    const snapshot = { ...group };
-    await this.groupRepo.remove(group);
+      // [AUDIT] `repo.remove(entity)` của TypeORM XOÁ `id` khỏi object sau khi
+      // xoá -> phải chụp snapshot TRƯỚC khi gọi remove().
+      const snap = { ...group };
+      await groupRepo.remove(group);
+      return snap;
+    });
     if (callerId) {
       this.auditService.logActionAsync(callerId, 'DELETE_LINK_GROUP', 'link_group', id, snapshot, null);
     }

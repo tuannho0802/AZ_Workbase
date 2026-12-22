@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Card,
   Button,
@@ -57,6 +57,7 @@ import {
   getEntitySummary,
 } from '@/lib/api/audit-meta';
 import { themeBg } from '@/lib/user-settings/themed-colors';
+import { useDebounce } from '@/lib/hooks/useDebounce';
 
 const { Text, Title, Link } = Typography;
 const { RangePicker } = DatePicker;
@@ -248,6 +249,17 @@ export default function AuditLogsPage() {
   const [filterAction, setFilterAction] = useState<string | undefined>();
   const [filterEntityType, setFilterEntityType] = useState<string | undefined>();
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null);
+  // FIX (rà soát A4 - thao tác nhanh): trước đây `fetchLogs` phụ thuộc thẳng `filterCustomerSearch` nên MỖI PHÍM gõ ở
+  // ô "Tìm tên khách hàng" bắn 1 request GET /audit-logs (không debounce), đổi bộ lọc khi đang ở trang 3 thì vẫn hỏi
+  // trang 3 của bộ lọc mới (trang trống), và request cũ về sau đè lên kết quả mới. Giờ: ô tìm kiếm debounce 500ms, đổi
+  // bộ lọc tự về trang 1, chỉ nhận kết quả của lần gọi mới nhất (`logsSeqRef`).
+  const debouncedCustomerSearch = useDebounce(filterCustomerSearch, 500);
+  const logsSeqRef = useRef(0);
+  const loginLogsSeqRef = useRef(0);
+  // Bấm "Lọc"/"Đặt lại"/Enter hoặc sau khi xoá: tăng tick để effect tải lại với state MỚI NHẤT (thay cho
+  // `setTimeout(() => fetchLogs(...))` cũ - closure cũ mang theo bộ lọc CŨ, có thể về sau và đè kết quả).
+  const [reloadTick, setReloadTick] = useState(0);
+  const [loginReloadTick, setLoginReloadTick] = useState(0);
 
   // Cascader value là 1 mảng path [group, action] - suy ra từ `filterAction`
   // (state canonical vẫn chỉ lưu action lá, dùng chung với `fetchLogs`/query params).
@@ -318,13 +330,15 @@ export default function AuditLogsPage() {
   }, [settingsData]);
 
   const fetchLogs = useCallback(async (pg = page, wpp = weeksPerPage) => {
+    const seq = ++logsSeqRef.current;
+    const isStale = () => seq !== logsSeqRef.current;
     setLoading(true);
     try {
       const filters: AuditFilters = {
         page: pg,
         weeksPerPage: wpp,
         userId: filterUserId,
-        customerSearch: filterCustomerSearch || undefined,
+        customerSearch: debouncedCustomerSearch || undefined,
         action: filterAction,
         entityType: filterEntityType,
         // Tab chính luôn ẩn log đăng nhập - xem riêng ở tab "Đăng nhập".
@@ -333,6 +347,7 @@ export default function AuditLogsPage() {
         toDate: dateRange?.[1]?.endOf('day').toISOString(),
       };
       const res = await auditApi.getLogs(filters);
+      if (isStale()) return;
       if (res && res.data) {
         setLogs(res.data);
         setWeeks(res.weeks ?? []);
@@ -349,15 +364,18 @@ export default function AuditLogsPage() {
         setTruncated(false);
       }
     } catch (error) {
+      if (isStale()) return;
       console.error('Fetch logs error:', error);
       message.error('Không thể tải nhật ký hệ thống');
       setLogs([]);
     } finally {
-      setLoading(false);
+      if (!isStale()) setLoading(false);
     }
-  }, [page, weeksPerPage, filterUserId, filterCustomerSearch, filterAction, filterEntityType, dateRange, message]);
+  }, [page, weeksPerPage, filterUserId, debouncedCustomerSearch, filterAction, filterEntityType, dateRange, message]);
 
   const fetchLoginLogs = useCallback(async (pg = loginPage, wpp = loginWeeksPerPage) => {
+    const seq = ++loginLogsSeqRef.current;
+    const isStale = () => seq !== loginLogsSeqRef.current;
     setLoginLoading(true);
     try {
       const filters: AuditFilters = {
@@ -369,6 +387,7 @@ export default function AuditLogsPage() {
         toDate: loginDateRange?.[1]?.endOf('day').toISOString(),
       };
       const res = await auditApi.getLogs(filters);
+      if (isStale()) return;
       if (res && res.data) {
         setLoginLogs(res.data);
         setLoginWeeks(res.weeks ?? []);
@@ -385,11 +404,12 @@ export default function AuditLogsPage() {
         setLoginTruncated(false);
       }
     } catch (error) {
+      if (isStale()) return;
       console.error('Fetch login logs error:', error);
       message.error('Không thể tải nhật ký đăng nhập');
       setLoginLogs([]);
     } finally {
-      setLoginLoading(false);
+      if (!isStale()) setLoginLoading(false);
     }
   }, [loginPage, loginWeeksPerPage, loginUserId, loginDateRange, message]);
 
@@ -421,7 +441,7 @@ export default function AuditLogsPage() {
     if (user && can('audit.view')) {
       fetchLogs(page, weeksPerPage);
     }
-  }, [page, weeksPerPage, fetchLogs, user]);
+  }, [page, weeksPerPage, fetchLogs, user, reloadTick]);
 
   // Tab "Đăng nhập" chỉ fetch LẦN ĐẦU khi người dùng thực sự mở tab đó (lazy)
   // - tránh gọi thêm 1 API không cần thiết mỗi lần trang audit-logs mount,
@@ -430,21 +450,25 @@ export default function AuditLogsPage() {
     if (loginTabLoaded && user && can('audit.view')) {
       fetchLoginLogs(loginPage, loginWeeksPerPage);
     }
-  }, [loginPage, loginWeeksPerPage, loginTabLoaded, fetchLoginLogs, user]);
+  }, [loginPage, loginWeeksPerPage, loginTabLoaded, fetchLoginLogs, user, loginReloadTick]);
 
   // ── Handlers ───────────────────────────────────────────────────────────
-  const handleSearch = () => { setPage(1); fetchLogs(1, weeksPerPage); };
+  const reloadLogs = () => setReloadTick((t) => t + 1);
+  const handleSearch = () => { setPage(1); reloadLogs(); };
   const handleReset = () => {
     setFilterUserId(undefined); setFilterCustomerSearch('');
     setFilterAction(undefined); setFilterEntityType(undefined);
     setDateRange(null); setPage(1);
-    setTimeout(() => fetchLogs(1, weeksPerPage), 0);
+    reloadLogs();
   };
+  /** Đổi 1 bộ lọc -> luôn về trang 1 (cùng lượt render, không bắn thêm request cho trang cũ). */
+  const withPageReset = <T,>(setter: (v: T) => void) => (v: T) => { setter(v); setPage(1); };
+  const withLoginPageReset = <T,>(setter: (v: T) => void) => (v: T) => { setter(v); setLoginPage(1); };
 
-  const handleLoginSearch = () => { setLoginPage(1); fetchLoginLogs(1, loginWeeksPerPage); };
+  const handleLoginSearch = () => { setLoginPage(1); setLoginReloadTick((t) => t + 1); };
   const handleLoginReset = () => {
     setLoginUserId(undefined); setLoginDateRange(null); setLoginPage(1);
-    setTimeout(() => fetchLoginLogs(1, loginWeeksPerPage), 0);
+    setLoginReloadTick((t) => t + 1);
   };
   const handleTabChange = (key: string) => {
     if (key === '2' && !loginTabLoaded) {
@@ -504,8 +528,8 @@ export default function AuditLogsPage() {
           // Filter logs locally first for immediate UI update and to prevent undefined issues
           setLogs(prev => prev ? prev.filter(log => !idsToDelete.includes(log.id)) : []);
 
-          // Refresh to sync with server pagination
-          fetchLogs();
+          // Refresh to sync with server pagination (tải lại theo bộ lọc MỚI NHẤT, không dùng closure cũ)
+          reloadLogs();
         } catch (error) {
           console.error('Bulk delete error:', error);
         // Error message is handled by axios interceptor
@@ -741,14 +765,14 @@ export default function AuditLogsPage() {
                   <Col xs={24} md={5}>
                     <SalesUserSelect
                       value={filterUserId}
-                      onChange={(userId) => setFilterUserId(userId ?? undefined)}
+                      onChange={(userId) => withPageReset(setFilterUserId)(userId ?? undefined)}
                       placeholder="Người thực hiện..."
                       hidePreviewCard
                     />
                   </Col>
                   <Col xs={24} md={5}>
                     <Input placeholder="Tìm tên khách hàng..." prefix={<SearchOutlined />}
-                      value={filterCustomerSearch} onChange={e => setFilterCustomerSearch(e.target.value)} onPressEnter={handleSearch} allowClear />
+                      value={filterCustomerSearch} onChange={e => withPageReset(setFilterCustomerSearch)(e.target.value)} onPressEnter={handleSearch} allowClear />
                   </Col>
                   <Col xs={24} md={5}>
                     {/* Cascader 2 cấp (Nhóm -> Hành động) thay Select phẳng cũ - yêu
@@ -759,7 +783,7 @@ export default function AuditLogsPage() {
                     <Cascader
                       placeholder="Loại hành động"
                       value={actionCascaderValue}
-                      onChange={(value) => setFilterAction(value ? (value[value.length - 1] as string) : undefined)}
+                      onChange={(value) => withPageReset(setFilterAction)(value ? (value[value.length - 1] as string) : undefined)}
                       options={actionCascaderOptions}
                       allowClear
                       showSearch={{
@@ -772,11 +796,11 @@ export default function AuditLogsPage() {
                     />
                   </Col>
                   <Col xs={24} md={4}>
-                    <Select placeholder="Đối tượng" value={filterEntityType} onChange={setFilterEntityType} allowClear style={{ width: '100%' }}
+                    <Select placeholder="Đối tượng" value={filterEntityType} onChange={withPageReset(setFilterEntityType)} allowClear style={{ width: '100%' }}
                       options={Object.entries(ENTITY_TYPE_LABELS).map(([k, v]) => ({ label: v, value: k }))} />
                   </Col>
                   <Col xs={24} md={3}>
-                    <RangePicker style={{ width: '100%' }} format="DD/MM/YYYY" value={dateRange} onChange={v => setDateRange(v as any)} />
+                    <RangePicker style={{ width: '100%' }} format="DD/MM/YYYY" value={dateRange} onChange={v => withPageReset(setDateRange)(v as any)} />
                   </Col>
                   <Col xs={24} md={2}>
                     <Space>
@@ -864,13 +888,13 @@ export default function AuditLogsPage() {
                         tab chính (lọc chính xác qua userId thay vì gõ tay). */}
                     <SalesUserSelect
                       value={loginUserId}
-                      onChange={(userId) => setLoginUserId(userId ?? undefined)}
+                      onChange={(userId) => withLoginPageReset(setLoginUserId)(userId ?? undefined)}
                       placeholder="Người đăng nhập..."
                       hidePreviewCard
                     />
                   </Col>
                   <Col xs={24} md={8}>
-                    <RangePicker style={{ width: '100%' }} format="DD/MM/YYYY" value={loginDateRange} onChange={v => setLoginDateRange(v as [dayjs.Dayjs | null, dayjs.Dayjs | null] | null)} />
+                    <RangePicker style={{ width: '100%' }} format="DD/MM/YYYY" value={loginDateRange} onChange={v => withLoginPageReset(setLoginDateRange)(v as [dayjs.Dayjs | null, dayjs.Dayjs | null] | null)} />
                   </Col>
                   <Col xs={24} md={4}>
                     <Space>
@@ -993,7 +1017,7 @@ export default function AuditLogsPage() {
           onClose={() => setCleanupOpen(false)}
           scope="audit"
           run={(payload, dryRun) => auditApi.cleanupRanges(payload, dryRun)}
-          onDone={() => fetchLogs()}
+          onDone={reloadLogs}
         />
       )}
     </div>

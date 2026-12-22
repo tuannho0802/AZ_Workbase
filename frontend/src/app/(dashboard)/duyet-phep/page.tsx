@@ -42,6 +42,7 @@ import { WeeklyLazySection } from '@/components/common/WeeklyLazySection';
 import { useLeaveWeekList, useInvalidateLeaveLists } from '@/lib/hooks/useLeaveWeekList';
 import { useDepartments } from '@/lib/hooks/useDepartments';
 import { useDebounce } from '@/lib/hooks/useDebounce';
+import { createSubmitLock, getLeaveDurationError, isStaleLeaveError } from '@/lib/utils/leaveRequestForm';
 import { resolveEntityColor } from '@/lib/utils/entityColor';
 import dayjs, { Dayjs } from 'dayjs';
 import { themeBg, themeBorder, themeText } from '@/lib/user-settings/themed-colors';
@@ -405,6 +406,8 @@ export default function ApprovalPage() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingRequest, setEditingRequest] = useState<LeaveRequest | null>(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
+  // Khoá đồng bộ chống bấm đúp "Lưu thay đổi" (xem createSubmitLock).
+  const [editSubmitLock] = useState(createSubmitLock);
   const [editForm] = Form.useForm();
 
   // Filter + phân trang: cả 2 tab chạy ở SERVER (BE `GET /leave-requests/
@@ -573,6 +576,9 @@ export default function ApprovalPage() {
           messageApi.success('Đã duyệt đơn');
           invalidateLeaveLists();
         } catch (err: any) {
+          // 409: đơn vừa được người khác duyệt/từ chối hoặc chủ đơn huỷ -> tải lại
+          // danh sách, không để dòng cũ (còn nút Duyệt) nằm lại trên màn hình.
+          if (isStaleLeaveError(err)) invalidateLeaveLists();
           if (err.response?.status !== 401) {
             messageApi.error(err.response?.data?.message || 'Duyệt đơn thất bại');
           }
@@ -696,8 +702,15 @@ export default function ApprovalPage() {
       setSelectedRequest(null);
       invalidateLeaveLists();
     } catch (err: any) {
+      if (isStaleLeaveError(err)) {
+        // Đơn đã được xử lý ở nơi khác: đóng modal + tải lại thay vì giữ modal mở.
+        setRejectModalOpen(false);
+        setRejectionReason('');
+        setSelectedRequest(null);
+        invalidateLeaveLists();
+      }
       if (err.response?.status !== 401) {
-        messageApi.error('Từ chối đơn thất bại');
+        messageApi.error(err.response?.data?.message || 'Từ chối đơn thất bại');
       }
     } finally {
       setIsProcessing(false);
@@ -736,7 +749,7 @@ export default function ApprovalPage() {
     editForm.resetFields();
   };
 
-  const handleEditSubmit = async (values: any) => {
+  const handleEditSubmit = (values: any) => editSubmitLock.run(async () => {
     if (!editingRequest) return;
     const [startDate, endDate] = values.dateRange;
     setEditSubmitting(true);
@@ -752,13 +765,14 @@ export default function ApprovalPage() {
       closeEditModal();
       invalidateLeaveLists();
     } catch (err: any) {
+      if (isStaleLeaveError(err)) invalidateLeaveLists();
       if (err.response?.status !== 401) {
         messageApi.error(err.response?.data?.message || 'Cập nhật đơn thất bại');
       }
     } finally {
       setEditSubmitting(false);
     }
-  };
+  });
 
   // ── desktop columns ─────────────────────────────────────────────────────
   const pendingColumns = [
@@ -1518,7 +1532,20 @@ export default function ApprovalPage() {
             <DatePicker.RangePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
           </Form.Item>
 
-          <Form.Item name="duration" label="Thời lượng" initialValue="full_day">
+          <Form.Item
+            name="duration"
+            label="Thời lượng"
+            initialValue="full_day"
+            dependencies={['dateRange']}
+            rules={[
+              ({ getFieldValue }) => ({
+                validator: (_: unknown, value: string) => {
+                  const error = getLeaveDurationError(getFieldValue('dateRange'), value);
+                  return error ? Promise.reject(new Error(error)) : Promise.resolve();
+                },
+              }),
+            ]}
+          >
             <Select
               options={[
                 { value: 'full_day', label: 'Cả ngày' },

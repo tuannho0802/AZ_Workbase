@@ -1,4 +1,5 @@
 // Gọi API của web AZWorkbase (module fanpage-kpi). Xác thực bằng header x-bot-secret.
+import { randomUUID } from 'node:crypto';
 // Có: timeout, tự thử lại khi backend Vercel đang "ngủ" (cold start / 502-504), và thông báo lỗi DỄ HIỂU
 // cho các lỗi cấu hình hay gặp (trỏ nhầm domain frontend, sai secret, chưa đặt secret trên Vercel...).
 
@@ -169,6 +170,20 @@ export function createApi(
     }
   };
 
+  // Như postCompat nhưng chỉ bỏ ĐÚNG các field backend báo lạ (backend có mã máy nhưng chưa có requestKey -> vẫn giữ mã máy).
+  const postStrip = async (path, body, fields) => {
+    let b = body;
+    for (;;) {
+      try {
+        return await post(path, b);
+      } catch (e) {
+        const bad = fields.filter((f) => f in b && isUnknownField(e, [f]));
+        if (!bad.length) throw e;
+        b = Object.fromEntries(Object.entries(b).filter(([k]) => !bad.includes(k)));
+      }
+    }
+  };
+
   // Backend chưa có "dấu Page" (Page mới chưa có reel / ngày reel đầu tiên) -> gửi kết quả từng Page không kèm 2 field đó.
   let noPageMarks = false;
   const stripMarks = ({ noReels, firstReelDate, ...p }) => p;
@@ -290,7 +305,10 @@ export function createApi(
     /** Chỉ cập nhật follower / ngày tạo Page (không đụng số liệu clip). */
     sendFollowers: (body) => post('/fanpage-kpi-bot/followers', body),
     // v1.1.9: kèm mã máy (lượt của máy nào) - backend cũ từ chối field lạ -> gửi lại không kèm.
-    startRun: (input) => postCompat('/fanpage-kpi-bot/runs', { ...input, ...(aid() ? { agentId: aid() } : {}) }, ['agentId']).then((b) => b.id),
+    // `requestKey`: 1 mã cho 1 lần bắt đầu lượt - thử lại sau timeout (lần đầu đã ghi trên web) dùng CÙNG mã -> web trả lại lượt cũ,
+    // không tạo thêm 1 lượt "đang chạy" mồ côi (bị báo "ngừng giữa chừng"). Backend cũ không nhận -> gửi lại không kèm.
+    startRun: (input) =>
+      postStrip('/fanpage-kpi-bot/runs', { ...input, ...(aid() ? { agentId: aid() } : {}), requestKey: randomUUID() }, ['agentId', 'requestKey']).then((b) => b.id),
     finishRun: async (id, r) => {
       const body = () => ({
         status: r.status === 'success' ? 'success' : 'failed',

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Table,
   Card,
@@ -222,8 +222,15 @@ export default function TrashCanPage() {
     }
   }, [user, canAccessTrash, permissionsLoading, router, message]);
 
+  // B5-02: chỉ áp dụng response của lần fetch MỚI NHẤT. Bấm nhanh trang 2 rồi
+  // trang 3 (hoặc đổi filter khi đang ở trang > 1 - effect reset trang bắn
+  // thêm 1 request nữa) mà request cũ về SAU -> bảng hiện dữ liệu cũ trong khi
+  // phân trang/filter đã là giá trị mới.
+  const fetchSeqRef = useRef(0);
+
   const fetchTrash = useCallback(async () => {
     if (!user || !canAccessTrash) return;
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const res = await customersApi.getTrash({
@@ -236,12 +243,13 @@ export default function TrashCanPage() {
         dateFrom: deletedRange?.[0] ? deletedRange[0].startOf('day').toISOString() : undefined,
         dateTo: deletedRange?.[1] ? deletedRange[1].endOf('day').toISOString() : undefined,
       });
+      if (seq !== fetchSeqRef.current) return;
       setData(res.data || []);
       setTotal(res.total || 0);
     } catch {
-      message.error('Lấy danh sách thùng rác thất bại');
+      if (seq === fetchSeqRef.current) message.error('Lấy danh sách thùng rác thất bại');
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   }, [page, pageSize, debouncedSearch, filterSource, filterSalesUserId, filterDeletedById, deletedRange, user, canAccessTrash, message]);
 
@@ -264,10 +272,19 @@ export default function TrashCanPage() {
     setPage(1);
   };
 
+  // B5-03: bỏ NGAY dòng vừa khôi phục/xoá vĩnh viễn khỏi bảng - trước đây dòng
+  // còn nằm đó tới khi refetch xong (Popconfirm đã đóng), bấm lại lần 2 trên
+  // đúng dòng đó -> request thứ 2 -> toast lỗi đỏ "thất bại" dù lần 1 đã OK.
+  const removeRowLocally = (id: number) => {
+    setData((prev) => prev.filter((r) => r.id !== id));
+    setTotal((t) => Math.max(0, t - 1));
+  };
+
   const handleRestore = async (id: number) => {
     try {
       await customersApi.restoreCustomer(id);
       message.success('Khôi phục khách hàng thành công');
+      removeRowLocally(id);
       fetchTrash();
     } catch (error: any) {
       message.error(error.response?.data?.message || 'Khôi phục thất bại');
@@ -278,6 +295,7 @@ export default function TrashCanPage() {
     try {
       await customersApi.hardDeleteCustomer(id);
       message.success('Đã xóa vĩnh viễn khách hàng');
+      removeRowLocally(id);
       fetchTrash();
     } catch (error: any) {
       message.error(error.response?.data?.message || 'Xóa vĩnh viễn thất bại');

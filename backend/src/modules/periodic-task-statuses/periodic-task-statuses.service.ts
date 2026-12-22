@@ -7,6 +7,7 @@ import { CreatePeriodicTaskStatusDto } from './dto/create-periodic-task-status.d
 import { UpdatePeriodicTaskStatusDto } from './dto/update-periodic-task-status.dto';
 import { AuditService } from '../audit/audit.service';
 import { backfillStatusLogsFromAudit } from './status-log-backfill';
+import { isRowReferencedError } from '../periodic-tasks/helpers/db-error.helper';
 
 /**
  * PeriodicTaskStatusesService - CRUD "Trạng thái Công việc định kỳ", mirror
@@ -154,7 +155,9 @@ export class PeriodicTaskStatusesService {
     ]);
 
     let fallbackStatus: PeriodicTaskStatus | null = null;
-    if (inUseCount > 0) {
+    // C-TASK-8: có gửi fallback thì luôn kiểm tra + dùng nó, kể cả lúc đếm thấy 0 Task (Task có thể được tạo/chuyển sang
+    // trạng thái này ngay sau bước đếm - xem transaction bên dưới).
+    if (inUseCount > 0 || fallbackStatusId) {
       if (!fallbackStatusId) {
         throw new BadRequestException(
           `Đang có ${inUseCount} Công việc định kỳ dùng trạng thái "${status.name}"` +
@@ -173,19 +176,36 @@ export class PeriodicTaskStatusesService {
 
     // Transaction: chuyển status_id của Task (nếu có) + xoá status phải
     // cùng thành công hoặc cùng rollback - tránh trạng thái nửa vời.
-    await this.statusRepo.manager.transaction(async (manager) => {
-      if (inUseCount > 0 && fallbackStatus) {
-        // UPDATE không lọc deleted_at -> chuyển cả Task trong Thùng rác.
-        await manager.update(PeriodicTask, { statusId: status.id }, { statusId: fallbackStatus.id });
+    //
+    // C-TASK-8: số đếm ở trên chạy NGOÀI transaction - giữa lúc đếm và lúc xoá, người khác có thể tạo Task / kéo Kanban
+    // sang đúng trạng thái này. [AGENT] OLD CODE: chỉ chuyển khi `inUseCount > 0` -> Task mới đó làm FK RESTRICT chặn
+    // DELETE và lỗi thô (500) lọt ra; số `reassignedCount` cũng lệch. Nay: luôn chuyển theo đúng dữ liệu lúc xoá (dùng
+    // `affected` thật), và nếu không có fallback mà FK chặn thì trả 409 rõ ràng để FE mở lại hộp chọn trạng thái thay thế.
+    let reassignedCount = 0;
+    try {
+      await this.statusRepo.manager.transaction(async (manager) => {
+        if (fallbackStatus) {
+          // UPDATE không lọc deleted_at -> chuyển cả Task trong Thùng rác.
+          const res = await manager.update(PeriodicTask, { statusId: status.id }, { statusId: fallbackStatus.id });
+          reassignedCount = res?.affected ?? inUseCount;
+        }
+        await manager.remove(PeriodicTaskStatus, status);
+      });
+    } catch (err) {
+      if (isRowReferencedError(err)) {
+        throw new ConflictException(
+          `Vừa có Công việc định kỳ chuyển sang trạng thái "${status.name}" trong lúc xoá. ` +
+            'Vui lòng tải lại và chọn trạng thái thay thế (fallbackStatusId) để chuyển dữ liệu trước khi xoá.',
+        );
       }
-      await manager.remove(PeriodicTaskStatus, status);
-    });
-
-    if (callerId) {
-      this.auditService.logActionAsync(callerId, 'DELETE_PERIODIC_TASK_STATUS', 'periodic_task_status', id, status, { reassignedCount: inUseCount });
+      throw err;
     }
 
-    return { deleted: true, reassignedCount: inUseCount };
+    if (callerId) {
+      this.auditService.logActionAsync(callerId, 'DELETE_PERIODIC_TASK_STATUS', 'periodic_task_status', id, status, { reassignedCount });
+    }
+
+    return { deleted: true, reassignedCount };
   }
 }
 

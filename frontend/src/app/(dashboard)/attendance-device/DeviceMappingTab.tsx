@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Table, Button, Space, Modal, App, Alert, Popconfirm, DatePicker, Radio, Tooltip } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { MobileRecordList } from '@/components/common/MobileRecordList';
@@ -77,6 +77,11 @@ export default function DeviceMappingTab() {
   const localMutation = useSyncDeviceLocal();
   const { available: localBridgeAvailable } = useZkLocalBridge(canManage);
   const [syncMode, setSyncMode] = useState<'server' | 'local'>('server');
+  // [AUDIT C-ATT-FE-1] Khoá ĐỒNG BỘ (ref, không chờ re-render) chống bấm đúp "Bắt đầu đồng bộ": `isPending` của
+  // react-query chỉ đổi ở lần render sau, nên 2 cú bấm sát nhau đều lọt -> 2 request /zk-device/sync (request thứ 2 bị
+  // backend từ chối "Đang có 1 lượt đồng bộ khác" -> hiện lỗi đỏ dù lượt đầu thành công) hoặc 2 lượt Local Bridge gửi
+  // trùng toàn bộ log. Nhả khoá khi mutation kết thúc (onSettled).
+  const syncInFlightRef = useRef(false);
 
   // Tra cứu role/department/position HỆ THỐNG của user đã map, theo id
   // (`record.mappedUserId`) - dùng cho Tag ở cột "Trạng thái map".
@@ -128,6 +133,9 @@ export default function DeviceMappingTab() {
   const handleSyncLocal = (range?: { from?: string; to?: string }) => {
     setSyncModalOpen(false);
     localMutation.mutate(range, {
+      onSettled: () => {
+        syncInFlightRef.current = false;
+      },
       onSuccess: (r) => {
         rematchMutation.mutate(undefined);
         modal.success({
@@ -158,9 +166,14 @@ export default function DeviceMappingTab() {
   };
 
   const handleSync = (range?: { from?: string; to?: string }) => {
+    if (syncInFlightRef.current || syncMutation.isPending || localMutation.isPending) return;
+    syncInFlightRef.current = true;
     if (syncMode === 'local') return handleSyncLocal(range);
     setSyncModalOpen(false);
     syncMutation.mutate(range, {
+      onSettled: () => {
+        syncInFlightRef.current = false;
+      },
       onSuccess: (summary) => {
         // Gọi thêm rematch NGAY sau khi sync xong - đây chính là bước bị
         // thiếu trước đây gây "lệch pha" dữ liệu hiển thị: sync có thể kéo
@@ -318,6 +331,7 @@ export default function DeviceMappingTab() {
             type="primary"
             icon={<SyncOutlined spin={syncMutation.isPending} />}
             loading={syncMutation.isPending}
+            disabled={localMutation.isPending}
             onClick={() => { setSyncMode('server'); setSyncModalOpen(true); }}
           >
           Đồng bộ ngay
@@ -403,7 +417,7 @@ export default function DeviceMappingTab() {
           <Button
             type="primary"
             icon={<SyncOutlined />}
-            disabled={syncPreset === 'custom' && !customRange}
+            disabled={(syncPreset === 'custom' && !customRange) || syncMutation.isPending || localMutation.isPending}
             onClick={() => {
               if (syncPreset === 'all') {
                 handleSync(undefined); // không truyền from/to = đồng bộ toàn bộ như cũ

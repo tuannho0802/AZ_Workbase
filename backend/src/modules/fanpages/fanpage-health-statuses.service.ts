@@ -5,6 +5,9 @@ import { FanpageHealthStatus } from '../../database/entities/fanpage-health-stat
 import { AuditService } from '../audit/audit.service';
 import { CreateFanpageHealthStatusDto, UpdateFanpageHealthStatusDto } from './dto/fanpage-health-status.dto';
 
+const isDuplicateKey = (err: unknown): boolean =>
+    typeof err === 'object' && err !== null && ((err as { code?: string }).code === 'ER_DUP_ENTRY' || (err as { errno?: number }).errno === 1062);
+
 /**
  * Danh mục Tình trạng Page - mirror `FanpagePlatformsService`: thêm/sửa/KHOÁ, KHÔNG xoá.
  * Dòng mặc định (`is_default`, gán cho Page mới) không khoá được và không được đặt `is_blocking` (Page mới sẽ bị loại khỏi KPI).
@@ -36,7 +39,8 @@ export class FanpageHealthStatusesService {
 
     async create(dto: CreateFanpageHealthStatusDto, callerId: number): Promise<FanpageHealthStatus> {
         await this.assertNameFree(dto.name.trim());
-        const saved = await this.repo.save(
+        // Bấm đúp / 2 người thêm cùng tên: cả 2 qua được assertNameFree, UNIQUE(name) chặn người sau -> 409 (không để thành 500).
+        const saved = await this.saveOrConflict(
             this.repo.create({
                 name: dto.name.trim(),
                 color: dto.color ?? '#52c41a',
@@ -65,7 +69,7 @@ export class FanpageHealthStatusesService {
             }
             status.isBlocking = dto.isBlocking;
         }
-        const saved = await this.repo.save(status);
+        const saved = await this.saveOrConflict(status);
         this.auditService.logActionAsync(callerId, 'UPDATE_FANPAGE_HEALTH_STATUS', 'fanpage_health_status', id, before, saved);
         return saved;
     }
@@ -96,5 +100,14 @@ export class FanpageHealthStatusesService {
     private async assertNameFree(name: string, exceptId?: number): Promise<void> {
         const existing = await this.repo.findOne({ where: { name }, select: ['id'] });
         if (existing && existing.id !== exceptId) throw new ConflictException(`Tình trạng "${name}" đã tồn tại`);
+    }
+
+    private async saveOrConflict(status: FanpageHealthStatus): Promise<FanpageHealthStatus> {
+        try {
+            return await this.repo.save(status);
+        } catch (err) {
+            if (isDuplicateKey(err)) throw new ConflictException(`Tình trạng "${status.name}" đã tồn tại`);
+            throw err;
+        }
     }
 }

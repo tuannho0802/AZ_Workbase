@@ -130,4 +130,58 @@ describe('PositionsService', () => {
       expect(mockPositionRepo.delete).toHaveBeenCalledWith(1);
     });
   });
+
+  describe('[AUDIT a2] lỗi ràng buộc DB không được thành 500', () => {
+    const dbError = (code: string, errno: number) =>
+      Object.assign(new Error(code), { code, errno });
+
+    it('create: 2 request trùng code song song -> DB ném ER_DUP_ENTRY -> 409 Conflict', async () => {
+      mockPositionRepo.findOne.mockResolvedValue(null); // cả 2 đều qua bước check
+      mockPositionRepo.create.mockImplementation((data) => data);
+      mockPositionRepo.save.mockRejectedValue(dbError('ER_DUP_ENTRY', 1062));
+
+      await expect(
+        service.create({ code: 'hr', name: 'HR' }, 1),
+      ).rejects.toThrow(ConflictException);
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+
+    it('create: departmentId không tồn tại -> lỗi FK 1452 -> 400 BadRequest', async () => {
+      mockPositionRepo.findOne.mockResolvedValue(null);
+      mockPositionRepo.create.mockImplementation((data) => data);
+      mockPositionRepo.save.mockRejectedValue(
+        dbError('ER_NO_REFERENCED_ROW_2', 1452),
+      );
+
+      await expect(
+        service.create({ code: 'hr', name: 'HR', departmentId: 999 }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('update: đổi sang departmentId không tồn tại -> 400 BadRequest', async () => {
+      mockPositionRepo.findOne.mockResolvedValue({
+        id: 1,
+        code: 'content',
+        name: 'Content',
+        departmentId: null,
+      });
+      mockPositionRepo.save.mockRejectedValue(
+        dbError('ER_NO_REFERENCED_ROW_2', 1452),
+      );
+
+      await expect(service.update(1, { departmentId: 999 })).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('lỗi DB khác vẫn ném nguyên vẹn', async () => {
+      mockPositionRepo.findOne.mockResolvedValue(null);
+      mockPositionRepo.create.mockImplementation((data) => data);
+      mockPositionRepo.save.mockRejectedValue(new Error('connection lost'));
+
+      await expect(service.create({ code: 'hr', name: 'HR' })).rejects.toThrow(
+        'connection lost',
+      );
+    });
+  });
 });

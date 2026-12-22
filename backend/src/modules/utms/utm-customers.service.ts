@@ -10,6 +10,9 @@ import { UtmManagersService } from './utm-managers.service';
 import { UtmCaller } from './utms.service';
 import { UtmCustomersQueryDto } from './dto/utm-customers-query.dto';
 
+/** [B4-15] Escape ký tự đại diện LIKE (\\ % _) người dùng gõ - gõ "%" / "_" không được khớp MỌI khách. */
+const likeContains = (raw: string): string => `%${raw.trim().replace(/[\\%_]/g, '\\$&')}%`;
+
 /** Bộ lọc đã được UtmStatsService chuẩn hoá (khoảng ngày hợp lệ, UTM đã lọc theo scope utms.view). */
 export interface UtmStatsCustomersFilter {
   from: string;
@@ -100,7 +103,7 @@ export class UtmCustomersService {
     CustomerAccessHelper.applyViewFilter(qb, caller.id, caller.role, scope);
 
     if (query.search?.trim()) {
-      qb.andWhere('(customer.name LIKE :kw OR customer.phone LIKE :kw)', { kw: `%${query.search.trim()}%` });
+      qb.andWhere('(customer.name LIKE :kw OR customer.phone LIKE :kw)', { kw: likeContains(query.search) });
     }
     if (query.status) qb.andWhere('customer.status = :status', { status: query.status });
 
@@ -182,7 +185,7 @@ export class UtmCustomersService {
     CustomerAccessHelper.applyViewFilter(qb, caller.id, caller.role, scope);
 
     if (filter.search?.trim()) {
-      qb.andWhere('(customer.name LIKE :kw OR customer.phone LIKE :kw)', { kw: `%${filter.search.trim()}%` });
+      qb.andWhere('(customer.name LIKE :kw OR customer.phone LIKE :kw)', { kw: likeContains(filter.search) });
     }
     if (filter.status) qb.andWhere('customer.status = :status', { status: filter.status });
 

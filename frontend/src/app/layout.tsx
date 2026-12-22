@@ -18,6 +18,8 @@ export const viewport: Viewport = {
 export const metadata = {
   title: 'AZWorkbase',
   description: 'Hệ thống quản lý khách hàng',
+  // [SECURITY-CRAWL-01] Ứng dụng nội bộ - không cho máy tìm kiếm index/theo link (song song header X-Robots-Tag ở next.config.js).
+  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   icons: {
     icon: '/favicon.ico',
     apple: '/apple-icon.png',

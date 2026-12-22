@@ -136,8 +136,13 @@ interface Ctx {
 
 const UNASSIGNED_SALES = 0;
 const HAS_DEPOSIT = 'EXISTS (SELECT 1 FROM deposits dd WHERE dd.customer_id = customer.id)';
+/**
+ * `one_deposit_id` = 1 khoản nạp ĐẠI DIỆN (id nhỏ nhất) của khách: query metric leftJoin `deposits` nên mỗi khách
+ * bị nhân thành N dòng (N = số khoản nạp) -> AVG số ngày phải chỉ lấy đúng dòng `deposit.id = one_deposit_id`,
+ * nếu không khách nạp nhiều lần sẽ kéo lệch trung bình (cùng lý do UTM tách query riêng).
+ */
 const FIRST_DEPOSIT_JOIN =
-  '(SELECT customer_id, MIN(deposit_date) AS first_dep FROM deposits GROUP BY customer_id)';
+  '(SELECT customer_id, MIN(deposit_date) AS first_dep, MIN(id) AS one_deposit_id FROM deposits GROUP BY customer_id)';
 /** Ngày (giờ VN) khách join nhóm - `joined_at` là UTC thật nên +7h trước khi lấy phần ngày. Dùng TÊN CỘT THẬT (cả 2 nhánh memberQb đều lộ `membership.joined_at`). */
 const JOIN_DAY = 'DATE(DATE_ADD(membership.joined_at, INTERVAL 7 HOUR))';
 
@@ -367,7 +372,7 @@ export class ReportsGroupQualityService {
       .addSelect('SUM(deposit.amount)', 'lifetimeRevenue')
       .addSelect(`SUM(CASE WHEN ${inPeriod} THEN deposit.amount ELSE 0 END)`, 'newJoinsLifetimeRevenue')
       .addSelect(
-        `AVG(CASE WHEN fd.first_dep IS NOT NULL AND fd.first_dep >= ${JOIN_DAY} THEN DATEDIFF(fd.first_dep, ${JOIN_DAY}) END)`,
+        `AVG(CASE WHEN fd.first_dep IS NOT NULL AND deposit.id = fd.one_deposit_id AND fd.first_dep >= ${JOIN_DAY} THEN DATEDIFF(fd.first_dep, ${JOIN_DAY}) END)`,
         'avgDays',
       )
       .setParameters({

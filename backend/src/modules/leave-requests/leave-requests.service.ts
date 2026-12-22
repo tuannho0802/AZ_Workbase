@@ -9,7 +9,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, IsNull, Brackets, SelectQueryBuilder } from 'typeorm';
+import { Repository, In, IsNull, Not, MoreThanOrEqual, Brackets, SelectQueryBuilder } from 'typeorm';
 import {
   LeaveRequest,
   LeaveStatus,
@@ -201,6 +201,94 @@ export class LeaveRequestsService {
     }
   }
 
+  /** Khoảng nghỉ tối đa của 1 đơn (cột total_days là DECIMAL(4,1) - tối đa 999.9). */
+  static readonly MAX_LEAVE_SPAN_DAYS = 366;
+
+  /**
+   * C-LEAVE-4 (audit 22/12/2026): `create()` nhận `dto: any` (không qua
+   * ValidationPipe) nên ngày sai định dạng ra `Invalid Date` -> totalDays NaN
+   * -> lỗi SQL 500; ngày không tồn tại (2026-02-30) bị JS tự dời sang tháng
+   * sau. Chỉ nhận đúng 'YYYY-MM-DD' và phải là ngày có thật; trả Date ở mốc
+   * 00:00 UTC (cùng mốc `new Date('YYYY-MM-DD')` cũ -> calculateDays không đổi).
+   */
+  private parseLeaveDate(value: unknown, label: string): Date {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new BadRequestException(`${label} phải theo định dạng YYYY-MM-DD`);
+    }
+    const d = new Date(`${value}T00:00:00Z`);
+    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) {
+      throw new BadRequestException(`${label} không phải ngày hợp lệ`);
+    }
+    return d;
+  }
+
+  /**
+   * C-LEAVE-4: `duration` phải là 1 giá trị enum; NỬA NGÀY chỉ áp dụng cho đơn
+   * đúng 1 ngày - trước đây chọn khoảng 3 ngày + "Nửa ngày (Sáng)" vẫn lưu
+   * được: calculateDays() tính 3 ngày CẢ NGÀY (trừ 3 ngày phép năm) nhưng bảng
+   * chấm công đọc `duration` nên đánh dấu cả 3 ngày là X/2 (nửa ngày). Chặn
+   * luôn khoảng quá dài làm tràn cột total_days DECIMAL(4,1) (lỗi SQL 500).
+   */
+  private assertDurationAndSpan(start: Date, end: Date, duration: unknown): void {
+    if (!Object.values(LeaveDuration).includes(duration as LeaveDuration)) {
+      throw new BadRequestException('Thời lượng nghỉ không hợp lệ');
+    }
+    const spanDays = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+    if (spanDays > LeaveRequestsService.MAX_LEAVE_SPAN_DAYS) {
+      throw new BadRequestException(
+        `Mỗi đơn nghỉ tối đa ${LeaveRequestsService.MAX_LEAVE_SPAN_DAYS} ngày, vui lòng tách thành nhiều đơn`,
+      );
+    }
+    if (spanDays > 1 && duration !== LeaveDuration.FULL_DAY) {
+      throw new BadRequestException('Nghỉ nửa ngày chỉ áp dụng cho đơn trong đúng 1 ngày');
+    }
+  }
+
+  /**
+   * C-LEAVE-2 (audit 22/12/2026): người có quyền duyệt (Manager quản lý
+   * chính phòng ban mình, Assistant scope=all...) trước đây tự DUYỆT / SỬA
+   * HỘ / ĐƯA VÀO THÙNG RÁC đơn của CHÍNH MÌNH được (isEligibleApprover() không
+   * so người xử lý với người gửi) -> tự duyệt phép năm, tự kéo dài đơn đã
+   * duyệt, tự hoàn phép đơn đã nghỉ. Admin giữ lối thoát hiểm như mọi nơi
+   * khác trong file (không bao giờ bị khoá).
+   */
+  private assertNotOwnRequest(r: LeaveRequest, actorId: number, actorRole: string, action: string): void {
+    if (actorRole === (Role.ADMIN as string)) return;
+    if (r.requesterId != null && r.requesterId === actorId) {
+      throw new ForbiddenException(`Bạn không thể ${action} đơn nghỉ phép của chính mình`);
+    }
+  }
+
+  /**
+   * Xoá object ảnh đính kèm trên B2 (best-effort) - BỎ QUA key vẫn đang được
+   * đơn KHÁC tham chiếu. Key ảnh do presign đặt theo tên + loại phép + số thứ
+   * tự + ngày (không ngẫu nhiên) nên 2 đơn cùng người/cùng loại/cùng ngày có
+   * thể trỏ CÙNG 1 object: trước đây huỷ/xoá 1 đơn làm mất luôn ảnh (giấy
+   * khám bệnh) của đơn còn lại (C-LEAVE-1b).
+   */
+  private async deleteAttachmentObjects(
+    requestId: number,
+    attachments: LeaveRequestAttachment[],
+    context: string,
+  ): Promise<void> {
+    const keys = Array.from(new Set(attachments.map((a) => a.objectKey)));
+    if (keys.length === 0) return;
+    const stillUsed = new Set(
+      ((await this.attachmentRepo.find({
+        where: { objectKey: In(keys), leaveRequestId: Not(requestId) },
+      })) ?? []).map((a) => a.objectKey),
+    );
+    await Promise.all(
+      keys
+        .filter((key) => !stillUsed.has(key))
+        .map((key) =>
+          this.uploadsService
+            .deleteObject(this.uploadsService.leaveAttachmentsBucket, key)
+            .catch((err) => this.logger.warn(`Không xoá được ảnh đính kèm khi ${context}: ${key}`, err)),
+        ),
+    );
+  }
+
   /**
    * Đơn bổ sung (Nghỉ phép Bổ sung): startDate (ngày xin nghỉ) SỚM HƠN ngày
    * tạo đơn (hôm nay, so sánh chỉ theo ngày - bỏ giờ phút giây) => người
@@ -226,9 +314,9 @@ export class LeaveRequestsService {
     // validate ở đây trước khi tạo đơn.
     const leaveType = await this.leaveTypesService.assertExists(dto.leaveType);
 
-    // 1. Validate dates
-    const startDate = new Date(dto.startDate);
-    const endDate = new Date(dto.endDate);
+    // 1. Validate dates (C-LEAVE-4: đúng 'YYYY-MM-DD', ngày có thật)
+    const startDate = this.parseLeaveDate(dto.startDate, 'Ngày bắt đầu');
+    const endDate = this.parseLeaveDate(dto.endDate, 'Ngày kết thúc');
 
     if (startDate > endDate) {
       throw new BadRequestException(
@@ -236,8 +324,14 @@ export class LeaveRequestsService {
       );
     }
 
+    // Không gửi duration = cả ngày (giống DEFAULT của cột). Trước đây
+    // `undefined` lọt vào calculateDays() -> đơn 1 ngày bị tính 0.5 ngày
+    // trong khi cột lưu full_day.
+    const duration: LeaveDuration = dto.duration ?? LeaveDuration.FULL_DAY;
+    this.assertDurationAndSpan(startDate, endDate, duration);
+
     // 2. Calculate total days
-    const totalDays = this.calculateDays(startDate, endDate, dto.duration);
+    const totalDays = this.calculateDays(startDate, endDate, duration);
 
     // 2b. Validate Period Hours (Optional) - xem validatePeriodHours() để
     // biết rule đầy đủ. KHÔNG ảnh hưởng totalDays.
@@ -273,9 +367,35 @@ export class LeaveRequestsService {
     // 5. Validate + lưu ảnh đính kèm (nếu có) - dto.attachmentKeys là mảng
     // object key đã PUT thẳng lên B2 qua POST /leave-requests/attachments/presign
     const attachmentKeys: string[] = Array.isArray(dto.attachmentKeys)
-      ? dto.attachmentKeys
+      ? Array.from(new Set<string>(dto.attachmentKeys))
       : [];
+    // C-LEAVE-1 (audit 22/12/2026): CHỈ nhận key trong namespace của CHÍNH
+    // người tạo đơn (`leave-attachments/{requesterId}/`, đúng prefix mà
+    // presign cấp). Trước đây nhận mọi key: key ảnh đặt theo tên NV + loại
+    // phép + số thứ tự + ngày (đoán được) -> gắn ảnh (giấy khám bệnh) của
+    // người khác vào đơn của mình rồi xem qua /attachment-urls (nhánh chủ
+    // đơn), hoặc huỷ đơn để xoá luôn object của người khác trên B2.
+    const ownPrefix = `leave-attachments/${requesterId}/`;
+    if (
+      attachmentKeys.some(
+        (k) => typeof k !== 'string' || !k.startsWith(ownPrefix) || k.includes('..'),
+      )
+    ) {
+      throw new BadRequestException('Ảnh đính kèm không hợp lệ');
+    }
     if (attachmentKeys.length > 0) {
+      // [BUG-FIX S9] (gộp với C-LEAVE-1): key CHƯA gắn với đơn nào. Key do
+      // presign cấp đã có hậu tố ngẫu nhiên nên đơn mới không bao giờ cần dùng
+      // lại key của đơn cũ; nhận lại key cũ = 2 đơn trỏ cùng 1 object.
+      const alreadyLinked =
+        (await this.attachmentRepo.find({
+          where: { objectKey: In(attachmentKeys) },
+        })) ?? [];
+      if (alreadyLinked.length > 0) {
+        throw new BadRequestException(
+          'Ảnh đính kèm đã thuộc một đơn khác, vui lòng tải lại ảnh',
+        );
+      }
       const limits = await this.uploadsService.getLimits();
       if (attachmentKeys.length > limits.leaveAttachmentMaxCount) {
         throw new BadRequestException(
@@ -300,7 +420,7 @@ export class LeaveRequestsService {
       leaveType: dto.leaveType,
       startDate,
       endDate,
-      duration: dto.duration,
+      duration,
       totalDays,
       reason: dto.reason,
       status: LeaveStatus.PENDING,
@@ -416,6 +536,7 @@ export class LeaveRequestsService {
         'Bạn không có quyền sửa đơn nghỉ phép của người này',
       );
     }
+    this.assertNotOwnRequest(request, editorId, editorRole, 'tự sửa hộ');
 
     // Loại phép cũ (trước khi sửa) - cần để hoàn balance đúng nếu đơn đang
     // APPROVED. Đọc động qua LeaveTypesService (không so sánh cứng), đúng
@@ -438,8 +559,16 @@ export class LeaveRequestsService {
     // request.startDate/endDate lấy từ TypeORM cho cột `date` có thể trả về
     // dạng khác Date instance tuỳ driver, `calculateDays()` bên dưới gọi
     // thẳng `.getTime()` nên phải chuẩn hoá chắc chắn là Date ở cả 2 nhánh.
-    const newStartDate = new Date(dto.startDate ?? request.startDate);
-    const newEndDate = new Date(dto.endDate ?? request.endDate);
+    // C-LEAVE-4: ngày MỚI do client gửi phải đúng 'YYYY-MM-DD' (dto `any`,
+    // không qua ValidationPipe); ngày cũ đọc từ DB giữ cách chuẩn hoá cũ.
+    const newStartDate =
+      dto.startDate !== undefined
+        ? this.parseLeaveDate(dto.startDate, 'Ngày bắt đầu')
+        : new Date(request.startDate);
+    const newEndDate =
+      dto.endDate !== undefined
+        ? this.parseLeaveDate(dto.endDate, 'Ngày kết thúc')
+        : new Date(request.endDate);
     const newDuration = dto.duration ?? request.duration;
 
     if (newStartDate > newEndDate) {
@@ -447,6 +576,7 @@ export class LeaveRequestsService {
         'Ngày bắt đầu không được sau ngày kết thúc',
       );
     }
+    this.assertDurationAndSpan(newStartDate, newEndDate, newDuration);
 
     const newTotalDays = this.calculateDays(
       newStartDate,
@@ -633,6 +763,9 @@ export class LeaveRequestsService {
     );
   }
 
+  /** Trần khoảng ngày của GET /approved-range (bảng chấm công xem theo THÁNG). */
+  static readonly APPROVED_RANGE_MAX_DAYS = 62;
+
   /**
    * Lấy các đơn nghỉ phép ĐÃ DUYỆT có khoảng ngày giao với [from, to].
    * Dùng để dựng bảng "Tổng hợp chấm công" theo tháng (đánh dấu X/2, KL...).
@@ -646,6 +779,19 @@ export class LeaveRequestsService {
    * của Manager cùng cấp/khác nhánh, dù dòng nhân viên đó vẫn hiện trên bảng.
    */
   async findApprovedInRange(from: string, to: string) {
+    // C-LEAVE-6 (audit 22/12/2026): route không phân quyền theo người xem và
+    // không giới hạn khoảng -> from=1900-01-01&to=2100-12-31 kéo TOÀN BỘ đơn
+    // đã duyệt + thông tin người gửi của cả công ty trong 1 request.
+    const fromMs = Date.parse(`${from}T00:00:00Z`);
+    const toMs = Date.parse(`${to}T00:00:00Z`);
+    if (Number.isNaN(fromMs) || Number.isNaN(toMs) || toMs < fromMs) {
+      throw new BadRequestException('Khoảng ngày không hợp lệ (to phải >= from).');
+    }
+    if (Math.round((toMs - fromMs) / 86_400_000) + 1 > LeaveRequestsService.APPROVED_RANGE_MAX_DAYS) {
+      throw new BadRequestException(
+        `Khoảng xem tối đa ${LeaveRequestsService.APPROVED_RANGE_MAX_DAYS} ngày.`,
+      );
+    }
     return (
       this.leaveRequestRepo
         .createQueryBuilder('leave')
@@ -1148,8 +1294,9 @@ export class LeaveRequestsService {
   private async claimPendingTransition(
     requestId: number,
     changes: Partial<LeaveRequest>,
+    repo: Repository<LeaveRequest> = this.leaveRequestRepo,
   ): Promise<void> {
-    const result = await this.leaveRequestRepo.update(
+    const result = await repo.update(
       { id: requestId, status: LeaveStatus.PENDING },
       changes,
     );
@@ -1198,6 +1345,7 @@ export class LeaveRequestsService {
         'Bạn không có quyền phê duyệt đơn của người này',
       );
     }
+    this.assertNotOwnRequest(request, approverId, userRole, 'tự duyệt');
 
     // Deduct balance - đọc động deductsAnnualBalance theo leaveType.code
     // (thay so sánh cứng LeaveType.ANNUAL/SICK cũ). Loại phép có thể đã bị
@@ -1213,20 +1361,35 @@ export class LeaveRequestsService {
     // request đều qua bước kiểm tra và trừ phép 2-3 lần (đo thực tế: đơn 3
     // ngày, 3 lệnh duyệt song song -> quỹ 8.5 về -0.5). Giờ chỉ request
     // thắng (affected=1) mới được trừ phép, request còn lại nhận 409.
+    //
+    // C-LEAVE-3 (audit 22/12/2026): create() chỉ kiểm tra đủ phép LÚC TẠO
+    // ĐƠN, còn approve() trừ thẳng không điều kiện -> 2 đơn phép năm cùng
+    // chờ (mỗi đơn đều <= số dư) được duyệt cả 2 làm số dư ÂM. Giờ chốt
+    // trạng thái + trừ phép trong CÙNG 1 transaction, trừ bằng UPDATE có
+    // điều kiện `annual_leave_balance >= totalDays`; không đủ -> rollback
+    // (đơn vẫn PENDING, không có khoảnh khắc "đã duyệt" lọt ra ngoài).
     const approvedAt = new Date();
-    await this.claimPendingTransition(requestId, {
-      status: LeaveStatus.APPROVED,
-      approverId,
-      approvedAt,
-    });
-
-    if (leaveTypeRow?.deductsAnnualBalance) {
-      await this.userRepo.decrement(
-        { id: request.requesterId },
-        'annualLeaveBalance',
-        request.totalDays,
+    const requesterId = request.requesterId;
+    await this.leaveRequestRepo.manager.transaction(async (em) => {
+      await this.claimPendingTransition(
+        requestId,
+        { status: LeaveStatus.APPROVED, approverId, approvedAt },
+        em.getRepository(LeaveRequest),
       );
-    }
+
+      if (leaveTypeRow?.deductsAnnualBalance) {
+        const deducted = await em.getRepository(User).decrement(
+          { id: requesterId, annualLeaveBalance: MoreThanOrEqual(request.totalDays) },
+          'annualLeaveBalance',
+          request.totalDays,
+        );
+        if (!deducted?.affected) {
+          throw new BadRequestException(
+            `Không đủ phép năm để duyệt đơn này (cần ${request.totalDays} ngày). Đơn vẫn ở trạng thái Chờ duyệt.`,
+          );
+        }
+      }
+    });
 
     request.status = LeaveStatus.APPROVED;
     request.approverId = approverId;
@@ -1287,7 +1450,9 @@ export class LeaveRequestsService {
       );
     }
 
-    if (!rejectionReason || rejectionReason.trim() === '') {
+    // Body `{ reason }` không qua DTO: reason là số/object -> `.trim` ném
+    // TypeError (500). Coi như thiếu lý do.
+    if (typeof rejectionReason !== 'string' || rejectionReason.trim() === '') {
       throw new BadRequestException('Vui lòng nhập lý do từ chối');
     }
 
@@ -1362,21 +1527,7 @@ export class LeaveRequestsService {
 
     const attachments = request.attachments || [];
     if (attachments.length > 0) {
-      await Promise.all(
-        attachments.map((a) =>
-          this.uploadsService
-            .deleteObject(
-              this.uploadsService.leaveAttachmentsBucket,
-              a.objectKey,
-            )
-            .catch((err) =>
-              this.logger.warn(
-                `Không xoá được ảnh đính kèm khi huỷ đơn: ${a.objectKey}`,
-                err,
-              ),
-            ),
-        ),
-      );
+      await this.deleteAttachmentObjects(requestId, attachments, 'huỷ đơn');
       await this.attachmentRepo.remove(attachments);
     }
 
@@ -1428,6 +1579,8 @@ export class LeaveRequestsService {
     if (!allowed) {
       throw new ForbiddenException('Bạn không có quyền xoá đơn của người này');
     }
+    // Đưa đơn ĐÃ DUYỆT của chính mình vào thùng rác = tự hoàn phép năm.
+    this.assertNotOwnRequest(request, actorId, actorRole, 'tự huỷ (hoàn phép)');
 
     if (request.cancelledAt || request.status === LeaveStatus.CANCELLED) {
       throw new BadRequestException('Đơn đã nằm trong thùng rác');
@@ -1525,18 +1678,7 @@ export class LeaveRequestsService {
 
     const attachments = request.attachments || [];
     if (attachments.length > 0) {
-      await Promise.all(
-        attachments.map((a) =>
-          this.uploadsService
-            .deleteObject(this.uploadsService.leaveAttachmentsBucket, a.objectKey)
-            .catch((err) =>
-              this.logger.warn(
-                `Không xoá được ảnh đính kèm khi xoá vĩnh viễn đơn: ${a.objectKey}`,
-                err,
-              ),
-            ),
-        ),
-      );
+      await this.deleteAttachmentObjects(requestId, attachments, 'xoá vĩnh viễn đơn');
       await this.attachmentRepo.remove(attachments);
     }
 

@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Brackets } from 'typeorm';
 import { LeaveRequest, LeaveStatus } from '../../database/entities/leave-request.entity';
@@ -220,5 +221,39 @@ describe('LeaveRequestsStatsService', () => {
     expect(qb.innerJoin).not.toHaveBeenCalled();
     expect(r[0]).toMatchObject({ requesterId: 1, requesterName: 'An (đã xoá)', departmentName: 'Sales' });
     expect(r[1]).toMatchObject({ requesterId: 8, requesterName: 'Bình (đã xoá)', departmentName: 'Kế toán' });
+  });
+
+  // C-LEAVE-7 (audit 22/12/2026): kỳ custom không giới hạn -> getExportRequests tải toàn bộ
+  // đơn, getStats dựng hàng chục nghìn bucket; thiếu customFrom/customTo -> 500.
+  describe('C-LEAVE-7: chặn kỳ thống kê/xuất Excel quá dài hoặc không hợp lệ', () => {
+    it('custom 2000-01-01 -> 2030-12-31 (31 năm): 400 và KHÔNG query DB (cả getStats, getRequests, getExportRequests)', async () => {
+      const huge = { period: 'custom' as const, customFrom: '2000-01-01', customTo: '2030-12-31' };
+      await expect(service.getStats(huge, 5, 'admin', 'all')).rejects.toThrow(BadRequestException);
+      await expect(service.getRequests(huge as any, 5, 'admin', 'all')).rejects.toThrow(BadRequestException);
+      await expect(service.getExportRequests(huge, 5, 'admin', 'all')).rejects.toThrow(BadRequestException);
+      expect(leaveRepo.createQueryBuilder).not.toHaveBeenCalled();
+      expect(userRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('custom thiếu customTo -> 400 (trước đây Error thường -> 500)', async () => {
+      await expect(
+        service.getStats({ period: 'custom', customFrom: '2026-01-01' } as any, 5, 'admin', 'all'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('custom ngày kết thúc trước ngày bắt đầu -> 400', async () => {
+      await expect(
+        service.getStats({ period: 'custom', customFrom: '2026-05-01', customTo: '2026-04-01' }, 5, 'admin', 'all'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('kỳ năm (366 ngày) và custom đúng 2 năm vẫn hợp lệ', async () => {
+      leaveRepo.createQueryBuilder.mockImplementation(() => qbMock([]));
+      userRepo.createQueryBuilder.mockImplementation(() => qbMock([]));
+      await expect(service.getStats({ period: 'year', anchor: '2028-06-01' }, 5, 'admin', 'all')).resolves.toBeDefined();
+      await expect(
+        service.getStats({ period: 'custom', customFrom: '2025-01-01', customTo: '2026-12-31' }, 5, 'admin', 'all'),
+      ).resolves.toBeDefined();
+    });
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { passwordPolicyRules, PASSWORD_POLICY_HINT } from '@/lib/utils/password-policy';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   Card,
@@ -142,18 +142,25 @@ function ProfilePortal({ userId, onDeleted }: { userId: number; onDeleted?: () =
   // [AGENT] OLD CODE (giữ để rollback): const fetchDetail = async () => { ... isSelf ? await usersApi.getMe() : ... }
   // NEW (Plan CPU Mục 4): xem chính mình -> dùng cache chung `['users','me']`. `force=true` (mặc định, dùng SAU khi vừa
   // sửa hồ sơ/email/avatar) luôn gọi API và ghi lại cache; chỉ lần tải đầu khi mở trang (force=false) mới dùng cache ≤ 60s.
+  // FIX (bấm nhanh 2 nhân viên): chỉ nhận kết quả của lần tải MỚI NHẤT. Trước đây bấm A rồi bấm B ngay, nếu
+  // GET /users/A về SAU GET /users/B thì khung bên phải hiện hồ sơ A trong khi `userId` đã là B -> nút "Xoá" xác
+  // nhận tên A nhưng thực tế xoá B.
+  const fetchSeqRef = useRef(0);
   const fetchDetail = async (force = true) => {
+    const seq = ++fetchSeqRef.current;
     setLoadingDetail(true);
     try {
       const res = isSelf
         ? await fetchMeCached(queryClient, force ? 0 : ME_MAX_AGE_MS) // [AGENT] OLD: 60 * 60 * 1000 (có thể giữ URL avatar đã hết hạn); role/phòng ban đổi đã có permSig invalidate ME_KEY
         : await usersApi.getUserDetail(userId);
+      if (seq !== fetchSeqRef.current) return;
       setDetail(res);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       console.error(err);
       message.error('Lấy thông tin cá nhân thất bại');
     } finally {
-      setLoadingDetail(false);
+      if (seq === fetchSeqRef.current) setLoadingDetail(false);
     }
   };
 
@@ -743,7 +750,8 @@ function AdminProfileManager() {
           onClose={() => setDrawerOpen(false)}
           destroyOnHidden
         >
-          {selectedUserId && <ProfilePortal userId={selectedUserId} />}
+          {/* key: đổi người xem -> dựng lại ProfilePortal (bỏ state sửa/hồ sơ của người trước). */}
+          {selectedUserId && <ProfilePortal key={selectedUserId} userId={selectedUserId} />}
         </Drawer>
       </Card>
     );
@@ -827,7 +835,7 @@ function AdminProfileManager() {
       <Col span={15}>
         <Card title="Profile chi tiết">
           {selectedUserId ? (
-            <ProfilePortal userId={selectedUserId} />
+            <ProfilePortal key={selectedUserId} userId={selectedUserId} />
           ) : (
             <Text type="secondary">Chọn 1 nhân viên bên trái để xem Profile</Text>
           )}

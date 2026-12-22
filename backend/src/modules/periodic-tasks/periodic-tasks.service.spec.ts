@@ -68,6 +68,8 @@ describe('PeriodicTasksService', () => {
   // test nghiệp vụ chính vốn không quan tâm tới thông báo.
   const mockSecondaryAssigneeRepo = {
     find: jest.fn(),
+    // C-TASK-6: đổi Phụ trách chính sang người đang là Phụ trách phụ -> gỡ dòng phụ đó.
+    delete: jest.fn(),
   };
   // Guard đổi status <-> checklist: `createQueryBuilder().getRawOne()` trả { total, done }; `update()` tick hàng loạt.
   const mockChecklistQb: any = {
@@ -879,10 +881,13 @@ describe('PeriodicTasksService', () => {
 
       await service.update(1, { statusId: 2 }, { id: 9, role: Role.ADMIN }, 'all');
 
-      // Entity truyền vào save() phải có relation `status`/`primaryAssignee`/
-      // `updatedBy` khớp ĐÚNG với id vừa đổi (không còn giữ object cũ).
+      // Entity truyền vào save() phải có relation `status`/`updatedBy` khớp ĐÚNG với id vừa đổi (không còn giữ object
+      // cũ). C-TASK-1: relation KHÔNG đổi (`primaryAssignee`) giờ KHÔNG được gửi lại (chỉ lưu cột request này đổi) -
+      // vẫn không bao giờ là object cũ đã load.
       expect(savedArg.status).toEqual({ id: 2 });
-      expect(savedArg.primaryAssignee).toEqual({ id: 5 });
+      expect(savedArg.statusId).toBe(2);
+      expect(savedArg.primaryAssignee).toBeUndefined();
+      expect(savedArg.primaryAssigneeId).toBeUndefined();
       expect(savedArg.updatedBy).toEqual({ id: 9 });
     });
 
@@ -1158,6 +1163,127 @@ describe('PeriodicTasksService', () => {
       await service.unmarkOverdue(2, admin, 'all');
       expect(mockTaskRepo.save).not.toHaveBeenCalled();
       expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+  });
+  describe('C-TASK-1: lost update - chỉ lưu đúng cột request này đổi (không ghi đè thay đổi song song)', () => {
+    const captureSave = () => {
+      const calls: any[] = [];
+      mockTaskRepo.save.mockImplementation((t) => {
+        calls.push({ ...t });
+        return Promise.resolve(t);
+      });
+      return calls;
+    };
+
+    it('sửa tiêu đề: save() chỉ nhận id + title + updatedBy - KHÔNG gửi lại statusId/isLocked/overdueMarkedAt cũ', async () => {
+      // Bản đọc đầu request: chưa khoá, chưa quá hạn, trạng thái 1. Giả sử trong lúc request chạy, Quản lý đã khoá
+      // Task / cron đã đánh dấu quá hạn / Kanban đã đổi trạng thái -> nếu gửi lại các cột này, DB bị ghi đè ngược.
+      const task: any = {
+        id: 1,
+        title: 'Cũ',
+        statusId: 1,
+        status: { id: 1, code: 'in_progress', isDoneState: false },
+        isLocked: false,
+        lockNote: null,
+        overdueMarkedAt: null,
+        primaryAssigneeId: 5,
+        periodStartDate: '2026-09-14',
+        periodEndDate: '2026-09-14',
+      };
+      mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder({ getOne: task }));
+      const calls = captureSave();
+
+      const result = await service.update(1, { title: 'Mới' }, { id: 9, role: Role.ADMIN }, 'all');
+
+      expect(calls).toHaveLength(1);
+      expect(Object.keys(calls[0]).sort()).toEqual(['id', 'title', 'updatedBy', 'updatedById'].sort());
+      expect(calls[0]).toMatchObject({ id: 1, title: 'Mới', updatedById: 9 });
+      // Response vẫn là Task đầy đủ (gộp bản vá vào entity đã đọc).
+      expect(result).toMatchObject({ id: 1, title: 'Mới', statusId: 1, primaryAssigneeId: 5 });
+    });
+
+    it('đổi trạng thái (Kanban): chỉ gửi statusId + relation status + completedAt (nếu đổi) - không gửi title/isLocked', async () => {
+      const task: any = {
+        id: 1,
+        title: 'T',
+        statusId: 1,
+        status: { id: 1, code: 'in_progress', isDoneState: false },
+        isLocked: false,
+        completedAt: null,
+        periodStartDate: '2026-09-14',
+        periodEndDate: '2026-09-14',
+      };
+      mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder({ getOne: task }));
+      mockStatusRepo.findOne.mockResolvedValue({ id: 4, code: 'completed', isDoneState: true });
+      mockChecklistQb.getRawOne.mockResolvedValue({ total: 0, done: 0 });
+      const calls = captureSave();
+
+      await service.update(1, { statusId: 4 }, { id: 9, role: Role.ADMIN }, 'all');
+
+      expect(calls[0]).toMatchObject({ id: 1, statusId: 4, status: { id: 4 } });
+      expect(calls[0].completedAt).toBeInstanceOf(Date);
+      expect('title' in calls[0]).toBe(false);
+      expect('isLocked' in calls[0]).toBe(false);
+      expect('overdueMarkedAt' in calls[0]).toBe(false);
+    });
+
+    it('lock(): chỉ gửi các cột khoá - KHÔNG ghi đè statusId/completedAt (Task vừa được bấm Hoàn thành song song)', async () => {
+      const task: any = { id: 1, title: 'T', statusId: 1, status: { id: 1 }, completedAt: null, isLocked: false, lockedById: null, lockedAt: null, lockNote: null };
+      mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder({ getOne: task }));
+      const calls = captureSave();
+
+      const result = await service.lock(1, { lockNote: 'Chốt' }, { id: 9, role: Role.ADMIN }, 'all');
+
+      expect(Object.keys(calls[0]).sort()).toEqual(['id', 'isLocked', 'lockNote', 'lockedAt', 'lockedById'].sort());
+      expect(result).toMatchObject({ id: 1, isLocked: true, lockedById: 9, lockNote: 'Chốt', statusId: 1 });
+    });
+
+    it('unlock() / markOverdue() / unmarkOverdue(): mỗi hàm chỉ gửi cột của chính nó', async () => {
+      const admin = { id: 9, role: Role.ADMIN };
+      let calls = captureSave();
+      mockTaskRepo.createQueryBuilder.mockReturnValue(
+        makeFakeQueryBuilder({ getOne: { id: 1, statusId: 1, isLocked: true, lockedById: 3, lockedAt: new Date(), lockNote: 'x' } }),
+      );
+      await service.unlock(1, admin, 'all');
+      expect(Object.keys(calls[0]).sort()).toEqual(['id', 'isLocked', 'lockNote', 'lockedAt', 'lockedById'].sort());
+
+      calls = captureSave();
+      mockTaskRepo.createQueryBuilder.mockReturnValue(
+        makeFakeQueryBuilder({ getOne: { id: 1, statusId: 1, isLocked: false, periodEndDate: '2000-01-01', status: { code: 'in_progress' }, overdueMarkedAt: null } }),
+      );
+      await service.markOverdue(1, admin, 'all');
+      expect(Object.keys(calls[0]).sort()).toEqual(['id', 'overdueMarkedAt', 'overdueMarkedById'].sort());
+
+      calls = captureSave();
+      mockTaskRepo.createQueryBuilder.mockReturnValue(
+        makeFakeQueryBuilder({ getOne: { id: 1, statusId: 1, isLocked: true, overdueMarkedAt: new Date(), overdueMarkedById: 9 } }),
+      );
+      await service.unmarkOverdue(1, admin, 'all');
+      expect(Object.keys(calls[0]).sort()).toEqual(['id', 'overdueMarkedAt', 'overdueMarkedById'].sort());
+    });
+  });
+
+  describe('C-TASK-6: "chính khác phụ" khi ĐỔI Phụ trách chính', () => {
+    it('đổi Phụ trách chính sang người đang là Phụ trách phụ -> gỡ dòng Phụ trách phụ của người đó', async () => {
+      const task: any = { id: 1, primaryAssigneeId: 5, periodStartDate: '2026-09-14', periodEndDate: '2026-09-14' };
+      mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder({ getOne: task }));
+      mockTaskRepo.save.mockImplementation((t) => Promise.resolve(t));
+      mockUserRepo.findOne.mockResolvedValue({ id: 7, isActive: true });
+
+      await service.update(1, { primaryAssigneeId: 7 }, { id: 9, role: Role.ADMIN }, 'all');
+
+      expect(mockSecondaryAssigneeRepo.delete).toHaveBeenCalledWith({ taskId: 1, userId: 7 });
+    });
+
+    it('không đổi Phụ trách chính (gửi lại giá trị cũ) -> không đụng bảng Phụ trách phụ', async () => {
+      const task: any = { id: 1, primaryAssigneeId: 5, periodStartDate: '2026-09-14', periodEndDate: '2026-09-14' };
+      mockTaskRepo.createQueryBuilder.mockReturnValue(makeFakeQueryBuilder({ getOne: task }));
+      mockTaskRepo.save.mockImplementation((t) => Promise.resolve(t));
+      mockUserRepo.findOne.mockResolvedValue({ id: 5, isActive: true });
+
+      await service.update(1, { primaryAssigneeId: 5, title: 'x' }, { id: 9, role: Role.ADMIN }, 'all');
+
+      expect(mockSecondaryAssigneeRepo.delete).not.toHaveBeenCalled();
     });
   });
 });

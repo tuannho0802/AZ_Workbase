@@ -311,7 +311,9 @@ export const PendingApprovalsTab = ({ onCountChange }: Props) => {
       <Modal
         title={`Từ chối tài khoản: ${rejecting?.name}`}
         open={!!rejecting}
-        onCancel={() => setRejecting(null)}
+        // FIX: trước đây Huỷ KHÔNG xoá ô "Lý do" -> mở Từ chối cho người khác thấy sẵn lý do gõ dở cho người trước
+        // (dễ gửi nhầm lý do của A cho B). Form chỉ reset ở nhánh thành công.
+        onCancel={() => { setRejecting(null); rejectForm.resetFields(); }}
         onOk={handleReject}
         confirmLoading={rejectSubmitting}
         okText="Xác nhận từ chối"

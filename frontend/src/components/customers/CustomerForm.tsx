@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Modal, Form, Input, Select, DatePicker, Row, Col, App, Typography, Button, Space } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { PlusOutlined, WarningOutlined } from '@ant-design/icons';
@@ -35,6 +35,10 @@ interface CustomerFormProps {
 export const CustomerForm: React.FC<CustomerFormProps> = ({ open, customer, onClose, onSuccess }) => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
+  // B5-01: chặn submit chồng (bấm đúp / Enter liên tục) - `loading` (state) chỉ
+  // có hiệu lực ở lần render sau, và trước đây còn bật SAU bước kiểm tra trùng
+  // SĐT/Email (1 request mạng) nên lần bấm thứ 2 lọt qua -> tạo 2 khách trùng.
+  const submittingRef = useRef(false);
   const { message, modal } = App.useApp();
   // ⚠️ Trước đây danh sách "Nguồn" hardcode cứng trong component
   // (Facebook/TikTok/Google/Instagram/Other) - admin không có cách nào thêm
@@ -366,11 +370,13 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({ open, customer, onCl
   };
 
   const handleSubmit = async (values: any) => {
-    const canProceed = await confirmDuplicateIfNeeded(values);
-    if (!canProceed) return;
-
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setLoading(true);
     try {
+      const canProceed = await confirmDuplicateIfNeeded(values);
+      if (!canProceed) return;
+
       // UTM: gửi `utmId` (chuẩn), KHÔNG gửi `campaign` text - BE tự lưu snapshot theo tên UTM.
       // Khi sửa chỉ gửi `utmId` nếu người dùng ĐÃ ĐỔI ô UTM, để khách cũ còn campaign text chưa backfill
       // không bị xoá mất text khi sửa các trường khác.
@@ -439,6 +445,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({ open, customer, onCl
         message.error(errorMsg);
       }
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };

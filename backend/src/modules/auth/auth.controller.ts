@@ -9,6 +9,14 @@ import { ChangePasswordRequiredDto } from './dto/change-password-required.dto';
 import { AllowWhenPasswordChangeRequired } from '../../common/decorators/allow-when-password-change-required.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ThrottlerBehindProxyGuard } from '../../common/guards/throttler-behind-proxy.guard';
+import { ThrottlerDirectIpGuard } from '../../common/guards/throttler-direct-ip.guard';
+
+/**
+ * [SECURITY-RL-02] Trần dồn dập theo IP cho login/refresh (in-memory, trước DB/bcrypt). Đủ rộng cho văn phòng nhiều
+ * người chung 1 IP NAT (login 30/phút, refresh 60/phút - FE đã gộp refresh 1 lần cho mọi tab), chặn script bắn liên tục.
+ */
+export const LOGIN_THROTTLE = { default: { limit: 30, ttl: 60_000 } };
+export const REFRESH_THROTTLE = { default: { limit: 60, ttl: 60_000 } };
 import { getClientCountry, getDirectClientIp } from '../../common/security/client-ip';
 
 @ApiTags('Auth')
@@ -54,6 +62,8 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerDirectIpGuard)
+  @Throttle(LOGIN_THROTTLE)
   @ApiOperation({ summary: 'Đăng nhập vào hệ thống' })
   @ApiResponse({ status: 200, description: 'Đăng nhập thành công, trả về access_token, refresh_token và thông tin user.' })
   @ApiResponse({ status: 401, description: 'Tài khoản không tồn tại hoặc mật khẩu sai.' })
@@ -74,6 +84,8 @@ export class AuthController {
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerDirectIpGuard)
+  @Throttle(REFRESH_THROTTLE)
   @ApiOperation({ summary: 'Làm mới Access Token (Rotation)' })
   @ApiResponse({ status: 200, description: 'Token mới được phát thành công.' })
   @ApiResponse({ status: 401, description: 'Token không hợp lệ hoặc đã bị thu hồi.' })

@@ -35,6 +35,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useBulkUndoToast } from '@/lib/hooks/useBulkUndoToast';
 import axiosInstance from '@/lib/api/axios-instance';
 import { useAuthStore } from '@/lib/stores/auth.store';
+import { useDebounce } from '@/lib/hooks/useDebounce';
 import { CustomerDetailDrawer } from '@/components/customers/CustomerDetailDrawer';
 import { useMediaSources } from '@/lib/hooks/useMediaSources';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
@@ -189,7 +190,7 @@ const api = {
     axiosInstance.delete('/customers/' + id),
 };
 
-const UnassignedMobileCard = ({ record, user, renderAuditTrail, onNameClick, onDelete }: { record: Customer, user: any, renderAuditTrail: (r: any) => React.ReactNode, onNameClick: () => void, onDelete: (id: number) => void }) => {
+const UnassignedMobileCard = ({ record, user, renderAuditTrail, onNameClick, onDelete }: { record: Customer, user: any, renderAuditTrail: (r: any) => React.ReactNode, onNameClick: () => void, onDelete: (id: number) => void | Promise<void> }) => {
   const isMyPrimary = record.salesUser?.id === user?.id;
   // ⚠️ FIX BUG THẬT (rà soát permission): trước đây hardcode
   // `user?.role === 'admin'` - nếu Admin sau này cấp `customers.delete` cho
@@ -230,7 +231,7 @@ const UnassignedMobileCard = ({ record, user, renderAuditTrail, onNameClick, onD
             <Popconfirm
               title="Xóa khách hàng"
               description="Bạn có chắc chắn muốn xóa khách hàng này?"
-              onConfirm={(e) => { e?.stopPropagation(); onDelete(record.id); }}
+              onConfirm={(e) => { e?.stopPropagation(); return onDelete(record.id); }}
               onCancel={(e) => e?.stopPropagation()}
               okText="Xóa"
               cancelText="Hủy"
@@ -256,7 +257,7 @@ const UnassignedMobileCard = ({ record, user, renderAuditTrail, onNameClick, onD
   );
 };
 
-const AssignedMobileCard = ({ record, user, renderAuditTrail, onNameClick, onDelete }: { record: Customer, user: any, renderAuditTrail: (r: any) => React.ReactNode, onNameClick: () => void, onDelete: (id: number) => void }) => {
+const AssignedMobileCard = ({ record, user, renderAuditTrail, onNameClick, onDelete }: { record: Customer, user: any, renderAuditTrail: (r: any) => React.ReactNode, onNameClick: () => void, onDelete: (id: number) => void | Promise<void> }) => {
   const primarySales = record.salesUser;
   const allAssignees = (record as any).activeAssignees || [];
   const sharedSales = allAssignees.filter((a: any) => a.id !== primarySales?.id);
@@ -288,7 +289,7 @@ const AssignedMobileCard = ({ record, user, renderAuditTrail, onNameClick, onDel
             <Popconfirm
               title="Xóa khách hàng"
               description="Bạn có chắc chắn muốn xóa khách hàng này?"
-              onConfirm={(e) => { e?.stopPropagation(); onDelete(record.id); }}
+              onConfirm={(e) => { e?.stopPropagation(); return onDelete(record.id); }}
               onCancel={(e) => e?.stopPropagation()}
               okText="Xóa"
               cancelText="Hủy"
@@ -434,14 +435,20 @@ export default function ChiaDataPage() {
   }, [user, canAssign, permissionsLoading, router, antdMessage]);
 
   // ── QUERIES ────────────────────────────────────────────
+  // B5-12: ô tìm kiếm trước đây đưa THẲNG giá trị đang gõ vào queryKey -> mỗi
+  // phím bấm = 1 request GET /customers/unassigned|assigned (gõ "0912345678" =
+  // 10 request, gõ/xoá liên tục càng nhiều) - tốn tải BE và dễ bị rate-limit
+  // chặn nhầm. Debounce như /customers và /trash-can (ô nhập vẫn hiện ngay).
+  const debouncedUnassignedSearch = useDebounce(unassignedSearch, 400);
+  const debouncedAssignedSearch = useDebounce(assignedSearch, 400);
   const { data: unassignedData, isLoading: loadingUnassigned } = useQuery({
-    queryKey: ['unassigned', unassignedPage, unassignedSearch,
+    queryKey: ['unassigned', unassignedPage, debouncedUnassignedSearch,
       filterSource, filterDataOwner, filterStatus,
       unassignedDateFrom?.format('YYYY-MM-DD'), unassignedDateTo?.format('YYYY-MM-DD'),
       unassignedCreatedAtFrom?.format('YYYY-MM-DD'), unassignedCreatedAtTo?.format('YYYY-MM-DD')],
     queryFn: () => api.getUnassigned({
       page: unassignedPage, limit: 20,
-      search: unassignedSearch || undefined,
+      search: debouncedUnassignedSearch || undefined,
       source: filterSource || undefined,
       creatorId: filterDataOwner || undefined,
       status: filterStatus || undefined,
@@ -455,13 +462,13 @@ export default function ChiaDataPage() {
   });
 
   const { data: assignedData, isLoading: loadingAssigned } = useQuery({
-    queryKey: ['assigned', assignedPage, assignedSearch,
+    queryKey: ['assigned', assignedPage, debouncedAssignedSearch,
       filterAssignedStatus, assignedDateFrom?.format('YYYY-MM-DD'), assignedDateTo?.format('YYYY-MM-DD'),
       assignedCreatedAtFrom?.format('YYYY-MM-DD'), assignedCreatedAtTo?.format('YYYY-MM-DD'),
       filterPrimaryUser, filterSharedUser],
     queryFn: () => api.getAssigned({
       page: assignedPage, limit: 20,
-      search: assignedSearch || undefined,
+      search: debouncedAssignedSearch || undefined,
       status: filterAssignedStatus || undefined,
       dateFrom: assignedDateFrom?.format('YYYY-MM-DD') || undefined,
       dateTo: assignedDateTo?.format('YYYY-MM-DD') || undefined,
@@ -550,6 +557,9 @@ export default function ChiaDataPage() {
     try {
       await api.deleteCustomer(id);
       antdMessage.success('Đã xóa khách hàng');
+      // B5-13: bỏ khách vừa xoá khỏi lựa chọn "Chia N khách" - preserveSelectedRowKeys
+      // giữ key dù dòng đã biến mất, nên trước đây vẫn đếm & gửi id đã xoá lên BE.
+      setSelectedIds((prev) => prev.filter((x) => x !== id));
       qc.invalidateQueries({ queryKey: ['unassigned'] });
       qc.invalidateQueries({ queryKey: ['assigned'] });
     } catch (error: any) {
@@ -704,7 +714,7 @@ export default function ChiaDataPage() {
         <Popconfirm
           title="Xóa khách hàng"
           description="Bạn có chắc muốn xóa?"
-          onConfirm={(e) => { e?.stopPropagation(); handleDeleteCustomer(r.id); }}
+          onConfirm={(e) => { e?.stopPropagation(); return handleDeleteCustomer(r.id); }}
           onCancel={(e) => e?.stopPropagation()}
           okText="Xóa"
           cancelText="Hủy"
@@ -827,7 +837,7 @@ export default function ChiaDataPage() {
         <Popconfirm
           title="Xóa khách hàng"
           description="Bạn có chắc muốn xóa?"
-          onConfirm={(e) => { e?.stopPropagation(); handleDeleteCustomer(r.id); }}
+          onConfirm={(e) => { e?.stopPropagation(); return handleDeleteCustomer(r.id); }}
           onCancel={(e) => e?.stopPropagation()}
           okText="Xóa"
           cancelText="Hủy"

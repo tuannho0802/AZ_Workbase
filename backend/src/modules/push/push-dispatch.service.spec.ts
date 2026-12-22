@@ -266,6 +266,35 @@ describe('PushDispatchService - GĐ 4 (giờ yên lặng + gửi bù)', () => {
     expect(bodies).toEqual(['Trong giờ yên lặng bạn có 2 thông báo mới: Công việc 1 · Khách hàng 1', 'Mới']);
   });
 
+  // [AUDIT C-PUSH-2] Thông báo GỘP: dòng "cập nhật KH #4" tạo lúc 23:00 (trong giờ yên lặng), 08:00 có thêm 1 lần cập
+  // nhật -> gộp vào CHÍNH dòng đó (created_at vẫn 23:00, chưa đọc) + đẩy trực tiếp. Trước đây lượt gửi bù chạy cùng lúc
+  // cũng đếm/đẩy lại dòng này -> người dùng nhận 2 lần cho cùng 1 thông báo.
+  it('[C-PUSH-2] gửi bù kích hoạt bởi thông báo trực tiếp -> KHÔNG đẩy lại chính thông báo đó trong gửi bù', async () => {
+    const rows = [
+      { eventType: 'task.updated', category: 'task', entityType: 'periodic_task', entityId: 3, title: 'A', params: null, occurrences: 1 },
+      { eventType: 'customer.updated', category: 'customer', entityType: 'customer', entityId: 4, title: 'B (đã gộp)', params: null, occurrences: 2 },
+    ];
+    const { svc, sender } = setup({ subs: [sub(1, 1)], settings: [quiet(1)], notifications: rows });
+    await svc.dispatch(
+      [item(1, { eventType: 'customer.updated', category: 'customer', entityType: 'customer', entityId: 4, title: 'B mới' })],
+      VN('2026-12-05T08:00:00'),
+    );
+    const bodies = sender.send.mock.calls.map((c) => c[1].body);
+    expect(bodies).toEqual(['Trong giờ yên lặng bạn có 1 thông báo mới: Công việc 1', 'B mới']);
+  });
+
+  it('[C-PUSH-2] mọi mục gửi bù trùng thông báo trực tiếp -> chỉ đẩy trực tiếp, không có tin gửi bù rỗng', async () => {
+    const rows = [
+      { eventType: 'customer.updated', category: 'customer', entityType: 'customer', entityId: 4, title: 'B', params: null, occurrences: 2 },
+    ];
+    const { svc, sender } = setup({ subs: [sub(1, 1)], settings: [quiet(1, { catchupMode: 'each' })], notifications: rows });
+    await svc.dispatch(
+      [item(1, { eventType: 'customer.updated', category: 'customer', entityType: 'customer', entityId: 4, title: 'B mới' })],
+      VN('2026-12-05T08:00:00'),
+    );
+    expect(sender.send.mock.calls.map((c) => c[1].body)).toEqual(['B mới']);
+  });
+
   it('đã gửi bù khoảng này rồi -> không gửi lại', async () => {
     const { svc, sender, qb } = setup({
       subs: [sub(1, 1)],

@@ -15,6 +15,13 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { GetPermissionScope } from '../../common/decorators/get-permission-scope.decorator';
+import { Throttle } from '@nestjs/throttler';
+import {
+  REPORT_AGGREGATE_LIMIT_PER_MIN,
+  REPORT_DRILLDOWN_LIMIT_PER_MIN,
+  REPORT_THROTTLE_TTL_MS,
+  ReportsThrottlerGuard,
+} from './reports-throttler.guard';
 
 /**
  * Báo cáo doanh số - xem bảng phân quyền + quyết định thiết kế đầy đủ ở đầu
@@ -26,7 +33,9 @@ import { GetPermissionScope } from '../../common/decorators/get-permission-scope
  */
 @ApiTags('Reports')
 @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, PermissionGuard)
+// ReportsThrottlerGuard PHẢI đứng sau JwtAuthGuard (cần req.user để rate-limit theo từng user) - xem reports-throttler.guard.ts.
+@UseGuards(JwtAuthGuard, PermissionGuard, ReportsThrottlerGuard)
+@Throttle({ default: { limit: REPORT_AGGREGATE_LIMIT_PER_MIN, ttl: REPORT_THROTTLE_TTL_MS } })
 @Controller('reports')
 export class ReportsController {
   constructor(
@@ -124,6 +133,7 @@ export class ReportsController {
 
   @Get('customer-list')
   @RequirePermission('reports.view')
+  @Throttle({ default: { limit: REPORT_DRILLDOWN_LIMIT_PER_MIN, ttl: REPORT_THROTTLE_TTL_MS } })
   @ApiOperation({
     summary:
       'Danh sách KHÁCH đứng sau 1 con số của báo cáo (Tổng data/Đã chốt/Đã join nhóm/Đã nạp/Chưa gán Marketing) - Mini Table drill-down, có tìm kiếm + lọc nhanh + phân trang; phạm vi khớp tab đang xem',
@@ -138,6 +148,7 @@ export class ReportsController {
 
   @Get('customer-detail/:id')
   @RequirePermission('reports.view')
+  @Throttle({ default: { limit: REPORT_DRILLDOWN_LIMIT_PER_MIN, ttl: REPORT_THROTTLE_TTL_MS } })
   @ApiOperation({
     summary:
       'Chi tiết 1 khách (chỉ xem) cho Mini Table báo cáo: thông tin chung, lịch sử nạp chia giai đoạn (nạp đầu/nạp lại), nhóm đã join - phạm vi khớp tab đang xem',

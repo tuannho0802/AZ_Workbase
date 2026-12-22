@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Button, Space, Typography, Popconfirm, App, Card, Input } from 'antd';
 import { CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { customersApi } from '@/lib/api/customers.api';
@@ -43,16 +43,23 @@ export const CustomerDepositTable = ({ customerId, refreshTrigger, onChanged }: 
   const [editValue, setEditValue] = useState('');
   const [editSaving, setEditSaving] = useState(false);
 
+  // B5-06: chỉ áp dụng response của lần fetch MỚI NHẤT (cùng pattern
+  // CustomerWithdrawalTable) - đổi nhanh sang khách khác trong Drawer, hoặc
+  // refetch sau khi nạp tiền trả về TRƯỚC lần tải đầu, thì response cũ (của
+  // khách trước / chưa có phiếu mới) không được ghi đè danh sách.
+  const fetchSeqRef = useRef(0);
+
   const fetchDeposits = useCallback(async () => {
     if (!customerId) return;
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const data = await customersApi.getCustomerDeposits(customerId);
-      setDeposits(data);
-    } catch (error: any) {
-      message.error('Lỗi khi lấy danh sách nạp tiền');
+      if (seq === fetchSeqRef.current) setDeposits(data);
+    } catch {
+      if (seq === fetchSeqRef.current) message.error('Lỗi khi lấy danh sách nạp tiền');
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   }, [customerId, message]);
 

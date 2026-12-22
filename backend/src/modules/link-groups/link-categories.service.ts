@@ -6,6 +6,13 @@ import { LinkGroup } from '../../database/entities/link-group.entity';
 import { CreateLinkCategoryDto } from './dto/create-link-category.dto';
 import { UpdateLinkCategoryDto } from './dto/update-link-category.dto';
 import { AuditService } from '../audit/audit.service';
+import { normalizeSearchableText } from '../../common/utils/text-normalize.util';
+
+const dbErrorCode = (err: unknown): string | undefined => {
+  const e = err as { code?: string; driverError?: { code?: string } } | null | undefined;
+  return e?.code ?? e?.driverError?.code;
+};
+const isDupEntry = (err: unknown): boolean => dbErrorCode(err) === 'ER_DUP_ENTRY';
 
 @Injectable()
 export class LinkCategoriesService {
@@ -29,17 +36,32 @@ export class LinkCategoriesService {
     });
   }
 
+  /** [B4-03] Chuẩn hoá tên (NBSP/zero-width -> dấu cách, gộp khoảng trắng, trim); rỗng -> 400. */
+  private normalizeName(raw: string): string {
+    const name = normalizeSearchableText(raw);
+    if (!name) throw new BadRequestException('Tên category là bắt buộc');
+    return name;
+  }
+
   async create(dto: CreateLinkCategoryDto, callerId?: number): Promise<LinkCategory> {
-    const existing = await this.categoryRepo.findOne({ where: { name: dto.name } });
+    const name = this.normalizeName(dto.name);
+    const existing = await this.categoryRepo.findOne({ where: { name } });
     if (existing) {
-      throw new ConflictException(`Category "${dto.name}" đã tồn tại`);
+      throw new ConflictException(`Category "${name}" đã tồn tại`);
     }
     const created = this.categoryRepo.create({
-      name: dto.name,
+      name,
       color: dto.color ?? '#1677ff',
       sortOrder: dto.sortOrder ?? 0,
     });
-    const saved = await this.categoryRepo.save(created);
+    let saved: LinkCategory;
+    try {
+      saved = await this.categoryRepo.save(created);
+    } catch (err) {
+      // [B4-03] 2 request cùng tên đồng thời đều qua bước kiểm tra -> UNIQUE(name) ở DB chặn -> 409.
+      if (isDupEntry(err)) throw new ConflictException(`Category "${name}" đã tồn tại`);
+      throw err;
+    }
     if (callerId) {
       this.auditService.logActionAsync(callerId, 'CREATE_LINK_CATEGORY', 'link_category', saved.id, null, saved);
     }
@@ -53,17 +75,26 @@ export class LinkCategoriesService {
     }
     const before = { ...category };
 
-    if (dto.name && dto.name !== category.name) {
-      const existing = await this.categoryRepo.findOne({ where: { name: dto.name } });
-      if (existing) {
-        throw new ConflictException(`Category "${dto.name}" đã tồn tại`);
+    const newName = dto.name != null ? this.normalizeName(dto.name) : null;
+    if (newName && newName !== category.name) {
+      const existing = await this.categoryRepo.findOne({ where: { name: newName } });
+      // [B4-02] collation _ci: đổi chỉ khác hoa/thường tìm thấy CHÍNH nó -> không phải trùng.
+      if (existing && existing.id !== category.id) {
+        throw new ConflictException(`Category "${newName}" đã tồn tại`);
       }
-      category.name = dto.name;
+      category.name = newName;
     }
-    if (dto.color !== undefined) category.color = dto.color;
-    if (dto.sortOrder !== undefined) category.sortOrder = dto.sortOrder;
+    // [B4-12] @IsOptional() cho qua null -> không ghi null vào cột NOT NULL.
+    if (dto.color != null) category.color = dto.color;
+    if (dto.sortOrder != null) category.sortOrder = dto.sortOrder;
 
-    const saved = await this.categoryRepo.save(category);
+    let saved: LinkCategory;
+    try {
+      saved = await this.categoryRepo.save(category);
+    } catch (err) {
+      if (isDupEntry(err)) throw new ConflictException(`Category "${category.name}" đã tồn tại`);
+      throw err;
+    }
     if (callerId) {
       this.auditService.logActionAsync(callerId, 'UPDATE_LINK_CATEGORY', 'link_category', saved.id, before, saved);
     }
@@ -92,21 +123,29 @@ export class LinkCategoriesService {
   }
 
   async remove(id: number, callerId?: number): Promise<{ deleted: true }> {
-    const category = await this.categoryRepo.findOne({ where: { id } });
-    if (!category) {
-      throw new NotFoundException('Không tìm thấy category này');
-    }
+    // [B4-05] FK link_groups.category_id là ON DELETE CASCADE: nếu "đếm group" và "xoá" tách rời, 1 group tạo
+    // song song giữa 2 bước sẽ bị CASCADE xoá mất (kèm toàn bộ membership của nó). Khoá dòng category (FOR UPDATE)
+    // rồi mới đếm + xoá trong CÙNG transaction: insert group con phải chờ khoá (FK check lấy S-lock dòng cha) nên
+    // hoặc đã commit trước (bị đếm), hoặc chạy sau và bị FK chặn.
+    const snapshot = await this.categoryRepo.manager.transaction(async (manager) => {
+      const categoryRepo = manager.getRepository(LinkCategory);
+      const category = await categoryRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!category) {
+        throw new NotFoundException('Không tìm thấy category này');
+      }
 
-    const groupCount = await this.groupRepo.count({ where: { categoryId: id } });
-    if (groupCount > 0) {
-      throw new BadRequestException(
-        `Không thể xoá "${category.name}" vì đang có ${groupCount} nhóm thuộc category này. Hãy xoá/chuyển các nhóm đó trước, hoặc dùng chức năng Khoá.`,
-      );
-    }
+      const groupCount = await manager.getRepository(LinkGroup).count({ where: { categoryId: id } });
+      if (groupCount > 0) {
+        throw new BadRequestException(
+          `Không thể xoá "${category.name}" vì đang có ${groupCount} nhóm thuộc category này. Hãy xoá/chuyển các nhóm đó trước, hoặc dùng chức năng Khoá.`,
+        );
+      }
 
-    // [AUDIT] chụp snapshot TRƯỚC remove() (TypeORM xoá `id` khỏi entity sau khi xoá).
-    const snapshot = { ...category };
-    await this.categoryRepo.remove(category);
+      // [AUDIT] chụp snapshot TRƯỚC remove() (TypeORM xoá `id` khỏi entity sau khi xoá).
+      const snap = { ...category };
+      await categoryRepo.remove(category);
+      return snap;
+    });
     if (callerId) {
       this.auditService.logActionAsync(callerId, 'DELETE_LINK_CATEGORY', 'link_category', id, snapshot, null);
     }

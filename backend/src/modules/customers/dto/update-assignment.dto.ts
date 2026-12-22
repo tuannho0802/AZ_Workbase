@@ -1,4 +1,4 @@
-import { IsOptional, IsInt, IsString } from 'class-validator';
+import { IsOptional, IsInt, IsString, MaxLength, Min } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 
@@ -9,6 +9,7 @@ export class UpdateAssignmentDto {
     })
     @IsOptional()
     @IsInt()
+    @Min(1)
     @Type(() => Number)
     assignedToId?: number;
 
@@ -18,5 +19,7 @@ export class UpdateAssignmentDto {
     })
     @IsOptional()
     @IsString()
+    // [B1] Cột reason là varchar(500) - dài hơn trước đây -> lỗi 500 từ MySQL.
+    @MaxLength(500, { message: 'Lý do gán tối đa 500 ký tự' })
     reason?: string;
 }

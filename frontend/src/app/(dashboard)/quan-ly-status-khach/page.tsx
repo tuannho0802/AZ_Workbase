@@ -47,11 +47,14 @@ export default function CustomerStatusesPage() {
     // Khớp @RequirePermission('customer_statuses.view') ở
     // customer-statuses.controller.ts - mirror đúng route guard của
     // /nguon-media (MediaSourcesPage) và /vi-tri.
+    // [B6-06] deps phải có permissionsLoading + kết quả can(): user có sẵn TRƯỚC khi /my-permissions tải xong -> deps cũ
+    // [user, router] không chạy lại lúc quyền tải xong => user thiếu quyền vẫn ở lại trang.
+    const canView = can('customer_statuses.view');
     useEffect(() => {
-        if (!permissionsLoading && user && !can('customer_statuses.view')) {
+        if (!permissionsLoading && user && !canView) {
             router.replace('/customers');
         }
-    }, [user, router]);
+    }, [permissionsLoading, user, canView, router]);
 
     // Khớp @RequirePermission('customer_statuses.manage') / '.delete' -
     // seed sẵn ở migration CreateCustomerStatuses1781400000000: manage =

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { App, Spin, Empty, Switch, Typography, Avatar } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { LinkOutlined, CheckCircleFilled } from '@ant-design/icons';
@@ -54,19 +54,29 @@ export const CustomerGroupMembershipsTab = ({ customerId }: Props) => {
   // Đang lưu riêng từng groupId (không phải 1 boolean chung) - để chỉ đúng
   // 1 Switch đang thao tác hiện loading, các Switch khác vẫn bấm được bình
   // thường trong lúc chờ.
-  const [savingGroupId, setSavingGroupId] = useState<number | null>(null);
+  // B5-07: Set (không phải 1 id) - bật nhanh 2 Switch liên tiếp, Switch đầu
+  // xong trước KHÔNG được mở khoá Switch thứ 2 khi request của nó còn treo
+  // (trước đây `setSavingGroupId(null)` mở khoá luôn -> bấm lại được, 2
+  // request ngược chiều cho cùng 1 nhóm chạy song song).
+  const [savingGroupIds, setSavingGroupIds] = useState<Set<number>>(() => new Set());
+  // B5-06: chỉ áp dụng response của lần tải MỚI NHẤT (đổi nhanh sang khách
+  // khác trong Drawer -> response của khách trước không ghi đè checklist).
+  const fetchSeqRef = useRef(0);
 
   const fetchData = async () => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const { items, canManage: manage } = await customerGroupMembershipsApi.getForCustomer(customerId);
+      if (seq !== fetchSeqRef.current) return;
       setRows(items);
       setCanManage(manage);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       console.error(err);
       message.error('Lấy checklist nhóm thất bại');
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   };
 
@@ -76,7 +86,8 @@ export const CustomerGroupMembershipsTab = ({ customerId }: Props) => {
   }, [customerId]);
 
   const handleToggle = async (row: GroupMembershipRow, joined: boolean) => {
-    setSavingGroupId(row.groupId);
+    if (savingGroupIds.has(row.groupId)) return;
+    setSavingGroupIds((prev) => new Set(prev).add(row.groupId));
     // Optimistic update - UI phản hồi ngay, rollback nếu API lỗi.
     setRows((prev) =>
       prev.map((r) => (r.groupId === row.groupId ? { ...r, joined } : r)),
@@ -93,7 +104,11 @@ export const CustomerGroupMembershipsTab = ({ customerId }: Props) => {
         prev.map((r) => (r.groupId === row.groupId ? { ...r, joined: !joined } : r)),
       );
     } finally {
-      setSavingGroupId(null);
+      setSavingGroupIds((prev) => {
+        const next = new Set(prev);
+        next.delete(row.groupId);
+        return next;
+      });
     }
   };
 
@@ -157,7 +172,7 @@ export const CustomerGroupMembershipsTab = ({ customerId }: Props) => {
                 <Switch
                   key="toggle"
                   checked={row.joined}
-                  loading={savingGroupId === row.groupId}
+                  loading={savingGroupIds.has(row.groupId)}
                   onChange={(checked) => handleToggle(row, checked)}
                   checkedChildren="Đã join"
                   unCheckedChildren="Chưa join"

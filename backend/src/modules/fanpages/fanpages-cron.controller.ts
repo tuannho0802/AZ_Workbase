@@ -1,6 +1,7 @@
 import { Controller, Get, Headers, HttpException, HttpStatus, Logger, Query } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { FanpageRemindersService } from './fanpage-reminders.service';
+import { assertCronSecretAllowQuery } from '../../common/security/cron-secret';
 
 /**
  * ⚠️ CONTROLLER RIÊNG - CỐ Ý KHÔNG dùng chung `FanpagesController` (có `@UseGuards(JwtAuthGuard, PermissionGuard)` ở mức class):
@@ -21,16 +22,9 @@ export class FanpagesCronController {
     constructor(private readonly remindersService: FanpageRemindersService) { }
 
     private assertSecret(secretQuery?: string, secretHeader?: string, authorization?: string): void {
-        const expected = process.env.CRON_SECRET;
-        const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
-        const provided = secretHeader || bearer || secretQuery;
-
-        if (!expected) {
-            throw new HttpException('CRON_SECRET chưa được cấu hình trên server - liên hệ admin để bật endpoint này.', HttpStatus.SERVICE_UNAVAILABLE);
-        }
-        if (!provided || provided !== expected) {
-            throw new HttpException('Secret không hợp lệ.', HttpStatus.UNAUTHORIZED);
-        }
+        // [AGENT] OLD CODE (giữ để rollback): so `provided !== expected` (không hằng thời gian).
+        // NEW (SECURITY-CRON-01): helper chung so sánh hằng thời gian.
+        assertCronSecretAllowQuery(secretQuery, secretHeader, authorization);
     }
 
     @Get('reminders')

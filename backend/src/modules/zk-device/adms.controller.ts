@@ -2,6 +2,7 @@ import { Controller, Get, Post, Query, Req, Res, Logger } from '@nestjs/common';
 import { ApiTags, ApiExcludeController } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { ZkDeviceService } from './zk-device.service';
+import { isAllowedAdmsSource } from '../../common/security/adms-source';
 
 /**
  * Endpoint ADMS Push — máy chấm công tự động gọi tới đây, KHÔNG phải người
@@ -76,7 +77,11 @@ export class AdmsController {
   ) {
     try {
       if (table === 'ATTLOG') {
-        if (!this.zkDeviceService.isKnownDeviceSerial(sn)) {
+        // [SECURITY-ADMS-01] Khi đã cấu hình ZK_ADMS_ALLOWED_IPS: bỏ qua log từ IP ngoài danh sách (vẫn trả OK như SN lạ,
+        // không cho kẻ gửi biết bị chặn). Chưa cấu hình -> như cũ.
+        if (!isAllowedAdmsSource(req.ip)) {
+          this.logger.warn(`[ADMS] Bỏ qua ATTLOG từ IP ngoài danh sách cho phép: ${req.ip ?? '(không có)'} (SN=${sn ?? '(không có)'})`);
+        } else if (!this.zkDeviceService.isKnownDeviceSerial(sn)) {
           // SN lạ (không khớp máy đã cấu hình) - không ghi vào DB nhưng vẫn
           // ACK "OK" để không làm thiết bị lạ/kẻ dò quét hiểu nhầm là lỗi.
           this.logger.warn(`[ADMS] Bỏ qua ATTLOG từ SN lạ: ${sn ?? '(không có)'}`);

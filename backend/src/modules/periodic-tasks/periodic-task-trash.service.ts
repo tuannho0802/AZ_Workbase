@@ -131,6 +131,13 @@ export class PeriodicTaskTrashService {
       .execute();
     const restored = result.affected ?? trashed.length;
 
+    // C-TASK-9: bấm "Khôi phục" 2 lần / 2 Admin cùng lúc -> request sau vẫn đọc được danh sách "đang trong thùng rác"
+    // (trước khi request đầu ghi xong) nhưng UPDATE khớp 0 dòng. [AGENT] OLD CODE: vẫn ghi log `restored` + gửi thông báo
+    // "đã khôi phục" lần 2 cho mọi người phụ trách/giám sát. Không khôi phục được dòng nào -> không ghi/không báo gì.
+    if (result.affected === 0) {
+      return { restored: 0, skipped: uniqueIds.length };
+    }
+
     for (const t of trashed) {
       this.periodicTaskAuditService.logActionAsync(t.id, adminId, PeriodicTaskAuditAction.RESTORED, null, {
         title: t.title,

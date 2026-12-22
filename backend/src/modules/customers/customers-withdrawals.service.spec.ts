@@ -8,6 +8,7 @@ describe('CustomersWithdrawalsService', () => {
   let wRepo: any;
   let cRepo: any;
   let dRepo: any;
+  let em: any;
   let audit: { logActionAsync: jest.Mock };
   let customerQb: any;
   let applySpy: jest.SpyInstance;
@@ -30,6 +31,12 @@ describe('CustomersWithdrawalsService', () => {
       remove: jest.fn(async (x) => x),
       createQueryBuilder: jest.fn(),
     };
+    // [B1] create() chạy trong transaction: khoá hàng khách + kiểm phiếu trùng (double-submit) rồi mới lưu.
+    em = {
+      query: jest.fn().mockResolvedValue([]),
+      getRepository: jest.fn(() => wRepo),
+    };
+    wRepo.manager = { transaction: jest.fn(async (cb: (e: unknown) => unknown) => cb(em)) };
     audit = { logActionAsync: jest.fn() };
     dRepo = { createQueryBuilder: jest.fn() };
     applySpy = jest.spyOn(CustomerAccessHelper, 'applyViewFilter').mockImplementation(() => undefined as any);
@@ -39,7 +46,8 @@ describe('CustomersWithdrawalsService', () => {
 
   describe('create', () => {
     it('kiểm tra phạm vi, lưu phiếu (ngày cắt YYYY-MM-DD, rỗng -> null) và ghi audit CREATE_WITHDRAWAL', async () => {
-      wRepo.createQueryBuilder.mockReturnValue(makeQb({ id: 9 }));
+      // 1) kiểm phiếu trùng trong transaction -> không có; 2) loadWithCreator -> phiếu vừa lưu
+      wRepo.createQueryBuilder.mockReturnValueOnce(makeQb(null)).mockReturnValue(makeQb({ id: 9 }));
       await service.create(5, { amount: 50, withdrawalDate: '2026-11-02T17:00:00.000Z', broker: ' ', note: ' ghi chú ' }, 7, 'employee', 'own');
       expect(applySpy).toHaveBeenCalledWith(customerQb, 7, 'employee', 'own');
       expect(wRepo.create).toHaveBeenCalledWith({ customerId: 5, amount: 50, withdrawalDate: '2026-11-02', broker: null, note: 'ghi chú', createdById: 7 });

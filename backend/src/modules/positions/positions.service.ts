@@ -7,6 +7,23 @@ import { CreatePositionDto } from './dto/create-position.dto';
 import { UpdatePositionDto } from './dto/update-position.dto';
 import { AuditService } from '../audit/audit.service';
 
+// [AUDIT a2] Lỗi ràng buộc MySQL khi ghi `positions`:
+//  - ER_DUP_ENTRY (1062): 2 request tạo cùng `code` chạy song song đều qua bước "check rồi insert" -> request sau
+//    đụng uk_positions_code. Trước đây ra 500.
+//  - ER_NO_REFERENCED_ROW_2 (1452): `departmentId` trỏ tới phòng ban không tồn tại (hoặc vừa bị xoá) -> lỗi FK
+//    fk_positions_department. Trước đây ra 500.
+const mysqlErrorCode = (err: unknown): string | undefined => {
+  if (typeof err !== 'object' || err === null) return undefined;
+  const e = err as {
+    code?: string;
+    errno?: number;
+    driverError?: { code?: string };
+  };
+  if (e.errno === 1062) return 'ER_DUP_ENTRY';
+  if (e.errno === 1452) return 'ER_NO_REFERENCED_ROW_2';
+  return e.code ?? e.driverError?.code;
+};
+
 /**
  * PositionsService - CRUD "Vị trí" (xem PLAN_POSITION_FIELD_VISIBILITY_ASSIGNMENT_GROUPS.md
  * mục 3.1). Position là bảng cấu hình TOÀN CỤC (không theo phòng ban, dù có
@@ -68,7 +85,7 @@ export class PositionsService {
       isSystem: false,
       ...(dto.color !== undefined ? { color: dto.color } : {}),
     });
-    const saved = await this.positionRepo.save(position);
+    const saved = await this.savePosition(position, dto.code);
     if (callerId) {
       this.auditService.logActionAsync(callerId, 'CREATE_POSITION', 'position', saved.id, null, saved);
     }
@@ -97,11 +114,34 @@ export class PositionsService {
       position.department = dto.departmentId == null ? null : ({ id: dto.departmentId } as any);
     }
 
-    const saved = await this.positionRepo.save(position);
+    const saved = await this.savePosition(position, position.code);
     if (callerId) {
       this.auditService.logActionAsync(callerId, 'UPDATE_POSITION', 'position', saved.id, before, saved);
     }
     return saved;
+  }
+
+  /** [AUDIT a2] `save()` kèm dịch lỗi ràng buộc DB sang 409/400 thay vì 500 (xem `mysqlErrorCode`). */
+  private async savePosition(
+    position: Position,
+    code: string,
+  ): Promise<Position> {
+    try {
+      return await this.positionRepo.save(position);
+    } catch (err) {
+      const errCode = mysqlErrorCode(err);
+      if (errCode === 'ER_DUP_ENTRY')
+        throw new ConflictException(`Mã vị trí "${code}" đã tồn tại`);
+      if (
+        errCode === 'ER_NO_REFERENCED_ROW_2' ||
+        errCode === 'ER_NO_REFERENCED_ROW'
+      ) {
+        throw new BadRequestException(
+          'Phòng ban gợi ý (departmentId) không tồn tại',
+        );
+      }
+      throw err;
+    }
   }
 
   /**

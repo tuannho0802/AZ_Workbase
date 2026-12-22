@@ -16,6 +16,12 @@ import { LinkGroupAccessHelper } from './helpers/link-group-access.helper';
 import { PermissionsService } from '../permissions/permissions.service';
 import { AuditService } from '../audit/audit.service';
 
+const dbErrorCode = (err: unknown): string | undefined => {
+  const e = err as { code?: string; driverError?: { code?: string } } | null | undefined;
+  return e?.code ?? e?.driverError?.code;
+};
+const isDupEntry = (err: unknown): boolean => dbErrorCode(err) === 'ER_DUP_ENTRY';
+
 export interface GroupManagersResult {
   groupId: number;
   groupName: string;
@@ -275,7 +281,13 @@ export class LinkGroupManagersService {
       userId,
       addedById: requesterId,
     });
-    await this.secondaryRepo.save(created);
+    try {
+      await this.secondaryRepo.save(created);
+    } catch (err) {
+      // [B4-07] Double-click / 2 tab thêm cùng 1 người: cả 2 đều qua bước kiểm tra ở trên -> UNIQUE(group_id,user_id) chặn.
+      if (isDupEntry(err)) throw new ConflictException('Người này đã là Quản lý phụ của nhóm rồi');
+      throw err;
+    }
 
     this.auditService.logActionAsync(
       requesterId,
@@ -379,7 +391,13 @@ export class LinkGroupManagersService {
       userId,
       addedById: requesterId,
     });
-    await this.contentStaffRepo.save(created);
+    try {
+      await this.contentStaffRepo.save(created);
+    } catch (err) {
+      // [B4-07] cùng lý do addSecondaryManager - UNIQUE(group_id,user_id) bắt request thứ 2.
+      if (isDupEntry(err)) throw new ConflictException('Người này đã là Nhân viên Content của nhóm rồi');
+      throw err;
+    }
 
     this.auditService.logActionAsync(
       requesterId,

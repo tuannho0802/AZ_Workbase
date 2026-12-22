@@ -80,6 +80,10 @@ export interface BotRun {
   message?: string;
   /** v1.1.9: máy chạy lượt này (thiếu = bot cũ / 1 máy). */
   agentId?: string;
+  /** Mã bot tự sinh cho lần bắt đầu lượt: bot gửi lại (timeout -> thử lại) cùng mã -> trả lại lượt cũ, không tạo lượt thứ 2. */
+  requestKey?: string;
+  /** Lúc web nhận báo kết thúc của bot (chống xử lý 2 lần khi bot gửi lại báo kết thúc). */
+  reportedAt?: string;
 }
 
 /** Trạng thái tài khoản Facebook của bot (bot v1.0.3+, từ lần KIỂM TRA THẬT gần nhất). */
@@ -216,10 +220,17 @@ export function parseBotState(raw: string | null | undefined): BotState {
 const newId = () => randomUUID().slice(0, 8);
 
 function pushRun(state: BotState, run: BotRun): void {
-  state.runs = [run, ...state.runs.filter((r) => r.id !== run.id)].slice(
-    0,
-    BOT_RUNS_KEEP,
-  );
+  const all = [run, ...state.runs.filter((r) => r.id !== run.id)];
+  // Lượt ĐANG CHẠY không bị đẩy khỏi danh sách (nhiều máy / bù từng Page tạo > 30 lượt trong lúc 1 lượt dài còn chạy):
+  // bị đẩy ra -> bot báo kết thúc nhận 404, lượt kẹt "đang chạy" rồi bị coi là "ngừng giữa chừng" dù đã xong.
+  // Trần cứng 2 x BOT_RUNS_KEEP: lượt treo thật được watchdog đóng sau tối đa 3 giờ rồi rơi khỏi danh sách.
+  state.runs = [
+    ...all.slice(0, BOT_RUNS_KEEP),
+    ...all
+      .slice(BOT_RUNS_KEEP)
+      .filter((r) => r.status === 'running')
+      .slice(0, BOT_RUNS_KEEP),
+  ];
 }
 
 /** Bỏ yêu cầu quá hạn (không bot nào nhận sau 24h). */
@@ -390,9 +401,20 @@ export function closeStoppedRuns(state: BotState, now: Date): BotRun[] {
 /** Bot tự chạy (lịch 9:00 / chạy tay trên máy) -> ghi 1 lượt "running" để web thấy. */
 export function startRun(
   state: BotState,
-  input: { source: BotRunSource; mode: BotRunMode; date?: string; agentId?: string },
+  input: {
+    source: BotRunSource;
+    mode: BotRunMode;
+    date?: string;
+    agentId?: string;
+    requestKey?: string;
+  },
   now: Date,
 ): string {
+  // Bot gửi lại lần bắt đầu (lần đầu đã ghi nhưng bot không nhận được trả lời) -> cùng 1 lượt.
+  const again = input.requestKey
+    ? state.runs.find((r) => r.requestKey === input.requestKey)
+    : undefined;
+  if (again) return again.id;
   const id = newId();
   pushRun(state, {
     id,
@@ -402,9 +424,43 @@ export function startRun(
     startedAt: now.toISOString(),
     status: 'running',
     ...(input.agentId ? { agentId: input.agentId } : {}),
+    ...(input.requestKey ? { requestKey: input.requestKey } : {}),
   });
   setAgentStatus(state, agentKey(input), 'running');
   return id;
+}
+
+/** Báo kết thúc đang được xử lý quá lâu (tiến trình bị ngắt giữa chừng) -> cho bot báo lại. */
+export const FINISH_CLAIM_MS = 10 * 60 * 1000;
+
+/**
+ * Nhận báo kết thúc của bot (gọi trong `mutate`, TRƯỚC khi xử lý): 'duplicate' = lần báo này đã / đang được xử lý (bot gửi lại sau
+ * timeout) -> bỏ qua, không đếm lại "Page không thấy video" (2 lần = gắn nhầm "Nghi bị ẩn"), không báo sự cố 2 lần.
+ * Lượt bị web tự đóng (mất liên lạc / ngừng giữa chừng) chưa có `reportedAt` -> vẫn nhận kết quả thật của bot.
+ */
+export function claimFinish(
+  state: BotState,
+  id: string,
+  now: Date,
+): 'ok' | 'duplicate' | 'missing' {
+  const run = state.runs.find((r) => r.id === id);
+  if (!run) return 'missing';
+  const claimedAgo = run.reportedAt
+    ? now.getTime() - new Date(run.reportedAt).getTime()
+    : null;
+  if (
+    claimedAgo != null &&
+    (run.status !== 'running' || claimedAgo < FINISH_CLAIM_MS)
+  )
+    return 'duplicate';
+  run.reportedAt = now.toISOString();
+  return 'ok';
+}
+
+/** Xử lý báo kết thúc lỗi giữa chừng -> bỏ dấu đã nhận để bot gửi lại được ngay. */
+export function releaseFinish(state: BotState, id: string): void {
+  const run = state.runs.find((r) => r.id === id);
+  if (run && run.status === 'running') delete run.reportedAt;
 }
 
 export function finishRun(

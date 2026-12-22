@@ -529,6 +529,16 @@ export class FanpageKpiService {
     const logPages: RunIngestPage[] = [];
     let backedUp = 0;
     await this.dataSource.transaction(async (em) => {
+      // Khoá các Page (id tăng dần, tránh deadlock) TRƯỚC mọi câu đọc: 2 lần gửi cùng Page chạy song song (bot gửi lại sau
+      // timeout khi lần đầu vẫn đang ghi, 2 lượt quét chồng nhau) phải chạy LẦN LƯỢT. Không khoá -> lần sau đọc snapshot cũ:
+      // tạo trùng bài đăng bên module Fanpage, lỗi trùng khoá (Page, ngày) khi cả 2 cùng tạo dòng mới.
+      if (ids.length)
+        await em.find(Fanpage, {
+          where: { id: In(ids) },
+          select: { id: true },
+          order: { id: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
+        });
       for (const page of dto.pages) {
         const seen = new Set<string>();
         const clips = page.clips.filter((c) => {

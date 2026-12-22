@@ -41,6 +41,9 @@ interface CacheEntry {
 export class UiVisibilityService {
   // key = `${roleCode}:${resource}:${departmentId ?? 'global'}:${positionId ?? 'nopos'}`
   private cache = new Map<string, CacheEntry>();
+  // [AUDIT a2] Tăng mỗi lần invalidate() - query đang bay từ TRƯỚC lúc invalidate không được ghi kết quả (cũ) vào
+  // cache (cùng cơ chế `gen` đã có ở PermissionsService).
+  private gen = 0;
   private readonly cacheProbeKey = registerCacheProbe({ key: 'ui_visibility', label: 'Ẩn/hiện giao diện theo vai trò', ttlSeconds: CACHE_TTL_MS / 1000, size: () => this.cache.size });
 
   constructor(
@@ -64,6 +67,7 @@ export class UiVisibilityService {
   invalidate(roleCode?: string, departmentId?: number | null, positionId?: number | null): void {
     // [AGENT] NEW CODE: báo cho FE biết ẩn/hiện UI vừa đổi (qua permSig trong /notifications/poll).
     this.versionService.bump();
+    this.gen++;
     if (!roleCode) {
       this.cache.clear();
       return;
@@ -101,6 +105,7 @@ export class UiVisibilityService {
       return cached.hidden;
     }
 
+    const gen = this.gen;
     // 3 tập ĐIỀU KIỆN RỜI NHAU - GIỐNG HỆT `PermissionsService.loadRolePermissionMap()`.
     const whereConditions: Array<Record<string, any>> = [
       { role: { code: roleCode }, resource, departmentId: IsNull(), positionId: IsNull() },
@@ -140,7 +145,14 @@ export class UiVisibilityService {
       }
     }
 
-    this.cache.set(cacheKey, { hidden, expiresAt: Date.now() + CACHE_TTL_MS, epoch });
+    // [AUDIT a2] Nếu Admin vừa lưu rule (invalidate) TRONG LÚC query này đang chạy, `rows` có thể là dữ liệu trước khi
+    // lưu - trả cho request hiện tại thì được, nhưng KHÔNG cache, nếu không trạng thái cũ bị giữ thêm tới 30 s.
+    if (gen === this.gen)
+      this.cache.set(cacheKey, {
+        hidden,
+        expiresAt: Date.now() + CACHE_TTL_MS,
+        epoch,
+      });
     return hidden;
   }
 
@@ -308,6 +320,18 @@ export class UiVisibilityService {
       if (!pos) throw new NotFoundException('Vị trí không tồn tại');
     }
     this.assertValidElementKeys(dto.resource, dto.rules.map((r) => r.elementKey));
+    // [AUDIT a2] 1 elementKey lặp lại trong mảng "replace toàn bộ" = dữ liệu mâu thuẫn (vd vừa ẩn vừa hiện). Scope
+    // Phòng ban/Vị trí đụng uk_ui_visibility_rule -> 500; scope Toàn cục (NULL không bị UNIQUE chặn) sinh 2 dòng trùng
+    // và kết quả merge phụ thuộc thứ tự dòng DB trả về.
+    const seenKeys = new Set<string>();
+    for (const r of dto.rules) {
+      if (seenKeys.has(r.elementKey)) {
+        throw new BadRequestException(
+          `element_key "${r.elementKey}" bị lặp lại trong danh sách`,
+        );
+      }
+      seenKeys.add(r.elementKey);
+    }
 
     const deleteCriteria: Record<string, any> = {
       roleId,
@@ -320,6 +344,14 @@ export class UiVisibilityService {
     await queryRunner.connect();
     await queryRunner.startTransaction();
     try {
+      // [AUDIT a2] Khoá pessimistic dòng role (giống RolesService.updateDepartmentOverride) để tuần tự hoá 2 lần lưu
+      // CÙNG role tới gần nhau (double-click / 2 tab): không khoá thì cả 2 cùng delete rồi cùng insert -> scope Phòng
+      // ban/Vị trí đụng UNIQUE (500), scope Toàn cục nhân đôi mọi dòng rule.
+      await queryRunner.manager.findOne(RoleEntity, {
+        where: { id: roleId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
       // [AUDIT] Chụp lại rule CŨ của đúng scope này TRƯỚC khi delete - đây là
       // thao tác "ghi đè toàn bộ" nên nếu không lưu lại thì không thể truy vết
       // được trước đó field/tab nào đang bị ẩn.

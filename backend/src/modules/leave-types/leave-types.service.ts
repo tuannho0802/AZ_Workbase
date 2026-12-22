@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { LeaveType } from '../../database/entities/leave-type.entity';
-import { LeaveRequest } from '../../database/entities/leave-request.entity';
+import { LeaveRequest, LeaveStatus } from '../../database/entities/leave-request.entity';
 import { CreateLeaveTypeDto } from './dto/create-leave-type.dto';
 import { UpdateLeaveTypeDto } from './dto/update-leave-type.dto';
 import { AuditService } from '../audit/audit.service';
@@ -96,9 +96,36 @@ export class LeaveTypesService {
     return saved;
   }
 
+  /**
+   * C-LEAVE-5 (audit 22/12/2026): số phép năm đã trừ KHÔNG được lưu theo
+   * từng đơn - approve() trừ, còn trash()/update() HOÀN lại dựa trên cờ
+   * `deductsAnnualBalance` HIỆN TẠI của loại phép. Đổi cờ này (sửa loại phép,
+   * hoặc xoá loại phép rồi chuyển đơn sang loại thay thế có cờ khác) khi đang
+   * có đơn ĐÃ DUYỆT (chưa vào thùng rác) làm lần hoàn sau sai: hoàn ngày chưa
+   * từng trừ (số dư phình) hoặc không hoàn ngày đã trừ (mất phép).
+   */
+  private async countApprovedActive(code: string): Promise<number> {
+    return this.leaveRequestRepo.count({
+      where: { leaveType: code, status: LeaveStatus.APPROVED, cancelledAt: IsNull() },
+    });
+  }
+
   async update(id: number, dto: UpdateLeaveTypeDto, callerId?: number): Promise<LeaveType> {
     const type = await this.findOne(id);
     const before = { ...type };
+
+    if (
+      dto.deductsAnnualBalance !== undefined &&
+      !!dto.deductsAnnualBalance !== !!type.deductsAnnualBalance
+    ) {
+      const approved = await this.countApprovedActive(type.code);
+      if (approved > 0) {
+        throw new BadRequestException(
+          `Đang có ${approved} đơn ĐÃ DUYỆT dùng loại phép "${type.name}" - không thể đổi "Trừ phép năm" ` +
+            '(số ngày đã trừ/hoàn của các đơn này sẽ bị lệch). Hãy tạo loại phép mới thay vì đổi loại cũ.',
+        );
+      }
+    }
 
     if (dto.name !== undefined) type.name = dto.name;
     if (dto.description !== undefined) type.description = dto.description ?? null;
@@ -151,6 +178,15 @@ export class LeaveTypesService {
       fallbackType = await this.leaveTypeRepo.findOne({ where: { code: fallbackCode } });
       if (!fallbackType) {
         throw new BadRequestException(`Loại phép thay thế "${fallbackCode}" không tồn tại`);
+      }
+      if (!!fallbackType.deductsAnnualBalance !== !!type.deductsAnnualBalance) {
+        const approved = await this.countApprovedActive(type.code);
+        if (approved > 0) {
+          throw new BadRequestException(
+            `Đang có ${approved} đơn ĐÃ DUYỆT dùng loại phép "${type.name}" - loại phép thay thế phải có cùng ` +
+              'thiết lập "Trừ phép năm" (nếu không, số phép năm đã trừ/hoàn của các đơn này sẽ bị lệch).',
+          );
+        }
       }
     }
 

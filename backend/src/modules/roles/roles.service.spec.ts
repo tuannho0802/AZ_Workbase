@@ -7,6 +7,7 @@ import { Permission } from '../../database/entities/permission.entity';
 import { RolePermission, PermissionScope } from '../../database/entities/role-permission.entity';
 import { User } from '../../database/entities/user.entity';
 import { Position } from '../../database/entities/position.entity';
+import { Department } from '../../database/entities/department.entity';
 import { DataSource, FindOperator } from 'typeorm';
 import { PermissionsService } from '../permissions/permissions.service';
 import { AuditService } from '../audit/audit.service';
@@ -63,6 +64,11 @@ describe('RolesService', () => {
         save: jest.fn(),
         update: jest.fn().mockResolvedValue({ affected: 3 }),
         remove: jest.fn(),
+        // [AUDIT a2] Luật chống khoá trang giờ chạy TRONG transaction (khoá dòng permission roles.manage rồi
+        // đếm) - uỷ quyền count/exists về mock repo để các test cũ giữ nguyên cách cấu hình.
+        findOne: jest.fn().mockResolvedValue({ id: 2, key: 'roles.manage' }),
+        exists: jest.fn((_entity, opts) => mockRolePermissionRepo.exists(opts)),
+        count: jest.fn((_entity, opts) => mockRolePermissionRepo.count(opts)),
       }),
     ),
   };
@@ -221,7 +227,7 @@ describe('RolesService', () => {
 
     it('CHẶN gỡ roles.manage khỏi role DUY NHẤT đang giữ quyền này', async () => {
       mockRolePermissionRepo.exists.mockResolvedValue(true); // role đang sửa hiện đang giữ roles.manage
-      mockRolePermissionRepo.count.mockResolvedValue(1); // chỉ 1 role (chính nó) giữ quyền này
+      mockRolePermissionRepo.count.mockResolvedValue(0); // [AUDIT a2] count giờ chỉ đếm role KHÁC -> 0 = chỉ chính nó giữ
 
       await expect(
         service.updateRolePermissions(1, {
@@ -232,7 +238,7 @@ describe('RolesService', () => {
 
     it('CHO PHÉP gỡ roles.manage nếu còn role KHÁC giữ quyền này', async () => {
       mockRolePermissionRepo.exists.mockResolvedValue(true);
-      mockRolePermissionRepo.count.mockResolvedValue(2); // admin + 1 role khác đều đang giữ
+      mockRolePermissionRepo.count.mockResolvedValue(1); // 1 role khác (ngoài admin) đang giữ
 
       await expect(
         service.updateRolePermissions(1, {
@@ -590,6 +596,359 @@ describe('RolesService', () => {
       await service.getMyPermissions('admin', 5, 3);
 
       expect(mockPermissionsService.getRolePermissions).toHaveBeenCalledWith('admin', 5, 3);
+    });
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  // [AUDIT a2] Các lỗi logic/query phát hiện khi rà soát module Phân quyền.
+  // ══════════════════════════════════════════════════════════════════════
+  describe('[AUDIT a2] chống khoá trang Phân quyền - đếm đúng người giữ roles.manage', () => {
+    type Row = {
+      roleId: number;
+      permissionId: number;
+      departmentId: number | null;
+      positionId: number | null;
+      scope: string | null;
+    };
+    let store: Row[];
+    type Where = { where: Record<string, unknown> };
+    let txManager: Record<string, jest.Mock>;
+    // Khối 'Ma trận Toàn cục...' ở trên xếp hàng mockImplementationOnce cho cả test không gọi transaction (findAllRoles)
+    // -> hàng đợi còn sót. Reset hẳn rồi trả lại implementation mặc định sau mỗi test.
+    const defaultTransactionImpl =
+      mockDataSource.transaction.getMockImplementation()!;
+
+    const matches = (row: Row, criteria: Record<string, unknown>): boolean =>
+      Object.entries(criteria).every(([key, cond]) => {
+        const value = row[key as keyof Row];
+        if (cond instanceof FindOperator) {
+          if (cond.type === 'isNull') return value == null;
+          if (cond.type === 'not') return value !== cond.value;
+          throw new Error(`operator ${cond.type} chưa hỗ trợ`);
+        }
+        return value === cond;
+      });
+
+    beforeEach(() => {
+      mockRoleRepo.findOne.mockResolvedValue({
+        id: 1,
+        code: 'super_ops',
+        isSystem: false,
+        name: 'Super Ops',
+      });
+      mockRoleRepo.find.mockResolvedValue([]);
+      mockRolePermissionRepo.find.mockResolvedValue([]);
+      mockPermissionRepo.find.mockResolvedValue([
+        { id: 1, key: 'customers.view', supportsScope: true },
+        { id: 2, key: 'roles.manage', supportsScope: false },
+      ]);
+      txManager = {
+        findOne: jest.fn().mockResolvedValue({ id: 2, key: 'roles.manage' }),
+        exists: jest.fn((_e: unknown, o: Where) =>
+          Promise.resolve(store.some((r) => matches(r, o.where))),
+        ),
+        // Bản cũ gọi repo.count/exists NGOÀI transaction - cho chúng đọc cùng kho để so sánh công bằng.
+        count: jest.fn((_e: unknown, o: Where) =>
+          Promise.resolve(store.filter((r) => matches(r, o.where)).length),
+        ),
+        delete: jest.fn(),
+        create: jest.fn((_e: unknown, d: unknown) => d),
+        save: jest.fn(),
+        update: jest.fn().mockResolvedValue({ affected: 0 }),
+        remove: jest.fn(),
+      };
+      mockRolePermissionRepo.exists.mockImplementation((o: Where) =>
+        Promise.resolve(store.some((r) => matches(r, o.where))),
+      );
+      mockRolePermissionRepo.count.mockImplementation((o: Where) =>
+        Promise.resolve(store.filter((r) => matches(r, o.where)).length),
+      );
+      mockDataSource.transaction.mockReset();
+      mockDataSource.transaction.mockImplementation(
+        (cb: (m: typeof txManager) => unknown) => cb(txManager),
+      );
+    });
+
+    afterEach(() => {
+      mockRolePermissionRepo.exists.mockReset();
+      mockRolePermissionRepo.count.mockReset();
+      mockDataSource.transaction.mockReset();
+      mockDataSource.transaction.mockImplementation(defaultTransactionImpl);
+    });
+
+    it('CHẶN gỡ roles.manage khi role khác chỉ có dòng override Phòng ban scope="none" (TỪ CHỐI) cho quyền này', async () => {
+      store = [
+        {
+          roleId: 1,
+          permissionId: 2,
+          departmentId: null,
+          positionId: null,
+          scope: null,
+        }, // role 1: Toàn cục - người giữ DUY NHẤT
+        {
+          roleId: 3,
+          permissionId: 2,
+          departmentId: 7,
+          positionId: null,
+          scope: 'none',
+        }, // role 3: TỪ CHỐI ở phòng 7
+      ];
+
+      await expect(
+        service.updateRolePermissions(1, {
+          permissions: [
+            { permissionKey: 'customers.view', scope: PermissionScope.ALL },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(txManager.delete).not.toHaveBeenCalled();
+    });
+
+    it('CHẶN gỡ roles.manage khi "người giữ khác" thật ra là dòng override Vị trí của CHÍNH role đang sửa', async () => {
+      store = [
+        {
+          roleId: 1,
+          permissionId: 2,
+          departmentId: null,
+          positionId: null,
+          scope: null,
+        },
+        {
+          roleId: 1,
+          permissionId: 2,
+          departmentId: null,
+          positionId: 4,
+          scope: null,
+        },
+      ];
+
+      await expect(
+        service.updateRolePermissions(1, { permissions: [] }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('vẫn CHO PHÉP gỡ khi có role KHÁC giữ roles.manage ở ma trận Toàn cục', async () => {
+      store = [
+        {
+          roleId: 1,
+          permissionId: 2,
+          departmentId: null,
+          positionId: null,
+          scope: null,
+        },
+        {
+          roleId: 9,
+          permissionId: 2,
+          departmentId: null,
+          positionId: null,
+          scope: null,
+        },
+      ];
+
+      await expect(
+        service.updateRolePermissions(1, { permissions: [] }),
+      ).resolves.toBeUndefined();
+      expect(txManager.delete).toHaveBeenCalled();
+    });
+
+    it('kiểm tra chạy TRONG transaction, sau khi khoá pessimistic dòng permission roles.manage (chống 2 Admin gỡ song song)', async () => {
+      store = [
+        {
+          roleId: 1,
+          permissionId: 2,
+          departmentId: null,
+          positionId: null,
+          scope: null,
+        },
+        {
+          roleId: 9,
+          permissionId: 2,
+          departmentId: null,
+          positionId: null,
+          scope: null,
+        },
+      ];
+
+      await service.updateRolePermissions(1, { permissions: [] });
+
+      expect(txManager.findOne).toHaveBeenCalledWith(
+        Permission,
+        expect.objectContaining({
+          where: { key: 'roles.manage' },
+          lock: { mode: 'pessimistic_write' },
+        }),
+      );
+      expect(txManager.count).toHaveBeenCalled();
+      expect(txManager.findOne.mock.invocationCallOrder[0]).toBeLessThan(
+        txManager.count.mock.invocationCallOrder[0],
+      );
+      expect(txManager.count.mock.invocationCallOrder[0]).toBeLessThan(
+        txManager.delete.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('deleteRole: CHẶN xoá role tuỳ chỉnh đang là role DUY NHẤT giữ roles.manage (không chuyển user, không xoá)', async () => {
+      store = [
+        {
+          roleId: 1,
+          permissionId: 2,
+          departmentId: null,
+          positionId: null,
+          scope: null,
+        },
+      ];
+
+      await expect(service.deleteRole(1)).rejects.toThrow(BadRequestException);
+      expect(txManager.update).not.toHaveBeenCalled();
+      expect(txManager.remove).not.toHaveBeenCalled();
+    });
+
+    it('deleteRole: CHO PHÉP xoá khi role khác vẫn giữ roles.manage', async () => {
+      store = [
+        {
+          roleId: 1,
+          permissionId: 2,
+          departmentId: null,
+          positionId: null,
+          scope: null,
+        },
+        {
+          roleId: 9,
+          permissionId: 2,
+          departmentId: null,
+          positionId: null,
+          scope: null,
+        },
+      ];
+
+      await expect(service.deleteRole(1)).resolves.toEqual({
+        deleted: true,
+        usersReassigned: 0,
+      });
+      expect(txManager.remove).toHaveBeenCalled();
+    });
+  });
+
+  describe('[AUDIT a2] validate danh sách permission (trùng key / key lạ / phòng ban không tồn tại)', () => {
+    beforeEach(() => {
+      mockRoleRepo.findOne.mockResolvedValue({
+        id: 5,
+        code: 'mkt_manager',
+        isSystem: false,
+      });
+      mockRoleRepo.findOneBy.mockResolvedValue({ id: 5, code: 'mkt_manager' });
+      mockPositionRepo.findOneBy.mockResolvedValue({ id: 3, code: 'content' });
+      mockPermissionRepo.find.mockResolvedValue([
+        { id: 1, key: 'customers.view', supportsScope: true },
+      ]);
+      mockQueryRunner.manager.find.mockResolvedValue([
+        { id: 1, key: 'customers.view', supportsScope: true },
+      ]);
+      mockQueryRunner.manager.findOne.mockResolvedValue({ id: 1 });
+    });
+
+    it('ma trận Toàn cục: từ chối permissionKey lặp lại (trước đây sinh 2 dòng trùng vì UNIQUE không chặn NULL)', async () => {
+      await expect(
+        service.updateRolePermissions(5, {
+          permissions: [
+            { permissionKey: 'customers.view', scope: PermissionScope.ALL },
+            { permissionKey: 'customers.view', scope: PermissionScope.OWN },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockDataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('override Phòng ban: từ chối permissionKey lặp lại (trước đây đụng UQ_role_permission_department -> 500)', async () => {
+      await expect(
+        service.updateDepartmentOverride(5, 7, {
+          permissions: [
+            { permissionKey: 'customers.view', scope: PermissionScope.ALL },
+            { permissionKey: 'customers.view', scope: PermissionScope.NONE },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockQueryRunner.manager.save).not.toHaveBeenCalled();
+    });
+
+    it('override Vị trí: từ chối permissionKey lặp lại', async () => {
+      await expect(
+        service.updatePositionOverride(5, 3, {
+          permissions: [
+            { permissionKey: 'customers.view', scope: PermissionScope.ALL },
+            { permissionKey: 'customers.view', scope: PermissionScope.OWN },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockQueryRunner.manager.save).not.toHaveBeenCalled();
+    });
+
+    it('override Phòng ban: permissionKey không tồn tại -> 400 + rollback (trước đây bị bỏ qua âm thầm, vẫn trả success)', async () => {
+      await expect(
+        service.updateDepartmentOverride(5, 7, {
+          permissions: [
+            { permissionKey: 'khong_ton_tai', scope: PermissionScope.ALL },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockQueryRunner.rollbackTransaction).toHaveBeenCalled();
+      expect(mockQueryRunner.commitTransaction).not.toHaveBeenCalled();
+    });
+
+    it('override Vị trí: permissionKey không tồn tại -> 400 + rollback', async () => {
+      await expect(
+        service.updatePositionOverride(5, 3, {
+          permissions: [
+            { permissionKey: 'khong_ton_tai', scope: PermissionScope.ALL },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockQueryRunner.commitTransaction).not.toHaveBeenCalled();
+    });
+
+    it('override Phòng ban: phòng ban không tồn tại -> 404, KHÔNG xoá/chèn gì (trước đây lỗi FK 500)', async () => {
+      mockQueryRunner.manager.findOne.mockImplementation((entity: unknown) =>
+        Promise.resolve(entity === Department ? null : { id: 5 }),
+      );
+
+      await expect(
+        service.updateDepartmentOverride(5, 999, {
+          permissions: [
+            { permissionKey: 'customers.view', scope: PermissionScope.ALL },
+          ],
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockQueryRunner.manager.delete).not.toHaveBeenCalled();
+      expect(mockQueryRunner.manager.save).not.toHaveBeenCalled();
+      expect(mockQueryRunner.rollbackTransaction).toHaveBeenCalled();
+    });
+  });
+
+  describe('[AUDIT a2] createRole - 2 request trùng mã chạy song song', () => {
+    it('DB ném ER_DUP_ENTRY (request kia vừa insert xong) -> 409 Conflict thay vì 500', async () => {
+      mockRoleRepo.findOne.mockResolvedValue(null); // cả 2 request đều qua bước check
+      mockRoleRepo.create.mockImplementation((d: any) => d);
+      mockRoleRepo.save.mockRejectedValue(
+        Object.assign(new Error("Duplicate entry 'mkt' for key 'code'"), {
+          code: 'ER_DUP_ENTRY',
+          errno: 1062,
+        }),
+      );
+
+      await expect(
+        service.createRole({ code: 'mkt', name: 'MKT' }, 1),
+      ).rejects.toThrow(ConflictException);
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+
+    it('lỗi DB khác vẫn ném nguyên vẹn (không nuốt thành 409)', async () => {
+      mockRoleRepo.findOne.mockResolvedValue(null);
+      mockRoleRepo.create.mockImplementation((d: any) => d);
+      mockRoleRepo.save.mockRejectedValue(new Error('connection lost'));
+
+      await expect(
+        service.createRole({ code: 'mkt', name: 'MKT' }),
+      ).rejects.toThrow('connection lost');
     });
   });
 });

@@ -226,7 +226,10 @@ export class CustomersBulkService implements OnModuleInit {
         const map = new Map<number, { deleted: boolean; ut: string }>();
         if (ids.length === 0) return map;
         const rows: Array<{ id: number | string; deleted_at: unknown; ut: string | number }> = await em.query(
-            `SELECT id, deleted_at, UNIX_TIMESTAMP(updated_at) AS ut FROM customers WHERE id IN (${ids.map(() => '?').join(',')})`,
+            // [B1] FOR UPDATE: trước đây đọc KHÔNG khoá -> 1 lần sửa tay chen vào giữa "đọc updated_at để phát hiện xung
+            // đột" và câu UPDATE hoàn tác bị ghi đè mất (lost update) dù đã có cơ chế so `updated_at`. Khoá các hàng
+            // này tới hết transaction của undo() để phép so và phép ghi là nguyên tử.
+            `SELECT id, deleted_at, UNIX_TIMESTAMP(updated_at) AS ut FROM customers WHERE id IN (${ids.map(() => '?').join(',')}) FOR UPDATE`,
             ids,
         );
         for (const r of rows) map.set(Number(r.id), { deleted: r.deleted_at !== null && r.deleted_at !== undefined, ut: String(r.ut) });

@@ -191,10 +191,14 @@ function RolePermissionsEditor({
   const updateGlobalMutation = useUpdateRolePermissions();
   const updateDeptMutation = useUpdateDepartmentOverride(role.id);
   const updatePosMutation = useUpdatePositionOverride(role.id);
+  // FIX (bấm đúp "Lưu thay đổi"): khi bản chỉnh trùng hẳn Toàn cục, nút Lưu gọi mutation XOÁ override (không phải
+  // update) - trước đây `isSaving` bỏ sót 2 mutation xoá nên nút không loading, bấm 2 lần gửi 2 DELETE (lần 2 báo lỗi).
+  const deleteDeptMutation = useDeleteDepartmentOverride(role.id);
+  const deletePosMutation = useDeletePositionOverride(role.id);
   const isSaving = departmentId
-    ? updateDeptMutation.isPending
+    ? updateDeptMutation.isPending || deleteDeptMutation.isPending
     : positionId
-      ? updatePosMutation.isPending
+      ? updatePosMutation.isPending || deletePosMutation.isPending
       : updateGlobalMutation.isPending;
 
   // Map cục bộ: permissionKey -> scope đã chọn (null = permission không hỗ
@@ -280,9 +284,6 @@ function RolePermissionsEditor({
       return next;
     });
   };
-
-  const deleteDeptMutation = useDeleteDepartmentOverride(role.id);
-  const deletePosMutation = useDeletePositionOverride(role.id);
 
   const handleSave = () => {
     if (departmentId || positionId) {

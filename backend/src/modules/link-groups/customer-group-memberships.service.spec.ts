@@ -340,4 +340,71 @@ describe('CustomerGroupMembershipsService', () => {
       expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
     });
   });
+  // ===== B4 review: bấm nhanh / double-click Switch "đã join" =====
+  describe('B4 review - toggle nhanh (double-click) & joinedAt', () => {
+    const dupErr = () => Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' });
+
+    it('B4-08 2 request tick cùng lúc khi CHƯA có row: request 2 insert dính UNIQUE -> phải cập nhật row vừa tạo, không 500', async () => {
+      const raced = { id: 100, customerId: 1, groupId: 10, joined: true, joinedAt: new Date('2026-12-01T00:00:00Z'), updatedBy: 2 };
+      mockCustomerRepo.findOne.mockResolvedValue({ id: 1 });
+      mockGroupRepo.findOne.mockResolvedValue({ id: 10, name: 'Nhóm A' });
+      mockMembershipRepo.findOne
+        .mockResolvedValueOnce(null) // lúc kiểm tra: chưa có row
+        .mockResolvedValueOnce(raced); // sau khi dính UNIQUE: đọc lại row request kia vừa tạo
+      mockMembershipRepo.create.mockImplementation((x) => ({ ...x }));
+      mockMembershipRepo.save
+        .mockRejectedValueOnce(dupErr())
+        .mockImplementationOnce((m) => Promise.resolve(m));
+
+      const result = await service.setMembership(1, 10, false, 9, Role.ADMIN, PermissionScope.ALL);
+
+      expect(result).toMatchObject({ id: 100, joined: false, joinedAt: null, updatedBy: 9 });
+      expect(mockMembershipRepo.save).toHaveBeenCalledTimes(2);
+      // audit dựa trên trạng thái THẬT của row vừa đọc lại (true -> false)
+      expect(mockAuditService.logActionAsync).toHaveBeenCalledWith(
+        9, 'SET_CUSTOMER_GROUP_MEMBERSHIP', 'customer', 1,
+        expect.objectContaining({ joined: true }),
+        expect.objectContaining({ joined: false }),
+      );
+    });
+
+    it('B4-08 double-click tick cùng giá trị true khi chưa có row -> request 2 không 500 và không ghi audit lần 2', async () => {
+      const raced = { id: 100, customerId: 1, groupId: 10, joined: true, joinedAt: new Date('2026-12-01T00:00:00Z'), updatedBy: 5 };
+      mockCustomerRepo.findOne.mockResolvedValue({ id: 1 });
+      mockGroupRepo.findOne.mockResolvedValue({ id: 10, name: 'Nhóm A' });
+      mockMembershipRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(raced);
+      mockMembershipRepo.create.mockImplementation((x) => ({ ...x }));
+      mockMembershipRepo.save.mockRejectedValueOnce(dupErr()).mockImplementationOnce((m) => Promise.resolve(m));
+
+      const result = await service.setMembership(1, 10, true, 5, Role.ADMIN, PermissionScope.ALL);
+
+      expect(result.joined).toBe(true);
+      expect(result.joinedAt).toEqual(new Date('2026-12-01T00:00:00Z'));
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+
+    it('B4-09 gửi lại joined=true cho khách ĐÃ join -> giữ nguyên joinedAt gốc (không reset về "bây giờ")', async () => {
+      const original = new Date('2026-11-20T03:00:00Z');
+      const existing = { id: 100, customerId: 1, groupId: 10, joined: true, joinedAt: original, updatedBy: 2 };
+      mockCustomerRepo.findOne.mockResolvedValue({ id: 1 });
+      mockGroupRepo.findOne.mockResolvedValue({ id: 10, name: 'X' });
+      mockMembershipRepo.findOne.mockResolvedValue(existing);
+      mockMembershipRepo.save.mockImplementation((m) => Promise.resolve(m));
+
+      const result = await service.setMembership(1, 10, true, 9, Role.ADMIN, PermissionScope.ALL);
+
+      expect(result.joinedAt).toBe(original);
+    });
+
+    it('B4-08 lỗi DB khác (không phải trùng) vẫn ném nguyên lỗi gốc', async () => {
+      mockCustomerRepo.findOne.mockResolvedValue({ id: 1 });
+      mockGroupRepo.findOne.mockResolvedValue({ id: 10, name: 'X' });
+      mockMembershipRepo.findOne.mockResolvedValue(null);
+      mockMembershipRepo.create.mockImplementation((x) => ({ ...x }));
+      const boom = new Error('lock wait timeout');
+      mockMembershipRepo.save.mockRejectedValue(boom);
+
+      await expect(service.setMembership(1, 10, true, 5, Role.ADMIN, PermissionScope.ALL)).rejects.toBe(boom);
+    });
+  });
 });

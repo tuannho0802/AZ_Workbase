@@ -17,6 +17,7 @@ import {
   AppstoreOutlined,
 } from '@ant-design/icons';
 import { useAuthStore } from '@/lib/stores/auth.store';
+import { logoutThenRedirect } from '@/lib/auth/logout-redirect';
 import { getVisibleNavItems, NAV_ITEMS } from '@/lib/nav-config';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
@@ -364,6 +365,8 @@ export default function DashboardLayout({
     } else if (pathname.includes('/fanpage')) {
       // Thiếu nhánh này thì /fanpage rơi về default 'customers' -> Header/sidebar sáng nhầm mục Khách hàng.
       newKey = 'fanpage';
+    } else if (pathname.includes('/cong-cu-tai-lieu')) {
+      newKey = 'cong-cu-tai-lieu';
     } else if (pathname.includes('/huong-dan')) {
       newKey = 'huong-dan';
     } else if (pathname.includes('/cai-dat')) {
@@ -393,9 +396,9 @@ export default function DashboardLayout({
     }
   }, [isAuthenticated, isHydrated, mustChangePassword]);
 
+  // FIX (rà soát A4): chờ logout() xoá xong token/cookie rồi mới rời trang - xem lib/auth/logout-redirect.ts.
   const handleLogout = () => {
-    logout();
-    window.location.href = '/login';
+    void logoutThenRedirect(logout);
   };
 
   // HYDRATION SHIELD: Wait for Zustand to load from cookies

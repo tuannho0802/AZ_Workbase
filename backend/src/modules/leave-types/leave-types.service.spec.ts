@@ -1,9 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { IsNull } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { LeaveTypesService } from './leave-types.service';
 import { LeaveType } from '../../database/entities/leave-type.entity';
-import { LeaveRequest } from '../../database/entities/leave-request.entity';
+import { LeaveRequest, LeaveStatus } from '../../database/entities/leave-request.entity';
 import { AuditService } from '../audit/audit.service';
 
 describe('LeaveTypesService', () => {
@@ -263,6 +264,70 @@ describe('LeaveTypesService', () => {
       );
       expect(mockTransactionManager.remove).toHaveBeenCalledWith(LeaveType, type);
       expect(result).toEqual({ deleted: true, reassignedCount: 5 });
+    });
+  });
+
+  // C-LEAVE-5 (audit 22/12/2026): số phép đã trừ không lưu theo đơn, trash()/update() hoàn
+  // theo cờ deductsAnnualBalance HIỆN TẠI -> đổi cờ khi đang có đơn đã duyệt làm lệch số dư.
+  describe('C-LEAVE-5: doi "Tru phep nam" khi dang co don DA DUYET', () => {
+    const custom = {
+      id: 9,
+      code: 'nghi_bu_le',
+      name: 'Nghỉ bù lễ',
+      isSystem: false,
+      deductsAnnualBalance: false,
+    };
+
+    it('update(): bat deductsAnnualBalance khi co don da duyet -> 400, khong luu', async () => {
+      mockLeaveTypeRepo.findOne.mockResolvedValue({ ...custom });
+      mockLeaveRequestRepo.count.mockResolvedValue(4);
+
+      await expect(service.update(9, { deductsAnnualBalance: true })).rejects.toThrow(BadRequestException);
+      expect(mockLeaveRequestRepo.count).toHaveBeenCalledWith({
+        where: { leaveType: 'nghi_bu_le', status: LeaveStatus.APPROVED, cancelledAt: IsNull() },
+      });
+      expect(mockLeaveTypeRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('update(): doi co khi KHONG co don da duyet -> cho phep', async () => {
+      mockLeaveTypeRepo.findOne.mockResolvedValue({ ...custom });
+      mockLeaveRequestRepo.count.mockResolvedValue(0);
+      mockLeaveTypeRepo.save.mockImplementation((t) => Promise.resolve(t));
+
+      await expect(service.update(9, { deductsAnnualBalance: true })).resolves.toMatchObject({
+        deductsAnnualBalance: true,
+      });
+    });
+
+    it('update(): gui lai dung gia tri cu -> khong dem, khong chan', async () => {
+      mockLeaveTypeRepo.findOne.mockResolvedValue({ ...custom });
+      mockLeaveTypeRepo.save.mockImplementation((t) => Promise.resolve(t));
+
+      await service.update(9, { deductsAnnualBalance: false, name: 'Nghỉ bù' });
+      expect(mockLeaveRequestRepo.count).not.toHaveBeenCalled();
+    });
+
+    it('remove(): fallback co co "Tru phep nam" KHAC + dang co don da duyet -> 400, khong chuyen/xoa', async () => {
+      mockLeaveTypeRepo.findOne
+        .mockResolvedValueOnce({ ...custom }) // findOne(id)
+        .mockResolvedValueOnce({ id: 1, code: 'annual', name: 'Phép năm', isSystem: true, deductsAnnualBalance: true });
+      mockLeaveRequestRepo.count
+        .mockResolvedValueOnce(6) // inUseCount (mọi trạng thái)
+        .mockResolvedValueOnce(2); // đơn đã duyệt còn hiệu lực
+
+      await expect(service.remove(9, 'annual')).rejects.toThrow(BadRequestException);
+      expect(mockTransactionManager.update).not.toHaveBeenCalled();
+      expect(mockTransactionManager.remove).not.toHaveBeenCalled();
+    });
+
+    it('remove(): fallback cung co "Tru phep nam" -> chuyen don + xoa binh thuong', async () => {
+      mockLeaveTypeRepo.findOne
+        .mockResolvedValueOnce({ ...custom })
+        .mockResolvedValueOnce({ id: 3, code: 'unpaid', name: 'Không lương', isSystem: true, deductsAnnualBalance: false });
+      mockLeaveRequestRepo.count.mockResolvedValueOnce(6);
+
+      await expect(service.remove(9, 'unpaid')).resolves.toEqual({ deleted: true, reassignedCount: 6 });
+      expect(mockLeaveRequestRepo.count).toHaveBeenCalledTimes(1);
     });
   });
 });

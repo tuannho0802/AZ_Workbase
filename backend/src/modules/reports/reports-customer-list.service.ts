@@ -3,7 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { Customer } from '../../database/entities/customer.entity';
 import { CustomerGroupMembership } from '../../database/entities/customer-group-membership.entity';
-import { CustomerNote } from '../../database/entities/customer-note.entity';
 import { Deposit } from '../../database/entities/deposit.entity';
 import { PermissionScope } from '../../database/entities/role-permission.entity';
 import { Role } from '../../common/enums/role.enum';
@@ -11,6 +10,7 @@ import { CustomerAccessHelper } from '../customers/helpers/customer-access.helpe
 import { QueryReportCustomerListDto, ReportCustomerListMetric } from './dto/query-report-customer-list.dto';
 import { resolveReportRange, ResolvedReportRange } from './report-range.util';
 import { applyMarketingOwnOnly } from './report-scope.util';
+import { backfillDeletedPeople } from './report-users.util';
 
 export const REPORT_CUSTOMER_LIST_DEFAULT_LIMIT = 10;
 
@@ -81,6 +81,8 @@ export class ReportsCustomerListService {
       .offset((page - 1) * limit)
       .limit(limit)
       .getManyAndCount();
+
+    await backfillDeletedPeople(this.customerRepo.manager, rows);
 
     const ids = rows.map((r) => r.id);
     const isDepositMetric = ['deposited', 'ftd', 'redeposit'].includes(query.metric);
@@ -427,7 +429,12 @@ export class ReportsCustomerListService {
     return map;
   }
 
-  /** Tối đa 3 ghi chú CHĂM SÓC (customer_notes) mới nhất của mỗi khách - 1 query cho cả trang, không N+1. */
+  /**
+   * Tối đa 3 ghi chú CHĂM SÓC (customer_notes) mới nhất của mỗi khách + TỔNG số ghi chú - 1 query cho cả trang, không N+1.
+   * Cắt top N NGAY TRONG SQL (`ROW_NUMBER() OVER PARTITION BY customer_id`, cùng cách customers.service
+   * `loadRecentNotesMap`, yêu cầu MySQL ≥ 8) và đếm bằng `COUNT(*) OVER` - trước đây `getMany()` tải TOÀN BỘ ghi chú
+   * (cột TEXT) của mọi khách trong trang (limit tối đa 50) chỉ để giữ 3 dòng + đếm, khách nhiều ghi chú làm phình RAM.
+   */
   private async loadRecentNotes(
     ids: number[],
   ): Promise<{
@@ -437,19 +444,36 @@ export class ReportsCustomerListService {
     const map = new Map<number, { id: number; note: string; createdAt: Date; createdByName: string | null }[]>();
     const counts = new Map<number, number>();
     if (ids.length === 0) return { recent: map, counts };
-    const rows = await this.customerRepo.manager
-      .createQueryBuilder(CustomerNote, 'n')
-      .leftJoinAndSelect('n.createdByUser', 'nBy')
-      .where('n.customerId IN (:...ids)', { ids })
-      .orderBy('n.createdAt', 'DESC')
-      .addOrderBy('n.id', 'DESC')
-      .getMany();
-    for (const n of rows) {
-      counts.set(n.customerId, (counts.get(n.customerId) ?? 0) + 1);
-      const list = map.get(n.customerId) ?? [];
+    const placeholders = ids.map(() => '?').join(',');
+    const rows: Array<{
+      id: number;
+      note: string;
+      createdAt: Date;
+      customerId: number;
+      createdByName: string | null;
+      total: number | string;
+    }> = await this.customerRepo.manager.query(
+      `SELECT n.id AS id, n.note AS note, n.created_at AS createdAt, n.customer_id AS customerId,
+              u.name AS createdByName, n.total AS total
+       FROM (
+         SELECT id, note, created_at, customer_id, created_by,
+                ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC, id DESC) AS rn,
+                COUNT(*) OVER (PARTITION BY customer_id) AS total
+         FROM customer_notes
+         WHERE customer_id IN (${placeholders})
+       ) n
+       LEFT JOIN users u ON u.id = n.created_by
+       WHERE n.rn <= ${REPORT_RECENT_NOTES_LIMIT}
+       ORDER BY n.customer_id ASC, n.rn ASC`,
+      ids,
+    );
+    for (const r of rows) {
+      const cid = Number(r.customerId);
+      counts.set(cid, Number(r.total) || 0);
+      const list = map.get(cid) ?? [];
       if (list.length < REPORT_RECENT_NOTES_LIMIT) {
-        list.push({ id: n.id, note: n.note, createdAt: n.createdAt, createdByName: n.createdByUser?.name ?? null });
-        map.set(n.customerId, list);
+        list.push({ id: Number(r.id), note: r.note, createdAt: r.createdAt, createdByName: r.createdByName ?? null });
+        map.set(cid, list);
       }
     }
     return { recent: map, counts };

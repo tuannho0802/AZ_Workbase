@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LeaveRequest, LeaveStatus } from '../../database/entities/leave-request.entity';
@@ -26,6 +26,33 @@ import {
   LeaveStatsSummary,
   StatsGranularity,
 } from './leave-stats.util';
+
+/** Trần độ dài kỳ của tab Thống kê / Xuất Excel nghỉ phép (2 năm). */
+export const LEAVE_STATS_MAX_SPAN_DAYS = 731;
+
+/**
+ * C-LEAVE-7 (audit 22/12/2026): `period=custom` trước đây không giới hạn độ dài
+ * (customFrom=0001-01-01, customTo=9999-12-31 hợp lệ với @IsDateString) -> getStats
+ * dựng ~120.000 bucket tháng, export form D dựng ma trận nhân viên × bucket và
+ * getExportRequests() tải TOÀN BỘ đơn (không LIMIT). Thiếu customFrom/customTo thì
+ * getReportPeriodRange() ném Error thường -> 500. Giờ trả 400 rõ ràng cho cả 2 case.
+ */
+export function resolveLeaveStatsRange(q: Parameters<typeof resolveReportRange>[0]): ResolvedReportRange {
+  let range: ResolvedReportRange;
+  try {
+    range = resolveReportRange(q);
+  } catch (err) {
+    throw new BadRequestException(err instanceof Error ? err.message : 'Kỳ thống kê không hợp lệ');
+  }
+  const span = spanDaysOf(range);
+  if (!Number.isFinite(span) || span < 1) {
+    throw new BadRequestException('Kỳ thống kê không hợp lệ (ngày kết thúc phải sau ngày bắt đầu).');
+  }
+  if (span > LEAVE_STATS_MAX_SPAN_DAYS) {
+    throw new BadRequestException(`Kỳ thống kê tối đa ${LEAVE_STATS_MAX_SPAN_DAYS} ngày.`);
+  }
+  return range;
+}
 
 export interface LeaveStatsResponse extends LeaveStatsResult {
   period: { type: string; from: string; to: string; granularity: StatsGranularity; spanDays: number };
@@ -57,7 +84,7 @@ export class LeaveRequestsStatsService {
     viewerRole: string,
     scope?: string | null,
   ): Promise<LeaveStatsResponse> {
-    const range = resolveReportRange(q);
+    const range = resolveLeaveStatsRange(q);
     const prev = resolvePreviousReportRange(q);
     const spanDays = spanDaysOf(range);
     const granularity = granularityFor(spanDays);
@@ -95,7 +122,7 @@ export class LeaveRequestsStatsService {
   async getRequests(q: QueryLeaveStatsRequestsDto, viewerId: number, viewerRole: string, scope?: string | null) {
     const page = q.page ?? 1;
     const limit = q.limit ?? 10;
-    const range = resolveReportRange(q);
+    const range = resolveLeaveStatsRange(q);
     const granularity = granularityFor(spanDaysOf(range));
     const period = { type: q.period, from: range.from, to: range.to, granularity };
     const empty = { data: [] as LeaveRequest[], total: 0, totalDays: 0, page, limit, totalPages: 0, period };
@@ -151,7 +178,7 @@ export class LeaveRequestsStatsService {
     scope?: string | null,
   ): Promise<LeaveExportRequestRow[]> {
     if (!this.leaveRequestsService.hasApproverScope(viewerRole, scope)) return [];
-    const range = resolveReportRange(q);
+    const range = resolveLeaveStatsRange(q);
     const qb = await this.buildRowsQuery(range, q, viewerId, viewerRole, scope);
     qb.leftJoin('leave.approver', 'approver').addSelect([
       'leave.approverId',

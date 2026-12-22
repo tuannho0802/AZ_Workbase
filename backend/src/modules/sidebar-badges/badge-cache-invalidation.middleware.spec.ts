@@ -29,6 +29,18 @@ describe('shouldInvalidateBadges', () => {
     expect(shouldInvalidateBadges('POST', '/api/notifications/read-all', 200)).toBe(false);
     expect(shouldInvalidateBadges('POST', '/api/authors', 200)).toBe(true); // không khớp nhầm tiền tố
   });
+  it('[A3] đăng ký công khai thành công (tạo tài khoản CHỜ DUYỆT) -> xoá cache để badge pendingUsers cập nhật', () => {
+    expect(shouldInvalidateBadges('POST', '/api/auth/register', 201)).toBe(
+      true,
+    );
+    expect(
+      shouldInvalidateBadges('POST', '/api/auth/register/?src=web', 201),
+    ).toBe(true);
+    expect(shouldInvalidateBadges('POST', '/api/auth/register', 409)).toBe(
+      false,
+    ); // email trùng -> không tạo gì
+    expect(shouldInvalidateBadges('POST', '/api/auth/login', 200)).toBe(false); // các route auth khác vẫn bỏ qua
+  });
 });
 
 describe('BadgeCacheInvalidationMiddleware', () => {

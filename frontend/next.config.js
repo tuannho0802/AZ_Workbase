@@ -26,7 +26,10 @@ const csp = [
   // 'unsafe-inline' thì phải chuyển cả 2 sang nonce, không thì F5 ở chế độ Tối sẽ chớp trắng trở lại.
   // 'unsafe-eval' chỉ ở dev (React refresh/HMR).
   // + script widget biểu đồ TradingView (trang Tin tức thị trường, embed-widget-advanced-chart.js).
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://s3.tradingview.com`,
+  // + 'wasm-unsafe-eval' và cdn.jsdelivr.net: Công cụ tài liệu (/cong-cu-tai-lieu) chạy OCR Tesseract.js và bộ giải mã
+  //   ảnh scan của pdf.js bằng WebAssembly NGAY TRÊN MÁY người dùng; worker/lõi wasm tải từ jsDelivr (bản ghim, xem
+  //   frontend/src/lib/doc-tools/cdn.ts). 'wasm-unsafe-eval' chỉ cho biên dịch WebAssembly, KHÔNG mở eval() của JS.
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} 'wasm-unsafe-eval' https://s3.tradingview.com https://cdn.jsdelivr.net`,
   // antd CSS-in-JS chèn <style> inline.
   "style-src 'self' 'unsafe-inline'",
   // Ảnh: B2 (avatar/đính kèm - presigned GET), data:/blob: (preview antd, upload).
@@ -36,7 +39,8 @@ const csp = [
   "frame-src https://www.tradingview-widget.com https://s.tradingview.com https://www.tradingview.com",
   "font-src 'self' data:",
   // API + B2 (PUT presigned) + Sentry (P5). localhost cho dev.
-  ['connect-src', "'self'", API_ORIGIN, 'https://*.backblazeb2.com', 'https://*.ingest.sentry.io', 'https://*.ingest.us.sentry.io', 'https://*.ingest.de.sentry.io']
+  // + cdn.jsdelivr.net: Công cụ tài liệu tải lõi OCR, dữ liệu ngôn ngữ, bộ giải mã wasm/cmap của pdf.js (chỉ TẢI VỀ - file người dùng không gửi đi).
+  ['connect-src', "'self'", API_ORIGIN, 'https://*.backblazeb2.com', 'https://*.ingest.sentry.io', 'https://*.ingest.us.sentry.io', 'https://*.ingest.de.sentry.io', 'https://cdn.jsdelivr.net']
     .filter(Boolean)
     .join(' '),
   "worker-src 'self' blob:",
@@ -52,6 +56,9 @@ const securityHeaders = [
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
+  // [SECURITY-CRAWL-01] Hệ thống nội bộ: cấm máy tìm kiếm lập chỉ mục mọi trang (kể cả /login, /register công khai).
+  // Bot tuân thủ chuẩn (Google/Bing...) sẽ không index; bot xấu không tuân thủ thì do rate-limit/BotID/Firewall chặn.
+  { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
   {
     key: CSP_ENFORCE ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only',
     value: csp,
@@ -66,6 +73,9 @@ const nextConfig = {
 
   // Compression
   compress: true,
+
+  // [SECURITY-CRAWL-01] Không quảng bá framework (`X-Powered-By: Next.js`) cho bot dò lỗ hổng theo phiên bản.
+  poweredByHeader: false,
 
   // Image optimization
   images: {

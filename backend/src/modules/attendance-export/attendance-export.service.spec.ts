@@ -49,7 +49,41 @@ describe('AttendanceExportService', () => {
         expect.objectContaining({ from: '2026-08-01', to: '2026-08-31', page: 1, limit: 20000 }),
         5,
         'manager',
+        undefined,
       );
+    });
+
+    // [AUDIT C-ATT-1] Trước đây export KHÔNG truyền scope -> getAttendanceLogs() bỏ qua lọc phòng ban,
+    // Manager (scope 'department') xuất được log chấm công của toàn công ty.
+    it('[C-ATT-1] chuyển nguyên scope phân quyền xuống getAttendanceLogs (Manager chỉ xuất phòng ban mình)', async () => {
+      mockZkDeviceService.getAttendanceLogs.mockResolvedValue({ data: [] });
+
+      await service.exportAttendanceLogs({ from: '2026-08-01', to: '2026-08-31' } as any, 5, 'manager', 'department');
+
+      expect(mockZkDeviceService.getAttendanceLogs).toHaveBeenCalledWith(
+        expect.anything(),
+        5,
+        'manager',
+        'department',
+      );
+    });
+
+    it('[C-ATT-3] bỏ tham số phân trang theo tuần - export luôn là 1 trang phẳng, không bị cắt còn 1 cửa sổ tuần', async () => {
+      mockZkDeviceService.getAttendanceLogs.mockResolvedValue({ data: [] });
+
+      await service.exportAttendanceLogs(
+        { from: '2026-08-01', to: '2026-08-31', weeksPerPage: 2, weekStart: '2026-08-03', weekPage: 2, weekLimit: 10 } as any,
+        1,
+        'admin',
+        'all',
+      );
+
+      const passed = mockZkDeviceService.getAttendanceLogs.mock.calls[0][0];
+      expect(passed).toEqual(expect.objectContaining({ from: '2026-08-01', to: '2026-08-31', page: 1, limit: 20000 }));
+      expect(passed).not.toHaveProperty('weeksPerPage');
+      expect(passed).not.toHaveProperty('weekStart');
+      expect(passed).not.toHaveProperty('weekPage');
+      expect(passed).not.toHaveProperty('weekLimit');
     });
 
     it('sinh file xlsx đúng header và đúng dữ liệu - CHỈ 2 cột, luôn dùng tên trên máy bất kể đã khớp hệ thống hay chưa', async () => {
@@ -144,7 +178,24 @@ describe('AttendanceExportService', () => {
         expect.objectContaining({ userId: 3, page: 1, limit: 20000 }),
         5,
         'assistant',
+        undefined,
       );
+    });
+
+    it('[C-ATT-1] chuyển scope xuống getAttendanceSummary và bỏ weeksPerPage', async () => {
+      mockZkDeviceService.getAttendanceSummary.mockResolvedValue({ data: [] });
+
+      await service.exportAttendanceSummary(
+        { from: '2026-08-01', to: '2026-08-31', weeksPerPage: 4 } as any,
+        5,
+        'manager',
+        'department',
+      );
+
+      const [passed, viewerId, role, scope] = mockZkDeviceService.getAttendanceSummary.mock.calls[0];
+      expect(passed).not.toHaveProperty('weeksPerPage');
+      expect(passed).toEqual(expect.objectContaining({ page: 1, limit: 20000 }));
+      expect([viewerId, role, scope]).toEqual([5, 'manager', 'department']);
     });
 
     it('sinh file xlsx đúng dữ liệu (đã map lẫn chưa map) - cột Nhân viên CHỈ hiện userName thuần, KHÔNG còn hậu tố "(chưa map)"', async () => {

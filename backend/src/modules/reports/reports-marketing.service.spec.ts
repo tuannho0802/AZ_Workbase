@@ -323,6 +323,36 @@ describe('ReportsMarketingService', () => {
       const r = await service.getMarketingReport(monthQuery, 1, Role.ADMIN, PermissionScope.ALL);
       expect(r.bySource).toEqual([expect.objectContaining({ source: 'Facebook', totalCustomers: 15, revenue: 1700.5 })]);
     });
+
+    it('B3-06: nguồn NULL và nguồn rỗng "" (2 nhóm GROUP BY riêng, cùng key "") được CỘNG DỒN, không ghi đè mất số', async () => {
+      resolver = (s): any[] => {
+        if (!(s.groupBys[0] ?? '').includes('customer.source')) return defaultResolver(s);
+        if (s.aliases.includes('cohortDeposited'))
+          return [
+            { k: null, total: '7', closed: '1', cohortDeposited: '2' },
+            { k: '', total: '3', closed: '1', cohortDeposited: '1' },
+          ];
+        if (s.aliases.includes('joined')) return [{ k: null, joined: '2' }, { k: '', joined: '1' }];
+        if (s.aliases.includes('depositors'))
+          return [
+            { k: null, depositors: '2', revenue: '300' },
+            { k: '', depositors: '1', revenue: '50.5' },
+          ];
+        return [];
+      };
+      const r = await service.getMarketingReport(monthQuery, 1, Role.ADMIN, PermissionScope.ALL);
+      expect(r.bySource).toEqual([
+        {
+          source: '(Không rõ)',
+          totalCustomers: 10,
+          closedCustomers: 2,
+          joinedGroupCustomers: 3,
+          depositedCustomers: 3,
+          revenue: 350.5,
+          cohortDepositedCustomers: 3,
+        },
+      ]);
+    });
   });
 
   describe('không có dữ liệu', () => {

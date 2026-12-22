@@ -323,6 +323,17 @@ export class AuthService {
       throw this.buildLockedException(lockedSeconds, cfg.accountMaxFailedAttempts);
     }
 
+    // [SECURITY-BF-01] Giữ chỗ 1 lượt thử NGUYÊN TỬ trước bcrypt - chặn race "bắn N mật khẩu song song vượt ngưỡng khoá"
+    // (xem UsersService.reserveLoginAttempt). Không giữ được chỗ = đã hết lượt (kể cả các lượt đang chạy song song).
+    const reservation = await this.usersService.reserveLoginAttempt(
+      user.id,
+      cfg.accountMaxFailedAttempts,
+      cfg.accountLockMinutes,
+    );
+    if (!reservation.reserved) {
+      throw this.buildLockedException(Math.max(reservation.lockedSeconds, 1), cfg.accountMaxFailedAttempts);
+    }
+
     const isPasswordMatching = await bcrypt.compare(loginDto.password, user.password);
     if (!isPasswordMatching) {
       // Ghi nhận sai cho CẢ tài khoản và IP (song song, độc lập nhau).

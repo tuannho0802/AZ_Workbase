@@ -67,6 +67,22 @@ const DEFAULTS = {
   sidebarConfig: null,
 };
 
+/** Lỗi trùng khoá UNIQUE của MySQL/MariaDB (TypeORM QueryFailedError chép `code` của driver lên chính nó). */
+function isDuplicateKeyError(err: unknown): boolean {
+  const e = err as {
+    code?: string;
+    errno?: number;
+    driverError?: { code?: string; errno?: number };
+  } | null;
+  return (
+    !!e &&
+    (e.code === 'ER_DUP_ENTRY' ||
+      e.errno === 1062 ||
+      e.driverError?.code === 'ER_DUP_ENTRY' ||
+      e.driverError?.errno === 1062)
+  );
+}
+
 /** Nhận diện định dạng font qua "magic bytes" (KHÔNG tin đuôi file / mimetype trình duyệt gửi). */
 export function detectFontFormat(buf: Buffer): 'woff2' | 'woff' | 'ttf' | 'otf' | null {
   if (!buf || buf.length < 4) return null;
@@ -146,17 +162,43 @@ export class UserPreferencesService {
   async updateMine(userId: number, dto: UpdateUserPreferencesDto): Promise<UserPreferencesView> {
     const fonts = await this.listFonts(userId);
     if (dto.fontFamily !== undefined) await this.assertFontKey(dto.fontFamily, fonts);
-    let pref = await this.prefRepo.findOne({ where: { userId } });
-    if (!pref) pref = this.prefRepo.create({ userId, ...DEFAULTS });
-    if (dto.themeMode !== undefined) pref.themeMode = dto.themeMode;
-    if (dto.primaryColor !== undefined) pref.primaryColor = dto.primaryColor ? dto.primaryColor.toLowerCase() : null;
-    if (dto.fontFamily !== undefined) pref.fontFamily = dto.fontFamily;
-    if (dto.fontSize !== undefined) pref.fontSize = dto.fontSize;
-    if (dto.density !== undefined) pref.density = dto.density;
-    if (dto.sidebarTheme !== undefined) pref.sidebarTheme = dto.sidebarTheme;
-    if (dto.sidebarConfig !== undefined) pref.sidebarConfig = sanitizeSidebarConfig(dto.sidebarConfig);
-    const saved = await this.prefRepo.save(pref);
-    return this.toView(saved, fonts);
+    // Làm sạch sidebarConfig TRƯỚC (có thể ném 400) để không phải làm lại khi thử lưu lần 2.
+    const sidebarConfig =
+      dto.sidebarConfig !== undefined
+        ? sanitizeSidebarConfig(dto.sidebarConfig)
+        : undefined;
+    const apply = (pref: UserPreference): UserPreference => {
+      if (dto.themeMode !== undefined) pref.themeMode = dto.themeMode;
+      if (dto.primaryColor !== undefined)
+        pref.primaryColor = dto.primaryColor
+          ? dto.primaryColor.toLowerCase()
+          : null;
+      if (dto.fontFamily !== undefined) pref.fontFamily = dto.fontFamily;
+      if (dto.fontSize !== undefined) pref.fontSize = dto.fontSize;
+      if (dto.density !== undefined) pref.density = dto.density;
+      if (dto.sidebarTheme !== undefined) pref.sidebarTheme = dto.sidebarTheme;
+      if (sidebarConfig !== undefined) pref.sidebarConfig = sidebarConfig;
+      return pref;
+    };
+    const existing = await this.prefRepo.findOne({ where: { userId } });
+    if (existing)
+      return this.toView(await this.prefRepo.save(apply(existing)), fonts);
+    try {
+      return this.toView(
+        await this.prefRepo.save(
+          apply(this.prefRepo.create({ userId, ...DEFAULTS })),
+        ),
+        fonts,
+      );
+    } catch (err) {
+      // [AUDIT A3] Lần lưu ĐẦU TIÊN bị gọi 2 lần gần như đồng thời (đổi theme + kéo sidebar liên tiếp, 2 tab...):
+      // cả 2 đều thấy "chưa có dòng" -> cả 2 INSERT -> lần sau vướng UNIQUE(user_id) = 500. Dòng đã có -> đọc lại
+      // và áp phần thay đổi của request này lên dòng đó (không ghi đè field request kia vừa lưu bằng mặc định).
+      if (!isDuplicateKeyError(err)) throw err;
+      const winner = await this.prefRepo.findOne({ where: { userId } });
+      if (!winner) throw err;
+      return this.toView(await this.prefRepo.save(apply(winner)), fonts);
+    }
   }
 
   /** Về toàn bộ mặc định (giữ lại font đã upload). */

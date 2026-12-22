@@ -10,6 +10,7 @@ import {
   Query,
   UseGuards,
   UseInterceptors,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -47,10 +48,15 @@ export class LinkGroupsController {
     @Query('categoryId') categoryId?: string,
     @Query('activeOnly') activeOnly?: string,
   ) {
-    return this.groupsService.findAll(
-      categoryId ? parseInt(categoryId, 10) : undefined,
-      activeOnly === 'true',
-    );
+    // [B4-16] Trước đây `parseInt('abc')` = NaN bị đẩy thẳng xuống WHERE (lỗi SQL -> 500), `'1abc'` lặng lẽ thành 1.
+    let parsedCategoryId: number | undefined;
+    if (categoryId) {
+      if (!/^\d{1,9}$/.test(categoryId) || Number(categoryId) < 1) {
+        throw new BadRequestException('categoryId phải là số nguyên dương');
+      }
+      parsedCategoryId = Number(categoryId);
+    }
+    return this.groupsService.findAll(parsedCategoryId, activeOnly === 'true');
   }
 
   @Post()

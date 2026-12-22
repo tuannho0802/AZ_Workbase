@@ -33,6 +33,7 @@ import {
   GlobalOutlined,
   SettingOutlined,
   FundOutlined,
+  FileSyncOutlined,
 } from '@ant-design/icons';
 
 export interface NavItem {
@@ -195,6 +196,19 @@ export const NAV_ITEMS: NavItem[] = [
     path: '/nghi-phep',
     roles: null,
     permission: 'leave_requests.request',
+  },
+  {
+    key: 'cong-cu-tai-lieu',
+    label: 'Công cụ tài liệu',
+    description: 'Gộp/tách/xoay PDF, PDF ↔ ảnh/Word, Word/Excel → PDF, OCR - xử lý ngay trên máy bạn, không tải file lên',
+    icon: <FileSyncOutlined />,
+    path: '/cong-cu-tai-lieu',
+    // ⚠️ Gate THUẦN FE (giống `periodic_task_statuses.view`): trang không gọi API nào - file xử lý trong trình
+    // duyệt, không lên server - nên không có endpoint BE để @RequirePermission. Permission vẫn có thật trong DB
+    // (migration SeedDocumentToolsPermission, mặc định MỌI role) để Admin tắt/bật ở trang Phân quyền; route guard
+    // trong `cong-cu-tai-lieu/page.tsx` chặn mở bằng URL.
+    roles: null,
+    permission: 'document_tools.use',
   },
   {
     key: 'thong-bao',

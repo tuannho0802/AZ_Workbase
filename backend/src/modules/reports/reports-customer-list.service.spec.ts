@@ -24,16 +24,53 @@ function fakeQb(rows: any[] = [], total = 0) {
   return { qb, wheres, params };
 }
 
-const build = (rows: any[] = [], total = 0, notes: any[] = []) => {
+/**
+ * Ghi chú chăm sóc giờ lấy bằng 1 câu SQL thô (ROW_NUMBER cắt top 3 + COUNT(*) OVER đếm tổng) qua `manager.query`.
+ * Giả lập đúng ngữ nghĩa đó từ mảng `notes` (đã sắp mới nhất trước) để test không phụ thuộc DB thật.
+ */
+interface FakeNote {
+  id: number;
+  customerId: number;
+  note: string;
+  createdAt: Date;
+  createdByUser?: { name: string } | null;
+}
+
+function fakeNotesQuery(notes: FakeNote[], sqlLog: string[] = []) {
+  return (sql: string, ids: number[]) => {
+    sqlLog.push(sql);
+    const out: Array<Record<string, unknown>> = [];
+    for (const cid of ids) {
+      const mine = notes.filter((n) => n.customerId === cid);
+      mine.slice(0, 3).forEach((n, i) =>
+        out.push({
+          id: n.id,
+          note: n.note,
+          createdAt: n.createdAt,
+          customerId: cid,
+          createdByName: n.createdByUser?.name ?? null,
+          rn: i + 1,
+          total: mine.length,
+        }),
+      );
+    }
+    return Promise.resolve(out);
+  };
+}
+
+const build = (rows: any[] = [], total = 0, notes: FakeNote[] = [], deletedUsers: object[] = []) => {
   const f = fakeQb(rows, total);
-  const notesQb: any = {};
-  for (const m of ['leftJoinAndSelect', 'where', 'orderBy', 'addOrderBy']) notesQb[m] = () => notesQb;
-  notesQb.getMany = async () => notes;
+  const sqlLog: string[] = [];
+  const userFind = jest.fn().mockResolvedValue(deletedUsers);
   const svc = new ReportsCustomerListService({
     createQueryBuilder: () => f.qb,
-    manager: { createQueryBuilder: (entity?: unknown) => (entity ? notesQb : { select: () => ({ addSelect: () => ({ from: () => ({ where: () => ({ andWhere: () => ({ groupBy: () => ({ getRawMany: async () => [] }) }) }) }) }) }) }) },
+    manager: {
+      createQueryBuilder: () => ({ select: () => ({ addSelect: () => ({ from: () => ({ where: () => ({ andWhere: () => ({ groupBy: () => ({ getRawMany: () => Promise.resolve([]) }) }) }) }) }) }) }),
+      query: jest.fn(fakeNotesQuery(notes, sqlLog)),
+      getRepository: () => ({ find: userFind }),
+    },
   } as any);
-  return { svc, ...f };
+  return { svc, sqlLog, userFind, ...f };
 };
 
 const base = { period: 'week' as const, anchor: '2026-09-27' };
@@ -122,6 +159,41 @@ describe('ReportsCustomerListService', () => {
     expect(res.data.map((d) => d.noteCount)).toEqual([4, 1, 0]);
   });
 
+  it('B3-09: ghi chú chăm sóc cắt top 3 NGAY TRONG SQL (không tải toàn bộ cột TEXT của mọi ghi chú cả trang)', async () => {
+    // Trước khi sửa: getMany() KHÔNG giới hạn -> 50 khách x hàng nghìn ghi chú = tải hết vào RAM mỗi lần mở Mini Table.
+    const { svc, sqlLog } = build([{ id: 1, name: 'A' }], 1, []);
+    await svc.getList({ ...base, metric: 'total' }, 1, Role.ADMIN, PermissionScope.ALL);
+    expect(sqlLog).toHaveLength(1);
+    expect(sqlLog[0]).toContain('ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC, id DESC)');
+    expect(sqlLog[0]).toContain('COUNT(*) OVER (PARTITION BY customer_id)');
+    expect(sqlLog[0]).toMatch(/rn <= 3/);
+  });
+
+  it('B3-08: Sales/Marketing/Người tạo đã nghỉ (user xoá mềm) vẫn hiện đúng tên thay vì "trống"', async () => {
+    // leftJoinAndSelect('customer.salesUser') tự lọc deleted_at IS NULL -> salesUser = null dù salesUserId vẫn còn,
+    // Mini Table hiện "chưa có Sales" (sai, lệch cả bộ lọc nhanh no_sales vốn theo salesUserId IS NULL).
+    const { svc, userFind } = build(
+      [{ id: 1, name: 'A', salesUserId: 2, salesUser: null, marketingUserId: 3, marketingUser: null, createdById: 4, createdBy: { id: 4, name: 'Còn làm', department: null } }],
+      1,
+      [],
+      [
+        { id: 2, name: 'Sales Đã Nghỉ', department: { name: 'KD', color: '#111111' } },
+        { id: 3, name: 'MKT Đã Nghỉ', department: null },
+      ],
+    );
+    const res = await svc.getList({ ...base, metric: 'total' }, 1, Role.ADMIN, PermissionScope.ALL);
+    expect(userFind).toHaveBeenCalledWith(expect.objectContaining({ withDeleted: true }));
+    expect(res.data[0].salesUser).toEqual({ id: 2, name: 'Sales Đã Nghỉ', departmentName: 'KD', departmentColor: '#111111' });
+    expect(res.data[0].marketingUser).toEqual({ id: 3, name: 'MKT Đã Nghỉ', departmentName: null, departmentColor: null });
+    expect(res.data[0].createdBy).toMatchObject({ id: 4, name: 'Còn làm' });
+  });
+
+  it('B3-08: không có user nào bị thiếu -> KHÔNG phát sinh query user thừa', async () => {
+    const { svc, userFind } = build([{ id: 1, name: 'A', salesUserId: 2, salesUser: { id: 2, name: 'S' } }], 1);
+    await svc.getList({ ...base, metric: 'total' }, 1, Role.ADMIN, PermissionScope.ALL);
+    expect(userFind).not.toHaveBeenCalled();
+  });
+
   describe('metric của tab Chất lượng nhóm (group_*)', () => {
     const run = async (metric: any, extra: Record<string, unknown> = {}, ctx: any = {}) => {
       const f = build();
@@ -184,12 +256,9 @@ describe('ReportsCustomerListService', () => {
           return () => chain;
         },
       });
-      const notesQb: any = {};
-      for (const m of ['leftJoinAndSelect', 'where', 'orderBy', 'addOrderBy']) notesQb[m] = () => notesQb;
-      notesQb.getMany = async () => [];
       const svc = new ReportsCustomerListService({
         createQueryBuilder: () => f.qb,
-        manager: { createQueryBuilder: (entity?: unknown) => (entity ? notesQb : chain) },
+        manager: { createQueryBuilder: (): unknown => chain, query: fakeNotesQuery([]), getRepository: () => ({ find: jest.fn().mockResolvedValue([]) }) },
       } as any);
       return { svc, depositWheres, ...f };
     };

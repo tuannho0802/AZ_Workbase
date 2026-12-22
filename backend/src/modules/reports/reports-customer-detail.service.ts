@@ -9,6 +9,7 @@ import { PermissionScope } from '../../database/entities/role-permission.entity'
 import { Role } from '../../common/enums/role.enum';
 import { CustomerAccessHelper } from '../customers/helpers/customer-access.helper';
 import { applyMarketingOwnOnly } from './report-scope.util';
+import { backfillDeletedPeople } from './report-users.util';
 
 type UserLike = { id: number; name: string; department?: { name: string; color?: string | null } | null };
 
@@ -83,6 +84,8 @@ export class ReportsCustomerDetailService {
 
     const c = await qb.getOne();
     if (!c) throw new NotFoundException('Không tìm thấy khách hàng');
+    // Sales/Marketing/Người tạo đã nghỉ (xoá mềm) bị JOIN lọc mất -> nạp bù tên (xem report-users.util.ts).
+    await backfillDeletedPeople(this.customerRepo.manager, [c]);
 
     const depositRows = await this.customerRepo.manager
       .createQueryBuilder(Deposit, 'd')

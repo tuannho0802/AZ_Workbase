@@ -7,6 +7,8 @@ import { LinkCategory } from '../../database/entities/link-category.entity';
 import { CustomerGroupMembership } from '../../database/entities/customer-group-membership.entity';
 import { User } from '../../database/entities/user.entity';
 import { AuditService } from '../audit/audit.service';
+import { LinkGroupSecondaryManager } from '../../database/entities/link-group-secondary-manager.entity';
+import { LinkGroupContentStaff } from '../../database/entities/link-group-content-staff.entity';
 
 describe('LinkGroupsService', () => {
   const mockAuditService = {
@@ -21,6 +23,8 @@ describe('LinkGroupsService', () => {
     create: jest.fn(),
     save: jest.fn(),
     remove: jest.fn(),
+    // [B4-06/B4-14] update()/remove() chạy trong transaction - manager giả gọi thẳng callback.
+    manager: { transaction: jest.fn() },
   };
   const mockCategoryRepo = {
     findOne: jest.fn(),
@@ -31,9 +35,14 @@ describe('LinkGroupsService', () => {
   const mockUserRepo = {
     findOneBy: jest.fn(),
   };
+  const fakeTxManager = {
+    getRepository: (entity: unknown) => (entity === CustomerGroupMembership ? mockMembershipRepo : mockGroupRepo),
+    delete: jest.fn(),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockGroupRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(fakeTxManager));
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -374,6 +383,103 @@ describe('LinkGroupsService', () => {
       mockGroupRepo.save.mockImplementation((g) => Promise.resolve(g));
       await service.setActive(1, false);
       expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+  });
+  // ===== B4 review: race / dữ liệu biên / xung đột vai trò =====
+  describe('B4 review - race & dữ liệu biên', () => {
+    const dbErr = (code: string) => Object.assign(new Error(code), { code });
+
+    it('B4-04 create: 2 request tạo cùng tên trong cùng category đồng thời -> UNIQUE(category_id,name) -> 409', async () => {
+      mockCategoryRepo.findOne.mockResolvedValue({ id: 1, name: 'Zalo' });
+      mockGroupRepo.findOne.mockResolvedValue(null);
+      mockGroupRepo.create.mockImplementation((x) => x);
+      mockGroupRepo.save.mockRejectedValue(dbErr('ER_DUP_ENTRY'));
+
+      await expect(service.create({ categoryId: 1, name: 'Nhóm A', url: 'https://a.com' }, 1)).rejects.toThrow(ConflictException);
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+
+    it('B4-04 create: category bị xoá song song giữa bước kiểm tra và insert (FK fail) -> 404, không phải 500', async () => {
+      mockCategoryRepo.findOne.mockResolvedValue({ id: 1, name: 'Zalo' });
+      mockGroupRepo.findOne.mockResolvedValue(null);
+      mockGroupRepo.create.mockImplementation((x) => x);
+      mockGroupRepo.save.mockRejectedValue(dbErr('ER_NO_REFERENCED_ROW_2'));
+
+      await expect(service.create({ categoryId: 1, name: 'Nhóm A', url: 'https://a.com' })).rejects.toThrow(NotFoundException);
+    });
+
+    it('B4-04 create: tên nhóm được chuẩn hoá khoảng trắng trước khi kiểm trùng/lưu; chỉ toàn khoảng trắng -> 400', async () => {
+      mockCategoryRepo.findOne.mockResolvedValue({ id: 1, name: 'Zalo' });
+      mockGroupRepo.findOne.mockResolvedValue(null);
+      mockGroupRepo.create.mockImplementation((x) => x);
+      mockGroupRepo.save.mockImplementation((x) => Promise.resolve({ id: 5, ...x }));
+
+      await service.create({ categoryId: 1, name: '  Nhóm   A ', url: 'https://a.com' });
+      expect(mockGroupRepo.findOne).toHaveBeenCalledWith({ where: { categoryId: 1, name: 'Nhóm A' } });
+
+      await expect(service.create({ categoryId: 1, name: '\u00A0 ', url: 'https://a.com' })).rejects.toThrow(BadRequestException);
+    });
+
+    it('B4-02 update: đổi tên chỉ khác hoa/thường (collation _ci trả về CHÍNH nó) -> cho đổi, không 409', async () => {
+      const group = { id: 1, categoryId: 1, name: 'nhóm a', url: 'https://a.com', sortOrder: 0, primaryManagerId: null };
+      mockGroupRepo.findOne.mockResolvedValueOnce(group).mockResolvedValueOnce(group);
+      mockGroupRepo.save.mockImplementation((g) => Promise.resolve(g));
+
+      const result = await service.update(1, { name: 'Nhóm A' });
+
+      expect(result.name).toBe('Nhóm A');
+    });
+
+    it('B4-04 update: đổi tên đồng thời trùng nhóm khác -> UNIQUE ở DB -> 409', async () => {
+      mockGroupRepo.findOne
+        .mockResolvedValueOnce({ id: 1, categoryId: 1, name: 'Nhóm A', url: 'https://a.com', sortOrder: 0, primaryManagerId: null })
+        .mockResolvedValueOnce(null);
+      mockGroupRepo.save.mockRejectedValue(dbErr('ER_DUP_ENTRY'));
+
+      await expect(service.update(1, { name: 'Nhóm B' })).rejects.toThrow(ConflictException);
+    });
+
+    it('B4-12 update: url/sortOrder = null (IsOptional cho qua) không ghi null vào cột NOT NULL', async () => {
+      const group = { id: 1, categoryId: 1, name: 'Nhóm A', url: 'https://a.com', sortOrder: 4, primaryManagerId: null };
+      mockGroupRepo.findOne.mockResolvedValue(group);
+      mockGroupRepo.save.mockImplementation((g) => Promise.resolve(g));
+
+      const result = await service.update(1, { url: null, sortOrder: null } as any);
+
+      expect(result).toMatchObject({ url: 'https://a.com', sortOrder: 4 });
+    });
+
+    it('B4-14 update: đặt Quản lý chính là người ĐANG là Quản lý phụ/Content -> tự gỡ khỏi 2 bảng đó (không vừa chính vừa phụ)', async () => {
+      const group = { id: 1, categoryId: 1, name: 'Nhóm A', url: 'https://a.com', sortOrder: 0, primaryManagerId: 3 };
+      mockGroupRepo.findOne.mockResolvedValue(group);
+      mockUserRepo.findOneBy.mockResolvedValue({ id: 7, isActive: true });
+      mockGroupRepo.save.mockImplementation((g) => Promise.resolve(g));
+
+      await service.update(1, { primaryManagerId: 7 });
+
+      expect(fakeTxManager.delete).toHaveBeenCalledWith(LinkGroupSecondaryManager, { groupId: 1, userId: 7 });
+      expect(fakeTxManager.delete).toHaveBeenCalledWith(LinkGroupContentStaff, { groupId: 1, userId: 7 });
+    });
+
+    it('B4-14 update: không đổi Quản lý chính -> không đụng bảng phụ/Content', async () => {
+      const group = { id: 1, categoryId: 1, name: 'Nhóm A', url: 'https://a.com', sortOrder: 0, primaryManagerId: 7 };
+      mockGroupRepo.findOne.mockResolvedValue(group);
+      mockGroupRepo.save.mockImplementation((g) => Promise.resolve(g));
+
+      await service.update(1, { url: 'https://b.com' });
+
+      expect(fakeTxManager.delete).not.toHaveBeenCalled();
+    });
+
+    it('B4-06 remove: đếm membership + xoá trong CÙNG transaction, khoá dòng group (FOR UPDATE) - tránh CASCADE xoá mất membership vừa tick song song', async () => {
+      mockGroupRepo.findOne.mockResolvedValue({ id: 1, name: 'Nhóm A' });
+      mockMembershipRepo.count.mockResolvedValue(0);
+
+      await service.remove(1, 7);
+
+      expect(mockGroupRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(mockGroupRepo.findOne).toHaveBeenCalledWith({ where: { id: 1 }, lock: { mode: 'pessimistic_write' } });
+      expect(mockGroupRepo.remove).toHaveBeenCalled();
     });
   });
 });

@@ -1,7 +1,9 @@
+import { Logger } from '@nestjs/common';
 import {
   classifyTable,
   HEALTH_CRON_OVERDUE_GRACE_DAYS,
   HEALTH_OTHER_WARN_ROWS,
+  HEALTH_SECTION_TIMEOUT_MS,
   HEALTH_TABLES_CACHE_TTL_MS,
   HEALTH_WATCHED_WARN_BYTES,
   HEALTH_WATCHED_WARN_ROWS,
@@ -207,5 +209,34 @@ describe('SystemHealthService.getHealth', () => {
     const h = await svc.getHealth();
     if (h.app.error) throw new Error('app lỗi');
     expect(Object.keys(h.app).sort()).toEqual(['commit', 'error', 'nodeEnv', 'nodeVersion', 'region', 'uptimeSeconds', 'version']);
+  });
+});
+
+describe('SystemHealthService - truy vấn treo (review N8)', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('1 truy vấn DB treo mãi -> chỉ phần đó báo lỗi sau HEALTH_SECTION_TIMEOUT_MS, các phần khác vẫn trả về', async () => {
+    jest.useFakeTimers();
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { svc } = make({
+      query: async (sql: string) => {
+        if (/information_schema/.test(sql)) return new Promise<Row[]>(() => undefined); // treo (khoá metadata / pool cạn)
+        if (/VERSION\(\)/.test(sql)) return [{ v: '8.0.36' }];
+        if (/login_ip/.test(sql)) return [{ n: 0 }];
+        return [];
+      },
+    });
+    let done = false;
+    const p = svc.getHealth().then((h) => ((done = true), h));
+    await jest.advanceTimersByTimeAsync(HEALTH_SECTION_TIMEOUT_MS - 1);
+    expect(done).toBe(false);
+    await jest.advanceTimersByTimeAsync(2);
+    const h = await p;
+    expect(h.tables.error).toBe(true);
+    expect(h.database).toMatchObject({ error: false, ok: true });
+    expect(h.security).toMatchObject({ error: false });
   });
 });

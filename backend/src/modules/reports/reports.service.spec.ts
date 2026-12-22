@@ -7,6 +7,9 @@ import { Role } from '../../common/enums/role.enum';
 import { CustomerAccessHelper } from '../customers/helpers/customer-access.helper';
 import { getReportPeriodRange, getNowVn } from '../../common/utils/date-vn.util';
 import { PermissionScope } from '../../database/entities/role-permission.entity';
+import { User } from '../../database/entities/user.entity';
+import { Repository } from 'typeorm';
+import { QueryReportDto } from './dto/query-report.dto';
 
 /**
  * ⚠️ CHIẾN LƯỢC MOCK - đọc trước khi sửa test này:
@@ -421,6 +424,53 @@ describe('ReportsService', () => {
       await expect(
         service.getCustomerReport({ period: 'custom' } as any, 1, Role.EMPLOYEE),
       ).rejects.toThrow();
+    });
+  });
+
+  describe('B3-07: nhân viên Sales đã nghỉ (user soft-delete) vẫn hiện đúng TÊN trong báo cáo lịch sử', () => {
+    // leftJoin('customer.salesUser') của TypeORM tự thêm `salesUser.deleted_at IS NULL` vào ON -> userName = NULL
+    // với user đã xoá mềm, trong khi doanh số vẫn group theo customer.salesUserId -> dòng hiện "(Không rõ)".
+    const deletedUser = {
+      id: 1,
+      name: 'Sales Đã Nghỉ',
+      role: 'employee',
+      deletedAt: new Date('2026-07-01'),
+      department: { name: 'Kinh doanh', color: '#fa8c16' },
+      position: null,
+    };
+    const userRepo = { find: jest.fn().mockResolvedValue([deletedUser]) };
+    const build = () =>
+      new ReportsService(
+        mockCustomerRepo as unknown as Repository<Customer>,
+        mockCustomerStatusRepo as unknown as Repository<CustomerStatus>,
+        userRepo as unknown as Repository<User>,
+      );
+    const month: QueryReportDto = { period: 'month' };
+
+    it('doanh thu: dòng Cá nhân lấy tên từ user withDeleted khi JOIN trả NULL', async () => {
+      rawManyQueue = [[{ userId: '1', userName: null, amount: '500' }], []];
+      rawOneQueue = [{ total: '500' }];
+      const r = await build().getRevenueReport(month, 99, Role.ADMIN, PermissionScope.ALL);
+      expect(userRepo.find).toHaveBeenCalledWith(expect.objectContaining({ withDeleted: true }));
+      expect(r.personal[0]).toMatchObject({ userId: 1, userName: 'Sales Đã Nghỉ', departmentName: 'Kinh doanh' });
+    });
+
+    it('doanh số khách + chất lượng data: cùng cách lấy tên', async () => {
+      rawManyQueue = [[{ userId: '1', userName: null, totalCustomers: '3' }], [], [], []];
+      const c = await build().getCustomerReport(month, 99, Role.ADMIN, PermissionScope.ALL);
+      expect(c.personal[0]).toMatchObject({ userId: 1, userName: 'Sales Đã Nghỉ', totalCustomers: 3 });
+
+      rawManyQueue = [[{ userId: '1', userName: null, status: 'new', count: '2' }], [], []];
+      const q = await build().getCustomerQualityReport(month, 99, Role.ADMIN, PermissionScope.ALL);
+      expect(q.personal[0]).toMatchObject({ userId: 1, userName: 'Sales Đã Nghỉ', total: 2 });
+    });
+
+    it('user KHÔNG tìm thấy (đã xoá cứng) vẫn giữ "(Không rõ)"', async () => {
+      userRepo.find.mockResolvedValueOnce([]);
+      rawManyQueue = [[{ userId: '1', userName: null, amount: '500' }], []];
+      rawOneQueue = [{ total: '500' }];
+      const r = await build().getRevenueReport(month, 99, Role.ADMIN, PermissionScope.ALL);
+      expect(r.personal[0].userName).toBe('(Không rõ)');
     });
   });
 });

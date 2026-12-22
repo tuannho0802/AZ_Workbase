@@ -1,4 +1,4 @@
-import { IsDateString, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { QueryReportDto } from './query-report.dto';
@@ -38,6 +38,10 @@ export const REPORT_CUSTOMER_LIST_METRICS = [
 ] as const;
 export type ReportCustomerListMetric = (typeof REPORT_CUSTOMER_LIST_METRICS)[number];
 
+/** Trần số trang: đủ cho 50 x 100.000 = 5 triệu dòng; chặn OFFSET khổng lồ (1e20 -> 'OFFSET 1e+21' lỗi SQL / quét sâu). */
+export const REPORT_CUSTOMER_LIST_MAX_PAGE = 100_000;
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
 export const REPORT_CUSTOMER_LIST_QUICK = ['no_marketing', 'no_sales', 'no_phone'] as const;
 export type ReportCustomerListQuick = (typeof REPORT_CUSTOMER_LIST_QUICK)[number];
 
@@ -60,11 +64,12 @@ export class QueryReportCustomerListDto extends QueryReportDto {
   @IsIn(['customers', 'marketing', 'groups', 'utms'])
   context?: 'customers' | 'marketing' | 'groups' | 'utms';
 
-  @ApiPropertyOptional({ default: 1 })
+  @ApiPropertyOptional({ default: 1, maximum: REPORT_CUSTOMER_LIST_MAX_PAGE })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(REPORT_CUSTOMER_LIST_MAX_PAGE)
   page?: number;
 
   @ApiPropertyOptional({ default: 10, maximum: 50 })
@@ -117,11 +122,13 @@ export class QueryReportCustomerListDto extends QueryReportDto {
   @ApiPropertyOptional({ description: 'Lọc thêm theo "Ngày nhập khách" (inputDate) - từ ngày, YYYY-MM-DD' })
   @IsOptional()
   @IsDateString()
+  @Matches(DATE_ONLY, { message: 'dateFrom phải có dạng YYYY-MM-DD' })
   dateFrom?: string;
 
   @ApiPropertyOptional({ description: 'Lọc thêm theo "Ngày nhập khách" (inputDate) - đến ngày, YYYY-MM-DD' })
   @IsOptional()
   @IsDateString()
+  @Matches(DATE_ONLY, { message: 'dateTo phải có dạng YYYY-MM-DD' })
   dateTo?: string;
 
   @ApiPropertyOptional({ enum: REPORT_CUSTOMER_LIST_QUICK, description: 'Lọc nhanh' })

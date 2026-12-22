@@ -266,7 +266,9 @@ export class PeriodicTaskChecklistItemsService {
       await this.tasksService.changeStatusByCode(task, 'in_progress', user, scope, { extendPeriodEndToToday: true });
       statusChanged = true;
     }
-    const isDoneToggled = itemChanges.isDone !== undefined && itemChanges.isDone !== item.isDone;
+    let isDoneToggled = itemChanges.isDone !== undefined && itemChanges.isDone !== item.isDone;
+    /** Request song song đã tick/bỏ tick đúng item này trước (xem C-TASK-3 bên dưới). */
+    let lostTickRace = false;
     const contentChanged = itemChanges.content !== undefined && itemChanges.content !== item.content;
 
     // [AGENT] OLD CODE (lỗi log): Object.assign(item, itemChanges);
@@ -281,7 +283,22 @@ export class PeriodicTaskChecklistItemsService {
     if (itemChanges.content !== undefined) changes.content = itemChanges.content;
     if (itemChanges.isDone !== undefined) changes.isDone = itemChanges.isDone;
     if (Object.keys(changes).length > 0) {
-      await this.checklistRepo.update({ id: item.id, taskId }, changes);
+      if (isDoneToggled) {
+        // C-TASK-3: double-click / 2 tab tick CÙNG item -> 2 request đều đọc `is_done = 0` rồi cùng ghi -> 2 dòng log
+        // "Tick checklist" + 2 thông báo đẩy. UPDATE có điều kiện trạng thái CŨ: request đến sau khớp 0 dòng -> coi như
+        // không đổi (không log/không báo lần 2). Nội dung (nếu gửi kèm) vẫn được lưu.
+        // [AGENT] OLD CODE: await this.checklistRepo.update({ id: item.id, taskId }, changes);
+        const res = await this.checklistRepo.update({ id: item.id, taskId, isDone: before.isDone }, changes);
+        if (res?.affected === 0) {
+          isDoneToggled = false;
+          lostTickRace = true;
+          if (changes.content !== undefined) {
+            await this.checklistRepo.update({ id: item.id, taskId }, { content: changes.content });
+          }
+        }
+      } else {
+        await this.checklistRepo.update({ id: item.id, taskId }, changes);
+      }
       item.updatedAt = new Date();
     }
 
@@ -307,12 +324,15 @@ export class PeriodicTaskChecklistItemsService {
       );
     }
 
-    this.emitChecklistChanged(
-      taskId,
-      task,
-      user.id,
-      isDoneToggled ? (item.isDone ? 'task.checklist.checked' : 'task.checklist.unchecked') : 'task.checklist.updated',
-    );
+    // Thua race tick mà không đổi nội dung -> request kia đã báo rồi, không báo lần 2.
+    if (!(lostTickRace && !contentChanged)) {
+      this.emitChecklistChanged(
+        taskId,
+        task,
+        user.id,
+        isDoneToggled ? (item.isDone ? 'task.checklist.checked' : 'task.checklist.unchecked') : 'task.checklist.updated',
+      );
+    }
 
     // [PERF] Trả kèm tiến độ để FE ghi vào cache list thay vì refetch cả `GET /periodic-tasks`.
     // - `statusChanged`: Guard đã đổi status Task -> dòng list đổi nhiều hơn nhãn, FE refetch đầy đủ.

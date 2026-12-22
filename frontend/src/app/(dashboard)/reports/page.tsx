@@ -22,10 +22,11 @@ const UtmQualityReportTab = dynamic(() => import('./UtmQualityReportTab'), { ssr
 
 const { Title, Text } = Typography;
 
-const DEFAULT_QUERY: ReportQuery = {
+// [B6-05] Tính "hôm nay" lúc trang MOUNT (không phải lúc module được import - SPA mở qua đêm sẽ ra kỳ của ngày cũ).
+const defaultQuery = (): ReportQuery => ({
   period: 'week',
   anchor: dayjs().format('YYYY-MM-DD'),
-};
+});
 
 /**
  * Trang Báo cáo doanh số - mở cho role nào ĐANG CÓ `reports.view`
@@ -49,7 +50,7 @@ export default function ReportsPage() {
   const router = useRouter();
   const { message } = App.useApp();
   const { can, isLoading: permissionsLoading } = useMyPermissions();
-  const [query, setQuery] = useState<ReportQuery>(DEFAULT_QUERY);
+  const [query, setQuery] = useState<ReportQuery>(defaultQuery);
 
   useEffect(() => {
     if (!permissionsLoading && !can('reports.view')) {

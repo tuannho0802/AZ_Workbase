@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, Length, Matches, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, Min } from 'class-validator';
 
 export const MAX_UTMS_PER_PAGE = 30;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -59,10 +59,13 @@ export class OutcomeCustomersQueryDto extends OutcomesQueryDto {
     @Min(1)
     page?: number;
 
-    @ApiPropertyOptional({ default: 10 })
+    @ApiPropertyOptional({ default: 10, maximum: 200 })
     @IsOptional()
     @Type(() => Number)
     @IsInt()
     @Min(1)
+    // [SECURITY-CRAWL-02] Trước đây không có trần -> `?limit=1000000` kéo toàn bộ khách hàng trong 1 request (đi thẳng
+    // vào `.limit(limit)`). FE chỉ dùng 10/trang; 200 khớp trần chung của các danh sách khác.
+    @Max(200)
     limit?: number;
 }

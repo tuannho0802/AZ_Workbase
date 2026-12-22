@@ -27,6 +27,7 @@ import { SimpleList } from '@/components/common/SimpleList';
 import { LinkifiedText } from '@/components/common/LinkifiedText';
 import { PeriodTypeTag } from './PeriodTypeTag';
 import { themeBorder, themeText } from '@/lib/user-settings/themed-colors';
+import { useInFlightGuard } from '@/lib/periodic-tasks/in-flight-guard';
 
 const { Text } = Typography;
 
@@ -173,6 +174,8 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
     const [newContent, setNewContent] = useState('');
     const [editingItemId, setEditingItemId] = useState<number | null>(null);
     const [editingContent, setEditingContent] = useState('');
+    // C-TASK-13: chặn gửi trùng khi thao tác nhanh (Enter 2 lần khi thêm, double-click checkbox) - xem `in-flight-guard.ts`.
+    const inFlight = useInFlightGuard();
 
     const handleAdd = () => {
         if (!task || !newContent.trim()) return;
@@ -180,9 +183,11 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
         guardAdd(task, (reopen) => doAdd(task.id, reopen));
     };
     const doAdd = (taskId: number, reopen?: boolean) => {
+        if (!inFlight.tryStart('add')) return;
         addMutation.mutate(
             { taskId, content: newContent.trim(), reopen },
             {
+                onSettled: () => inFlight.finish('add'),
                 onSuccess: (res) => {
                     message.success('Đã thêm checklist item');
                     if (reopen && task) markTaskReopened(task);
@@ -201,7 +206,9 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
     const { guardTick, guardAdd, markTaskStatusAfterTick, markTaskReopened } = useChecklistTickGuard();
     const handleToggleDone = (item: PeriodicTaskChecklistItem) => {
         if (!task) return;
-        const doTick = (nextStatusCode?: 'in_progress' | 'in_review' | 'completed', intent?: TickIntent) =>
+        if (inFlight.isBusy(`tick:${item.id}`)) return;
+        const doTick = (nextStatusCode?: 'in_progress' | 'in_review' | 'completed', intent?: TickIntent) => {
+            if (!inFlight.tryStart(`tick:${item.id}`)) return;
             updateMutation.mutate(
                 {
                     taskId: task.id,
@@ -209,11 +216,13 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
                     data: { isDone: !item.isDone, ...(nextStatusCode ? { nextStatusCode } : {}), ...(intent?.reopen ? { reopen: true } : {}) },
                 },
                 {
+                    onSettled: () => inFlight.finish(`tick:${item.id}`),
                     // Ghi nhớ status mới NGAY (props `task` có thể chưa refetch) -> lần thêm/tick sau không hỏi lặp.
                     onSuccess: () => (intent?.reopen ? markTaskReopened(task) : markTaskStatusAfterTick(task, nextStatusCode)),
                     onError: (err) => message.error(getApiErrorMessage(err, 'Cập nhật trạng thái thất bại')),
                 },
             );
+        };
         guardTick(task, { isTicking: !item.isDone, remainingUndone: totalCount - totalDoneCount }, doTick);
     };
 
@@ -355,7 +364,8 @@ export function TaskChecklistModal({ open, onClose, task }: Props) {
             >
                 <Checkbox
                     checked={item.isDone}
-                    disabled={!canEdit}
+                    // C-TASK-13: khoá checkbox khi item đang lưu (trước đây chỉ mờ đi, vẫn bấm được -> gửi tick lặp).
+                    disabled={!canEdit || isBusy}
                     onChange={() => handleToggleDone(item)}
                     style={{ marginTop: 3 }}
                 />

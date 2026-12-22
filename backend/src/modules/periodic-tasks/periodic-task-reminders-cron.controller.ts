@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { PeriodicTaskRemindersService } from './periodic-task-reminders.service';
 import { PeriodicTaskAutoOverdueService } from './periodic-task-auto-overdue.service';
 import { RetentionService } from '../retention/retention.service';
+import { assertCronSecretAllowQuery } from '../../common/security/cron-secret';
 
 /**
  * ⚠️ CONTROLLER RIÊNG - CỐ Ý KHÔNG dùng chung `PeriodicTasksController` (có
@@ -32,20 +33,9 @@ export class PeriodicTaskRemindersCronController {
   ) {}
 
   private assertSecret(secretQuery?: string, secretHeader?: string, authorization?: string): void {
-    const expected = process.env.CRON_SECRET;
-    // Vercel Cron tự gửi `Authorization: Bearer <CRON_SECRET>` khi env CRON_SECRET được đặt.
-    const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
-    const provided = secretHeader || bearer || secretQuery;
-
-    if (!expected) {
-      throw new HttpException(
-        'CRON_SECRET chưa được cấu hình trên server - liên hệ admin để bật endpoint này.',
-        HttpStatus.SERVICE_UNAVAILABLE,
-      );
-    }
-    if (!provided || provided !== expected) {
-      throw new HttpException('Secret không hợp lệ.', HttpStatus.UNAUTHORIZED);
-    }
+    // [AGENT] OLD CODE (giữ để rollback): so `provided !== expected` (không hằng thời gian).
+    // NEW (SECURITY-CRON-01): dùng helper chung so sánh hằng thời gian, cùng thứ tự ưu tiên header > Bearer > query.
+    assertCronSecretAllowQuery(secretQuery, secretHeader, authorization);
   }
 
   @Get('auto-overdue')

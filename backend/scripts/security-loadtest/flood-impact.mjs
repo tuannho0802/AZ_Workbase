@@ -1,0 +1,14 @@
+import { assertLocal } from './_local-only.mjs';
+const [base, nStr] = process.argv.slice(2);
+assertLocal(base);
+const N = Number(nStr || 600);
+const post = (body, ip) => fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip }, body: JSON.stringify(body) }).then((r) => r.status).catch(() => 'ERR');
+const t0 = Date.now();
+const flood = Array.from({ length: N }, (_, i) => post({ email: `nobody${i}@example.com`, password: 'x' }, '203.0.113.200'));
+await new Promise((r) => setTimeout(r, 50));
+const tl = Date.now();
+const legit = await post({ email: 'admin@azworkbase.com', password: 'Password@123' }, `198.51.100.${Math.floor(Math.random() * 200) + 20}`);
+const legitMs = Date.now() - tl;
+const st = await Promise.all(flood);
+const by = {}; for (const s of st) by[s] = (by[s] || 0) + 1;
+console.log(`flood N=${N}: ${JSON.stringify(by)} trong ${Date.now() - t0}ms | người dùng thật: HTTP ${legit} sau ${legitMs}ms`);

@@ -298,3 +298,78 @@ describe('FanpageKpiBotControlService: Page có clip gần đây mà không th�
     expect(state.runs[0].status).toBe('failed');
   });
 });
+
+describe('FanpageKpiBotControlService: bot gửi lại bắt đầu / kết thúc lượt (timeout -> thử lại)', () => {
+  const EMPTY = 'Không thấy video nào ở tab Reels lẫn tab Video (phiên Facebook vẫn bình thường).';
+  const setup = (state: any) => {
+    const pageStates: any[] = [];
+    const repo = {
+      find: jest.fn(async () => pageStates.map((x) => ({ ...x }))),
+      save: jest.fn(async (rows: any[]) => {
+        for (const r of rows) {
+          const i = pageStates.findIndex((x) => x.fanpageId === r.fanpageId);
+          if (i >= 0) pageStates[i] = { ...r };
+          else pageStates.push({ ...r });
+        }
+      }),
+      create: (x: unknown) => x,
+    };
+    // Page 1 có clip gần đây -> "không thấy video" là bất thường (đếm lượt liên tiếp, đủ 2 lượt = nghi bị ẩn).
+    const dataSource = { query: jest.fn(async () => [{ fid: 1 }]), getRepository: () => repo };
+    const runRepo = { save: jest.fn(), create: (x: unknown) => x };
+    const svc = new FanpageKpiBotControlService({} as never, {} as never, dataSource as never, runRepo as never);
+    jest.spyOn(svc as any, 'mutate').mockImplementation(async (fn: any) => fn(state, new Date()));
+    jest.spyOn(svc as any, 'saveBotReport').mockResolvedValue(undefined);
+    return { svc, pageStates, runRepo };
+  };
+  const report = { status: 'failed' as const, dates: ['2026-12-07'], pagesOk: 0, pagesFailed: ['A'], pages: [{ fanpageId: 1, name: 'A', ok: false, error: EMPTY }] };
+
+  it('báo kết thúc 2 lần cho CÙNG 1 lượt -> chỉ đếm 1 lượt "không thấy video" (không gắn nhầm "Nghi bị ẩn")', async () => {
+    const state: any = { heartbeat: null, request: null, runs: [{ id: 'r1', source: 'schedule', mode: 'today', startedAt: new Date().toISOString(), status: 'running' }] };
+    const { svc, pageStates } = setup(state);
+    await svc.finishRun('r1', report);
+    const again = await svc.finishRun('r1', report);
+    expect(again).toMatchObject({ ok: true });
+    expect(pageStates[0]).toMatchObject({ fanpageId: 1, emptyStreak: 1, suspectHiddenAt: null });
+  });
+
+  it('2 lần báo kết thúc CHẠY SONG SONG (lần đầu chưa xong) -> lần sau bỏ qua', async () => {
+    const state: any = { heartbeat: null, request: null, runs: [{ id: 'r1', source: 'schedule', mode: 'today', startedAt: new Date().toISOString(), status: 'running' }] };
+    const { svc, pageStates } = setup(state);
+    await Promise.all([svc.finishRun('r1', report), svc.finishRun('r1', report)]);
+    expect(pageStates[0].emptyStreak).toBe(1);
+  });
+
+  it('lượt web đã tự đóng (mất liên lạc) -> bot báo kết thúc sau vẫn được nhận; lỗi giữa chừng -> gửi lại được', async () => {
+    const state: any = { heartbeat: null, request: null, runs: [{ id: 'r1', source: 'schedule', mode: 'today', startedAt: new Date().toISOString(), status: 'failed', finishedAt: new Date().toISOString(), message: 'Mất liên lạc với bot giữa lượt quét (máy bot tắt / mất mạng / bot bị treo).' }] };
+    const { svc } = setup(state);
+    jest.spyOn(svc as any, 'persistRun').mockRejectedValueOnce(new Error('db down'));
+    await expect(svc.finishRun('r1', { status: 'success', pagesOk: 3 })).rejects.toThrow('db down');
+    await svc.finishRun('r1', { status: 'success', pagesOk: 3 });
+    expect(state.runs[0]).toMatchObject({ status: 'success', pagesOk: 3 });
+    await expect(svc.finishRun('khong-co', { status: 'success' })).rejects.toThrow(/Không thấy lượt chạy/);
+  });
+
+  it('bắt đầu lượt gửi lại cùng requestKey -> cùng 1 lượt (không có lượt "ngừng giữa chừng" giả)', async () => {
+    const state: any = { heartbeat: null, request: null, runs: [] };
+    const { svc } = setup(state);
+    const a = await svc.startRun({ source: 'schedule', mode: 'today', requestKey: 'k-1' });
+    const b = await svc.startRun({ source: 'schedule', mode: 'today', requestKey: 'k-1' });
+    expect(b.id).toBe(a.id);
+    expect(state.runs).toHaveLength(1);
+    const c = await svc.startRun({ source: 'schedule', mode: 'today', requestKey: 'k-2' });
+    expect(c.id).not.toBe(a.id);
+  });
+
+  it('> 30 lượt mới trong lúc 1 lượt dài còn chạy -> lượt đó vẫn báo kết thúc được', async () => {
+    const state: any = { heartbeat: null, request: null, runs: [] };
+    const { svc } = setup(state);
+    const long = await svc.startRun({ source: 'schedule', mode: 'today', agentId: 'mayA' });
+    for (let i = 0; i < 31; i++) {
+      const r = await svc.startRun({ source: 'schedule', mode: 'newpages', agentId: 'mayB' });
+      await svc.finishRun(r.id, { status: 'success', pagesOk: 1 });
+    }
+    await expect(svc.finishRun(long.id, { status: 'success', pagesOk: 40 })).resolves.toMatchObject({ ok: true });
+    expect(state.runs.filter((r: any) => r.status === 'running')).toHaveLength(0);
+  });
+});

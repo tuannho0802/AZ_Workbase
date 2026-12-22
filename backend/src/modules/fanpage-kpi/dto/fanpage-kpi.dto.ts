@@ -554,6 +554,16 @@ export class BotStartRunDto {
   @IsString()
   @MaxLength(40)
   agentId?: string;
+
+  @ApiPropertyOptional({
+    example: '0f8e2c1a-5b7d-4c3e-9a1f-2d6b8e4c7a90',
+    description:
+      'Bot tự sinh cho mỗi lần bắt đầu lượt: gửi lại cùng mã (timeout -> thử lại) -> trả lại lượt cũ, không tạo lượt trùng.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  requestKey?: string;
 }
 
 export class BotFinishRunDto {

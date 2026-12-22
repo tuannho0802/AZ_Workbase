@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -28,6 +29,8 @@ export const GUIDES_MANAGE_PERMISSION = 'guides.manage';
 
 /** Slug dành riêng: trùng tên nhóm route tĩnh `/guides/manage/*`. */
 const RESERVED_SLUGS = new Set(['manage']);
+/** Tiền tố slug của bài đã xoá mềm (xem `remove()`). */
+const DELETED_SLUG_RE = /^deleted-\d+-/;
 const SLUG_COLUMN_MAX = 150;
 const SLUG_SUFFIX_TRIES = 50;
 
@@ -444,6 +447,18 @@ export class GuidesService {
 
     try {
       await this.dataSource.transaction(async (manager) => {
+        if (dto.expectedUpdatedAt !== undefined) {
+          // Khoá dòng rồi so `updated_at`: 2 người cùng mở trình soạn, người lưu sau không được ghi đè im lặng bản của người trước.
+          const locked = await manager.findOne(Guide, {
+            where: { id },
+            select: { id: true, updatedAt: true },
+            lock: { mode: 'pessimistic_write' },
+          });
+          if (!locked) throw new NotFoundException('Không tìm thấy hướng dẫn');
+          if (new Date(locked.updatedAt).getTime() !== new Date(dto.expectedUpdatedAt).getTime()) {
+            throw new ConflictException('Hướng dẫn vừa được người khác cập nhật - hãy mở lại để xem bản mới rồi sửa tiếp');
+          }
+        }
         await manager.update(Guide, { id }, { ...patch, updatedBy: user.id });
         if (rewriteRoles) await manager.delete(GuideRole, { guideId: id });
         if (rewritePositions) await manager.delete(GuidePosition, { guideId: id });
@@ -619,7 +634,8 @@ export class GuidesService {
   }
 
   private async isSlugTaken(slug: string, exceptId?: number): Promise<boolean> {
-    if (RESERVED_SLUGS.has(slug)) return true;
+    // `deleted-<số>-...` là dạng slug remove() đặt cho bài đã xoá: để người dùng tự đặt thì lần xoá bài <số> sau này đụng UNIQUE -> 500.
+    if (RESERVED_SLUGS.has(slug) || DELETED_SLUG_RE.test(slug)) return true;
     // withDeleted: UNIQUE index cũng tính bản ghi đã xoá mềm.
     const found = await this.guideRepo.findOne({ where: { slug }, withDeleted: true, select: { id: true } });
     return !!found && found.id !== exceptId;
@@ -637,7 +653,8 @@ export class GuidesService {
       await this.assertSlugAvailable(explicit);
       return explicit;
     }
-    const base = GuideAccessHelper.slugify(title, GUIDE_SLUG_MAX - 4);
+    const auto = GuideAccessHelper.slugify(title, GUIDE_SLUG_MAX - 4);
+    const base = DELETED_SLUG_RE.test(auto) ? `bai-${auto}`.slice(0, GUIDE_SLUG_MAX - 4).replace(/-+$/g, '') : auto;
     if (!(await this.isSlugTaken(base))) return base;
     for (let n = 2; n < SLUG_SUFFIX_TRIES + 2; n++) {
       const candidate = `${base}-${n}`;
@@ -648,6 +665,7 @@ export class GuidesService {
 
   /** Hai request tạo/sửa cùng lúc cùng slug: DB chặn bằng UNIQUE -> đổi thành 409 thay vì 500. */
   private rethrowSlugConflict(err: unknown): never {
+    if (err instanceof HttpException) throw err;
     const e = err as { code?: string; errno?: number };
     if (e?.code === 'ER_DUP_ENTRY' || e?.errno === 1062) {
       throw new ConflictException('Slug đã được dùng, hãy chọn slug khác');

@@ -24,6 +24,7 @@ import {
   DeliveredNotification,
   PushContentMode,
   PushPayload,
+  pushTagFor,
   pushTopic,
 } from './push-payload';
 import { PermissionChecker, PushPermissions } from './push-permissions';
@@ -192,6 +193,8 @@ export class PushDispatchService implements OnModuleInit {
       topic?: string;
     }[] = [];
     const catchupUsers = new Set<number>();
+    // Tag của những thông báo SẮP đẩy trực tiếp, theo người - để lượt gửi bù chạy cùng lúc không đẩy lại chúng.
+    const liveTagsOf = new Map<number, Set<string>>();
     for (const item of items) {
       const st = settingOf.get(item.userId);
       const userSubs = subsOf.get(item.userId);
@@ -205,6 +208,8 @@ export class PushDispatchService implements OnModuleInit {
         catchupUsers.add(item.userId);
       }
       const payload = buildPushPayload(item, st.contentMode as PushContentMode);
+      if (!liveTagsOf.has(item.userId)) liveTagsOf.set(item.userId, new Set());
+      liveTagsOf.get(item.userId)!.add(pushTagFor(item));
       for (const sub of userSubs)
         jobs.push({
           userId: item.userId,
@@ -224,6 +229,7 @@ export class PushDispatchService implements OnModuleInit {
         subsOf.get(uid) ?? [],
         checkers.get(uid) ?? (() => false),
         nowMs,
+        liveTagsOf.get(uid),
       );
     }
 
@@ -306,13 +312,20 @@ export class PushDispatchService implements OnModuleInit {
     subs: PushSubscription[],
     can: PermissionChecker,
     nowMs: number,
+    liveTags?: Set<string>,
   ): Promise<number> {
     try {
       const w = catchupDueWindow(st, nowMs);
       if (!w || !(await this.claimCatchup(st.userId, w, nowMs))) return 0;
       if (st.catchupMode === 'off' || !subs.length) return 0;
       const items = await this.unreadInWindow(st.userId, w);
-      const allowed = items.filter((n) => passesFilters(st, n, can));
+      // [AUDIT C-PUSH-2] Gửi bù kích hoạt từ 1 thông báo trực tiếp: dòng thông báo đó có thể nằm luôn trong khoảng
+      // yên lặng (sự kiện GỘP vào dòng tạo lúc 23:00 - created_at giữ nguyên; hoặc tạo sát mốc kết thúc, created_at
+      // làm tròn giây + Between bao cả 2 đầu) -> trước đây bị đẩy 2 lần (1 lần trong gửi bù + 1 lần trực tiếp).
+      // Bỏ khỏi gửi bù mọi mục cùng tag với thông báo đang đẩy trực tiếp (cùng tag thì máy cũng chỉ giữ bản mới nhất).
+      const allowed = items.filter(
+        (n) => passesFilters(st, n, can) && !liveTags?.has(pushTagFor(n)),
+      );
       const payloads = buildCatchupPayloads(
         st.userId,
         allowed,

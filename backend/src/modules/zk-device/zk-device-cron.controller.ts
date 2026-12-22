@@ -1,4 +1,5 @@
 import { Controller, Get, Headers, Query, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { assertCronSecretAllowQuery } from '../../common/security/cron-secret';
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { ZkDeviceService } from './zk-device.service';
 import {
@@ -47,22 +48,9 @@ export class ZkDeviceCronController {
     @Headers('x-cron-secret') secretHeader?: string,
     @Headers('authorization') authorization?: string,
   ) {
-    const expected = process.env.CRON_SECRET;
-    // Vercel Cron tự gửi `Authorization: Bearer <CRON_SECRET>` khi env CRON_SECRET được đặt.
-    const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
-    const provided = secretHeader || bearer || secretQuery;
-
-    if (!expected) {
-      // Chưa cấu hình CRON_SECRET -> CHẶN HẲN thay vì mở public không giới
-      // hạn. An toàn hơn nhiều so với "quên cấu hình mà vô tình public hoá".
-      throw new HttpException(
-        'CRON_SECRET chưa được cấu hình trên server - liên hệ admin để bật endpoint này.',
-        HttpStatus.SERVICE_UNAVAILABLE,
-      );
-    }
-    if (!provided || provided !== expected) {
-      throw new HttpException('Secret không hợp lệ.', HttpStatus.UNAUTHORIZED);
-    }
+    // [AGENT] OLD CODE (giữ để rollback): tự đọc CRON_SECRET + so `provided !== expected` (không hằng thời gian).
+    // NEW (SECURITY-CRON-01): helper chung - thiếu CRON_SECRET -> 503, sai -> 401 (thông báo giữ nguyên), so hằng thời gian.
+    assertCronSecretAllowQuery(secretQuery, secretHeader, authorization);
 
     // Trên Vercel (serverless) KHÔNG với tới được IP LAN của máy chấm công -> nếu không có ZK_DEVICE_IP công khai
     // (IP/domain đã port-forward) thì báo lỗi rõ ràng ngay, thay vì chờ timeout 10s rồi trả lỗi khó hiểu.

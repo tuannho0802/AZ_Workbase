@@ -140,8 +140,16 @@ export const GroupManagersModal = ({ open, onClose, groupId, groupName }: Props)
     );
   };
 
+  // [B6-07] Gỡ 1 người tại 1 thời điểm (mỗi danh sách): nút loading chỉ bám `variables` của lần mutate() CUỐI, và
+  // react-query v5 bỏ onSuccess/onError của các lần trước -> gỡ B khi A chưa xong làm nút A bấm lại được (gỡ trùng)
+  // và mất toast/lỗi của A.
+  const removingSecondaryId = removeMutation.isPending ? removeMutation.variables?.userId : undefined;
+  const removingContentStaffId = removeContentStaffMutation.isPending
+    ? removeContentStaffMutation.variables?.userId
+    : undefined;
+
   const handleRemove = (userId: number, name: string) => {
-    if (!groupId) return;
+    if (!groupId || removeMutation.isPending) return;
     removeMutation.mutate(
       { groupId, userId },
       {
@@ -166,7 +174,7 @@ export const GroupManagersModal = ({ open, onClose, groupId, groupName }: Props)
   };
 
   const handleRemoveContentStaff = (userId: number, name: string) => {
-    if (!groupId) return;
+    if (!groupId || removeContentStaffMutation.isPending) return;
     removeContentStaffMutation.mutate(
       { groupId, userId },
       {
@@ -228,7 +236,8 @@ export const GroupManagersModal = ({ open, onClose, groupId, groupName }: Props)
                     danger
                     type="text"
                     icon={<DeleteOutlined />}
-                    loading={removeMutation.isPending && removeMutation.variables?.userId === m.id}
+                    loading={removingSecondaryId === m.id}
+                    disabled={removingSecondaryId !== undefined && removingSecondaryId !== m.id}
                   />
                 </Popconfirm>,
               ]
@@ -295,10 +304,8 @@ export const GroupManagersModal = ({ open, onClose, groupId, groupName }: Props)
                   danger
                   type="text"
                   icon={<DeleteOutlined />}
-                  loading={
-                    removeContentStaffMutation.isPending &&
-                    removeContentStaffMutation.variables?.userId === m.id
-                  }
+                  loading={removingContentStaffId === m.id}
+                  disabled={removingContentStaffId !== undefined && removingContentStaffId !== m.id}
                 />
               </Popconfirm>,
             ]

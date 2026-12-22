@@ -20,6 +20,9 @@ export interface GroupCustomerRow {
   marketingUser?: { id: number; name: string } | null;
 }
 
+/** [B4-15] Escape ký tự đại diện LIKE (\\ % _) người dùng gõ - gõ "%" / "_" không được khớp MỌI khách. */
+const likeContains = (raw: string): string => `%${raw.trim().replace(/[\\%_]/g, '\\$&')}%`;
+
 interface Caller {
   id: number;
   role: string;
@@ -92,9 +95,8 @@ export class LinkGroupCustomersService {
       .leftJoinAndSelect('customer.marketingUser', 'marketingUser')
       .where('customer.deletedAt IS NULL');
 
-    if (query.search) {
-      const kw = `%${query.search.trim()}%`;
-      qb.andWhere('(customer.name LIKE :kw OR customer.phone LIKE :kw)', { kw });
+    if (query.search?.trim()) {
+      qb.andWhere('(customer.name LIKE :kw OR customer.phone LIKE :kw)', { kw: likeContains(query.search) });
     }
     if (query.status) qb.andWhere('customer.status = :status', { status: query.status });
     if (query.source) qb.andWhere('customer.source = :source', { source: query.source });

@@ -33,6 +33,24 @@ const toView = (f: SharedFont): SharedFontView => ({
   createdAt: f.createdAt,
 });
 
+/**
+ * [BUG-FIX S5] multer/busboy mặc định giải mã tên file trong multipart theo latin1, trong khi trình duyệt gửi byte
+ * UTF-8 thô -> "Phông chữ.ttf" thành "PhÃ´ng chá»¯.ttf" (lưu vào `file_name` và thành TÊN HIỂN THỊ mặc định cho cả
+ * công ty). Chỉ đổi khi chuỗi đúng là UTF-8 bị đọc nhầm latin1 (giải mã lại không sinh ký tự lỗi).
+ */
+export function decodeMultipartFileName(name: string): string {
+  // Toàn ASCII, hoặc đã có ký tự ngoài latin1 (đã giải mã đúng) -> giữ nguyên.
+  if (!/[\u0080-\uffff]/.test(name) || /[\u0100-\uffff]/.test(name))
+    return name;
+  const decoded = Buffer.from(name, 'latin1').toString('utf8');
+  return decoded.includes('\uFFFD') ? name : decoded;
+}
+
+const isDuplicateEntry = (err: unknown): boolean => {
+  const e = err as { code?: string; driverError?: { code?: string } } | null;
+  return e?.code === 'ER_DUP_ENTRY' || e?.driverError?.code === 'ER_DUP_ENTRY';
+};
+
 /** Khoá font của font dùng chung trong `user_preferences.font_family`. */
 export const sharedFontKey = (id: number) => `shared:${id}`;
 
@@ -68,11 +86,14 @@ export class SharedFontsService {
       throw new BadRequestException(`Tối đa ${SHARED_FONT_MAX} font dùng chung - xoá bớt font cũ trước`);
     }
     const coverage = checkVietnameseCoverage(file.buffer);
-    const fileName = (file.originalname || 'font').slice(0, 255);
+    const fileName = (
+      decodeMultipartFileName(file.originalname || '') || 'font'
+    ).slice(0, 255);
     const displayName = this.cleanName(name) || fileName.replace(/\.(woff2?|ttf|otf)$/i, '').slice(0, 100) || 'Font công ty';
     await this.assertNameFree(displayName);
-    const saved = await this.repo.save(
+    const saved = await this.saveOrConflict(
       this.repo.create({ name: displayName, fileName, format, sizeBytes: file.buffer.length, data: file.buffer, createdBy: userId, ...coverage }),
+      displayName,
     );
     this.audit.logActionAsync(userId, 'CREATE_SHARED_FONT', 'shared_font', saved.id, null, {
       name: saved.name,
@@ -93,7 +114,7 @@ export class SharedFontsService {
     await this.assertNameFree(clean, id);
     const old = font.name;
     font.name = clean;
-    const saved = await this.repo.save(font);
+    const saved = await this.saveOrConflict(font, clean);
     this.audit.logActionAsync(userId, 'RENAME_SHARED_FONT', 'shared_font', id, { name: old }, { name: clean });
     return toView(saved);
   }
@@ -129,6 +150,23 @@ export class SharedFontsService {
 
   private cleanName(name: string | undefined): string {
     return (name ?? '').trim().replace(/\s+/g, ' ').slice(0, 100);
+  }
+
+  /**
+   * [BUG-FIX S6] `assertNameFree` rồi mới `save` là check-then-insert: 2 request cùng tên chạy song song (bấm Upload/Lưu
+   * 2 lần, 2 Admin cùng lúc) đều qua bước kiểm, request sau đụng UNIQUE(name) của DB -> 500. Đổi thành 409 như kiểm tay.
+   */
+  private async saveOrConflict(
+    entity: SharedFont,
+    name: string,
+  ): Promise<SharedFont> {
+    try {
+      return await this.repo.save(entity);
+    } catch (err) {
+      if (isDuplicateEntry(err))
+        throw new ConflictException(`Đã có font dùng chung tên "${name}"`);
+      throw err;
+    }
   }
 
   private async assertNameFree(name: string, exceptId?: number) {

@@ -244,8 +244,11 @@ export class StorageService {
   ): Promise<{ succeeded: string[]; failed: { key: string; reason: string }[] }> {
     const succeeded: string[] = [];
     const failed: { key: string; reason: string }[] = [];
+    // [BUG-FIX S4] Bỏ key trùng trong cùng 1 request (client gửi lặp) - tránh xoá/ghi
+    // audit 2 lần và `succeeded` đếm đôi (FE báo "Đã xoá N file" sai số).
+    const uniqueKeys = Array.from(new Set(keys));
 
-    for (const key of keys) {
+    for (const key of uniqueKeys) {
       try {
         // [AUDIT] mỗi file có 1 dòng log riêng (viaBulk=true) để tra được từng
         // key + người dùng bị gỡ avatar; dòng tổng kết ở cuối cho biết cả đợt.
@@ -262,7 +265,7 @@ export class StorageService {
         'BULK_DELETE_STORAGE_MEDIA',
         'storage_media',
         0,
-        { bucket, requested: keys.length, succeeded, failed },
+        { bucket, requested: uniqueKeys.length, succeeded, failed },
         null,
       );
     }

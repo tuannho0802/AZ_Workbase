@@ -9,6 +9,7 @@ import { PeriodicTaskAccessHelper } from './helpers/periodic-task-access.helper'
 import { CreatePeriodicTaskLinkDto } from './dto/create-periodic-task-link.dto';
 import { PeriodicTaskAuditService, PeriodicTaskAuditAction } from './periodic-task-audit.service';
 import { markDeletedAssignees } from './helpers/deleted-assignee.helper';
+import { isDuplicateEntryError } from './helpers/db-error.helper';
 
 /**
  * LinkedChildChecklistEntry - "dòng checklist ảo" ứng với 1 Task con TRỰC
@@ -157,7 +158,25 @@ export class PeriodicTaskLinksService {
       parentTaskId: parentId,
       createdById: user.id,
     });
-    const saved = await this.linkRepo.save(link);
+    let saved: PeriodicTaskLink;
+    try {
+      saved = await this.linkRepo.save(link);
+    } catch (err) {
+      // C-TASK-4: 2 request song song cùng cạnh -> UNIQUE(child,parent) chặn request sau (trước đây 500).
+      if (isDuplicateEntryError(err)) throw new BadRequestException('Liên kết này đã tồn tại');
+      throw err;
+    }
+
+    // C-TASK-5: kiểm tra vòng lặp ở trên và INSERT không nằm trong 1 khoá -> 2 request NGƯỢC CHIỀU chạy song song
+    // (A làm cha B, B làm cha A - vd 2 người cùng mở TaskLinksModal) đều qua kiểm tra rồi cùng INSERT => DAG có vòng
+    // (rollup/chuỗi liên kết đi vòng). Kiểm tra LẠI sau khi đã ghi: cạnh vừa thêm không tự làm BFS báo nhầm (BFS dừng
+    // ngay khi gặp `childId` là cha), nên còn thấy đường parent -> ... -> child tức là đã có vòng -> gỡ chính cạnh này.
+    if (await this.wouldCreateCycle(childId, parentId)) {
+      await this.linkRepo.delete({ id: saved.id });
+      throw new BadRequestException(
+        'Không thể tạo liên kết này vì sẽ tạo thành vòng lặp (cycle) trong quan hệ cha-con',
+      );
+    }
 
     // Phase 7 (PLAN mục 2.6): audit log gắn vào Task CON (`childId`, phía
     // `:id` path đang được PATCH liên kết) - Task cha không đổi dữ liệu của

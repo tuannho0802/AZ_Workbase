@@ -347,8 +347,8 @@ describe('FanpagesService.list', () => {
 describe('FanpagesService.remove - gỡ các tham chiếu KHÔNG có FK trước khi xoá Page', () => {
   it('[FP-1] customers.fanpage_id (gồm KH Thùng rác) về NULL, dọn trạng thái bot / theo dõi follower, rồi mới xoá Page - cùng 1 transaction', async () => {
     const { svc, repo, access, audit } = build();
-    access.assertPageAccess.mockResolvedValue({ id: 41, name: 'P', url: 'https://x.com/p' });
-    txManager.query.mockClear();
+    access.assertPageAccess.mockResolvedValue({ id: 41, name: 'P', url: 'https://x.com/p', archivedAt: new Date('2026-12-01') });
+    txManager.query.mockReset();
     txManager.delete.mockClear();
 
     await svc.remove(41, user);
@@ -359,11 +359,54 @@ describe('FanpagesService.remove - gỡ các tham chiếu KHÔNG có FK trước
       ['UPDATE customers SET fanpage_id = NULL, updated_at = updated_at WHERE fanpage_id = ?', [41]],
       ['DELETE FROM fanpage_kpi_page_states WHERE fanpage_id = ?', [41]],
       ['DELETE FROM fanpage_follower_watch WHERE fanpage_id = ?', [41]],
+      ['SELECT utm_id FROM fanpage_utms WHERE fanpage_id = ? AND primary_utm_id IS NOT NULL', [41]],
     ]);
     expect(sqls[0][0]).not.toContain('deleted_at'); // KH trong Thùng rác cũng được gỡ
     expect(txManager.delete).toHaveBeenCalledWith(expect.anything(), 41);
     expect(txManager.query.mock.invocationCallOrder[2]).toBeLessThan(txManager.delete.mock.invocationCallOrder[0]);
     expect(repo.delete).not.toHaveBeenCalled();
     expect(audit.logActionAsync).toHaveBeenCalledWith(7, 'DELETE_FANPAGE', 'fanpage', 41, expect.any(Object), null);
+  });
+});
+
+// [CROSS-DELETE] FP-3, FP-4 - rà soát thao tác mâu thuẫn khi xoá Page
+describe('FanpagesService.remove - Page chưa lưu trữ / Page chính của UTM dùng chung', () => {
+  it('[FP-3] Page CHƯA lưu trữ (vd người khác vừa "Bỏ lưu trữ" khi mình đang ở tab Đã lưu trữ) -> 409, không xoá gì', async () => {
+    const { svc, repo, audit } = build();
+    // build() dùng chung txManager -> đếm lại từ 0
+    const access = (svc as unknown as { access: { assertPageAccess: jest.Mock } }).access;
+    access.assertPageAccess.mockResolvedValue({ id: 41, name: 'P', url: 'https://x.com/p', archivedAt: null });
+    txManager.query.mockReset();
+    txManager.delete.mockClear();
+
+    await expect(svc.remove(41, user)).rejects.toBeInstanceOf(ConflictException);
+    expect(repo.manager.transaction).not.toHaveBeenCalled();
+    expect(txManager.delete).not.toHaveBeenCalled();
+    expect(audit.logActionAsync).not.toHaveBeenCalled();
+  });
+
+  it('[FP-4] Page là Page chính của UTM dùng chung -> nâng Page khác (ưu tiên chưa lưu trữ, gắn sớm nhất) lên Page chính, trong cùng transaction, trước khi xoá', async () => {
+    const { svc, access } = build();
+    access.assertPageAccess.mockResolvedValue({ id: 41, name: 'P', url: 'https://x.com/p', archivedAt: new Date('2026-12-01') });
+    txManager.query.mockReset();
+    txManager.delete.mockClear();
+    txManager.query.mockImplementation((sql: string, params: unknown[]) => {
+      if (sql.startsWith('SELECT utm_id FROM fanpage_utms')) return Promise.resolve([{ utm_id: 10 }]);
+      if (sql.startsWith('SELECT fu.id FROM fanpage_utms')) return Promise.resolve(params[0] === 10 ? [{ id: 77 }] : []);
+      return Promise.resolve(undefined);
+    });
+
+    await svc.remove(41, user);
+
+    const sqls = (txManager.query.mock.calls as Array<[string, unknown]>).map((c) => [String(c[0]), c[1]]);
+    const del = sqls.findIndex(([q]) => q === 'DELETE FROM fanpage_utms WHERE fanpage_id = ?');
+    const promote = sqls.findIndex(([q]) => q === 'UPDATE fanpage_utms SET primary_utm_id = utm_id WHERE id = ?');
+    expect(del).toBeGreaterThan(-1);
+    expect(sqls[del][1]).toEqual([41]);
+    expect(promote).toBeGreaterThan(del); // nhả UNIQUE(primary_utm_id) trước khi nâng Page mới
+    expect(sqls[promote][1]).toEqual([77]);
+    expect(String(sqls[promote - 1][0])).toContain('ORDER BY f.archived_at IS NULL DESC, fu.id ASC');
+    expect(txManager.query.mock.invocationCallOrder[promote]).toBeLessThan(txManager.delete.mock.invocationCallOrder[0]);
+    txManager.query.mockReset();
   });
 });

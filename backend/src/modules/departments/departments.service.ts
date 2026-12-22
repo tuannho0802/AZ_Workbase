@@ -11,6 +11,25 @@ import { UpdateDepartmentDto } from './dto/update-department.dto';
 import { DeleteDepartmentDto } from './dto/delete-department.dto';
 import { AuditService } from '../audit/audit.service';
 
+// [AUDIT a2] Mã lỗi MySQL cần dịch sang 4xx thay vì để lọt 500:
+//  - 1062 ER_DUP_ENTRY: 2 request tạo/đổi cùng tên phòng ban chạy song song đều qua bước "check rồi ghi" -> request
+//    sau đụng UNIQUE `departments.name`.
+//  - 1451 ER_ROW_IS_REFERENCED_2: DELETE phòng ban vỡ FK (vd. 1 nhân viên vừa được gán vào phòng này giữa lúc kiểm tra
+//    và lúc xoá).
+const mysqlErrno = (err: unknown): number | undefined => {
+  if (typeof err !== 'object' || err === null) return undefined;
+  const e = err as {
+    errno?: number;
+    code?: string;
+    driverError?: { errno?: number; code?: string };
+  };
+  const code = e.code ?? e.driverError?.code;
+  if (code === 'ER_DUP_ENTRY') return 1062;
+  if (code === 'ER_ROW_IS_REFERENCED_2' || code === 'ER_ROW_IS_REFERENCED')
+    return 1451;
+  return e.errno ?? e.driverError?.errno;
+};
+
 @Injectable()
 export class DepartmentsService {
   constructor(
@@ -161,7 +180,7 @@ export class DepartmentsService {
     }
 
     const department = this.departmentRepository.create(dto);
-    const saved = await this.departmentRepository.save(department);
+    const saved = await this.saveDepartment(department);
 
     if (userId) {
       this.auditService.logActionAsync(
@@ -175,6 +194,17 @@ export class DepartmentsService {
     }
 
     return saved;
+  }
+
+  /** [AUDIT a2] `save()` kèm dịch ER_DUP_ENTRY (trùng tên do 2 request song song) sang 409 thay vì 500. */
+  private async saveDepartment(department: Department): Promise<Department> {
+    try {
+      return await this.departmentRepository.save(department);
+    } catch (err) {
+      if (mysqlErrno(err) === 1062)
+        throw new ConflictException('Tên phòng ban đã tồn tại');
+      throw err;
+    }
   }
 
   async update(id: number, dto: UpdateDepartmentDto, userId?: number) {
@@ -255,7 +285,7 @@ export class DepartmentsService {
 
     const { managerUserIds: _ignoredManagerUserIds, ...rest } = dto;
     this.departmentRepository.merge(department, rest);
-    const saved = await this.departmentRepository.save(department);
+    const saved = await this.saveDepartment(department);
 
     const currentManagerUserIds = (
       await this.departmentManagerRepository.find({ where: { departmentId: id }, select: ['userId'] })
@@ -356,14 +386,14 @@ export class DepartmentsService {
           `Không tìm thấy phòng ban đích (ID ${dto.moveUsersToDepartmentId}) để di dời nhân viên`,
         );
       }
+      // [AUDIT a2] Phòng đích đang bị vô hiệu hoá (isActive=false) không xuất hiện ở GET /departments, dropdown, form
+      // đăng ký... -> nhân viên bị dời sang đó "biến mất" khỏi mọi danh sách theo phòng ban.
+      if (targetDept.isActive === false) {
+        throw new BadRequestException(
+          `Phòng ban đích "${targetDept.name}" đang bị vô hiệu hoá - hãy chọn 1 phòng ban đang hoạt động.`,
+        );
+      }
       targetDeptName = targetDept.name;
-
-      await this.userRepository
-        .createQueryBuilder()
-        .update(User)
-        .set({ departmentId: dto.moveUsersToDepartmentId })
-        .where('department_id = :id', { id })
-        .execute();
     }
 
     // Đếm (KHÔNG bắt buộc di dời - FK đã SET NULL sẵn, chỉ để ghi audit)
@@ -386,7 +416,30 @@ export class DepartmentsService {
       affectedCustomersCount,
     };
 
-    await this.departmentRepository.delete(id);
+    // [AUDIT a2] Di dời nhân viên + xoá phòng ban trong CÙNG 1 transaction. Trước đây là 2 lệnh rời: nếu DELETE lỗi
+    // (vd. FK users.department_id NO ACTION vì 1 nhân viên vừa được gán vào phòng này sau bước di dời) thì nhân viên
+    // ĐÃ bị chuyển phòng nhưng phòng ban vẫn còn + API trả 500. UPDATE trong transaction giữ khoá (next-key) trên
+    // index department_id nên thao tác gán mới song song phải chờ tới khi xoá xong.
+    try {
+      await this.departmentRepository.manager.transaction(async (manager) => {
+        if (usersInDept.length > 0) {
+          await manager
+            .createQueryBuilder()
+            .update(User)
+            .set({ departmentId: dto.moveUsersToDepartmentId })
+            .where('department_id = :id', { id })
+            .execute();
+        }
+        await manager.delete(Department, id);
+      });
+    } catch (err) {
+      if (mysqlErrno(err) === 1451) {
+        throw new ConflictException(
+          `Phòng ban "${department.name}" vừa có thêm nhân viên/dữ liệu liên quan trong lúc xoá - vui lòng tải lại và thử lại.`,
+        );
+      }
+      throw err;
+    }
 
     this.auditService.logActionAsync(
       adminId,

@@ -6,6 +6,14 @@ import { Customer } from '../../database/entities/customer.entity';
 import { CreateMediaSourceDto } from './dto/create-media-source.dto';
 import { UpdateMediaSourceDto } from './dto/update-media-source.dto';
 import { AuditService } from '../audit/audit.service';
+import { normalizeSearchableText } from '../../common/utils/text-normalize.util';
+
+/** UNIQUE(name) ở DB bắt được khi 2 request tạo/đổi tên trùng nhau gần như đồng thời. */
+const dbErrorCode = (err: unknown): string | undefined => {
+  const e = err as { code?: string; driverError?: { code?: string } } | null | undefined;
+  return e?.code ?? e?.driverError?.code;
+};
+const isDupEntry = (err: unknown): boolean => dbErrorCode(err) === 'ER_DUP_ENTRY';
 
 @Injectable()
 export class MediaSourcesService {
@@ -29,17 +37,32 @@ export class MediaSourcesService {
         });
     }
 
+    /** [B4-01] Chuẩn hoá tên (NBSP/zero-width -> dấu cách, gộp khoảng trắng, trim) - tránh "Zalo" và " Zalo" thành 2 nguồn. */
+    private normalizeName(raw: string): string {
+        const name = normalizeSearchableText(raw);
+        if (!name) throw new BadRequestException('Tên nguồn là bắt buộc');
+        return name;
+    }
+
     async create(dto: CreateMediaSourceDto, callerId?: number): Promise<MediaSource> {
-        const existing = await this.mediaSourceRepo.findOne({ where: { name: dto.name } });
+        const name = this.normalizeName(dto.name);
+        const existing = await this.mediaSourceRepo.findOne({ where: { name } });
         if (existing) {
-            throw new ConflictException(`Nguồn "${dto.name}" đã tồn tại`);
+            throw new ConflictException(`Nguồn "${name}" đã tồn tại`);
         }
         const created = this.mediaSourceRepo.create({
-            name: dto.name,
+            name,
             color: dto.color ?? '#1677ff',
             sortOrder: dto.sortOrder ?? 0,
         });
-        const saved = await this.mediaSourceRepo.save(created);
+        let saved: MediaSource;
+        try {
+            saved = await this.mediaSourceRepo.save(created);
+        } catch (err) {
+            // [B4-01] 2 request cùng tên (double-click / 2 tab) đều qua bước kiểm tra ở trên -> UNIQUE ở DB chặn -> 409.
+            if (isDupEntry(err)) throw new ConflictException(`Nguồn "${name}" đã tồn tại`);
+            throw err;
+        }
         if (callerId) {
             this.auditService.logActionAsync(callerId, 'CREATE_MEDIA_SOURCE', 'media_source', saved.id, null, saved);
         }
@@ -53,10 +76,12 @@ export class MediaSourcesService {
         }
         const before = { ...source };
 
-        if (dto.name && dto.name !== source.name) {
-            const existing = await this.mediaSourceRepo.findOne({ where: { name: dto.name } });
-            if (existing) {
-                throw new ConflictException(`Nguồn "${dto.name}" đã tồn tại`);
+        const newName = dto.name != null ? this.normalizeName(dto.name) : null;
+        if (newName && newName !== source.name) {
+            const existing = await this.mediaSourceRepo.findOne({ where: { name: newName } });
+            // [B4-02] Collation _ci: đổi "facebook" -> "Facebook" tìm thấy CHÍNH nó -> không được coi là trùng.
+            if (existing && existing.id !== source.id) {
+                throw new ConflictException(`Nguồn "${newName}" đã tồn tại`);
             }
             // ⚠️ ĐỔI TÊN nguồn KHÔNG tự cập nhật lại các customer đang dùng tên cũ
             // (cột `customers.source` là free-text, lưu nguyên chuỗi tại thời điểm
@@ -66,16 +91,23 @@ export class MediaSourcesService {
             // đồng bộ ngược hàng loạt customer mỗi lần đổi tên nguồn, và tên nguồn
             // hiếm khi cần đổi sau khi đã có dữ liệu dùng nó (nên "Khoá" + tạo
             // nguồn mới thường hợp lý hơn "Đổi tên" nếu nguồn đã có nhiều customer).
-            source.name = dto.name;
+            source.name = newName;
         }
-        if (dto.color !== undefined) {
+        // [B4-12] `@IsOptional()` cho qua cả null -> chỉ ghi khi có giá trị (cột NOT NULL, null sẽ thành lỗi 500).
+        if (dto.color != null) {
             source.color = dto.color;
         }
-        if (dto.sortOrder !== undefined) {
+        if (dto.sortOrder != null) {
             source.sortOrder = dto.sortOrder;
         }
 
-        const saved = await this.mediaSourceRepo.save(source);
+        let saved: MediaSource;
+        try {
+            saved = await this.mediaSourceRepo.save(source);
+        } catch (err) {
+            if (isDupEntry(err)) throw new ConflictException(`Nguồn "${source.name}" đã tồn tại`);
+            throw err;
+        }
         if (callerId) {
             this.auditService.logActionAsync(callerId, 'UPDATE_MEDIA_SOURCE', 'media_source', saved.id, before, saved);
         }

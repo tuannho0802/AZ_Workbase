@@ -136,7 +136,7 @@ const CustomerMobileCard = ({
   pageSize: number; 
   onRowClick: (id: number) => void; 
   canDelete: boolean;
-  onDelete: (id: number) => void;
+  onDelete: (id: number) => void | Promise<void>;
   /** Highlight "mục tiêu" khi tới từ thông báo (xem `notif-focus-*` ở globals.css). */
   focusClassName?: string;
   }) => {
@@ -185,7 +185,7 @@ const CustomerMobileCard = ({
             description="Bạn có chắc chắn muốn xóa khách hàng này?"
             onConfirm={(e) => {
               e?.stopPropagation();
-              onDelete(record.id);
+              return onDelete(record.id);
             }}
             onCancel={(e) => e?.stopPropagation()}
             okText="Xóa"
@@ -619,7 +619,12 @@ function CustomersPageContent() {
     columnWidth: 38,
   };
 
+  // B5-05: chỉ áp dụng response của lần gọi MỚI NHẤT - đổi nhanh 2 filter liên
+  // tiếp (vd Trạng thái A -> B) mà request của A về SAU thì thẻ thống kê hiện số
+  // của A trong khi bảng (react-query, key đủ filter) đã hiện đúng B.
+  const statsSeqRef = useRef(0);
   const fetchStats = async () => {
+    const seq = ++statsSeqRef.current;
     setStatsLoading(true);
     try {
       // [AGENT] Gửi CÙNG bộ lọc với bảng để thẻ "Tổng nạp" khớp cột "Nạp tiền"
@@ -637,11 +642,11 @@ function CustomersPageContent() {
         utmId,
         depositStatus,
       });
-      setStats(data);
+      if (seq === statsSeqRef.current) setStats(data);
     } catch (error) {
       console.error('Fetch stats error:', error);
     } finally {
-      setStatsLoading(false);
+      if (seq === statsSeqRef.current) setStatsLoading(false);
     }
   };
 
@@ -674,6 +679,10 @@ function CustomersPageContent() {
     try {
       await customersApi.deleteCustomer(id);
       message.success('Đã xóa khách hàng');
+      // B5-09: khách đã xoá (vào thùng rác) không được nằm lại trong lựa chọn
+      // hàng loạt - nếu không nút "Đổi trạng thái (N)"/"Gán (N)" vẫn đếm và gửi
+      // id đã xoá lên BE (preserveSelectedRowKeys giữ key dù dòng đã biến mất).
+      setSelectedRowKeys((prev) => prev.filter((k) => Number(k) !== id));
       refetchCustomers();
       fetchStats();
       refreshPeriodStats();
@@ -712,6 +721,15 @@ function CustomersPageContent() {
       </div>
     );
   };
+
+  // B5-11: `columns` được useMemo KHÔNG phụ thuộc bộ lọc, nên các handler gọi
+  // từ trong cột (xoá dòng / đổi trạng thái nhanh) trước đây giữ closure CŨ của
+  // `fetchStats` -> làm mới thẻ thống kê bằng bộ lọc lúc memo được tạo (thường
+  // là "không lọc"), lệch với bảng đang lọc. Gọi qua ref luôn trỏ bản mới nhất.
+  const latestHandlersRef = useRef({ handleDeleteCustomer, fetchStats, refreshPeriodStats, refetchCustomers });
+  useEffect(() => {
+    latestHandlersRef.current = { handleDeleteCustomer, fetchStats, refreshPeriodStats, refetchCustomers };
+  });
 
   const columns: ColumnsType<Customer> = useMemo(() => [
     {
@@ -801,7 +819,14 @@ function CustomersPageContent() {
           customerId={record.id}
           status={status}
           canEdit={canEditCustomer}
-          onSaved={() => refetchCustomers()}
+          // B5-08: đổi trạng thái nhanh tại bảng phải làm mới cả thẻ thống kê
+          // (Khách theo trạng thái/Chốt...) - trước đây chỉ refetch bảng nên
+          // thẻ phía trên hiện số cũ tới khi F5.
+          onSaved={() => {
+            latestHandlersRef.current.refetchCustomers();
+            latestHandlersRef.current.fetchStats();
+            latestHandlersRef.current.refreshPeriodStats();
+          }}
         />
       ),
     },
@@ -855,7 +880,8 @@ function CustomersPageContent() {
                 description="Bạn có chắc muốn xóa?"
                 onConfirm={(e) => {
                   e?.stopPropagation();
-                  handleDeleteCustomer(record.id);
+                  // B5-10: trả Promise -> nút "Xóa" hiện loading tới khi xong, không bấm xoá lần 2 được.
+                  return latestHandlersRef.current.handleDeleteCustomer(record.id);
                 }}
                 onCancel={(e) => e?.stopPropagation()}
                 okText="Xóa"
@@ -880,7 +906,7 @@ function CustomersPageContent() {
   // render đầu (permissions API luôn async), giá trị `false` ban đầu bị
   // "đông cứng" vĩnh viễn trong closure của useMemo, cột Thao tác/nút Xoá
   // sẽ không bao giờ hiện dù sau đó canDeleteCustomer đã thành true.
-  ], [isLaptop, depositRangeForColumnLabel, page, pageSize, user, canDeleteCustomer, recentNotesCount, hideSalesField, hideMarketingField, hideDepositsTab]);
+  ], [isLaptop, depositRangeForColumnLabel, page, pageSize, user, canDeleteCustomer, canEditCustomer, recentNotesCount, hideSalesField, hideMarketingField, hideDepositsTab]);
 
   // ⚠️ Thanh cuộn ngang nhân bản ở phía trên bảng khách hàng: Ant Table chỉ
   // có 1 thanh cuộn ngang ở dưới cùng bảng, gây bất tiện khi bảng dài phải
@@ -1293,7 +1319,12 @@ function CustomersPageContent() {
     <ImportExcelModal
       open={isImportOpen}
       onClose={() => setIsImportOpen(false)}
-      onSuccess={() => refetchCustomers()}
+      onSuccess={() => {
+        refetchCustomers();
+        // B5-08: nhập Excel thêm khách -> thẻ thống kê cũng phải đổi.
+        fetchStats();
+        refreshPeriodStats();
+      }}
     />
 
       <ExportCustomersModal
@@ -1329,6 +1360,9 @@ function CustomersPageContent() {
       onSuccess={() => {
         setSelectedRowKeys([]);
         refetchCustomers();
+        // B5-08: đổi trạng thái hàng loạt (hoặc Hoàn tác) cũng đổi số ở thẻ thống kê.
+        fetchStats();
+        refreshPeriodStats();
       }}
     />
 

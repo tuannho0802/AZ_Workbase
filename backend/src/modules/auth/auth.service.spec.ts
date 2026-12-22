@@ -33,6 +33,7 @@ describe('AuthService - Đăng ký công khai + chặn đăng nhập chưa duy�
     changePasswordRequired: jest.fn(),
     getLoginLockRemainingSeconds: jest.fn(),
     recordFailedLogin: jest.fn(),
+    reserveLoginAttempt: jest.fn(),
     clearLoginFailures: jest.fn(),
     // login() giờ ký avatarUrl trước khi trả về (xem auth.service.ts) - mặc
     // định trả nguyên user vào (không avatarUrl -> signAvatarUrl trả về y
@@ -51,6 +52,7 @@ describe('AuthService - Đăng ký công khai + chặn đăng nhập chưa duy�
     jest.clearAllMocks();
     mockUsersService.getLoginLockRemainingSeconds.mockResolvedValue(0);
     mockUsersService.recordFailedLogin.mockResolvedValue({ attempts: 1, lockedSeconds: 0 });
+    mockUsersService.reserveLoginAttempt.mockResolvedValue({ reserved: true, lockedSeconds: 0 });
     mockUsersService.clearLoginFailures.mockResolvedValue(undefined);
     mockSecurityConfig.get.mockResolvedValue({ ...SECURITY_CONFIG_DEFAULTS });
     mockIpBlocks.getRemainingSeconds.mockResolvedValue(0);
@@ -409,6 +411,20 @@ describe('AuthService - Đăng ký công khai + chặn đăng nhập chưa duy�
 
       expect(err.getStatus()).toBe(429);
       expect(err.getResponse()).toMatchObject({ code: 'LOGIN_LOCKED', retryAfterSeconds: 300 });
+    });
+
+    it('SECURITY-BF-01: hết lượt giữ chỗ (đang có lượt song song chiếm ngưỡng) -> 429 LOGIN_LOCKED, KHÔNG so mật khẩu', async () => {
+      mockUsersService.findByEmailIncludingDeleted.mockResolvedValue(user());
+      mockUsersService.reserveLoginAttempt.mockResolvedValue({ reserved: false, lockedSeconds: 300 });
+      const err = await service.login({ email: 'a@example.com', password: 'Correct@123' }).catch((e) => e);
+
+      expect(err.getStatus()).toBe(429);
+      expect(err.getResponse()).toMatchObject({ code: 'LOGIN_LOCKED', retryAfterSeconds: 300 });
+      // Mật khẩu ĐÚNG nhưng không được so -> không xoá bộ đếm, không chốt sai, không cấp token.
+      expect(mockUsersService.clearLoginFailures).not.toHaveBeenCalled();
+      expect(mockUsersService.recordFailedLogin).not.toHaveBeenCalled();
+      expect(mockUsersService.saveRefreshToken).not.toHaveBeenCalled();
+      expect(mockUsersService.reserveLoginAttempt).toHaveBeenCalledWith(9, 5, 5);
     });
 
     it('đăng nhập đúng -> xoá bộ đếm sai', async () => {

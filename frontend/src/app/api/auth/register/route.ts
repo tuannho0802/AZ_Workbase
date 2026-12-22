@@ -26,7 +26,12 @@ const BACKEND_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:300
 // Biến môi trường server-only (KHÔNG thêm tiền tố NEXT_PUBLIC_) - không lộ
 // ra bundle client. Thiếu biến này -> không gắn header -> request vẫn bị
 // Challenge như trước khi có rule (an toàn theo hướng "fail closed").
+// [SECURITY-RL-01] Backend cũng dùng CHÍNH secret này (đặt cùng giá trị `FIREWALL_BYPASS_SECRET` ở project BE) để chỉ tin
+// header `x-az-client-ip` khi đi kèm secret đúng - xem backend/src/common/security/client-ip.ts.
 const INTERNAL_BYPASS_SECRET = process.env.FIREWALL_BYPASS_SECRET;
+
+// [SECURITY-DOS-01] Trần kích thước body của form đăng ký (tên, email, mật khẩu, SĐT, phòng ban...) - 16KB là quá đủ.
+const MAX_REGISTER_BODY_BYTES = 16 * 1024;
 
 /**
  * Route nội bộ (chạy trên chính domain Next.js/Vercel của Frontend) đứng
@@ -61,10 +66,24 @@ export async function POST(request: NextRequest) {
         );
     }
 
+    // [SECURITY-DOS-01] Giới hạn kích thước body TRƯỚC khi parse/forward: form đăng ký chỉ vài trăm byte, không cần
+    // nhận (và chuyển tiếp sang BE, tốn thêm 1 invocation) payload lớn tới giới hạn ~4.5MB của Vercel.
+    // [AGENT] OLD CODE (giữ để rollback): body = await request.json();
+    const declaredLength = Number(request.headers.get('content-length') ?? '0');
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_REGISTER_BODY_BYTES) {
+        return NextResponse.json({ message: 'Dữ liệu gửi lên quá lớn.' }, { status: 413 });
+    }
     let body: unknown;
     try {
-        body = await request.json();
+        const raw = await request.text();
+        if (Buffer.byteLength(raw, 'utf8') > MAX_REGISTER_BODY_BYTES) {
+            return NextResponse.json({ message: 'Dữ liệu gửi lên quá lớn.' }, { status: 413 });
+        }
+        body = JSON.parse(raw);
     } catch {
+        return NextResponse.json({ message: 'Dữ liệu gửi lên không hợp lệ.' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
         return NextResponse.json({ message: 'Dữ liệu gửi lên không hợp lệ.' }, { status: 400 });
     }
 

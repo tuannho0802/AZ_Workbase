@@ -877,4 +877,39 @@ describe('LinkGroupManagersService', () => {
       expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
     });
   });
+  // ===== B4 review: double-click / thêm trùng đồng thời =====
+  describe('B4 review - thêm trùng đồng thời (double-click)', () => {
+    const group = () => ({ id: 1, name: 'Nhóm A', primaryManagerId: 5, primaryManager: fakeUser(5), secondaryManagers: [], contentStaff: [] });
+    const dupErr = () => Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' });
+
+    it('B4-07 addSecondaryManager: 2 request thêm cùng 1 người đồng thời -> request 2 dính UNIQUE -> 409 (không phải 500), không ghi audit', async () => {
+      mockGroupRepo.findOne.mockResolvedValue(group()); // cả 2 request đều thấy "chưa là phụ"
+      mockUserRepo.findOneBy.mockResolvedValue({ id: 9, isActive: true });
+      mockSecondaryRepo.create.mockImplementation((x) => x);
+      mockSecondaryRepo.save.mockRejectedValue(dupErr());
+
+      await expect(service.addSecondaryManager(1, 9, 5, Role.EMPLOYEE)).rejects.toThrow(ConflictException);
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+
+    it('B4-07 addContentStaff: 2 request thêm cùng 1 người đồng thời -> 409 (không phải 500), không ghi audit', async () => {
+      mockGroupRepo.findOne.mockResolvedValue(group());
+      mockUserRepo.findOneBy.mockResolvedValue({ id: 9, isActive: true });
+      mockContentStaffRepo.create.mockImplementation((x) => x);
+      mockContentStaffRepo.save.mockRejectedValue(dupErr());
+
+      await expect(service.addContentStaff(1, 9, 5, Role.EMPLOYEE)).rejects.toThrow(ConflictException);
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+
+    it('B4-07 lỗi DB khác (không phải trùng) vẫn ném nguyên lỗi gốc', async () => {
+      mockGroupRepo.findOne.mockResolvedValue(group());
+      mockUserRepo.findOneBy.mockResolvedValue({ id: 9, isActive: true });
+      mockSecondaryRepo.create.mockImplementation((x) => x);
+      const boom = new Error('connection lost');
+      mockSecondaryRepo.save.mockRejectedValue(boom);
+
+      await expect(service.addSecondaryManager(1, 9, 5, Role.EMPLOYEE)).rejects.toBe(boom);
+    });
+  });
 });

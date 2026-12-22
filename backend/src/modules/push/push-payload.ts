@@ -47,6 +47,13 @@ export function pushUrlFor(
   return '/thong-bao';
 }
 
+/** Tag thông báo đẩy (cùng tag = thay nhau trên màn hình; Topic suy từ tag = máy offline chỉ nhận bản mới nhất). */
+export function pushTagFor(
+  n: Pick<DeliveredNotification, 'eventType' | 'entityType' | 'entityId'>,
+): string {
+  return `${n.eventType}:${n.entityType ?? 'none'}:${n.entityId ?? 'batch'}`;
+}
+
 const clip = (s: string, max: number) =>
   s.length > max ? `${s.slice(0, max - 1)}…` : s;
 
@@ -59,7 +66,7 @@ export function buildPushPayload(
   mode: PushContentMode = 'detailed',
 ): PushPayload {
   const mod = moduleLabel(n);
-  const tag = `${n.eventType}:${n.entityType ?? 'none'}:${n.entityId ?? 'batch'}`;
+  const tag = pushTagFor(n);
   if (mode === 'compact') {
     return {
       title: 'AZWorkbase',

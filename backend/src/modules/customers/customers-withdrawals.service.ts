@@ -9,6 +9,10 @@ import { CustomerNotFoundException } from './exceptions/customer.exceptions';
 import { CustomerAccessHelper } from './helpers/customer-access.helper';
 import { CreateWithdrawalDto } from './dto/create-withdrawal.dto';
 import { UpdateWithdrawalNoteDto } from './dto/update-withdrawal-note.dto';
+import {
+  DOUBLE_SUBMIT_WINDOW_SECONDS,
+  lockCustomerRow,
+} from './helpers/double-submit.guard';
 
 /** Số phiếu rút trả về tối đa cho 1 khách (mới nhất trước). */
 export const WITHDRAWALS_LIST_LIMIT = 50;
@@ -67,17 +71,42 @@ export class CustomersWithdrawalsService {
 
     const note = (dto.note ?? '').trim();
     const broker = (dto.broker ?? '').trim();
-    const saved = await this.withdrawalsRepository.save(
-      this.withdrawalsRepository.create({
-        customerId,
-        amount: dto.amount,
-        // Cột `date`: chỉ lấy YYYY-MM-DD (IsDateString cho phép cả chuỗi ISO có giờ) - tránh lệch múi giờ.
-        withdrawalDate: dto.withdrawalDate.slice(0, 10),
-        broker: broker === '' ? null : broker,
-        note: note === '' ? null : note,
-        createdById: userId,
-      }),
-    );
+    const payload = {
+      customerId,
+      amount: dto.amount,
+      // Cột `date`: chỉ lấy YYYY-MM-DD (IsDateString cho phép cả chuỗi ISO có giờ) - tránh lệch múi giờ.
+      withdrawalDate: dto.withdrawalDate.slice(0, 10),
+      broker: broker === '' ? null : broker,
+      note: note === '' ? null : note,
+      createdById: userId,
+    };
+
+    // [B1] FIX double-submit (xem `double-submit.guard.ts`): khoá hàng khách rồi nếu phiếu rút GIỐNG HỆT của chính
+    // người này vừa tạo trong cửa sổ ngắn -> trả lại phiếu đó, KHÔNG tạo phiếu thứ 2 (trước đây "Đã rút" bị nhân đôi).
+    const manager = this.withdrawalsRepository.manager;
+    const tx = await manager.transaction(async (em) => {
+      await lockCustomerRow(em, customerId);
+      const repo = em.getRepository(Withdrawal);
+      const dup = await repo
+        .createQueryBuilder('withdrawal')
+        .where('withdrawal.customerId = :customerId', { customerId })
+        .andWhere('withdrawal.createdById = :userId', { userId })
+        .andWhere('withdrawal.amount = :amount', { amount: payload.amount })
+        .andWhere('withdrawal.withdrawalDate = :withdrawalDate', {
+          withdrawalDate: payload.withdrawalDate,
+        })
+        .andWhere('withdrawal.broker <=> :broker', { broker: payload.broker })
+        .andWhere('withdrawal.note <=> :note', { note: payload.note })
+        .andWhere(
+          `withdrawal.createdAt >= (NOW() - INTERVAL ${DOUBLE_SUBMIT_WINDOW_SECONDS} SECOND)`,
+        )
+        .orderBy('withdrawal.id', 'DESC')
+        .getOne();
+      if (dup) return { saved: dup, replayed: true };
+      return { saved: await repo.save(repo.create(payload)), replayed: false };
+    });
+    const { saved, replayed } = tx;
+    if (replayed) return this.loadWithCreator(saved.id);
 
     this.auditService.logActionAsync(userId, 'CREATE_WITHDRAWAL', 'withdrawal', saved.id, null, this.buildSnapshot(saved), undefined, undefined, { customerId });
     return this.loadWithCreator(saved.id);

@@ -316,5 +316,30 @@ describe('PeriodicTaskStatusesService', () => {
       expect(mockTransactionManager.remove).toHaveBeenCalledWith(PeriodicTaskStatus, status);
       expect(result).toEqual({ deleted: true, reassignedCount: 5 });
     });
+
+    it('C-TASK-8: đếm thấy 0 Task nhưng NGAY SAU đó có Task chuyển sang trạng thái này -> FK chặn DELETE -> 409 rõ ràng (không 500)', async () => {
+      const status = { id: 2, code: 'custom', name: 'Tạm dừng', isSystem: false };
+      mockStatusRepo.findOne.mockResolvedValue(status);
+      mockTaskRepo.count.mockResolvedValue(0);
+      mockTransactionManager.remove.mockRejectedValueOnce(
+        Object.assign(new Error('Cannot delete or update a parent row: a foreign key constraint fails'), { code: 'ER_ROW_IS_REFERENCED_2', errno: 1451 }),
+      );
+
+      await expect(service.remove(2)).rejects.toThrow(ConflictException);
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+
+    it('C-TASK-8: có gửi fallback mà lúc đếm thấy 0 -> vẫn chuyển (theo dữ liệu lúc xoá) và trả đúng số Task đã chuyển', async () => {
+      const status = { id: 2, code: 'custom', name: 'Tạm dừng', isSystem: false };
+      mockStatusRepo.findOne.mockResolvedValueOnce(status).mockResolvedValueOnce({ id: 1, code: 'not_started', name: 'Chưa', isSystem: true });
+      mockTaskRepo.count.mockResolvedValue(0);
+      mockTransactionManager.update.mockResolvedValueOnce({ affected: 2 });
+
+      const result = await service.remove(2, 1, 9);
+
+      expect(mockTransactionManager.update).toHaveBeenCalledWith(PeriodicTask, { statusId: 2 }, { statusId: 1 });
+      expect(result).toEqual({ deleted: true, reassignedCount: 2 });
+      expect(mockAuditService.logActionAsync).toHaveBeenCalledWith(9, 'DELETE_PERIODIC_TASK_STATUS', 'periodic_task_status', 2, status, { reassignedCount: 2 });
+    });
   });
 });

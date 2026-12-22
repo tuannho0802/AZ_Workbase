@@ -105,6 +105,19 @@ describe('PeriodicTaskTrashService', () => {
     });
   });
 
+  describe('C-TASK-9: khôi phục 2 lần song song (double-click / 2 Admin)', () => {
+    it('request sau đọc thấy Task còn trong thùng rác nhưng UPDATE khớp 0 dòng -> KHÔNG ghi log restored, KHÔNG gửi thông báo lần 2', async () => {
+      mockTaskRepo.find.mockResolvedValue([{ id: 1, title: 'T1' }, { id: 3, title: 'T3' }]);
+      deleteQb.execute.mockResolvedValue({ affected: 0 });
+
+      const res = await service.restore([1, 3], 9);
+
+      expect(res).toEqual({ restored: 0, skipped: 2 });
+      expect(mockTaskAudit.logActionAsync).not.toHaveBeenCalled();
+      expect(mockBulkNotify.notifyEach).not.toHaveBeenCalled();
+    });
+  });
+
   describe('hardDelete', () => {
     it('ném NotFoundException nếu không có Task nào trong thùng rác khớp', async () => {
       mockTaskRepo.find.mockResolvedValue([]);

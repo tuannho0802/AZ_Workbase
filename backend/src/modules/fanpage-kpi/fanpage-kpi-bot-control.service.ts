@@ -71,12 +71,14 @@ import {
   BotState,
   BotUserRef,
   cancelScan,
+  claimFinish,
   closeStoppedRuns,
   fbStatusChange,
   finishRun,
   lostAfterMs,
   parseBotState,
   queueScan,
+  releaseFinish,
   runStopReason,
   startRun,
   viewBotState,
@@ -645,6 +647,7 @@ export class FanpageKpiBotControlService {
     mode: BotRunMode;
     date?: string;
     agentId?: string;
+    requestKey?: string;
   }) {
     const { agentId, ...rest } = input;
     const agent = cleanAgentId(agentId);
@@ -667,6 +670,23 @@ export class FanpageKpiBotControlService {
       pages?: RunBotPage[];
       logs?: RunLogLine[];
     },
+  ) {
+    // Bot gửi lại báo kết thúc (timeout khi lần đầu vẫn đang xử lý / đã xong) -> chỉ xử lý 1 lần.
+    const claim = await this.mutate((s, now) => claimFinish(s, id, now));
+    if (claim === 'missing')
+      throw new NotFoundException(`Không thấy lượt chạy ${id}`);
+    if (claim === 'duplicate') return { ok: true, duplicate: true };
+    try {
+      return await this.processFinish(id, result);
+    } catch (e) {
+      await this.mutate((s) => releaseFinish(s, id)).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  private async processFinish(
+    id: string,
+    result: Parameters<FanpageKpiBotControlService['finishRun']>[1],
   ) {
     // Page "không thấy video nào" khi phiên Facebook tốt = không có reel trong khoảng quét -> 0 clip / chưa có reel, không phải lỗi.
     result = await this.resolveEmptyPages(id, result);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { App, Alert, Button, Empty, Form, Input, Modal, Popconfirm, Space, Table, Tooltip, Typography } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
@@ -41,6 +41,10 @@ export function FanpageLeadsTab({ fanpage }: Props) {
     const [form] = Form.useForm();
     const createMut = useCreateFanpageLead(fanpage.id);
     const confirmNotDuplicate = useLeadDuplicateCheck();
+    // Chống bấm đúp (15.8 tầng 3): khoá TỪ LÚC bấm, không chỉ lúc gửi - bước kiểm tra trùng SĐT gọi API trước khi `createMut`
+    // bắt đầu nên `createMut.isPending` còn false, bấm "Thêm khách" lần 2 trong lúc chờ sẽ tạo 2 khách (ref: state chưa kịp cập nhật).
+    const submittingRef = useRef(false);
+    const [submitting, setSubmitting] = useState(false);
 
     const { leads, isLoading, isFetching } = useFanpageLeads(fanpage.id, { page, limit: PAGE_SIZE, search: search || undefined }, true);
 
@@ -54,11 +58,18 @@ export function FanpageLeadsTab({ fanpage }: Props) {
     };
 
     const handleCreate = async () => {
-        if (createMut.isPending) return; // chống bấm đúp (15.8 tầng 3)
-        const values = await form.validateFields();
-        const payload = buildLeadPayload(values);
-        if (!(await confirmNotDuplicate(payload.phone, payload.email))) return;
+        if (submittingRef.current || createMut.isPending) return; // chống bấm đúp (15.8 tầng 3)
+        submittingRef.current = true;
+        setSubmitting(true);
         try {
+            let values: Parameters<typeof buildLeadPayload>[0];
+            try {
+                values = await form.validateFields();
+            } catch {
+                return; // lỗi validate đã hiện dưới từng ô
+            }
+            const payload = buildLeadPayload(values);
+            if (!(await confirmNotDuplicate(payload.phone, payload.email))) return;
             await createMut.mutateAsync(payload);
             message.success('Đã thêm khách hàng');
             form.resetFields();
@@ -66,6 +77,9 @@ export function FanpageLeadsTab({ fanpage }: Props) {
             setPage(1);
         } catch (err) {
             toastApiError(message, err, 'Không thể thêm khách hàng');
+        } finally {
+            submittingRef.current = false;
+            setSubmitting(false);
         }
     };
 
@@ -168,7 +182,7 @@ export function FanpageLeadsTab({ fanpage }: Props) {
                 onOk={handleCreate}
                 okText="Thêm khách"
                 cancelText="Huỷ"
-                confirmLoading={createMut.isPending}
+                confirmLoading={submitting || createMut.isPending}
                 destroyOnHidden
                 mask={{ closable: false }}
             >

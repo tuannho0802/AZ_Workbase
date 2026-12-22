@@ -51,3 +51,50 @@ describe('KeepAliveController (Plan CPU mục 7B)', () => {
     expect(res.status).toBe('ok');
   });
 });
+
+describe('KeepAliveController - endpoint công khai khi DB lỗi (review N7)', () => {
+  beforeEach(() => {
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  const failingDs = (reconnectError?: Error) => {
+    const ds: any = {
+      isInitialized: true,
+      query: jest.fn().mockRejectedValue(new Error('Too many connections')),
+      destroy: jest.fn(async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        ds.isInitialized = false;
+      }),
+      initialize: jest.fn(async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        if (reconnectError) throw reconnectError;
+        ds.isInitialized = true;
+      }),
+    };
+    return ds;
+  };
+
+  it('10 request GET lỗi song song -> pool chỉ bị destroy/initialize 1 lần (trước: 10 lần, đóng pool của mọi API khác)', async () => {
+    const ds = failingDs();
+    const ctl = new KeepAliveController(ds);
+    const res = await Promise.all(Array.from({ length: 10 }, () => ctl.ping({ method: 'GET' } as any)));
+    expect(ds.destroy).toHaveBeenCalledTimes(1);
+    expect(ds.initialize).toHaveBeenCalledTimes(1);
+    expect(res.every((r: any) => r.status === 'reconnected')).toBe(true);
+    // Lỗi tiếp ngay sau đó (trong cooldown) -> không đóng pool lần nữa.
+    const again: any = await ctl.ping({ method: 'GET' } as any);
+    expect(again.status).toBe('error');
+    expect(ds.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconnect lỗi -> KHÔNG lộ nguyên văn lỗi driver (host/user DB) ra response công khai', async () => {
+    const ds = failingDs(new Error("Access denied for user 'avnadmin'@'10.0.0.5' (using password: YES) mysql-secret.aivencloud.com"));
+    const ctl = new KeepAliveController(ds);
+    const res: any = await ctl.ping({ method: 'GET' } as any);
+    expect(res.status).toBe('error');
+    expect(JSON.stringify(res)).not.toMatch(/avnadmin|aivencloud|10\.0\.0\.5|Access denied/);
+  });
+});

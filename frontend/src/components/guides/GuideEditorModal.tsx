@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { App, Form, Input, InputNumber, Modal, Select, Skeleton, Switch, Tabs } from 'antd';
 import { GuideMarkdown } from '@/lib/guides/GuideMarkdown';
 import { GUIDE_DEMOS } from '@/lib/guides/guide-demos';
@@ -59,9 +59,18 @@ export function GuideEditorModal({ open, onClose, guideId, onSaved }: Props) {
   const updateMutation = useUpdateGuide();
   const saving = createMutation.isPending || updateMutation.isPending;
   const content = Form.useWatch('content', form) ?? '';
+  // Chặn bấm đúp / Enter liên tiếp: `saving` (isPending) chỉ đổi SAU khi validate xong + re-render, giữa 2 cú bấm nhanh
+  // form.submit() chạy 2 lần -> 2 request (tạo mới = 2 bài trùng nội dung, slug -2).
+  const submittingRef = useRef(false);
+  // Bản đã nạp vào form (id + updatedAt). Bản mới hơn về sau (refetch khi mở lại / focus tab) chỉ được nạp đè khi người soạn
+  // CHƯA sửa ô nào - không ghi đè chữ đang gõ. updatedAt gửi kèm khi lưu -> BE trả 409 nếu bài đã bị người khác lưu trong lúc mình sửa.
+  const loadedRef = useRef<{ id: number; updatedAt: string } | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      loadedRef.current = null;
+      return;
+    }
     if (!editing) {
       form.resetFields();
       form.setFieldsValue({ sortOrder: 0, isPublished: false, roleIds: [], positionIds: [], departmentIds: [], excludedRoleIds: [], excludedPositionIds: [], excludedDepartmentIds: [], requiredPermissions: [], content: '' });
@@ -71,6 +80,8 @@ export function GuideEditorModal({ open, onClose, guideId, onSaved }: Props) {
   useEffect(() => {
     if (!open || !editing || !detail.data) return;
     const g = detail.data;
+    if (loadedRef.current?.id === g.id && form.isFieldsTouched()) return;
+    loadedRef.current = { id: g.id, updatedAt: g.updatedAt };
     form.setFieldsValue({
       title: g.title,
       slug: g.slug,
@@ -94,11 +105,14 @@ export function GuideEditorModal({ open, onClose, guideId, onSaved }: Props) {
   };
 
   const insertDemo = (id: string) => {
-    form.setFieldValue('content', `${form.getFieldValue('content') ?? ''}${buildDemoFence(id)}`);
+    // touched: true - nội dung đã đổi, bản refetch về sau không được nạp đè.
+    form.setFields([{ name: 'content', value: `${form.getFieldValue('content') ?? ''}${buildDemoFence(id)}`, touched: true }]);
     setTab('edit');
   };
 
   const handleFinish = async (values: FormValues) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     const payload = {
       title: values.title.trim(),
       // Slug bỏ trống khi tạo mới = BE tự sinh; khi sửa luôn gửi slug hiện có.
@@ -117,14 +131,17 @@ export function GuideEditorModal({ open, onClose, guideId, onSaved }: Props) {
       requiredPermissions: values.requiredPermissions ?? [],
     };
     try {
+      const expectedUpdatedAt = loadedRef.current?.id === guideId ? loadedRef.current.updatedAt : undefined;
       const saved = editing
-        ? await updateMutation.mutateAsync({ id: guideId as number, data: payload })
+        ? await updateMutation.mutateAsync({ id: guideId as number, data: { ...payload, ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) } })
         : await createMutation.mutateAsync(payload);
       message.success(editing ? 'Đã cập nhật hướng dẫn' : 'Đã tạo hướng dẫn');
       onSaved(saved.slug);
       handleClose();
     } catch (err) {
       toastApiError(message, err, 'Không thể lưu hướng dẫn');
+    } finally {
+      submittingRef.current = false;
     }
   };
 

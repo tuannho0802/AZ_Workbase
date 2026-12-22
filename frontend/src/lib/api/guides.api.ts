@@ -86,7 +86,10 @@ export interface CreateGuidePayload {
 }
 
 /** Không gửi roleIds/positionIds/departmentIds/excluded*Ids/requiredPermissions = giữ nguyên; gửi `[]` = bỏ giới hạn. */
-export type UpdateGuidePayload = Partial<CreateGuidePayload>;
+export type UpdateGuidePayload = Partial<CreateGuidePayload> & {
+    /** `updatedAt` của bản trình soạn đã mở - BE trả 409 nếu bài đã bị người khác lưu sau đó (không ghi đè im lặng). */
+    expectedUpdatedAt?: string;
+};
 
 export const guidesApi = {
     /** Mọi role đăng nhập: chỉ guide đã xuất bản + đúng role của mình. */

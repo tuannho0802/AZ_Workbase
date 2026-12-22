@@ -100,6 +100,49 @@ describe('NotificationsService', () => {
       expect(values[16 + 9]).toBe('[Giám sát] Actor đã khoá công việc TASK A.');
     });
 
+    describe('[C-NOTI-3] cron nhắc hạn chạy lặp -> không đẩy lại lần 2', () => {
+      const reminder = {
+        type: 'task.deadline_reminder' as const,
+        actorId: null,
+        entity: { type: 'periodic_task' as const, id: 9 },
+        entityName: 'TASK A',
+        recipients: { task: { primaryAssigneeId: 2 } },
+        dedupeSuffix: '2026-12-22',
+      };
+
+      it('INSERT trùng dedupe_key toàn bộ (affectedRows = 0) -> KHÔNG gọi kênh đẩy', async () => {
+        const pushed: unknown[] = [];
+        service.registerDeliveryListener(async (items) => {
+          pushed.push(...items);
+        });
+        userRepo.find.mockResolvedValue([activeUser(2)]);
+        notifRepo.query
+          .mockResolvedValueOnce({ affectedRows: 1 })
+          .mockResolvedValueOnce({ affectedRows: 0 });
+
+        await service.emitNow(reminder);
+        await service.emitNow(reminder);
+
+        expect(notifRepo.query).toHaveBeenCalledTimes(2);
+        expect(pushed).toHaveLength(1);
+      });
+
+      it('không có dedupeSuffix (sự kiện mới mỗi lần) -> vẫn đẩy dù driver báo 0', async () => {
+        const pushed: unknown[] = [];
+        service.registerDeliveryListener(async (items) => {
+          pushed.push(...items);
+        });
+        userRepo.find.mockResolvedValue([activeUser(2)]);
+        notifRepo.query.mockResolvedValue({ affectedRows: 0 });
+        const { dedupeSuffix: _omit, ...noSuffix } = reminder;
+        void _omit;
+
+        await service.emitNow(noSuffix);
+
+        expect(pushed).toHaveLength(1);
+      });
+    });
+
     it('Thông báo đẩy: kênh giao thêm nhận đúng câu đã render, SAU khi ghi hộp thư; kênh lỗi không ảnh hưởng', async () => {
       const order: string[] = [];
       notifRepo.query.mockImplementation(async () => order.push('insert'));
@@ -554,6 +597,8 @@ describe('NotificationsService', () => {
       const [where, patch] = notifRepo.update.mock.calls[0];
       expect(where).toEqual({ recipientId: 9, dismissedAt: IsNull(), category: 'task' });
       expect(patch.dismissedAt).toBeInstanceOf(Date);
+      // [AUDIT C-NOTI-1] ẩn hàng loạt cũng phải nhả coalesce_key
+      expect(patch.coalesceKey).toBeNull();
     });
 
     it('khôi phục / xoá vĩnh viễn chỉ áp cho mục ĐÃ ẨN', async () => {
@@ -603,12 +648,13 @@ describe('NotificationsService', () => {
       });
     });
 
-    it('thông báo TỰ ĐỘNG: CHỈ set dismissed_at, KHÔNG xoá dòng (ẩn để còn hiện ở tab "Đã ẩn")', async () => {
+    // [AUDIT C-NOTI-1] Patch "ẩn" giờ nhả thêm coalesce_key (xem buildHidePatch) - vẫn KHÔNG đụng read_at / is_read.
+    it('thông báo TỰ ĐỘNG: CHỈ set dismissed_at (+ nhả coalesce_key), KHÔNG xoá dòng (ẩn để còn hiện ở tab "Đã ẩn")', async () => {
       notifRepo.findOne.mockResolvedValue({ id: 5, broadcastId: null });
       await service.remove(9, 5);
       expect(notifRepo.delete).not.toHaveBeenCalled();
       const [, patch] = notifRepo.update.mock.calls[0];
-      expect(Object.keys(patch)).toEqual(['dismissedAt']);
+      expect(Object.keys(patch).sort()).toEqual(['coalesceKey', 'dismissedAt']);
       expect(patch.dismissedAt).toBeInstanceOf(Date);
     });
 
@@ -617,8 +663,17 @@ describe('NotificationsService', () => {
       await service.remove(9, 5);
       expect(notifRepo.delete).not.toHaveBeenCalled();
       const [, patch] = notifRepo.update.mock.calls[0];
-      expect(Object.keys(patch)).toEqual(['dismissedAt']);
+      expect(patch).not.toHaveProperty('readAt');
+      expect(patch).not.toHaveProperty('isRead');
       expect(patch.dismissedAt).toBeInstanceOf(Date);
+    });
+
+    it('[C-NOTI-1] ẩn 1 thông báo GỘP chưa đọc -> nhả coalesce_key để sự kiện kế tiếp tạo dòng MỚI (không bị nuốt vào dòng đang ẩn)', async () => {
+      notifRepo.findOne.mockResolvedValue({ id: 5, broadcastId: null });
+      await service.remove(9, 5);
+      const [where, patch] = notifRepo.update.mock.calls[0];
+      expect(where).toEqual({ id: 5, recipientId: 9, dismissedAt: IsNull() });
+      expect(patch.coalesceKey).toBeNull();
     });
   });
 

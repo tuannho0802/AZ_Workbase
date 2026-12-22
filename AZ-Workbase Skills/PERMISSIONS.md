@@ -168,6 +168,7 @@ dùng `@Roles()` enum tĩnh. Danh mục permission đầy đủ trong DB (sau 2 
 | `guides.manage` | guides | **MỚI (PLAN_HARDENING P7).** Quản lý Hướng dẫn sử dụng: tạo/sửa/xoá/xuất bản + chọn role được xem + thứ tự. Nhị phân, KHÔNG scope. Seed Toàn cục: CHỈ role `admin` (Root Admin luôn bypass ở `PermissionGuard`). Cấp cho người khác qua ma trận quyền (Toàn cục hoặc override phòng ban). **Xem guide KHÔNG cần permission**: `GET /guides`, `GET /guides/:slug` cố ý không gác, tự lọc ở service |
 | `market_news.view` | market_news | **MỚI (2026-12-14).** Xem trang Tin tức thị trường (tin vn.investing.com, lịch kinh tế Forex Factory, biểu đồ TradingView). Nhị phân. Seed: Toàn cục cho MỌI role + override phòng ban `scope='none'` (từ chối) cho mọi role trừ `admin` ở các phòng ban có tên chứa "media". Phòng Media tạo sau migration phải tự thêm override |
 | `market_news.sync` | market_news | **MỚI (2026-12-14).** Bấm "Đồng bộ ngay" (lấy tin + lịch ngay từ nguồn). Nhị phân. Seed: CHỈ `admin` |
+| `document_tools.use` | document_tools | **MỚI (2026-12-22).** Dùng trang Công cụ tài liệu `/cong-cu-tai-lieu` (gộp/tách/xoay PDF, PDF ↔ ảnh/Word, Word/Excel → PDF, OCR, xoá thông tin ẩn). Nhị phân. Seed: Toàn cục cho MỌI role (migration `SeedDocumentToolsPermission1786560000000`). Gate THUẦN FE: không có API (file xử lý trong trình duyệt, không lên server) |
 | `media_sources.view` | media_sources | Xem nguồn media |
 | `media_sources.manage` | media_sources | Tạo/sửa nguồn media |
 | `media_sources.delete` | media_sources | Xoá nguồn — chỉ Admin |
@@ -921,6 +922,11 @@ người chưa đọc") — xem `PLAN_NOTIFICATION_SYSTEM.md` mục 10.
 - `GET /market-news`, `GET /market-news/calendar`, `GET /market-news/status`: `@RequirePermission('market_news.view')`. FE: mục `tin-tuc` ở `nav-config.tsx` gate cùng key + trang `/tin-tuc` tự về `/` nếu thiếu quyền.
 - `POST /market-news/sync`: `@RequirePermission('market_news.sync')`, ghi audit `SYNC_MARKET_NEWS`. FE chỉ hiện nút khi có quyền.
 - `GET /market-news-cron/sync` (`?mode=daily`): KHÔNG JWT, `CRON_SECRET` qua header (dùng chung `assertCronSecret`).
+
+### 2.22. Công cụ tài liệu (FE `lib/doc-tools`, không có module BE) — ✅ FE xong (2026-12-22)
+
+- Không có endpoint: mọi xử lý chạy trong trình duyệt (pdf-lib, PDF.js, Tesseract.js), file không gửi lên server, không lưu DB.
+- `document_tools.use` chỉ gate UI: mục `cong-cu-tai-lieu` ở `nav-config.tsx` + trang `/cong-cu-tai-lieu` tự về `/` nếu thiếu quyền (cùng kiểu `periodic_task_statuses.view`). Không có dữ liệu nào để bảo vệ ở BE nên không cần `@RequirePermission`.
 
 ## 3. Lịch sử quyết định & rà soát
 

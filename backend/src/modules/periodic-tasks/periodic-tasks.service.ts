@@ -39,6 +39,7 @@ import { PeriodicTaskAuditService, PeriodicTaskAuditAction } from './periodic-ta
 import { NotificationsService, EmitInput } from '../notifications/notifications.service';
 import { loadFeedbackSummaries } from './helpers/feedback.helper';
 import { markDeletedAssignees } from './helpers/deleted-assignee.helper';
+import { buildTaskPatch, snapshotTaskFields } from './helpers/task-patch.helper';
 
 /** Chủ thể gọi request - đúng shape `GetUser()` decorator trả về (xem
  * `JwtStrategy.validate()`), mirror `RequestingUser` ở
@@ -959,6 +960,8 @@ export class PeriodicTasksService {
     const beforePrimaryAssigneeId = task.primaryAssigneeId;
     const beforeDepartmentId = task.departmentId ?? null;
     const before = this.buildAuditSnapshot(task);
+    // Giá trị THÔ các cột ghi được - để cuối hàm chỉ lưu đúng cột request này đổi (xem `buildTaskPatch`).
+    const beforeFields = snapshotTaskFields(task);
 
     // Giữ sẵn entity ĐẦY ĐỦ (name/color/...) của status/primaryAssignee/
     // department cho audit "after" - mặc định = giá trị hiện có trên `task`
@@ -1064,7 +1067,24 @@ export class PeriodicTasksService {
     task.updatedById = user.id;
     task.updatedBy = { id: user.id } as User;
 
-    const saved = await this.taskRepo.save(task);
+    // [AGENT] OLD CODE (lost update khi 2 request sửa cùng Task): const saved = await this.taskRepo.save(task);
+    // `save(task)` ghi lại MỌI cột khác DB -> cột request khác vừa đổi (trạng thái/khoá/dấu quá hạn/tiêu đề) bị ghi đè
+    // về giá trị cũ đọc lúc đầu request. Chỉ lưu đúng các cột request này đổi, rồi gộp kết quả vào `task` để trả về.
+    const persisted = await this.taskRepo.save(
+      buildTaskPatch(task, beforeFields, { updatedById: user.id, updatedBy: { id: user.id } as User }),
+    );
+    const saved = Object.assign(task, persisted);
+
+    // "Chính khác phụ": đổi Phụ trách chính sang người ĐANG là Phụ trách phụ -> gỡ dòng phụ của chính người đó (trước
+    // đây người này thành vừa chính vừa phụ: hiện 2 lần, bị đếm 2 lần ở Hiệu suất). `addSecondaryAssignee()` đã chặn
+    // chiều ngược lại. Lỗi dọn dẹp không làm hỏng việc đổi người phụ trách đã lưu.
+    if (dto.primaryAssigneeId !== undefined && beforePrimaryAssigneeId !== saved.primaryAssigneeId && saved.primaryAssigneeId != null) {
+      try {
+        await this.secondaryAssigneeRepo.delete({ taskId: saved.id, userId: saved.primaryAssigneeId });
+      } catch (err) {
+        this.logger.warn(`Không gỡ được Phụ trách phụ trùng Phụ trách chính (Task #${saved.id}): ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
 
     // Ghi log giờ/phút khi Task CHUYỂN SANG status có `is_time_tracked` hoặc "đã xong" (không ghi nếu status không đổi).
     // Vào "đã xong" từ chưa xong -> dùng đúng mốc `completedAt` vừa đặt để log và cột Tình trạng khớp nhau.
@@ -1219,13 +1239,15 @@ export class PeriodicTasksService {
   ): Promise<PeriodicTask> {
     // [AGENT] OLD CODE (Plan CPU 14B-2): const task = await this.findOne(id, user.id, user.role, scope);
     const task = await this.findForMutation(id, user.id, user.role, scope);
+    const beforeFields = snapshotTaskFields(task);
 
     task.isLocked = true;
     task.lockedById = user.id;
     task.lockedAt = new Date();
     task.lockNote = dto.lockNote ?? null;
 
-    const saved = await this.taskRepo.save(task);
+    // Chỉ ghi các cột khoá - `save(task)` cả entity từng ghi đè ngược trạng thái/tiêu đề... vừa được sửa song song.
+    const saved = Object.assign(task, await this.taskRepo.save(buildTaskPatch(task, beforeFields)));
 
     // Phase 7: ghi log ngay cả khi gọi lại `lock()` trên Task đã khoá sẵn
     // (idempotent theo PLAN mục 2.9) - vẫn là 1 hành động lock thật (có thể
@@ -1282,9 +1304,10 @@ export class PeriodicTasksService {
     // Đã có dấu (thủ công hoặc do hệ thống tự đánh dấu) -> giữ nguyên, không ghi đè người/thời điểm và không ghi audit lặp.
     if (task.overdueMarkedAt != null) return task;
 
+    const beforeFields = snapshotTaskFields(task);
     task.overdueMarkedAt = new Date();
     task.overdueMarkedById = user.id;
-    const saved = await this.taskRepo.save(task);
+    const saved = Object.assign(task, await this.taskRepo.save(buildTaskPatch(task, beforeFields)));
 
     // Báo người phụ trách (chính + phụ) + người giám sát: Task bị đánh dấu quá hạn.
     void this.notifyTaskSafely('overdue', async () => {
@@ -1311,9 +1334,10 @@ export class PeriodicTasksService {
     const task = await this.findForMutation(id, user.id, user.role, scope);
     if (task.overdueMarkedAt == null) return task;
 
+    const beforeFields = snapshotTaskFields(task);
     task.overdueMarkedAt = null;
     task.overdueMarkedById = null;
-    const saved = await this.taskRepo.save(task);
+    const saved = Object.assign(task, await this.taskRepo.save(buildTaskPatch(task, beforeFields)));
 
     this.auditService.logActionAsync(saved.id, user.id, PeriodicTaskAuditAction.OVERDUE_UNMARKED, null, null);
     return saved;
@@ -1324,13 +1348,14 @@ export class PeriodicTasksService {
   async unlock(id: number, user: RequestingUser, scope?: string | null): Promise<PeriodicTask> {
     // [AGENT] OLD CODE (Plan CPU 14B-2): const task = await this.findOne(id, user.id, user.role, scope);
     const task = await this.findForMutation(id, user.id, user.role, scope);
+    const beforeFields = snapshotTaskFields(task);
 
     task.isLocked = false;
     task.lockedById = null;
     task.lockedAt = null;
     task.lockNote = null;
 
-    const saved = await this.taskRepo.save(task);
+    const saved = Object.assign(task, await this.taskRepo.save(buildTaskPatch(task, beforeFields)));
 
     this.auditService.logActionAsync(saved.id, user.id, PeriodicTaskAuditAction.UNLOCKED, null, null);
 

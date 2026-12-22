@@ -1,7 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { SharedFontsService } from './shared-fonts.service';
+import {
+  SharedFontsService,
+  decodeMultipartFileName,
+} from './shared-fonts.service';
 
 const VI_FULL = fs.readFileSync(path.join(__dirname, '../user-preferences/__fixtures__/vi-full.ttf'));
 const file = (buf = VI_FULL, name = 'Công Ty.ttf') => ({ originalname: name, size: buf.length, buffer: buf });
@@ -82,5 +85,32 @@ describe('SharedFontsService (font dùng chung - GĐ E #10)', () => {
     const b = await s.getFile(3);
     expect(a.etag).toMatch(/^"[0-9a-f]{20}"$/);
     expect(a.etag).toBe(b.etag);
+  });
+  it('[BUG-FIX S6] upload/đổi tên song song cùng tên: DB báo ER_DUP_ENTRY (UNIQUE name) -> 409, không phải 500', async () => {
+    const dup = Object.assign(new Error('Duplicate entry'), {
+      code: 'ER_DUP_ENTRY',
+    });
+    repo.save.mockRejectedValueOnce(dup);
+    await expect(s.upload(file(), 'Trùng', 1)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(audit.logActionAsync).not.toHaveBeenCalled();
+
+    repo.findOne
+      .mockResolvedValueOnce({ id: 3, name: 'Cũ' })
+      .mockResolvedValueOnce(null);
+    repo.save.mockRejectedValueOnce({ driverError: { code: 'ER_DUP_ENTRY' } });
+    await expect(s.rename(3, 'Trùng', 1)).rejects.toThrow(ConflictException);
+  });
+
+  it('[BUG-FIX S5] tên file tiếng Việt bị multer đọc nhầm latin1 -> giải mã lại UTF-8 (file_name + tên hiển thị mặc định)', async () => {
+    const mangled = Buffer.from('Phông chữ.ttf', 'utf8').toString('latin1');
+    const r = await s.upload(file(VI_FULL, mangled), undefined, 1);
+    expect(r.fileName).toBe('Phông chữ.ttf');
+    expect(r.name).toBe('Phông chữ');
+    // Không đụng tên đã đúng / ASCII / chuỗi latin1 thật không phải UTF-8.
+    expect(decodeMultipartFileName('Công Ty.ttf')).toBe('Công Ty.ttf');
+    expect(decodeMultipartFileName('Roboto.woff2')).toBe('Roboto.woff2');
+    expect(decodeMultipartFileName('Phông chữ.ttf')).toBe('Phông chữ.ttf');
   });
 });

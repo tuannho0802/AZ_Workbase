@@ -85,7 +85,8 @@ function UsageBar({ canManage }: { canManage: boolean }) {
 
     const handleSaveLimit = async () => {
         try {
-            await updateLimit.mutateAsync(draftLimit);
+            // [BUG-FIX S7] BE `UpdateStorageLimitDto` là @IsInt @Min(1) - gõ 2.5 trước đây gửi nguyên số lẻ -> 400.
+            await updateLimit.mutateAsync(Math.max(1, Math.round(draftLimit)));
             message.success('Đã cập nhật hạn mức');
             setEditing(false);
         } catch {
@@ -170,7 +171,7 @@ function UsageBar({ canManage }: { canManage: boolean }) {
                   {editing ? (
                       <>
                           <Text style={{ fontSize: 12 }}>Hạn mức mềm (GB):</Text>
-                          <InputNumber min={1} value={draftLimit} onChange={(v) => setDraftLimit(v ?? 1)} size="small" />
+                          <InputNumber min={1} precision={0} value={draftLimit} onChange={(v) => setDraftLimit(v ?? 1)} size="small" />
                           <Button size="small" type="primary" icon={<CheckOutlined />} loading={updateLimit.isPending} onClick={handleSaveLimit} />
                           <Button size="small" icon={<CloseOutlined />} onClick={() => setEditing(false)} />
                       </>

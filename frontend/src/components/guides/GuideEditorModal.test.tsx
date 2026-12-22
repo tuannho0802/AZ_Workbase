@@ -6,9 +6,10 @@ import { GuideEditorModal } from './GuideEditorModal';
 
 const createMutateAsync = vi.fn();
 const updateMutateAsync = vi.fn();
+let detailData: unknown = undefined;
 
 vi.mock('@/lib/hooks/useGuides', () => ({
-  useGuideManageDetail: () => ({ data: undefined, isLoading: false }),
+  useGuideManageDetail: () => ({ data: detailData, isLoading: false }),
   useGuideRoleOptions: () => ({ roles: [{ id: 1, code: 'admin', name: 'Admin', color: '#f00' }], isLoading: false }),
   useGuidePositionOptions: () => ({
     positions: [{ id: 7, code: 'media', name: 'Media', color: '#0f0' }],
@@ -33,6 +34,7 @@ vi.mock('@/lib/hooks/useGuides', () => ({
 describe('GuideEditorModal (role / vị trí / phòng ban)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    detailData = undefined;
     createMutateAsync.mockResolvedValue({ slug: 'bai-moi' });
   });
 
@@ -153,5 +155,109 @@ describe('GuideEditorModal - loại trừ', () => {
     const disabled = document.querySelectorAll('.ant-select-item-option-disabled');
     expect(disabled).toHaveLength(1);
     expect(disabled[0]).toHaveTextContent('Media');
+  });
+});
+
+const GUIDE = {
+  id: 9,
+  title: 'Bài cũ',
+  slug: 'bai-cu',
+  content: 'Nội dung cũ',
+  sortOrder: 0,
+  isPublished: true,
+  roleIds: [],
+  positionIds: [],
+  departmentIds: [],
+  excludedRoleIds: [],
+  excludedPositionIds: [],
+  excludedDepartmentIds: [],
+  requiredPermissions: [],
+  updatedAt: '2026-12-20T03:00:00.000Z',
+};
+
+describe('GuideEditorModal - thao tác nhanh / sửa đồng thời (review N9, N10)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    detailData = undefined;
+  });
+
+  it('[N9] bấm "Lưu" 2 lần liên tiếp (trước khi isPending kịp cập nhật) -> chỉ 1 request tạo', async () => {
+    let resolveCreate: (v: unknown) => void = () => undefined;
+    createMutateAsync.mockImplementation(() => new Promise((r) => (resolveCreate = r)));
+    render(
+      <App>
+        <GuideEditorModal open onClose={vi.fn()} guideId={null} onSaved={vi.fn()} />
+      </App>,
+    );
+    await userEvent.type(await screen.findByPlaceholderText('Cách thêm khách hàng mới'), 'Bài mới');
+    await userEvent.type(screen.getByPlaceholderText(/Nội dung Markdown/), 'Xin chào');
+    const save = screen.getByRole('button', { name: /Lưu/ });
+    await userEvent.dblClick(save);
+    await userEvent.click(save);
+    await waitFor(() => expect(createMutateAsync).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(createMutateAsync).toHaveBeenCalledTimes(1);
+    resolveCreate({ slug: 'bai-moi' });
+  });
+
+  it('[N10] sửa bài: gửi kèm expectedUpdatedAt của bản đã mở (BE chặn ghi đè bản người khác vừa lưu)', async () => {
+    detailData = GUIDE;
+    updateMutateAsync.mockResolvedValue({ slug: 'bai-cu' });
+    render(
+      <App>
+        <GuideEditorModal open onClose={vi.fn()} guideId={9} onSaved={vi.fn()} />
+      </App>,
+    );
+    await waitFor(() => expect(screen.getByDisplayValue('Bài cũ')).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /Lưu/ }));
+    await waitFor(() => expect(updateMutateAsync).toHaveBeenCalledTimes(1));
+    expect(updateMutateAsync.mock.calls[0][0]).toMatchObject({ id: 9, data: { expectedUpdatedAt: '2026-12-20T03:00:00.000Z' } });
+  });
+
+  it('[N10] refetch nền trả bản mới trong lúc đang gõ -> KHÔNG ghi đè chữ đang gõ, vẫn gửi updatedAt cũ (để BE báo 409)', async () => {
+    detailData = GUIDE;
+    updateMutateAsync.mockResolvedValue({ slug: 'bai-cu' });
+    const ui = (
+      <App>
+        <GuideEditorModal open onClose={vi.fn()} guideId={9} onSaved={vi.fn()} />
+      </App>
+    );
+    const { rerender } = render(ui);
+    const contentBox = await screen.findByDisplayValue('Nội dung cũ');
+    await userEvent.type(contentBox, ' + phần tôi thêm');
+    detailData = { ...GUIDE, content: 'Bản người khác vừa lưu', updatedAt: '2026-12-20T03:05:00.000Z' };
+    rerender(
+      <App>
+        <GuideEditorModal open onClose={vi.fn()} guideId={9} onSaved={vi.fn()} />
+      </App>,
+    );
+    expect(screen.getByDisplayValue('Nội dung cũ + phần tôi thêm')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Lưu/ }));
+    await waitFor(() => expect(updateMutateAsync).toHaveBeenCalledTimes(1));
+    expect(updateMutateAsync.mock.calls[0][0].data).toMatchObject({
+      content: 'Nội dung cũ + phần tôi thêm',
+      expectedUpdatedAt: '2026-12-20T03:00:00.000Z',
+    });
+  });
+
+  it('[N10] chưa sửa gì mà bản mới về (mở lại khi cache cũ) -> nạp bản mới + updatedAt mới', async () => {
+    detailData = GUIDE;
+    updateMutateAsync.mockResolvedValue({ slug: 'bai-cu' });
+    const { rerender } = render(
+      <App>
+        <GuideEditorModal open onClose={vi.fn()} guideId={9} onSaved={vi.fn()} />
+      </App>,
+    );
+    await screen.findByDisplayValue('Nội dung cũ');
+    detailData = { ...GUIDE, content: 'Bản mới nhất', updatedAt: '2026-12-20T03:05:00.000Z' };
+    rerender(
+      <App>
+        <GuideEditorModal open onClose={vi.fn()} guideId={9} onSaved={vi.fn()} />
+      </App>,
+    );
+    await screen.findByDisplayValue('Bản mới nhất');
+    await userEvent.click(screen.getByRole('button', { name: /Lưu/ }));
+    await waitFor(() => expect(updateMutateAsync).toHaveBeenCalledTimes(1));
+    expect(updateMutateAsync.mock.calls[0][0].data.expectedUpdatedAt).toBe('2026-12-20T03:05:00.000Z');
   });
 });

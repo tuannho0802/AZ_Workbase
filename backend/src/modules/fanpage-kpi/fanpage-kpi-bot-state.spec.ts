@@ -81,8 +81,18 @@ describe('fanpage-kpi-bot-state', () => {
     expect(s.heartbeat?.status).toBe('idle');
     expect(finishRun(s, 'khong-co', { status: 'failed' }, T0)).toBe(false);
 
-    for (let i = 0; i < BOT_RUNS_KEEP + 5; i++) startRun(s, { source: 'manual', mode: 'today' }, T0);
+    for (let i = 0; i < BOT_RUNS_KEEP + 5; i++) finishRun(s, startRun(s, { source: 'manual', mode: 'today' }, T0), { status: 'success' }, T0);
     expect(s.runs).toHaveLength(BOT_RUNS_KEEP);
+  });
+
+  it('lượt ĐANG CHẠY không bị đẩy khỏi danh sách bởi các lượt mới (vẫn có trần)', () => {
+    const s = emptyBotState();
+    const long = startRun(s, { source: 'schedule', mode: 'today', agentId: 'mayA' }, T0);
+    for (let i = 0; i < BOT_RUNS_KEEP + 5; i++) finishRun(s, startRun(s, { source: 'manual', mode: 'page', agentId: 'mayB' }, T0), { status: 'success' }, T0);
+    expect(s.runs).toHaveLength(BOT_RUNS_KEEP + 1);
+    expect(finishRun(s, long, { status: 'success' }, later(60_000))).toBe(true);
+    for (let i = 0; i < BOT_RUNS_KEEP * 3; i++) startRun(s, { source: 'manual', mode: 'today' }, T0);
+    expect(s.runs).toHaveLength(BOT_RUNS_KEEP * 2);
   });
 
   it('viewBotState: Online/Offline theo tuổi heartbeat + lượt chạy treo hiện là lỗi', () => {

@@ -366,7 +366,8 @@ describe('PeriodicTaskChecklistItemsService', () => {
       expect(mockChecklistRepo.find).not.toHaveBeenCalled();
 
       // [PERF] chỉ UPDATE cột đổi, không save() (tránh SELECT thừa)
-      expect(mockChecklistRepo.update).toHaveBeenCalledWith({ id: 5, taskId }, { content: 'Mới', isDone: true });
+      // C-TASK-3: tick/bỏ tick có điều kiện trạng thái CŨ (chống tick trùng khi 2 request song song).
+      expect(mockChecklistRepo.update).toHaveBeenCalledWith({ id: 5, taskId, isDone: false }, { content: 'Mới', isDone: true });
       expect(mockChecklistRepo.save).not.toHaveBeenCalled();
       // Đổi cả nội dung + tick trong 1 lần -> 2 dòng log, mỗi dòng đúng 1 hành động.
       expect(mockAuditService.logActionAsync).toHaveBeenCalledWith(
@@ -390,7 +391,7 @@ describe('PeriodicTaskChecklistItemsService', () => {
       mockAuditService.logActionAsync.mockClear();
       // DTO thật có thể mang khoá `content: undefined`
       await service.update(taskId, 5, { content: undefined, isDone: true }, employeeUser, 'own');
-      expect(mockChecklistRepo.update).toHaveBeenCalledWith({ id: 5, taskId }, { isDone: true });
+      expect(mockChecklistRepo.update).toHaveBeenCalledWith({ id: 5, taskId, isDone: false }, { isDone: true });
       expect(mockAuditService.logActionAsync).toHaveBeenCalledTimes(1);
       expect(mockAuditService.logActionAsync).toHaveBeenCalledWith(
         taskId,
@@ -777,6 +778,40 @@ describe('PeriodicTaskChecklistItemsService', () => {
         { done: 0, total: 2 },
         { done: 0, total: 0 },
       ]);
+    });
+  });
+
+  describe('C-TASK-3: tick trùng (double-click / 2 tab) cùng 1 item', () => {
+    it('request đến sau khớp 0 dòng (item đã được tick) -> KHÔNG ghi log "Tick checklist" lần 2, KHÔNG báo lần 2', async () => {
+      mockTasksService.notifyTaskSafely.mockClear();
+      // Cả 2 request đều đọc item lúc CHƯA tick; request 1 đã ghi xong nên UPDATE có điều kiện của request 2 khớp 0 dòng.
+      mockChecklistRepo.findOne.mockResolvedValue({ id: 5, taskId, content: 'Gọi khách', isDone: false, position: 0 });
+      mockChecklistRepo.update.mockResolvedValueOnce({ affected: 0 });
+
+      const res = await service.update(taskId, 5, { isDone: true }, employeeUser, 'own');
+
+      expect(mockChecklistRepo.update).toHaveBeenCalledWith({ id: 5, taskId, isDone: false }, { isDone: true });
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+      expect(mockTasksService.notifyTaskSafely).not.toHaveBeenCalled();
+      // Kết quả vẫn phản ánh đúng DB (đã tick) để FE hiển thị.
+      expect(res).toMatchObject({ id: 5, isDone: true });
+    });
+
+    it('thua race tick nhưng có sửa nội dung -> vẫn lưu nội dung + log "Sửa checklist item", không log tick', async () => {
+      mockChecklistRepo.findOne.mockResolvedValue({ id: 5, taskId, content: 'Cũ', isDone: false, position: 0 });
+      mockChecklistRepo.update.mockResolvedValueOnce({ affected: 0 }).mockResolvedValueOnce({ affected: 1 });
+
+      await service.update(taskId, 5, { content: 'Mới', isDone: true }, employeeUser, 'own');
+
+      expect(mockChecklistRepo.update).toHaveBeenNthCalledWith(2, { id: 5, taskId }, { content: 'Mới' });
+      expect(mockAuditService.logActionAsync).toHaveBeenCalledTimes(1);
+      expect(mockAuditService.logActionAsync).toHaveBeenCalledWith(
+        taskId,
+        employeeUser.id,
+        PeriodicTaskAuditAction.CHECKLIST_ITEM_UPDATED,
+        { itemId: 5, content: 'Cũ' },
+        { itemId: 5, content: 'Mới' },
+      );
     });
   });
 });

@@ -15,6 +15,12 @@ export const HEALTH_TABLES_CACHE_TTL_MS = 5 * 60_000;
 /** Nút "Làm mới" bỏ qua cache bảng, nhưng không quá thường xuyên (chống bấm dồn). */
 export const HEALTH_TABLES_FORCE_MIN_INTERVAL_MS = 30_000;
 
+/**
+ * Trần thời gian mỗi phần: DB treo (pool cạn, information_schema bị khoá...) thì phần đó báo lỗi, trang vẫn trả về.
+ * Trước đây 1 truy vấn treo giữ cả GET /system/health tới khi function bị Vercel giết -> trang sức khoẻ trắng đúng lúc cần nhất.
+ */
+export const HEALTH_SECTION_TIMEOUT_MS = 8_000;
+
 /** Bảng log hay phình -> ngưỡng cảnh báo thấp hơn. */
 export const HEALTH_WATCHED_TABLES = [
   'audit_logs',
@@ -102,11 +108,17 @@ export class SystemHealthService {
   }
 
   private async section<T>(name: string, fn: () => Promise<T>): Promise<HealthSection<T>> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return { error: false, ...(await fn()) } as HealthSection<T>;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`quá ${HEALTH_SECTION_TIMEOUT_MS / 1000} giây`)), HEALTH_SECTION_TIMEOUT_MS);
+      });
+      return { error: false, ...(await Promise.race([fn(), timeout])) } as HealthSection<T>;
     } catch (err) {
       this.logger.warn(`Sức khoẻ hệ thống: phần "${name}" lỗi: ${err instanceof Error ? err.message : String(err)}`);
       return { error: true };
+    } finally {
+      clearTimeout(timer);
     }
   }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { App, Button, Card, Collapse, Empty, Form, Input, Popconfirm, Space, Spin, Typography } from 'antd';
 import { Tag } from '@/components/common/ThemedTag';
 import { DeleteOutlined, EditOutlined } from '@ant-design/icons';
@@ -43,10 +43,16 @@ export function FanpageNotesTab({ fanpageId, flags, canCreateLead = false, archi
     const [leadForm] = Form.useForm();
     const confirmNotDuplicate = useLeadDuplicateCheck();
     const showLead = flags.canManageNotes && canCreateLead && !archived;
+    // Chống bấm đúp: có phần "thêm khách" thì bước kiểm tra trùng SĐT gọi API TRƯỚC khi `createMut` chạy (`isPending` còn false)
+    // -> khoá bằng ref từ lúc bấm tới khi xong, tránh 2 ghi chú (và 2 lần tạo khách) cho 1 lần thao tác.
+    const addingRef = useRef(false);
+    const [adding, setAdding] = useState(false);
 
     const handleAdd = async () => {
         const text = draft.trim();
-        if (!text || createMut.isPending) return;
+        if (!text || addingRef.current || createMut.isPending) return;
+        addingRef.current = true;
+        setAdding(true);
         try {
             let lead: ReturnType<typeof buildLeadPayload> | undefined;
             if (showLead && leadOpen) {
@@ -64,6 +70,9 @@ export function FanpageNotesTab({ fanpageId, flags, canCreateLead = false, archi
         } catch (err) {
             if ((err as { errorFields?: unknown })?.errorFields) return; // lỗi validate form (đã hiện dưới từng ô)
             toastApiError(message, err, 'Không thể thêm ghi chú');
+        } finally {
+            addingRef.current = false;
+            setAdding(false);
         }
     };
 
@@ -117,7 +126,7 @@ export function FanpageNotesTab({ fanpageId, flags, canCreateLead = false, archi
                             ]}
                         />
                     )}
-                    <Button type="primary" loading={createMut.isPending} disabled={!draft.trim()} onClick={handleAdd}>
+                    <Button type="primary" loading={adding || createMut.isPending} disabled={!draft.trim()} onClick={handleAdd}>
                         Thêm ghi chú
                     </Button>
                 </Space>

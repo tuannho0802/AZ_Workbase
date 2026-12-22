@@ -17,6 +17,19 @@ import {
 } from './dto/fanpage-team.dto';
 import { teamsLeftEmpty } from './helpers/fanpage-teams.helper';
 
+const isDuplicateKey = (err: unknown): boolean =>
+  typeof err === 'object' &&
+  err !== null &&
+  ((err as { code?: string }).code === 'ER_DUP_ENTRY' ||
+    (err as { errno?: number }).errno === 1062);
+
+/**
+ * Bấm đúp / 2 người lưu cùng lúc: cả 2 qua được kiểm tra trước (tên trống, người chưa ở team khác) nhưng UNIQUE(name) /
+ * UNIQUE(user_id) chặn người sau -> trả 409 dễ hiểu thay vì 500.
+ */
+const TEAM_CONFLICT_MESSAGE =
+  'Team vừa được người khác thay đổi (trùng tên hoặc nhân sự vừa được phân vào team khác) - tải lại rồi thử lại.';
+
 export interface FanpageTeamView {
   id: number;
   name: string;
@@ -158,21 +171,27 @@ export class FanpageTeamsService {
   ): Promise<FanpageTeamView> {
     const name = dto.name.trim();
     await this.assertNameFree(name);
-    const id = await this.dataSource.transaction(async (em) => {
-      const saved = await em.getRepository(FanpageTeam).save(
-        em.getRepository(FanpageTeam).create({
-          name,
-          color: dto.color ?? '#1677ff',
-          sortOrder: dto.sortOrder ?? 0,
-        }),
-      );
-      await this.replaceMembers(
-        em.getRepository(FanpageTeamMember),
-        saved.id,
-        dto.memberIds,
-      );
-      return saved.id;
-    });
+    const id = await this.dataSource
+      .transaction(async (em) => {
+        const saved = await em.getRepository(FanpageTeam).save(
+          em.getRepository(FanpageTeam).create({
+            name,
+            color: dto.color ?? '#1677ff',
+            sortOrder: dto.sortOrder ?? 0,
+          }),
+        );
+        await this.replaceMembers(
+          em.getRepository(FanpageTeamMember),
+          saved.id,
+          dto.memberIds,
+        );
+        return saved.id;
+      })
+      .catch((err: unknown) => {
+        if (isDuplicateKey(err))
+          throw new ConflictException(TEAM_CONFLICT_MESSAGE);
+        throw err;
+      });
     this.auditService.logActionAsync(
       callerId,
       'CREATE_FANPAGE_TEAM',
@@ -204,15 +223,21 @@ export class FanpageTeamsService {
     }
     if (dto.color !== undefined) team.color = dto.color;
     if (dto.sortOrder !== undefined) team.sortOrder = dto.sortOrder;
-    await this.dataSource.transaction(async (em) => {
-      await em.getRepository(FanpageTeam).save(team);
-      if (dto.memberIds)
-        await this.replaceMembers(
-          em.getRepository(FanpageTeamMember),
-          id,
-          dto.memberIds,
-        );
-    });
+    await this.dataSource
+      .transaction(async (em) => {
+        await em.getRepository(FanpageTeam).save(team);
+        if (dto.memberIds)
+          await this.replaceMembers(
+            em.getRepository(FanpageTeamMember),
+            id,
+            dto.memberIds,
+          );
+      })
+      .catch((err: unknown) => {
+        if (isDuplicateKey(err))
+          throw new ConflictException(TEAM_CONFLICT_MESSAGE);
+        throw err;
+      });
     this.auditService.logActionAsync(
       callerId,
       'UPDATE_FANPAGE_TEAM',

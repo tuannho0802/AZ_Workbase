@@ -10,6 +10,9 @@
  *   login thì kẻ tấn công đổi giá trị header mỗi request để né khoá IP.
  */
 
+import { Logger } from '@nestjs/common';
+import { timingSafeEqual } from 'crypto';
+
 type ReqLike = { headers?: Record<string, unknown>; ip?: string };
 
 /** Bỏ tiền tố IPv4-mapped (`::ffff:1.2.3.4`), cắt khoảng trắng, giới hạn 45 ký tự (độ dài tối đa của IPv6 dạng chữ). */
@@ -22,10 +25,55 @@ export function normalizeIp(raw: unknown): string | null {
     return ip.toLowerCase();
 }
 
-export function getClientIp(req: ReqLike): string | null {
-    const forwarded = req.headers?.['x-az-client-ip'];
-    if (typeof forwarded === 'string' && forwarded.trim()) {
-        return normalizeIp(forwarded) ?? forwarded.trim();
+/**
+ * [SECURITY-RL-01] Header `x-az-client-ip` do CLIENT tự gắn -> ai gọi thẳng BE (bỏ qua route BotID ở FE) chỉ cần đổi
+ * giá trị header mỗi request là né được rate-limit `POST /auth/register` (mỗi giá trị = 1 "IP" mới) và ghi IP giả vào
+ * log/audit. Route trung gian FE (`frontend/src/app/api/auth/register/route.ts`) đã luôn gửi kèm header
+ * `x-az-internal-secret` = `FIREWALL_BYPASS_SECRET` -> BE chỉ tin `x-az-client-ip` khi secret đó khớp (so sánh hằng
+ * thời gian).
+ *
+ * - BE CÓ đặt `FIREWALL_BYPASS_SECRET` (cùng giá trị với project FE): CHẶT - thiếu/sai secret -> bỏ qua header, dùng `req.ip`.
+ * - BE CHƯA đặt: giữ hành vi cũ (tin header) để không tái phát lỗi "mọi người dùng chung 1 IP -> 429 hàng loạt", nhưng
+ *   CHỈ khi header là IP hợp lệ (trước đây chuỗi rác bất kỳ cũng thành khoá throttle). Cảnh báo 1 lần ra log.
+ */
+export const CLIENT_IP_HEADER = 'x-az-client-ip';
+export const INTERNAL_SECRET_HEADER = 'x-az-internal-secret';
+
+let warnedMissingSecret = false;
+
+function headerString(req: ReqLike, name: string): string | undefined {
+    const raw = req.headers?.[name];
+    const v = Array.isArray(raw) ? raw[0] : raw;
+    return typeof v === 'string' ? v : undefined;
+}
+
+/** Header `x-az-client-ip` có đáng tin không (xem SECURITY-RL-01). `env` tách ra để test. */
+export function isTrustedProxyRequest(req: ReqLike, env: NodeJS.ProcessEnv = process.env): boolean {
+    const expected = env.FIREWALL_BYPASS_SECRET;
+    if (!expected) {
+        if (!warnedMissingSecret && env.NODE_ENV !== 'test') {
+            warnedMissingSecret = true;
+            new Logger('ClientIp').warn(
+                '[security] FIREWALL_BYPASS_SECRET chưa đặt ở backend -> header x-az-client-ip vẫn được tin mà không xác thực (có thể bị giả mạo để né rate-limit).',
+            );
+        }
+        return true;
+    }
+    const provided = headerString(req, INTERNAL_SECRET_HEADER);
+    if (!provided) return false;
+    const a = Buffer.from(provided);
+    const b = Buffer.from(expected);
+    return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function getClientIp(req: ReqLike, env: NodeJS.ProcessEnv = process.env): string | null {
+    // [AGENT] OLD CODE (giữ để rollback): tin header vô điều kiện, chuỗi không phải IP vẫn dùng nguyên văn:
+    // const forwarded = req.headers?.['x-az-client-ip'];
+    // if (typeof forwarded === 'string' && forwarded.trim()) return normalizeIp(forwarded) ?? forwarded.trim();
+    const forwarded = headerString(req, CLIENT_IP_HEADER);
+    if (forwarded && forwarded.trim() && isTrustedProxyRequest(req, env)) {
+        const ip = normalizeIp(forwarded);
+        if (ip) return ip;
     }
     return normalizeIp(req.ip);
 }

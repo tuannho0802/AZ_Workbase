@@ -32,6 +32,8 @@ export const NEWS_CATEGORY_CODES = NEWS_FEEDS.map((f) => f.code);
 export const FF_CALENDAR_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
 
 export const FETCH_TIMEOUT_MS = 12_000;
+/** Trần dung lượng 1 phản hồi nguồn (feed RSS / JSON lịch thật chỉ vài chục - vài trăm KB). */
+export const MAX_FEED_BYTES = 5 * 1024 * 1024;
 export const USER_AGENT = 'Mozilla/5.0 (compatible; AZWorkbase/1.0; +market-news)';
 
 /** Giữ tin 60 ngày, lịch kinh tế 180 ngày (dọn ở lượt đồng bộ hằng ngày). */

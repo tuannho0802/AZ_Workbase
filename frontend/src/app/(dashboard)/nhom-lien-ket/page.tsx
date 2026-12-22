@@ -63,11 +63,14 @@ export default function LinkGroupsAdminPage() {
   // ghi ở module này (quyết định chốt riêng, module chưa có khái niệm
   // phòng ban gắn với Category/Group). Delete tách riêng @Roles(ADMIN) -
   // xem canDelete ở các chỗ render nút Xoá bên dưới.
+  // [B6-06] deps phải có permissionsLoading + kết quả can() (xem nguon-media/page.tsx): deps cũ [user, router] không chạy
+  // lại khi /my-permissions tải xong -> user thiếu quyền vẫn ở lại trang.
+  const canView = can('link_groups.view');
   useEffect(() => {
-    if (!permissionsLoading && user && !can('link_groups.view')) {
+    if (!permissionsLoading && user && !canView) {
       router.replace('/customers');
     }
-  }, [user, router]);
+  }, [permissionsLoading, user, canView, router]);
 
   const canDelete = can('link_groups.delete');
   // ⚠️ FIX BUG THẬT (rà soát UI Permission - đợt kiểm tra Tabs/component/cột):
@@ -184,6 +187,21 @@ export default function LinkGroupsAdminPage() {
   const deactivateGroupMutation = useDeactivateLinkGroup();
   const deleteGroupMutation = useDeleteLinkGroup();
 
+  // [B6-02] Khoá/Mở, Ẩn/Hiện, Xoá theo dòng: 1 thao tác tại 1 thời điểm (bấm đúp = request trùng; bấm dòng khác khi
+  // request trước chưa xong -> react-query v5 bỏ onSuccess/onError của lần trước -> mất toast/lỗi).
+  const rowBusy =
+    lockCategoryMutation.isPending ||
+    unlockCategoryMutation.isPending ||
+    deleteCategoryMutation.isPending ||
+    activateGroupMutation.isPending ||
+    deactivateGroupMutation.isPending ||
+    deleteGroupMutation.isPending;
+  const pendingId = (m: { isPending: boolean; variables?: number }) => (m.isPending ? m.variables : undefined);
+  const togglingCategoryId = pendingId(lockCategoryMutation) ?? pendingId(unlockCategoryMutation);
+  const togglingGroupId = pendingId(activateGroupMutation) ?? pendingId(deactivateGroupMutation);
+  const deletingCategoryId = pendingId(deleteCategoryMutation);
+  const deletingGroupId = pendingId(deleteGroupMutation);
+
   // ── Modal Category ──
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<LinkCategory | null>(null);
@@ -235,6 +253,7 @@ export default function LinkGroupsAdminPage() {
   };
 
   const handleToggleLockCategory = (category: LinkCategory) => {
+    if (rowBusy) return;
     const mutation = category.isLocked ? unlockCategoryMutation : lockCategoryMutation;
     mutation.mutate(category.id, {
       onSuccess: () => message.success(category.isLocked ? 'Đã mở khoá' : 'Đã khoá category'),
@@ -243,6 +262,7 @@ export default function LinkGroupsAdminPage() {
   };
 
   const handleDeleteCategory = (category: LinkCategory) => {
+    if (rowBusy) return;
     deleteCategoryMutation.mutate(category.id, {
       onSuccess: () => message.success(`Đã xoá category "${category.name}"`),
       onError: (err: any) => message.error(err?.response?.data?.message || 'Xoá thất bại'),
@@ -309,6 +329,7 @@ export default function LinkGroupsAdminPage() {
   };
 
   const handleToggleActiveGroup = (group: LinkGroup) => {
+    if (rowBusy) return;
     const mutation = group.isActive ? deactivateGroupMutation : activateGroupMutation;
     mutation.mutate(group.id, {
       onSuccess: () => message.success(group.isActive ? 'Đã ẩn nhóm' : 'Đã hiện lại nhóm'),
@@ -317,6 +338,7 @@ export default function LinkGroupsAdminPage() {
   };
 
   const handleDeleteGroup = (group: LinkGroup) => {
+    if (rowBusy) return;
     deleteGroupMutation.mutate(group.id, {
       onSuccess: () => message.success(`Đã xoá nhóm "${group.name}"`),
       onError: (err: any) => message.error(err?.response?.data?.message || 'Xoá thất bại'),
@@ -442,7 +464,12 @@ export default function LinkGroupsAdminPage() {
               </Button>
             )}
             {canManage && (
-              <Button size="small" onClick={() => handleToggleActiveGroup(group)}>
+              <Button
+                size="small"
+                loading={togglingGroupId === group.id}
+                disabled={rowBusy && togglingGroupId !== group.id}
+                onClick={() => handleToggleActiveGroup(group)}
+              >
                 {group.isActive ? 'Ẩn' : 'Hiện lại'}
               </Button>
             )}
@@ -452,7 +479,13 @@ export default function LinkGroupsAdminPage() {
                 description="Chỉ xoá được nếu chưa có khách hàng nào có dữ liệu join gắn với nhóm này."
                 onConfirm={() => handleDeleteGroup(group)}
               >
-                <Button size="small" danger icon={<DeleteOutlined />}>
+                <Button
+                  size="small"
+                  danger
+                  icon={<DeleteOutlined />}
+                  loading={deletingGroupId === group.id}
+                  disabled={rowBusy && deletingGroupId !== group.id}
+                >
                   Xoá
                 </Button>
               </Popconfirm>
@@ -506,6 +539,8 @@ export default function LinkGroupsAdminPage() {
               <Button
                 size="small"
                 icon={record.isLocked ? <UnlockOutlined /> : <LockOutlined />}
+                loading={togglingCategoryId === record.id}
+                disabled={rowBusy && togglingCategoryId !== record.id}
                 onClick={() => handleToggleLockCategory(record)}
               >
                 {record.isLocked ? 'Mở khoá' : 'Khoá'}
@@ -518,7 +553,13 @@ export default function LinkGroupsAdminPage() {
               description="Chỉ xoá được nếu chưa có nhóm nào thuộc category này."
               onConfirm={() => handleDeleteCategory(record)}
             >
-              <Button size="small" danger icon={<DeleteOutlined />}>
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                loading={deletingCategoryId === record.id}
+                disabled={rowBusy && deletingCategoryId !== record.id}
+              >
                 Xoá
               </Button>
             </Popconfirm>

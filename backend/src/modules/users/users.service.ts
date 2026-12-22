@@ -40,6 +40,7 @@ import { ApprovalStatus } from '../../common/enums/approval-status.enum';
 import { DepartmentsService } from '../departments/departments.service';
 import { PositionsService } from '../positions/positions.service';
 import { UsersAccessHelper } from './helpers/users-access.helper';
+import { PermissionScope } from '../../database/entities/role-permission.entity';
 import { referencedTableOf, releaseRemainingUserReferences } from './helpers/user-references.helper';
 import { UploadsService } from '../uploads/uploads.service';
 
@@ -49,6 +50,15 @@ function omitPassword<T extends { password?: unknown }>(obj: T): Omit<T, 'passwo
   delete clone.password;
   return clone;
 }
+
+/** MySQL UNIQUE bị vi phạm (2 request song song cùng qua bước "kiểm tra rồi ghi"). */
+const isDuplicateEntryError = (e: unknown): boolean => {
+  const err = e as { code?: string; errno?: number } | null | undefined;
+  return err?.code === 'ER_DUP_ENTRY' || err?.errno === 1062;
+};
+
+/** [A1-LIKE] Escape ký tự đại diện của LIKE (`%`, `_`, `\`) - ô tìm kiếm phải khớp đúng chuỗi người dùng gõ. */
+const escapeLike = (s: string): string => s.replace(/[\\%_]/g, '\\$&');
 
 const REFRESH_STORE_MAX_ATTEMPTS = 3;
 const nowEpochSeconds = () => Math.floor(Date.now() / 1000);
@@ -123,6 +133,17 @@ export class UsersService {
    * sự khác nhau.
    */
   async updateOwnAvatar(userId: number, newKey: string): Promise<User> {
+    // [BUG-FIX S8] IDOR: chỉ nhận key do CHÍNH người gọi presign
+    // (`avatars/{userId}/...`). Trước đây nhận key bất kỳ -> user A gắn được
+    // file avatar của B, lần đổi avatar sau `deleteAvatar(oldKey)` xoá mất
+    // file của B (B vỡ ảnh). Chặn cả `..` để không thoát khỏi namespace.
+    if (
+      typeof newKey !== 'string' ||
+      !newKey.startsWith(`avatars/${userId}/`) ||
+      newKey.includes('..')
+    ) {
+      throw new BadRequestException('Key avatar không hợp lệ');
+    }
     const limits = await this.uploadsService.getLimits();
     await this.uploadsService.assertUploadedSizeWithinLimit(
       this.uploadsService.avatarsBucket,
@@ -159,6 +180,32 @@ export class UsersService {
    * MySQL (`FK_users_role`) - vẫn CHẶN ĐÚNG nhưng thông báo lỗi khó hiểu,
    * không phải message rõ ràng cho người dùng.
    */
+  /**
+   * [A1-PRIV] "Manager Full trừ Admin": người KHÔNG phải role `admin` (Assistant/Manager/role tuỳ chỉnh có
+   * `users.manage` scope all/department) không được thao tác quản trị (sửa, đặt lại mật khẩu, mở khoá đăng nhập)
+   * lên tài khoản role `admin` - nếu không, Assistant đặt lại mật khẩu của Admin rồi đăng nhập bằng tài khoản đó
+   * (chiếm quyền Admin). Cùng quy tắc đã có ở `loadSessionTarget()` (thiết bị đăng nhập). Tự thao tác lên chính
+   * mình không thuộc trường hợp này (đã có rào chắn riêng ở từng hàm).
+   */
+  private assertNotAdminTargetForNonAdmin(
+    target: Pick<User, 'id' | 'role'>,
+    callerId: number,
+    callerRole: string,
+    message: string,
+  ): void {
+    if (target.id !== callerId && target.role === Role.ADMIN && callerRole !== Role.ADMIN) {
+      throw new ForbiddenException(message);
+    }
+  }
+
+  /** [A1-DUP] Sau khi DB báo trùng UNIQUE: nếu email thật sự đã có người giữ (kể cả Thùng rác) -> 409 rõ ràng. */
+  private async throwIfEmailTaken(email: string, excludeUserId?: number): Promise<void> {
+    const existing = await this.usersRepository.findOne({ where: { email }, withDeleted: true });
+    if (existing && existing.id !== excludeUserId) {
+      throw new ConflictException(UsersService.takenMessage('Email', existing));
+    }
+  }
+
   private async validateRoleExists(code: string): Promise<void> {
     const exists = await this.roleRepository.exists({ where: { code } });
     if (!exists) {
@@ -381,6 +428,7 @@ export class UsersService {
     if (!allowed) {
       throw new ForbiddenException('Bạn không có quyền mở khoá đăng nhập của nhân viên này');
     }
+    this.assertNotAdminTargetForNonAdmin(user, callerId, callerRole, 'Chỉ Admin mới mở khoá đăng nhập được cho tài khoản Admin');
 
     await this.clearLoginFailures(id);
 
@@ -406,25 +454,58 @@ export class UsersService {
   }
 
   /**
-   * Ghi nhận 1 lần sai mật khẩu (atomic, an toàn khi nhiều request song song). Khoá hết hạn -> đếm lại từ 1.
-   * Đạt `maxAttempts` -> đặt `locked_until = NOW() + lockMinutes`. Trả số lần sai hiện tại + số giây còn khoá.
+   * [SECURITY-BF-01] GIỮ CHỖ 1 lượt thử mật khẩu TRƯỚC khi so bcrypt (1 câu UPDATE nguyên tử).
+   *
+   * Lỗi cũ (TOCTOU): `getLoginLockRemainingSeconds()` -> bcrypt -> `recordFailedLogin()` không nguyên tử, nên N request
+   * bắn SONG SONG đều qua được bước kiểm tra khoá rồi mới cộng bộ đếm -> mỗi "loạt" kẻ tấn công thử được N mật khẩu thay
+   * vì `maxAttempts` (đã tái hiện: 20 mật khẩu song song, mật khẩu đúng ở lượt 20 vẫn đăng nhập được).
+   *
+   * Giờ: chỉ cộng (và cho phép so mật khẩu) khi tài khoản KHÔNG bị khoá và số lượt đã tính (kể cả lượt đang chạy) còn
+   * dưới ngưỡng; khoá đã hết hạn -> đếm lại từ 1. Đăng nhập đúng -> `clearLoginFailures()` trả về 0 như cũ; sai ->
+   * `recordFailedLogin()` CHỈ chốt khoá (KHÔNG cộng thêm lần nữa). Không giữ được chỗ -> chốt khoá nếu đã chạm ngưỡng
+   * và trả số giây còn khoá.
+   */
+  async reserveLoginAttempt(
+    userId: number,
+    maxAttempts: number,
+    lockMinutes: number,
+  ): Promise<{ reserved: boolean; lockedSeconds: number }> {
+    const result: unknown = await this.usersRepository.query(
+      `UPDATE users SET
+         failed_login_attempts = CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1 ELSE failed_login_attempts + 1 END,
+         locked_until = CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN NULL ELSE locked_until END,
+         updated_at = updated_at
+       WHERE id = ?
+         AND ((locked_until IS NOT NULL AND locked_until <= NOW())
+              OR (locked_until IS NULL AND failed_login_attempts < ?))`,
+      [userId, maxAttempts],
+    );
+    if (affectedRowsOf(result) > 0) return { reserved: true, lockedSeconds: 0 };
+    const { lockedSeconds } = await this.recordFailedLogin(userId, maxAttempts, lockMinutes);
+    return { reserved: false, lockedSeconds };
+  }
+
+  /**
+   * Chốt 1 lần SAI mật khẩu đã được giữ chỗ bằng `reserveLoginAttempt()` (bộ đếm ĐÃ được cộng ở đó - hàm này KHÔNG
+   * cộng nữa). Đạt `maxAttempts` -> đặt `locked_until = NOW() + lockMinutes`. Trả số lần sai hiện tại + số giây còn khoá.
    */
   async recordFailedLogin(
     userId: number,
     maxAttempts: number,
     lockMinutes: number,
   ): Promise<{ attempts: number; lockedSeconds: number }> {
-    await this.usersRepository.query(
-      `UPDATE users SET
-         failed_login_attempts = CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1 ELSE failed_login_attempts + 1 END,
-         locked_until = CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN NULL ELSE locked_until END,
-         updated_at = updated_at
-       WHERE id = ?`,
-      [userId],
-    );
+    // [AGENT] OLD CODE (giữ để rollback - đi cùng bỏ gọi reserveLoginAttempt ở AuthService.loginCore):
+    // await this.usersRepository.query(
+    //   `UPDATE users SET
+    //      failed_login_attempts = CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1 ELSE failed_login_attempts + 1 END,
+    //      locked_until = CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN NULL ELSE locked_until END,
+    //      updated_at = updated_at
+    //    WHERE id = ?`,
+    //   [userId],
+    // );
     await this.usersRepository.query(
       `UPDATE users SET locked_until = DATE_ADD(NOW(), INTERVAL ? MINUTE), updated_at = updated_at
-       WHERE id = ? AND failed_login_attempts >= ? AND locked_until IS NULL`,
+       WHERE id = ? AND failed_login_attempts >= ? AND (locked_until IS NULL OR locked_until <= NOW())`,
       [lockMinutes, userId, maxAttempts],
     );
     const rows: Array<{ a: number | string; s: number | string | null }> = await this.usersRepository.query(
@@ -670,7 +751,10 @@ export class UsersService {
   }
 
   async findEmployees(callerId: number, callerRole: string, targetRole?: string, isFullList = false): Promise<User[]> {
-    const whereCondition: any = { isActive: true };
+    // [A1-PENDING] Chỉ tài khoản ĐÃ DUYỆT: trước đây tài khoản tự đăng ký đang CHỜ DUYỆT (isActive=true mặc định)
+    // cũng hiện ở mọi dropdown chọn nhân viên -> giao được khách/nhóm cho người chưa đăng nhập được, và ai gọi
+    // /auth/register (công khai) cũng chen được tên vào danh sách này. (Bị từ chối = đã xoá mềm nên vốn đã bị loại.)
+    const whereCondition: any = { isActive: true, approvalStatus: ApprovalStatus.APPROVED };
     if (targetRole) {
       whereCondition.role = targetRole;
     }
@@ -724,8 +808,11 @@ export class UsersService {
     if (isActive !== undefined) {
       queryBuilder.andWhere('user.isActive = :isActive', { isActive });
     }
-    if (search) {
-      queryBuilder.andWhere('(user.name LIKE :search OR user.email LIKE :search)', { search: `%${search}%` });
+    // [A1-LIKE] Trước đây ghép thẳng `%${search}%`: gõ "%" hoặc "_" khớp MỌI nhân viên, "a_b" khớp cả "axb".
+    // Escape ký tự đại diện + bỏ khoảng trắng 2 đầu (chỉ gõ dấu cách = không lọc).
+    const searchTerm = typeof search === 'string' ? search.trim() : '';
+    if (searchTerm) {
+      queryBuilder.andWhere('(user.name LIKE :search OR user.email LIKE :search)', { search: `%${escapeLike(searchTerm)}%` });
     }
 
     const [data, total] = await queryBuilder
@@ -958,7 +1045,14 @@ export class UsersService {
         break;
       } catch (error: any) {
         lastError = error;
-        if (error.code === 'ER_DUP_ENTRY' && isAutoGenerated) {
+        if (isDuplicateEntryError(error)) {
+          // [A1-DUP] Trùng có thể là EMAIL (2 người cùng tạo 1 email gần như đồng thời - cả 2 qua bước check ở
+          // đầu hàm) chứ không chỉ mã tự sinh. Trước đây: mã tự sinh -> retry vô ích 3 lần rồi ném lỗi thô (500);
+          // mã nhập tay -> ném thẳng lỗi thô (500). Giờ đọc lại DB để báo đúng 409.
+          await this.throwIfEmailTaken(createDto.email);
+          if (!isAutoGenerated) {
+            throw new ConflictException(`Mã nhân viên "${employeeCode}" đã tồn tại`);
+          }
           continue; // thử sinh mã kế tiếp rồi lưu lại
         }
         throw error;
@@ -1163,20 +1257,40 @@ export class UsersService {
     if (!allowed) {
       throw new ForbiddenException('Bạn không có quyền sửa thông tin nhân viên này');
     }
+    // [A1-PRIV] Assistant/Manager (scope all/department) trước đây sửa được tài khoản Admin: hạ role Admin xuống
+    // employee, tắt hoạt động (khoá Admin ra ngoài), chuyển phòng ban... - xem assertNotAdminTargetForNonAdmin().
+    this.assertNotAdminTargetForNonAdmin(user, callerId, callerRole, 'Chỉ Admin mới có quyền sửa tài khoản Admin');
+    // [A1-PRIV] Admin thường không được VÔ HIỆU HOÁ 1 Root Admin (khoá "lối thoát hiểm" của hệ thống) - cùng tinh
+    // thần: Admin thường không đổi được cờ/role của Root Admin, không xoá được Root Admin.
+    if (
+      user.isRootAdmin &&
+      id !== callerId &&
+      updateDto.isActive === false &&
+      user.isActive !== false &&
+      (callerRole !== Role.ADMIN || !callerIsRootAdmin)
+    ) {
+      throw new ForbiddenException('Chỉ Root Admin mới có quyền vô hiệu hoá tài khoản Root Admin');
+    }
 
     // Nếu Manager đổi departmentId sang phòng ban KHÁC, phòng ban mới đó
     // cũng phải nằm trong phạm vi Manager quản lý - tránh Manager "chuyển"
     // 1 nhân viên đang quản lý được sang phòng ban mình không hề quản lý.
+    // [A1-SCOPE] OLD: `callerRole === Role.MANAGER && updateDto.departmentId != null && ...` - (1) hardcode role
+    // `manager` nên role TUỲ CHỈNH được cấp scope='department' chuyển được nhân viên sang BẤT KỲ phòng ban nào
+    // (lệch create()/approveUser() vốn đã dựa vào scope); (2) gửi `departmentId: null` lọt qua `!= null` -> đẩy
+    // nhân viên ra khỏi phòng ban (ra khỏi phạm vi của chính mình). Giờ dựa vào scope (mọi scope hẹp hơn 'all',
+    // kể cả 'own' tự sửa chính mình), và null cũng bị chặn.
     if (
-      callerRole === Role.MANAGER &&
-      updateDto.departmentId != null &&
+      callerRole !== Role.ADMIN &&
+      scope !== PermissionScope.ALL &&
+      updateDto.departmentId !== undefined &&
       updateDto.departmentId !== user.departmentId
     ) {
       const managedIds = await UsersAccessHelper.getManagedDepartmentIds(
         this.departmentsRepository,
         callerId,
       );
-      if (!managedIds.includes(updateDto.departmentId)) {
+      if (updateDto.departmentId == null || !managedIds.includes(updateDto.departmentId)) {
         throw new ForbiddenException(
           'Bạn chỉ được chuyển nhân viên sang phòng ban mình đang quản lý',
         );
@@ -1294,7 +1408,15 @@ export class UsersService {
     callerId: number,
     callerRole: string,
     scope?: string | null,
+    // [A1-PRIV] optional (giống create()/update()): thiếu -> coi như KHÔNG phải Root Admin (chặn nhầm an toàn hơn cấp nhầm).
+    callerIsRootAdmin?: boolean,
   ) {
+    // [A1-PRIV] Tự đặt lại mật khẩu CHÍNH MÌNH qua đường quản trị = bỏ qua bước nhập mật khẩu hiện tại của
+    // `changeOwnPassword()` (ai cầm được access token của người có `users.manage` là đổi được mật khẩu, chiếm hẳn
+    // tài khoản). Tự đổi mật khẩu phải qua hồ sơ cá nhân.
+    if (id === callerId) {
+      throw new ForbiddenException('Không thể tự đặt lại mật khẩu của chính mình - hãy dùng chức năng Đổi mật khẩu trong hồ sơ cá nhân');
+    }
     const user = await this.findById(id);
     if (!user) {
       throw new NotFoundException('Không tìm thấy nhân viên');
@@ -1312,6 +1434,12 @@ export class UsersService {
     );
     if (!allowed) {
       throw new ForbiddenException('Bạn không có quyền đặt lại mật khẩu của nhân viên này');
+    }
+    // [A1-PRIV] Đặt lại mật khẩu = chiếm được tài khoản (người đặt biết mật khẩu mới). Assistant/Manager không được
+    // làm vậy với Admin; Admin thường không được làm vậy với Root Admin (leo thang lên "lối thoát hiểm").
+    this.assertNotAdminTargetForNonAdmin(user, callerId, callerRole, 'Chỉ Admin mới có quyền đặt lại mật khẩu của tài khoản Admin');
+    if (user.isRootAdmin && (callerRole !== Role.ADMIN || !callerIsRootAdmin)) {
+      throw new ForbiddenException('Chỉ Root Admin mới có quyền đặt lại mật khẩu của tài khoản Root Admin');
     }
 
     const hashedPassword = await bcrypt.hash(dto.newPassword, 10);
@@ -1406,7 +1534,17 @@ export class UsersService {
 
     const oldEmail = user.email;
     user.email = dto.email;
-    const saved = await this.usersRepository.save(user);
+    let saved: User;
+    try {
+      saved = await this.usersRepository.save(user);
+    } catch (error: any) {
+      // [A1-DUP] Người khác vừa lấy đúng email này giữa bước check ở trên và lúc lưu -> 409 thay vì 500.
+      if (isDuplicateEntryError(error)) {
+        await this.throwIfEmailTaken(dto.email, userId);
+        throw new ConflictException('Email đã được sử dụng bởi tài khoản khác');
+      }
+      throw error;
+    }
     const safeUser = omitPassword(saved as any);
 
     this.auditService.logActionAsync(userId, 'UPDATE_OWN_EMAIL', 'user', userId, { email: oldEmail }, { email: saved.email });
@@ -1993,9 +2131,13 @@ export class UsersService {
         break;
       } catch (error: any) {
         lastError = error;
-        if (error.code === 'ER_DUP_ENTRY') {
+        if (isDuplicateEntryError(error)) {
           // [AGENT] Trùng EMAIL (race 2 request cùng lúc) -> 409 rõ ràng, KHÔNG retry
-          if (String(error.message).includes('email')) {
+          // [A1-DUP] OLD: `String(error.message).includes('email')` - chỉ đúng khi tên khoá UNIQUE chứa chữ "email".
+          // DB tạo bằng đồng bộ entity đặt tên khoá dạng `UQ_<hash>`/`IDX_<hash>` -> nhận nhầm là trùng mã NV,
+          // retry 3 lần rồi ném lỗi thô (500). Giờ hỏi lại DB email đã có người giữ chưa.
+          const emailOwner = await this.usersRepository.findOne({ where: { email: data.email }, withDeleted: true });
+          if (emailOwner) {
             throw new ConflictException('Email đã được đăng ký');
           }
           continue; // trùng mã nhân viên -> sinh lại mã rồi thử tiếp
@@ -2075,6 +2217,17 @@ export class UsersService {
    * Nếu Manager có đổi departmentId lúc duyệt (overrides.departmentId),
    * phòng ban MỚI đó cũng phải nằm trong phạm vi Manager quản lý.
    */
+  /**
+   * [A1-RACE] Ghi kết quả duyệt/từ chối CHỈ KHI tài khoản vẫn đang chờ duyệt (điều kiện nằm trong chính câu UPDATE
+   * nên 2 request song song không thể cùng thắng). `affected = 0` -> đã có người xử lý trước -> 409.
+   */
+  private async claimPendingRegistration(id: number, patch: Partial<User>): Promise<void> {
+    const result = await this.usersRepository.update({ id, approvalStatus: ApprovalStatus.PENDING }, patch);
+    if (!result?.affected) {
+      throw new ConflictException('Tài khoản này vừa được người khác duyệt/từ chối - vui lòng tải lại danh sách chờ duyệt');
+    }
+  }
+
   async approveUser(
     id: number,
     approverId: number,
@@ -2128,15 +2281,23 @@ export class UsersService {
       await this.positionsService.findOne(overrides.positionId);
     }
 
-    user.approvalStatus = ApprovalStatus.APPROVED;
-    user.approvedById = approverId;
-    user.approvedAt = new Date();
-    user.rejectionReason = null;
-    if (overrides?.role) user.role = overrides.role;
-    if (overrides?.departmentId !== undefined) user.departmentId = overrides.departmentId;
-    if (overrides?.positionId !== undefined) user.positionId = overrides.positionId;
+    // [A1-RACE] OLD: gán vào entity rồi `save(user)` - 2 request cùng lúc (bấm "Duyệt" 2 lần, hoặc 1 người Duyệt +
+    // 1 người Từ chối) đều đã qua check PENDING ở trên nên CẢ HAI cùng ghi thành công + cùng ghi audit; kết quả cuối
+    // tuỳ request nào ghi sau (vd vừa bị Từ chối + xoá mềm lại bị Duyệt đè, hoặc ngược lại). Giờ "giành" bản ghi
+    // bằng 1 UPDATE có điều kiện `approval_status = 'pending'` (nguyên tử ở DB) - chỉ 1 request thắng, request
+    // còn lại nhận 409.
+    const patch: Partial<User> = {
+      approvalStatus: ApprovalStatus.APPROVED,
+      approvedById: approverId,
+      approvedAt: new Date(),
+      rejectionReason: null,
+    };
+    if (overrides?.role) patch.role = overrides.role;
+    if (overrides?.departmentId !== undefined) patch.departmentId = overrides.departmentId;
+    if (overrides?.positionId !== undefined) patch.positionId = overrides.positionId;
 
-    const saved = await this.usersRepository.save(user);
+    await this.claimPendingRegistration(id, patch);
+    const saved = Object.assign(user, patch);
     invalidateAuthUser(saved.id);
 
     // ⚠️ FIX BUG THẬT (xem JSDoc `buildUserAuditSnapshot()` - đúng bug người
@@ -2199,15 +2360,19 @@ export class UsersService {
 
     // Từ chối = XOÁ MỀM luôn: tài khoản biến khỏi danh sách Nhân viên, nằm ở Thùng rác (GET /users/trash) với
     // approvalStatus=rejected + lý do. `login()` đọc 2 trường này để báo "đã bị từ chối" kèm lý do.
+    // [A1-RACE] Cùng cơ chế approveUser(): UPDATE có điều kiện `approval_status = 'pending'`, request thua -> 409.
     const now = new Date();
-    user.approvalStatus = ApprovalStatus.REJECTED;
-    user.approvedById = approverId;
-    user.approvedAt = now;
-    user.rejectionReason = reason?.trim() || null;
-    user.deletedAt = now;
-    user.deletedById = approverId;
+    const patch: Partial<User> = {
+      approvalStatus: ApprovalStatus.REJECTED,
+      approvedById: approverId,
+      approvedAt: now,
+      rejectionReason: reason?.trim() || null,
+      deletedAt: now,
+      deletedById: approverId,
+    };
 
-    const saved = await this.usersRepository.save(user);
+    await this.claimPendingRegistration(id, patch);
+    const saved = Object.assign(user, patch);
     invalidateAuthUser(saved.id);
     // Chặn phiên/refresh token đang có (tài khoản chưa duyệt thường chưa có, thu hồi cho chắc - mirror softDeleteUser).
     await this.saveRefreshToken(id, null);
@@ -2224,4 +2389,18 @@ export class UsersService {
 
     return omitPassword(saved as any) as User;
   }
+}
+
+/** Số dòng bị ảnh hưởng của 1 câu UPDATE chạy qua `repository.query()` (mysql2 trả ResultSetHeader; TypeORM đôi khi bọc [rows, affected]). */
+function affectedRowsOf(result: unknown): number {
+  if (result && typeof result === 'object') {
+    const r = result as { affectedRows?: unknown };
+    if (typeof r.affectedRows === 'number') return r.affectedRows;
+    if (Array.isArray(result)) {
+      if (typeof result[1] === 'number') return result[1];
+      const first = result[0] as { affectedRows?: unknown } | undefined;
+      if (first && typeof first.affectedRows === 'number') return first.affectedRows;
+    }
+  }
+  return 0;
 }

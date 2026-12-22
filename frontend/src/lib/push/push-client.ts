@@ -34,6 +34,27 @@ const toJson = (sub: PushSubscription): PushSubscriptionJson => {
   return { endpoint: j.endpoint ?? sub.endpoint, keys: { p256dh: j.keys?.p256dh ?? '', auth: j.keys?.auth ?? '' } };
 };
 
+/**
+ * [AUDIT C-PUSH-4] Gộp các lần đăng ký CÙNG endpoint đang chạy dở thành 1 request: `usePushDeviceSync` (sau đăng nhập),
+ * trang Cài đặt > Thông báo đẩy (lúc mở) và tin `azw-push-resubscribe` của Service Worker đều tự gọi đăng ký, cộng thêm
+ * người dùng bấm "Bật" 2 lần -> trước đây bắn nhiều POST /me/push/subscriptions song song cho cùng 1 thiết bị (máy chủ
+ * có thể dính trùng khoá UNIQUE -> báo lỗi dù đã bật được). Xong (thành công/lỗi) là nhả để lần sau gọi lại bình thường.
+ */
+const inflightRegister = new Map<string, Promise<PushDevice>>();
+
+function registerOnce(json: PushSubscriptionJson): Promise<PushDevice> {
+  const key = `${json.endpoint}|${json.keys.p256dh}|${json.keys.auth}`;
+  const running = inflightRegister.get(key);
+  if (running) return running;
+  const job = Promise.resolve()
+    .then(() => pushApi.register(json))
+    .finally(() => {
+      inflightRegister.delete(key);
+    });
+  inflightRegister.set(key, job);
+  return job;
+}
+
 export class PushPermissionError extends Error {
   constructor(public readonly permission: NotificationPermission) {
     super(permission === 'denied' ? 'Bạn đã chặn thông báo cho Workbase' : 'Chưa cho phép thông báo');
@@ -83,7 +104,7 @@ export async function enablePushOnThisDevice(vapidPublicKey: string): Promise<Pu
       throw e;
     }
   }
-  return pushApi.register(toJson(sub));
+  return registerOnce(toJson(sub));
 }
 
 /** Làm mới thiết bị này với máy chủ (mở app / đổi người đăng nhập trên máy dùng chung). Không throw. */
@@ -92,7 +113,7 @@ export async function refreshThisDevice(): Promise<PushDevice | null> {
   const sub = await getCurrentSubscription();
   if (!sub) return null;
   try {
-    return await pushApi.register(toJson(sub));
+    return await registerOnce(toJson(sub));
   } catch {
     return null;
   }

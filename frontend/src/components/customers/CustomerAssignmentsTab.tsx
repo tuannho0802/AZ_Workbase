@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Table,
   Button,
@@ -118,15 +118,21 @@ export const CustomerAssignmentsTab = ({ customerId, primarySalesUserId, onUpdat
     );
   };
 
+  // B5-06: chỉ áp dụng response của lần tải MỚI NHẤT. Đổi nhanh sang khách
+  // khác trong Drawer mà response của khách trước về sau -> bảng hiện lượt gán
+  // của khách CŨ dưới tên khách MỚI, bấm "Thu hồi" là thu hồi nhầm lượt gán.
+  const fetchSeqRef = useRef(0);
+
   const fetchHistory = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const data = await assignmentsApi.getAssignmentHistory(customerId);
-      setHistory(data);
+      if (seq === fetchSeqRef.current) setHistory(data);
     } catch {
-      message.error('Không lấy được lịch sử gán data');
+      if (seq === fetchSeqRef.current) message.error('Không lấy được lịch sử gán data');
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   }, [customerId, message]);
 

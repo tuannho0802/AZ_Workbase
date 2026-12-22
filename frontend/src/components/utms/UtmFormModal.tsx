@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { App, Form, Input, Modal, Radio } from 'antd';
 import type { UtmView, UtmVisibility } from '@/lib/api/utms.api';
 import { useCreateUtm, useUpdateUtm } from '@/lib/hooks/useUtms';
@@ -33,9 +33,13 @@ export function UtmFormModal({ open, onClose, utm }: Props) {
   const editing = !!utm;
   const canIdentity = !utm || utm.capabilities.canEditIdentity;
   const saving = createMutation.isPending || updateMutation.isPending;
+  // [B6-03] Enter trong ô Tên submit form trực tiếp (implicit submission) - KHÔNG qua nút OK nên `confirmLoading` không
+  // chặn được: Enter 2 lần khi request đầu chưa xong = 2 POST /utms. Khoá bằng ref (cập nhật đồng bộ, không chờ render).
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
+    submittingRef.current = false;
     form.resetFields();
     if (utm) {
       form.setFieldsValue({
@@ -50,6 +54,11 @@ export function UtmFormModal({ open, onClose, utm }: Props) {
   }, [open, utm, form]);
 
   const handleFinish = (values: FormValues) => {
+    if (submittingRef.current || saving) return;
+    submittingRef.current = true;
+    const release = () => {
+      submittingRef.current = false;
+    };
     const payload = {
       // Quản lý phụ không được gửi name/visibility (BE trả 403) → chỉ gửi khi có quyền đổi danh tính.
       ...(canIdentity ? { name: values.name.trim(), visibility: values.visibility } : {}),
@@ -63,12 +72,16 @@ export function UtmFormModal({ open, onClose, utm }: Props) {
     if (utm) {
       updateMutation.mutate(
         { id: utm.id, data: payload },
-        { onSuccess: () => done('Đã cập nhật UTM'), onError: (e) => toastApiError(message, e, 'Cập nhật UTM thất bại') },
+        {
+          onSuccess: () => done('Đã cập nhật UTM'),
+          onError: (e) => toastApiError(message, e, 'Cập nhật UTM thất bại'),
+          onSettled: release,
+        },
       );
     } else {
       createMutation.mutate(
         { ...payload, name: values.name.trim() },
-        { onSuccess: () => done('Đã tạo UTM'), onError: (e) => toastApiError(message, e, 'Tạo UTM thất bại') },
+        { onSuccess: () => done('Đã tạo UTM'), onError: (e) => toastApiError(message, e, 'Tạo UTM thất bại'), onSettled: release },
       );
     }
   };

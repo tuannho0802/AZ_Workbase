@@ -9,7 +9,7 @@ import { Department } from '../../database/entities/department.entity';
 import { DepartmentManager } from '../../database/entities/department-manager.entity';
 import { Role } from '../../common/enums/role.enum';
 import { PermissionScope } from '../../database/entities/role-permission.entity';
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 
 // syncNow(): thay bước ĐỌC LOG từ máy thật bằng mock - chỉ để kiểm tra audit.
@@ -151,6 +151,27 @@ describe('ZkDeviceService', () => {
 
       await service.getAttendanceLogs({}, 1, 'custom_role', PermissionScope.DEPARTMENT);
       expect(qb.andWhere).toHaveBeenCalledWith('matchedUser.departmentId IN (:...deptIds)', { deptIds: [5] });
+    });
+
+    // [AUDIT C-ATT-2] scope 'own' trước đây rơi về "không giới hạn" -> xem được log chấm công của mọi người.
+    it('[C-ATT-2] scope OWN -> chỉ log đã khớp CHÍNH người xem, không query phòng ban', async () => {
+      const qb = buildQueryBuilderMock();
+      mockAttendanceLogRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.getAttendanceLogs({}, 42, 'employee', PermissionScope.OWN);
+
+      expect(qb.andWhere).toHaveBeenCalledWith('log.matchedUserId = :ownViewerId', { ownViewerId: 42 });
+      expect(mockDepartmentManagerRepo.find).not.toHaveBeenCalled();
+    });
+
+    it('[C-ATT-2] scope OWN + lọc userId người khác -> vẫn bị ép về chính mình (AND 2 điều kiện = rỗng)', async () => {
+      const qb = buildQueryBuilderMock();
+      mockAttendanceLogRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.getAttendanceLogs({ userId: 7 } as any, 42, 'employee', PermissionScope.OWN);
+
+      expect(qb.andWhere).toHaveBeenCalledWith('log.matchedUserId = :userId', { userId: 7 });
+      expect(qb.andWhere).toHaveBeenCalledWith('log.matchedUserId = :ownViewerId', { ownViewerId: 42 });
     });
 
     it('MANAGER + khong co scope -> KHONG con them query andWhere theo phong ban (hoan toan theo scope)', async () => {
@@ -369,6 +390,80 @@ describe('ZkDeviceService', () => {
       mockAttendanceLogRepo.createQueryBuilder.mockReturnValue(mkQb(execute));
       await expect(service.ingestPushAttendance('SN', body)).rejects.toThrow('down');
       expect(execute).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  // [AUDIT C-ATT-5] Nhánh ADMS trước đây chỉ bỏ dòng NaN - máy reset giờ (2000-01-01) hoặc giờ "tương lai" vẫn được
+  // ghi vào DB và hiện thành 1 ngày chấm công vô lý ở Bảng chấm công/Export (nhánh Local Bridge đã chặn từ trước).
+  // [AUDIT C-ATT-4] Xoá VĨNH VIỄN theo mốc ngày: mốc sai định dạng / không tồn tại / tương lai trước đây vẫn chạy DELETE.
+  describe('[C-ATT-4] cleanupOldLogs - chặn mốc ngày sai trước khi DELETE', () => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const vnTomorrow = () => {
+      const d = new Date(Date.now() + 7 * 3600 * 1000 + 24 * 3600 * 1000);
+      return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+    };
+
+    it.each([
+      ['chuỗi ISO đầy đủ', '2026-01-01T10:00:00Z'],
+      ['ngày không có thật', '2026-02-31'],
+      ['tháng 13', '2026-13-01'],
+      ['rỗng', ''],
+    ])('%s -> 400, KHÔNG chạy query nào', async (_label, olderThan) => {
+      await expect(service.cleanupOldLogs(olderThan, 1)).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockAttendanceLogRepo.createQueryBuilder).not.toHaveBeenCalled();
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+
+    it('mốc ngày trong tương lai (ngày mai giờ VN) -> 400 (sẽ xoá cả log hôm nay)', async () => {
+      await expect(service.cleanupOldLogs(vnTomorrow(), 1)).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockAttendanceLogRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('mốc hợp lệ trong quá khứ -> vẫn xoá như cũ', async () => {
+      const deleteQb: any = {
+        delete: jest.fn().mockReturnThis(),
+        from: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        execute: jest.fn().mockResolvedValue({ affected: 3 }),
+      };
+      mockAttendanceLogRepo.createQueryBuilder.mockReturnValueOnce(deleteQb);
+      await expect(service.cleanupOldLogs('2024-02-29')).resolves.toEqual({ deleted: 3, olderThan: '2024-02-29' });
+      expect(deleteQb.where).toHaveBeenCalledWith('record_time < :olderThan', { olderThan: '2024-02-29 00:00:00' });
+    });
+  });
+
+  describe('[C-ATT-5] ingestPushAttendance - bỏ mốc giờ vô lý giống ingestLocalLogs', () => {
+    it('chỉ ghi dòng có giờ hợp lệ; dòng năm < 2015 hoặc tương lai > 2 ngày bị bỏ', async () => {
+      mockUserRepo.find.mockResolvedValue([]);
+      const values = jest.fn().mockReturnThis();
+      const execute = jest.fn().mockResolvedValue({ raw: { affectedRows: 1 } });
+      mockAttendanceLogRepo.createQueryBuilder.mockReturnValue({
+        insert: jest.fn().mockReturnThis(),
+        into: jest.fn().mockReturnThis(),
+        values,
+        orIgnore: jest.fn().mockReturnThis(),
+        updateEntity: jest.fn().mockReturnThis(),
+        execute,
+      });
+      const body = [
+        '5\t2026-12-04 18:00:56\t1\t1\t0\t0\t0',
+        '5\t2000-01-01 00:00:12\t0\t1\t0\t0\t0',
+        '5\t2999-01-01 08:00:00\t0\t1\t0\t0\t0',
+      ].join('\n');
+
+      await service.ingestPushAttendance('SN', body);
+
+      const rows = values.mock.calls[0][0];
+      expect(rows).toHaveLength(1);
+      expect(rows[0].recordTime.getFullYear()).toBe(2026);
+    });
+
+    it('toàn bộ dòng đều vô lý -> không chạy INSERT', async () => {
+      mockUserRepo.find.mockResolvedValue([]);
+      const execute = jest.fn();
+      mockAttendanceLogRepo.createQueryBuilder.mockReturnValue({ execute });
+      await expect(service.ingestPushAttendance('SN', '5\t2000-01-01 00:00:12\t0\t1')).resolves.toBe(0);
+      expect(execute).not.toHaveBeenCalled();
     });
   });
 

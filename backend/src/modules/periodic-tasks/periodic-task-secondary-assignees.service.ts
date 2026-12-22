@@ -6,6 +6,7 @@ import { User } from '../../database/entities/user.entity';
 import { PeriodicTasksService, RequestingUser } from './periodic-tasks.service';
 import { AddPeriodicTaskSecondaryAssigneeDto } from './dto/add-periodic-task-secondary-assignee.dto';
 import { PeriodicTaskAuditService, PeriodicTaskAuditAction } from './periodic-task-audit.service';
+import { isDuplicateEntryError } from './helpers/db-error.helper';
 
 /**
  * PeriodicTaskSecondaryAssigneesService - Phase 4 (PLAN mục 6): "1 chính +
@@ -123,7 +124,17 @@ export class PeriodicTaskSecondaryAssigneesService {
       userId: dto.userId,
       addedById: user.id,
     });
-    await this.secondaryRepo.save(created);
+    // C-TASK-4: 2 request thêm CÙNG người (double-click "Gán", Lưu modal + Gán ở TaskLinksModal) đều qua bước kiểm
+    // `alreadySecondary` ở trên rồi cùng INSERT -> UNIQUE(task_id,user_id) chặn request sau bằng ER_DUP_ENTRY (trước
+    // đây lọt ra thành 500). Trả 409 giống nhánh đã tồn tại, KHÔNG ghi audit/thông báo lần 2.
+    try {
+      await this.secondaryRepo.save(created);
+    } catch (err) {
+      if (isDuplicateEntryError(err)) {
+        throw new ConflictException('Người này đã là Phụ trách phụ của Công việc rồi');
+      }
+      throw err;
+    }
 
     // ⚠️ FIX BUG THẬT (đợt rà soát toàn bộ audit log theo yêu cầu người dùng
     // - cùng lớp bug `positionId` ở `UsersService`): trước đây log thẳng

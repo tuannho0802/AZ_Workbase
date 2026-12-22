@@ -173,6 +173,8 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
     mockQueryBuilder.getMany.mockResolvedValue([]);
     mockQueryBuilder.execute.mockResolvedValue(undefined);
     mockRoleRepo.exists.mockResolvedValue(true);
+    // [A1-RACE] approveUser()/rejectUser() giờ ghi bằng UPDATE có điều kiện và đọc `affected` - mặc định 1 dòng.
+    mockUsersRepo.update.mockResolvedValue({ affected: 1 });
     mockDepartmentsRepo.manager.getRepository.mockReturnValue(mockDepartmentManagerRepo);
     mockPositionsService.findOne.mockReset();
     mockUploadsService.signAvatarGetUrl.mockResolvedValue('https://signed-get-url.example/avatar.webp');
@@ -430,14 +432,14 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       const result = await service.approveUser(10, 5, Role.ADMIN, 'all');
 
       expect(result.approvalStatus).toBe(ApprovalStatus.APPROVED);
-      expect(mockUsersRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          approvalStatus: ApprovalStatus.APPROVED,
-          approvedById: 5,
-          role: Role.EMPLOYEE, // giữ nguyên, không override
-        }),
+      expect(result.role).toBe(Role.EMPLOYEE); // giữ nguyên, không override
+      // [A1-RACE] ghi bằng UPDATE có điều kiện approval_status = pending (không còn save() cả entity)
+      expect(mockUsersRepo.update).toHaveBeenCalledWith(
+        { id: 10, approvalStatus: ApprovalStatus.PENDING },
+        expect.objectContaining({ approvalStatus: ApprovalStatus.APPROVED, approvedById: 5 }),
       );
-      expect(mockUsersRepo.save.mock.calls[0][0].approvedAt).toBeInstanceOf(Date);
+      expect(mockUsersRepo.update.mock.calls[0][1]).not.toHaveProperty('role');
+      expect(mockUsersRepo.update.mock.calls[0][1].approvedAt).toBeInstanceOf(Date);
     });
 
     it('đổi role/departmentId theo overrides khi duyệt kèm chỉ định', async () => {
@@ -446,16 +448,14 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
 
       await service.approveUser(10, 5, Role.ADMIN, 'all', { role: Role.MANAGER, departmentId: 2 });
 
-      expect(mockUsersRepo.save).toHaveBeenCalledWith(
+      expect(mockUsersRepo.update).toHaveBeenCalledWith(
+        { id: 10, approvalStatus: ApprovalStatus.PENDING },
         expect.objectContaining({ role: Role.MANAGER, departmentId: 2 }),
       );
     });
 
     it('KHÔNG trả về password trong kết quả (dùng omitPassword)', async () => {
-      mockUsersRepo.findOne.mockResolvedValue(pendingUser());
-      mockUsersRepo.save.mockImplementation((u: any) =>
-        Promise.resolve({ ...u, password: 'hash-bi-lo' }),
-      );
+      mockUsersRepo.findOne.mockResolvedValue({ ...pendingUser(), password: 'hash-bi-lo' });
 
       const result = await service.approveUser(10, 5, Role.ADMIN, 'all');
 
@@ -482,6 +482,7 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
 
       await expect(service.approveUser(10, 7, Role.MANAGER, 'department')).rejects.toThrow(ForbiddenException);
       expect(mockUsersRepo.save).not.toHaveBeenCalled();
+      expect(mockUsersRepo.update).not.toHaveBeenCalled();
     });
 
     it('MANAGER duyệt đúng phòng ban NHƯNG override sang phòng ban không quản lý -> ForbiddenException', async () => {
@@ -492,6 +493,7 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
         service.approveUser(10, 7, Role.MANAGER, 'department', { departmentId: 99 }),
       ).rejects.toThrow(ForbiddenException);
       expect(mockUsersRepo.save).not.toHaveBeenCalled();
+      expect(mockUsersRepo.update).not.toHaveBeenCalled();
     });
 
     it('MANAGER duyệt user CHƯA có departmentId (đăng ký không chọn phòng ban) -> ForbiddenException (không có gì để đối chiếu quyền quản lý)', async () => {
@@ -531,7 +533,8 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       const result = await service.rejectUser(11, 5, Role.ADMIN, 'all', '  Không hợp lệ  ');
 
       expect(result.approvalStatus).toBe(ApprovalStatus.REJECTED);
-      expect(mockUsersRepo.save).toHaveBeenCalledWith(
+      expect(mockUsersRepo.update).toHaveBeenCalledWith(
+        { id: 11, approvalStatus: ApprovalStatus.PENDING },
         expect.objectContaining({ rejectionReason: 'Không hợp lệ' }),
       );
     });
@@ -542,7 +545,8 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
 
       await service.rejectUser(11, 5, Role.ADMIN, 'all', 'Không hợp lệ');
 
-      expect(mockUsersRepo.save).toHaveBeenCalledWith(
+      expect(mockUsersRepo.update).toHaveBeenCalledWith(
+        { id: 11, approvalStatus: ApprovalStatus.PENDING },
         expect.objectContaining({ deletedAt: expect.any(Date), deletedById: 5 }),
       );
     });
@@ -553,7 +557,8 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
 
       await service.rejectUser(11, 5, Role.ADMIN, 'all', '   ');
 
-      expect(mockUsersRepo.save).toHaveBeenCalledWith(
+      expect(mockUsersRepo.update).toHaveBeenCalledWith(
+        { id: 11, approvalStatus: ApprovalStatus.PENDING },
         expect.objectContaining({ rejectionReason: null }),
       );
     });
@@ -578,6 +583,7 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
         ForbiddenException,
       );
       expect(mockUsersRepo.save).not.toHaveBeenCalled();
+      expect(mockUsersRepo.update).not.toHaveBeenCalled();
     });
   });
 
@@ -1988,6 +1994,287 @@ describe('UsersService - Approval workflow (đăng ký công khai chờ duyệt)
       });
       const missing = await service.getLoginIpInfo([{ id: 5 }]);
       expect(missing.get(5)).toEqual({ lastLogin: null, lastAttempt: null, register: null });
+    });
+  });
+  // ==========================================================================
+  // [A1] Rà soát lỗi module auth/users (2026-12-22) - mỗi test FAIL trên code cũ, PASS sau khi sửa.
+  // ==========================================================================
+  describe('[A1] rà soát lỗi auth/users', () => {
+    const dupError = (key: string) =>
+      Object.assign(new Error(`Duplicate entry 'x' for key '${key}'`), { code: 'ER_DUP_ENTRY', errno: 1062 });
+
+    beforeEach(() => {
+      mockUsersRepo.findOne.mockReset();
+      mockUsersRepo.save.mockReset();
+      mockUsersRepo.create.mockReset();
+      mockUsersRepo.create.mockImplementation((input: any) => input);
+      mockUsersRepo.query.mockReset();
+      mockUsersRepo.query.mockResolvedValue([]);
+      mockUsersRepo.find.mockReset();
+      mockUsersRepo.find.mockResolvedValue([]);
+      mockDepartmentManagerRepo.find.mockReset();
+      mockDepartmentManagerRepo.findOne.mockReset();
+    });
+
+    describe('[A1-PRIV] không thao tác quản trị lên tài khoản có đặc quyền cao hơn', () => {
+      const admin = () => ({ id: 2, name: 'Admin', role: Role.ADMIN, isRootAdmin: false, isActive: true, departmentId: 3 });
+      const rootAdmin = () => ({ id: 3, name: 'Root', role: Role.ADMIN, isRootAdmin: true, isActive: true, departmentId: null });
+
+      it('Assistant (users.manage scope=all) đặt lại mật khẩu của Admin -> 403, KHÔNG đổi mật khẩu', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(admin());
+
+        await expect(
+          service.resetPassword(2, { newPassword: 'NewPass@123' } as any, 7, Role.ASSISTANT, 'all'),
+        ).rejects.toThrow(ForbiddenException);
+        expect(mockUsersRepo.update).not.toHaveBeenCalled();
+      });
+
+      it('Manager (scope=department) đặt lại mật khẩu của Admin thuộc phòng ban mình quản lý -> 403', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(admin());
+        mockDepartmentManagerRepo.findOne.mockResolvedValue({ departmentId: 3, userId: 8 });
+
+        await expect(
+          service.resetPassword(2, { newPassword: 'NewPass@123' } as any, 8, Role.MANAGER, 'department'),
+        ).rejects.toThrow(ForbiddenException);
+        expect(mockUsersRepo.update).not.toHaveBeenCalled();
+      });
+
+      it('Admin THƯỜNG đặt lại mật khẩu của Root Admin -> 403; Root Admin khác thì được', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(rootAdmin());
+
+        await expect(
+          service.resetPassword(3, { newPassword: 'NewPass@123' } as any, 1, Role.ADMIN, 'all', false),
+        ).rejects.toThrow(ForbiddenException);
+        expect(mockUsersRepo.update).not.toHaveBeenCalled();
+
+        await expect(
+          service.resetPassword(3, { newPassword: 'NewPass@123' } as any, 1, Role.ADMIN, 'all', true),
+        ).resolves.toMatchObject({ success: true });
+        expect(mockUsersRepo.update).toHaveBeenCalledWith(3, { password: expect.any(String) });
+      });
+
+      it('tự đặt lại mật khẩu CHÍNH MÌNH qua endpoint quản trị (bỏ qua mật khẩu hiện tại) -> 403', async () => {
+        mockUsersRepo.findOne.mockResolvedValue({ id: 1, name: 'Admin', role: Role.ADMIN, isRootAdmin: false, departmentId: null });
+
+        await expect(
+          service.resetPassword(1, { newPassword: 'NewPass@123' } as any, 1, Role.ADMIN, 'all'),
+        ).rejects.toThrow(ForbiddenException);
+        expect(mockUsersRepo.update).not.toHaveBeenCalled();
+      });
+
+      it('Admin đặt lại mật khẩu nhân viên thường -> vẫn thành công (không chặn nhầm)', async () => {
+        mockUsersRepo.findOne.mockResolvedValue({ id: 20, name: 'NV', role: Role.EMPLOYEE, isRootAdmin: false, departmentId: 3 });
+
+        await expect(
+          service.resetPassword(20, { newPassword: 'NewPass@123' } as any, 1, Role.ADMIN, 'all'),
+        ).resolves.toMatchObject({ success: true });
+      });
+
+      it('Assistant hạ role Admin xuống employee / tắt hoạt động Admin -> 403, KHÔNG save', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(admin());
+
+        await expect(service.update(2, { role: Role.EMPLOYEE } as any, 7, Role.ASSISTANT, 'all')).rejects.toThrow(
+          ForbiddenException,
+        );
+        await expect(service.update(2, { isActive: false } as any, 7, Role.ASSISTANT, 'all')).rejects.toThrow(
+          ForbiddenException,
+        );
+        expect(mockUsersRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('Admin THƯỜNG vô hiệu hoá Root Admin -> 403, KHÔNG save', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(rootAdmin());
+
+        await expect(service.update(3, { isActive: false } as any, 1, Role.ADMIN, 'all', false)).rejects.toThrow(
+          ForbiddenException,
+        );
+        expect(mockUsersRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('Assistant mở khoá đăng nhập của Admin -> 403 (đồng bộ quy tắc thiết bị đăng nhập)', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(admin());
+
+        await expect(service.unlockLogin(2, 7, Role.ASSISTANT, 'all')).rejects.toThrow(ForbiddenException);
+        expect(mockUsersRepo.query).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('[A1-SCOPE] update(): chuyển phòng ban theo scope, không theo tên role', () => {
+      const staff = () => ({ id: 30, name: 'NV', role: Role.EMPLOYEE, isRootAdmin: false, isActive: true, departmentId: 2 });
+
+      it('role TUỲ CHỈNH scope=department chuyển nhân viên sang phòng ban mình KHÔNG quản lý -> 403', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(staff());
+        mockDepartmentManagerRepo.findOne.mockResolvedValue({ departmentId: 2, userId: 8 }); // quản lý phòng 2
+        mockDepartmentManagerRepo.find.mockResolvedValue([{ departmentId: 2 }]);
+
+        await expect(
+          service.update(30, { departmentId: 99 } as any, 8, 'mkt_lead', 'department'),
+        ).rejects.toThrow(ForbiddenException);
+        expect(mockUsersRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('scope=department gửi departmentId=null (đẩy nhân viên ra khỏi phòng ban) -> 403', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(staff());
+        mockDepartmentManagerRepo.findOne.mockResolvedValue({ departmentId: 2, userId: 8 });
+        mockDepartmentManagerRepo.find.mockResolvedValue([{ departmentId: 2 }]);
+
+        await expect(
+          service.update(30, { departmentId: null } as any, 8, Role.MANAGER, 'department'),
+        ).rejects.toThrow(ForbiddenException);
+        expect(mockUsersRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('scope=department chuyển sang phòng ban KHÁC mình cũng quản lý -> thành công', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(staff());
+        mockDepartmentManagerRepo.findOne.mockResolvedValue({ departmentId: 2, userId: 8 });
+        mockDepartmentManagerRepo.find.mockResolvedValue([{ departmentId: 2 }, { departmentId: 4 }]);
+        mockUsersRepo.save.mockImplementation(async (u: any) => u);
+
+        await service.update(30, { departmentId: 4 } as any, 8, 'mkt_lead', 'department');
+
+        expect(mockUsersRepo.save).toHaveBeenCalledWith(expect.objectContaining({ departmentId: 4 }));
+      });
+    });
+
+    describe('[A1-RACE] duyệt/từ chối cùng lúc (bấm 2 lần, 2 người cùng xử lý)', () => {
+      const pending = () => ({ id: 10, approvalStatus: ApprovalStatus.PENDING, departmentId: null, role: Role.EMPLOYEE });
+
+      it('approveUser: request thua (UPDATE có điều kiện affected=0) -> 409, KHÔNG ghi audit APPROVE_USER', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(pending());
+        mockUsersRepo.save.mockImplementation(async (u: any) => u);
+        mockUsersRepo.update.mockResolvedValue({ affected: 0 });
+
+        await expect(service.approveUser(10, 5, Role.ADMIN, 'all')).rejects.toThrow(ConflictException);
+        expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+      });
+
+      it('rejectUser: request thua -> 409, KHÔNG xoá mềm/ghi audit REJECT_USER', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(pending());
+        mockUsersRepo.save.mockImplementation(async (u: any) => u);
+        mockUsersRepo.update.mockResolvedValue({ affected: 0 });
+
+        await expect(service.rejectUser(10, 5, Role.ADMIN, 'all', 'spam')).rejects.toThrow(ConflictException);
+        expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('[A1-DUP] trùng UNIQUE do race -> 409 thay vì 500', () => {
+      it('create(): 2 người cùng tạo 1 email (đều qua bước check) -> DB ER_DUP_ENTRY -> 409', async () => {
+        mockUsersRepo.findOne
+          .mockResolvedValueOnce(null) // check email đầu hàm: chưa ai dùng
+          .mockResolvedValue({ id: 50, name: 'Người tạo trước', email: 'dup@example.com', deletedAt: null });
+        mockUsersRepo.save.mockRejectedValue(dupError('UQ_97672ac88f789774dd47f7c8be'));
+
+        await expect(
+          service.create({ email: 'dup@example.com', name: 'D', password: 'Password@123', role: Role.EMPLOYEE } as any, 1, Role.ADMIN),
+        ).rejects.toThrow(ConflictException);
+      });
+
+      it('create(): mã NV nhập tay bị người khác lấy đúng lúc lưu -> 409', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(null); // email + mã: lúc check đều chưa ai dùng
+        mockUsersRepo.save.mockRejectedValue(dupError('IDX_employee_code_hash'));
+
+        await expect(
+          service.create(
+            { email: 'm@example.com', name: 'M', password: 'Password@123', role: Role.EMPLOYEE, employeeCode: 'AZ777' } as any,
+            1,
+            Role.ADMIN,
+          ),
+        ).rejects.toThrow(/AZ777" đã tồn tại/);
+        expect(mockUsersRepo.save).toHaveBeenCalledTimes(1);
+      });
+
+      it('createPendingRegistration: khoá UNIQUE email tên dạng hash (DB đồng bộ entity) -> vẫn 409 "Email đã được đăng ký"', async () => {
+        mockUsersRepo.findOne.mockResolvedValue({ id: 51, email: 'a@gmail.com' });
+        mockUsersRepo.save.mockRejectedValue(dupError('UQ_97672ac88f789774dd47f7c8be'));
+
+        await expect(
+          service.createPendingRegistration({ name: 'A', email: 'a@gmail.com', password: 'hash' }),
+        ).rejects.toThrow(new ConflictException('Email đã được đăng ký'));
+        expect(mockUsersRepo.save).toHaveBeenCalledTimes(1); // không retry vô ích
+      });
+
+      it('createPendingRegistration: trùng MÃ NV (email chưa ai dùng) -> sinh mã mới rồi lưu lại được', async () => {
+        mockUsersRepo.findOne.mockResolvedValue(null);
+        mockUsersRepo.save
+          .mockRejectedValueOnce(dupError('UQ_employee_code_hash'))
+          .mockImplementation(async (u: any) => ({ id: 52, ...u }));
+
+        await expect(
+          service.createPendingRegistration({ name: 'B', email: 'b@example.com', password: 'hash' }),
+        ).resolves.toMatchObject({ id: 52 });
+        expect(mockUsersRepo.save).toHaveBeenCalledTimes(2);
+      });
+
+      it('updateOwnEmail: email bị người khác lấy giữa bước check và lúc lưu -> 409', async () => {
+        const hashed = await bcrypt.hash('MatKhau@1', 4);
+        mockQueryBuilder.getOne.mockResolvedValue({ id: 5, email: 'old@example.com', password: hashed });
+        mockUsersRepo.findOne
+          .mockResolvedValueOnce(null) // check trùng: chưa ai dùng
+          .mockResolvedValue({ id: 60, name: 'Người khác', email: 'new@example.com', deletedAt: null });
+        mockUsersRepo.save.mockRejectedValue(dupError('UQ_97672ac88f789774dd47f7c8be'));
+
+        await expect(
+          service.updateOwnEmail(5, { email: 'new@example.com', currentPassword: 'MatKhau@1' }),
+        ).rejects.toThrow(ConflictException);
+      });
+    });
+
+    describe('[A1-PENDING] GET /users/all (dropdown chọn nhân viên)', () => {
+      it('chỉ trả tài khoản ĐÃ DUYỆT - tài khoản tự đăng ký đang chờ duyệt không được hiện', async () => {
+        await service.findEmployees(1, Role.EMPLOYEE, undefined, true);
+
+        expect(mockUsersRepo.find).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({ isActive: true, approvalStatus: ApprovalStatus.APPROVED }),
+          }),
+        );
+      });
+    });
+
+    describe('[A1-LIKE] findAll(): ô tìm kiếm', () => {
+      const listQb = () => {
+        const qb: any = {};
+        for (const m of ['leftJoinAndSelect', 'where', 'andWhere', 'offset', 'limit', 'orderBy']) qb[m] = jest.fn(() => qb);
+        qb.getManyAndCount = jest.fn().mockResolvedValue([[], 0]);
+        return qb;
+      };
+      const likeCalls = (qb: any) =>
+        qb.andWhere.mock.calls.filter(([sql]: [string]) => String(sql).includes('LIKE'));
+
+      it('escape % và _ (gõ "%" không được khớp MỌI nhân viên), bỏ khoảng trắng 2 đầu', async () => {
+        const qb = listQb();
+        mockUsersRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+        await service.findAll(1, Role.ADMIN, 'all', { search: ' 50%_off ' });
+
+        expect(likeCalls(qb)).toEqual([
+          ['(user.name LIKE :search OR user.email LIKE :search)', { search: '%50\\%\\_off%' }],
+        ]);
+      });
+
+      it('chỉ gõ khoảng trắng -> không lọc LIKE', async () => {
+        const qb = listQb();
+        mockUsersRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+        await service.findAll(1, Role.ADMIN, 'all', { search: '   ' });
+
+        expect(likeCalls(qb)).toEqual([]);
+      });
+    });
+  });
+
+  describe('[BUG-FIX S8] updateOwnAvatar - chặn IDOR key avatar của người khác', () => {
+    it.each([
+      'avatars/15/NguyenVanB_Sales.png',
+      'avatars/5/../15/NguyenVanB_Sales.png',
+      'leave-attachments/5/a.png',
+      'avatars/50/x.png',
+    ])('key %s -> 400, KHÔNG validate/ghi DB/xoá avatar', async (key) => {
+      await expect(service.updateOwnAvatar(5, key)).rejects.toThrow(BadRequestException);
+      expect(mockUploadsService.assertUploadedSizeWithinLimit).not.toHaveBeenCalled();
+      expect(mockUsersRepo.update).not.toHaveBeenCalled();
+      expect(mockUploadsService.deleteAvatar).not.toHaveBeenCalled();
     });
   });
 });

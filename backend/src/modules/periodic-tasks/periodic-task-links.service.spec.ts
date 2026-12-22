@@ -45,6 +45,7 @@ describe('PeriodicTaskLinksService', () => {
     create: jest.fn(),
     save: jest.fn(),
     remove: jest.fn(),
+    delete: jest.fn(),
     manager: { query: jest.fn() },
   };
   const mockTaskRepo = {
@@ -217,6 +218,49 @@ describe('PeriodicTaskLinksService', () => {
       ).rejects.toThrow(BadRequestException);
       expect(mockLinkRepo.save).not.toHaveBeenCalled();
       expect(mockLinkRepo.find).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('C-TASK-4/5: thêm liên kết song song', () => {
+    const daily = (id: number) => makeTask(id, PeriodType.DAILY);
+
+    it('C-TASK-5: 2 request NGƯỢC CHIỀU (A->B và B->A) cùng qua bước kiểm tra -> request ghi sau phát hiện vòng, tự gỡ cạnh vừa ghi, trả 400', async () => {
+      mockTasksService.findForChecklist.mockResolvedValueOnce(daily(1)).mockResolvedValueOnce(daily(2));
+      mockLinkRepo.findOne.mockResolvedValue(null);
+      // Lúc kiểm tra TRƯỚC khi ghi: chưa có cạnh nào. Sau khi ghi: request kia đã kịp chèn (child=2, parent=1).
+      mockLinkRepo.find.mockResolvedValueOnce([]).mockResolvedValueOnce([{ childTaskId: 2, parentTaskId: 1 }]);
+      mockLinkRepo.create.mockImplementation((data) => data);
+      mockLinkRepo.save.mockImplementation((data) => Promise.resolve({ id: 77, ...data }));
+
+      await expect(service.addLink(1, { parentTaskId: 2 }, user, scope)).rejects.toThrow(BadRequestException);
+
+      expect(mockLinkRepo.save).toHaveBeenCalledTimes(1);
+      expect(mockLinkRepo.delete).toHaveBeenCalledWith({ id: 77 });
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+      expect(mockTasksService.emitTaskNotification).not.toHaveBeenCalled();
+    });
+
+    it('không có vòng -> giữ cạnh, kiểm tra lại sau khi ghi không báo nhầm (cạnh vừa thêm không tự tạo vòng)', async () => {
+      mockTasksService.findForChecklist.mockResolvedValueOnce(daily(1)).mockResolvedValueOnce(daily(2));
+      mockLinkRepo.findOne.mockResolvedValue(null);
+      // Sau khi ghi, chỉ có các cạnh không dẫn về child (vd 2 -> 3).
+      mockLinkRepo.find.mockResolvedValueOnce([]).mockResolvedValueOnce([{ childTaskId: 2, parentTaskId: 3 }]).mockResolvedValueOnce([]);
+      mockLinkRepo.create.mockImplementation((data) => data);
+      mockLinkRepo.save.mockImplementation((data) => Promise.resolve({ id: 78, ...data }));
+
+      await expect(service.addLink(1, { parentTaskId: 2 }, user, scope)).resolves.toMatchObject({ id: 78 });
+      expect(mockLinkRepo.delete).not.toHaveBeenCalled();
+    });
+
+    it('C-TASK-4: double-click "Thêm" cùng cạnh -> INSERT thứ 2 dính UNIQUE (ER_DUP_ENTRY) -> 400 "đã tồn tại" thay vì 500, không audit', async () => {
+      mockTasksService.findForChecklist.mockResolvedValueOnce(daily(1)).mockResolvedValueOnce(makeTask(2, PeriodType.WEEKLY));
+      mockLinkRepo.findOne.mockResolvedValue(null);
+      mockLinkRepo.find.mockResolvedValue([]);
+      mockLinkRepo.create.mockImplementation((data) => data);
+      mockLinkRepo.save.mockRejectedValueOnce(Object.assign(new Error("Duplicate entry '1-2'"), { code: 'ER_DUP_ENTRY', errno: 1062 }));
+
+      await expect(service.addLink(1, { parentTaskId: 2 }, user, scope)).rejects.toThrow('Liên kết này đã tồn tại');
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
     });
   });
 

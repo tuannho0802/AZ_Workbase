@@ -47,6 +47,31 @@ export interface BroadcastListItem {
 const isEnabled = () => process.env.NOTIFICATIONS_ENABLED === 'true';
 
 /**
+ * [AUDIT C-NOTI-2] Cửa sổ chống gửi TRÙNG: cùng người gửi + cùng tiêu đề/nội dung/đối tượng trong khoảng này = bấm đúp /
+ * 2 tab cùng gửi / request bị gửi lại -> trả về lần gửi đã có, KHÔNG fan-out thêm 1 lượt thông báo + đẩy nữa.
+ */
+export const BROADCAST_DUPLICATE_WINDOW_SECONDS = 60;
+
+/** So sánh audience_params (MariaDB có thể trả JSON dạng chuỗi) - mảng id coi như tập hợp. */
+function normalizeAudienceParams(v: unknown): string {
+  let obj: unknown = v;
+  if (typeof v === 'string') {
+    try {
+      obj = JSON.parse(v);
+    } catch {
+      return v;
+    }
+  }
+  if (!obj || typeof obj !== 'object') return 'null';
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(obj).sort()) {
+    const val = (obj as Record<string, unknown>)[key];
+    out[key] = Array.isArray(val) ? [...new Set(val.map(Number))].sort((a, b) => a - b) : val;
+  }
+  return JSON.stringify(out);
+}
+
+/**
  * [M1] Soạn/gửi + quản lý (Sửa/Xoá) Thông báo THỦ CÔNG - xem
  * `AZ-Workbase Skills/PLAN_NOTIFICATION_SYSTEM.md` mục 6.7.
  *
@@ -124,18 +149,49 @@ export class NotificationBroadcastsService {
     });
     const senderName = sender?.name ?? 'Người dùng';
 
-    const result = await this.dataSource.transaction(async (manager) => {
+    const audienceParams =
+      dto.audience.type === 'USERS'
+        ? { userIds: dto.audience.userIds }
+        : dto.audience.type === 'DEPARTMENTS'
+          ? { departmentIds: dto.audience.departmentIds }
+          : null;
+
+    const { broadcast: result, duplicate } = await this.dataSource.transaction(async (manager) => {
+      // [AUDIT C-NOTI-2] Tuần tự hoá các lần gửi CỦA CÙNG 1 người (khoá dòng users của người gửi tới hết transaction)
+      // rồi tìm lần gửi y hệt vừa xong. Trước đây 2 request gửi gần như cùng lúc (bấm đúp, 2 tab) đều tạo broadcast
+      // riêng -> mọi người nhận thấy 2 thông báo + nhận 2 lần đẩy. Đọc bằng locking read (FOR SHARE) để luôn thấy
+      // bản đã commit mới nhất của request đi trước (không dính snapshot REPEATABLE READ); so thời gian bằng NOW(3)
+      // của DB (cùng nguồn với DEFAULT CURRENT_TIMESTAMP(3) của created_at, không lệch múi giờ Node/DB).
+      await manager.findOne(User, {
+        where: { id: senderId },
+        select: { id: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const recent = await manager
+        .createQueryBuilder(NotificationBroadcast, 'b')
+        .where('b.senderId = :senderId', { senderId })
+        .andWhere('b.deletedAt IS NULL')
+        .andWhere(`b.createdAt >= (NOW(3) - INTERVAL ${BROADCAST_DUPLICATE_WINDOW_SECONDS} SECOND)`)
+        .orderBy('b.id', 'DESC')
+        .limit(5)
+        .setLock('pessimistic_read')
+        .getMany();
+      const wantedParams = normalizeAudienceParams(audienceParams);
+      const same = recent.find(
+        (b) =>
+          b.title === dto.title &&
+          b.body === dto.body &&
+          b.audienceType === dto.audience.type &&
+          normalizeAudienceParams(b.audienceParams) === wantedParams,
+      );
+      if (same) return { broadcast: same, duplicate: true };
+
       const broadcast = manager.create(NotificationBroadcast, {
         senderId,
         title: dto.title,
         body: dto.body,
         audienceType: dto.audience.type,
-        audienceParams:
-          dto.audience.type === 'USERS'
-            ? { userIds: dto.audience.userIds }
-            : dto.audience.type === 'DEPARTMENTS'
-              ? { departmentIds: dto.audience.departmentIds }
-              : null,
+        audienceParams,
         recipientCount: resolved.userIds.length,
       });
       const savedBroadcast = await manager.save(broadcast);
@@ -165,8 +221,13 @@ export class NotificationBroadcastsService {
       }));
       await manager.insert(Notification, rows);
 
-      return savedBroadcast;
+      return { broadcast: savedBroadcast, duplicate: false };
     });
+
+    if (duplicate) {
+      // Lần gửi trùng: KHÔNG audit lại, KHÔNG đẩy lại - trả đúng kết quả của lần gửi đã có (idempotent với client).
+      return { id: result.id, recipientCount: result.recipientCount };
+    }
 
     await this.auditService.logAction(
       senderId,
@@ -188,7 +249,10 @@ export class NotificationBroadcastsService {
             eventType: 'manual.broadcast',
             category: 'manual',
             entityType: null,
-            entityId: null,
+            // [AUDIT C-PUSH-3] id lần gửi -> tag/Topic đẩy RIÊNG cho từng thông báo thủ công. Trước đây entityId = null
+            // -> MỌI thông báo thủ công chung tag "manual.broadcast:none:batch" -> cùng header Topic: máy đang offline
+            // chỉ nhận bản MỚI NHẤT (dịch vụ push thay bản chờ cùng Topic), trên màn hình tin sau đè mất tin trước.
+            entityId: result.id,
             title: `${senderName}: ${dto.title}`,
             important: true,
             pushKey: 'manual.broadcast',

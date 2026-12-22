@@ -7,7 +7,8 @@ import { FileExcelOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnsType } from 'antd/es/table';
-import { useAttendanceSummary, useExportMonthlyAttendance, useMappedUserIds } from '@/lib/hooks/useZkDevice';
+import { ATTENDANCE_STALE_MS, useExportMonthlyAttendance, useMappedUserIds } from '@/lib/hooks/useZkDevice';
+import { fetchAllAttendanceSummary } from './fetch-all-attendance-summary';
 import { isAttendanceWorkday, countAttendanceWorkdays } from '@/lib/utils/attendanceWorkdays';
 import { useUsersList } from '@/lib/hooks/useUsers';
 import { leaveRequestsApi } from '@/lib/api/leave-requests.api';
@@ -156,16 +157,14 @@ export default function AttendanceMonthlyTab() {
   const isPastMonth = month.isBefore(dayjs(), 'month');
   const pastMonthStale = isPastMonth ? REFERENCE_DATA_STALE_MS : undefined;
 
-  const { data: attendanceData, isLoading: attendanceLoading } = useAttendanceSummary(
-    {
-      page: 1,
-      limit: 3000,
-      userId,
-      from: fromStr,
-      to: toStr,
-    },
-    { staleTime: pastMonthStale },
-  );
+  // [AUDIT C-ATT-FE-2] OLD (giữ để rollback): useAttendanceSummary({ page: 1, limit: 3000, userId, from, to }, ...) - chỉ 1
+  // trang, BE cắt từ ngày MỚI NHẤT -> công ty đông người mất các ngày ĐẦU tháng mà không báo, ô trống thành "KL".
+  // NEW: tải đủ mọi trang. Khoá vẫn bắt đầu bằng 'zk-attendance-summary' nên sync/rematch/cleanup vẫn invalidate.
+  const { data: attendanceData, isLoading: attendanceLoading } = useQuery({
+    queryKey: ['zk-attendance-summary', 'monthly-all', { userId, from: fromStr, to: toStr }],
+    queryFn: () => fetchAllAttendanceSummary({ userId, from: fromStr, to: toStr }),
+    staleTime: pastMonthStale ?? ATTENDANCE_STALE_MS,
+  });
 
   const { data: leaveData, isLoading: leaveLoading } = useQuery({
     queryKey: ['leave-approved-range', fromStr, toStr],

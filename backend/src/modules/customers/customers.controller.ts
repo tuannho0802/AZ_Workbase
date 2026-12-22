@@ -673,9 +673,16 @@ export class CustomersController {
 
   @Delete('deposits/:id')
   @RequirePermission('customers.delete')
-  @ApiOperation({ summary: 'Xóa bản ghi nạp tiền - CHỈ ADMIN (đúng rule Xoá ở PERMISSIONS.md mục 1, không có ngoại lệ cho Manager)' })
-  async deleteDeposit(@Param('id', ParseIntPipe) id: number, @GetUser() user: any) {
-    return this.customersService.deleteDeposit(id, user.id);
+  @ApiOperation({
+    summary:
+      'Xóa bản ghi nạp tiền - theo quyền `customers.delete`; phạm vi khách kiểm tra trong service (ngoài phạm vi -> 404)',
+  })
+  async deleteDeposit(
+    @Param('id', ParseIntPipe) id: number,
+    @GetUser() user: any,
+    @GetPermissionScope() scope: string | null | undefined,
+  ) {
+    return this.customersService.deleteDeposit(id, user.id, user.role, scope);
   }
 
   @Patch(':id')

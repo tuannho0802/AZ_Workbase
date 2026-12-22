@@ -23,14 +23,15 @@ function fakeQb<T>(result: T, many = false) {
   return { qb, wheres, params };
 }
 
-const build = (customer: any, deposits: any[], groups: any[] = [], notes: any[] = []) => {
+const build = (customer: any, deposits: any[], groups: any[] = [], notes: any[] = [], deletedUsers: object[] = []) => {
   const c = fakeQb(customer);
   const queue = [fakeQb(deposits, true).qb, fakeQb(groups, true).qb, fakeQb(notes, true).qb];
+  const userFind = jest.fn().mockResolvedValue(deletedUsers);
   const svc = new ReportsCustomerDetailService({
     createQueryBuilder: () => c.qb,
-    manager: { createQueryBuilder: () => queue.shift() },
+    manager: { createQueryBuilder: (): unknown => queue.shift(), getRepository: () => ({ find: userFind }) },
   } as any);
-  return { svc, ...c };
+  return { svc, userFind, ...c };
 };
 
 const customer = {
@@ -91,6 +92,15 @@ describe('ReportsCustomerDetailService', () => {
     const res = await svc.getDetail(5, 'customers', 1, Role.ADMIN, PermissionScope.ALL);
     expect(res.deposits).toEqual([]);
     expect(res.depositSummary).toMatchObject({ totalAmount: 0, depositCount: 0, averageAmount: 0, firstDepositDate: null, daysToFirstDeposit: null });
+  });
+
+  it('B3-08: Marketing phụ trách đã nghỉ (user xoá mềm) vẫn hiện tên, không thành "chưa gán"', async () => {
+    const { svc, userFind } = build({ ...customer, marketingUserId: 6, marketingUser: null }, [], [], [], [
+      { id: 6, name: 'MKT Đã Nghỉ', department: { name: 'Marketing', color: '#222' } },
+    ]);
+    const res = await svc.getDetail(5, 'customers', 1, Role.ADMIN, PermissionScope.ALL);
+    expect(userFind).toHaveBeenCalledWith(expect.objectContaining({ withDeleted: true }));
+    expect(res.customer.marketingUser).toEqual({ id: 6, name: 'MKT Đã Nghỉ', departmentName: 'Marketing', departmentColor: '#222' });
   });
 
   it('scope=own: customers siết Sales chính = mình; marketing siết Marketing/Người tạo', async () => {

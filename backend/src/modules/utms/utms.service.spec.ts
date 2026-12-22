@@ -13,7 +13,7 @@ describe('UtmsService', () => {
   let svc: UtmsService;
   const utmRepo: any = { findOne: jest.fn(), find: jest.fn(), save: jest.fn(), create: jest.fn((x) => x), update: jest.fn(), delete: jest.fn(), query: jest.fn(), manager: { getRepository: jest.fn() } };
   const secondaryRepo: any = { find: jest.fn().mockResolvedValue([]) };
-  const txManager: any = { update: jest.fn(), query: jest.fn(), delete: jest.fn() };
+  const txManager: any = { update: jest.fn(), query: jest.fn(), delete: jest.fn(), find: jest.fn() };
   const dataSource: any = { transaction: jest.fn(async (cb) => cb(txManager)) };
   const perms: any = { hasPermission: jest.fn() };
   const audit: any = { logActionAsync: jest.fn() };
@@ -33,6 +33,8 @@ describe('UtmsService', () => {
     utmRepo.manager.getRepository.mockReturnValue({ find: jest.fn(async () => managedDepts.map((d) => ({ departmentId: d }))) });
     secondaryRepo.find.mockResolvedValue([]);
     dataSource.transaction.mockImplementation(async (cb: any) => cb(txManager));
+    // [B4-11] merge khoá 2 dòng utms (FOR UPDATE) rồi đọc lại trong transaction - mặc định trả đủ cả 2, còn hoạt động.
+    txManager.find.mockImplementation(async (_e: unknown, opts: any) => opts.where.map((w: { id: number }) => mk({ id: w.id })));
     svc = new UtmsService(utmRepo, secondaryRepo, dataSource, perms, audit);
   });
 
@@ -393,6 +395,52 @@ describe('UtmsService', () => {
       utmRepo.query.mockResolvedValue([{ id: '3', name: 'A', color: '#111' }]);
       expect(await svc.findRecent(emp, 999)).toEqual([{ id: 3, name: 'A', color: '#111' }]);
       expect(utmRepo.query.mock.calls[0][1]).toEqual([10, 20]);
+    });
+  });
+  // ===== B4 review: race / dữ liệu biên =====
+  describe('B4 review - race & dữ liệu biên', () => {
+    it('B4-10 remove: KH được gán vào UTM ngay sau bước đếm (FK RESTRICT chặn DELETE) -> 400 "đang dùng", không phải 500', async () => {
+      utmRepo.findOne.mockResolvedValue(mk());
+      utmRepo.query.mockResolvedValue([{ active: '0', trashed: '0' }]);
+      utmRepo.delete.mockRejectedValueOnce({ code: 'ER_ROW_IS_REFERENCED_2' });
+      await expect(svc.remove(1, root)).rejects.toBeInstanceOf(BadRequestException);
+      expect(audit.logActionAsync).not.toHaveBeenCalled();
+    });
+    it('B4-10 bulkRemove: race FK ở 1 UTM chỉ vào failed, không làm hỏng cả lô', async () => {
+      utmRepo.findOne.mockImplementation(async ({ where }: any) => mk({ id: where.id }));
+      utmRepo.query.mockResolvedValue([{ active: '0', trashed: '0' }]);
+      utmRepo.delete.mockRejectedValueOnce({ driverError: { code: 'ER_ROW_IS_REFERENCED_2' } }).mockResolvedValueOnce({});
+      const res = await svc.bulkRemove([1, 2], root);
+      expect(res.succeeded).toEqual([2]);
+      expect(res.failed.map((f) => f.id)).toEqual([1]);
+    });
+    it('B4-12 update: color/visibility = null (IsOptional cho qua null) -> bỏ qua, không ghi null vào cột NOT NULL và không đòi quyền đổi hiển thị', async () => {
+      scopes['utms.edit'] = 'own';
+      const sec = mk({ primaryManagerId: 99, secondaryManagers: [{ userId: 10, user: { id: 10, name: 'Phụ' } }] });
+      utmRepo.findOne.mockResolvedValue(sec);
+      await svc.update(1, { color: null, visibility: null, description: 'x' } as any, emp); // Quản lý phụ
+      expect(txManager.update).toHaveBeenCalledWith(expect.anything(), 1, expect.objectContaining({ color: '#1677ff', visibility: 'shared' }));
+    });
+    it('B4-11 merge: khoá 2 dòng utms (FOR UPDATE, theo thứ tự id) trong transaction và dùng tên ĐÍCH đọc lại sau khoá', async () => {
+      utmRepo.findOne.mockResolvedValueOnce(mk({ id: 1, name: 'FB-Q4' })).mockResolvedValueOnce(mk({ id: 2, name: 'Cũ' })).mockResolvedValue(mk({ id: 2 }));
+      txManager.find.mockResolvedValueOnce([mk({ id: 1, name: 'FB-Q4' }), mk({ id: 2, name: 'Mới đổi tên' })]);
+      txManager.query.mockResolvedValueOnce({ affectedRows: 3 });
+      await svc.merge(1, { targetId: 2 }, root);
+      expect(txManager.find).toHaveBeenCalledWith(Utm, expect.objectContaining({ lock: { mode: 'pessimistic_write' }, order: { id: 'ASC' } }));
+      expect(txManager.query.mock.calls[0][1]).toEqual([2, 'Mới đổi tên', 1]);
+    });
+    it('B4-11 merge: 2 lần bấm Gộp liên tiếp / nguồn vừa bị gộp-xoá song song -> lượt sau 404, không xoá/đếm lại', async () => {
+      utmRepo.findOne.mockResolvedValueOnce(mk({ id: 1 })).mockResolvedValueOnce(mk({ id: 2 }));
+      txManager.find.mockResolvedValueOnce([mk({ id: 2 })]); // nguồn đã biến mất khi lấy được khoá
+      await expect(svc.merge(1, { targetId: 2 }, root)).rejects.toBeInstanceOf(NotFoundException);
+      expect(txManager.query).not.toHaveBeenCalled();
+      expect(txManager.delete).not.toHaveBeenCalled();
+    });
+    it('B4-11 merge: đích bị khoá song song (sau bước kiểm tra) -> 400 trong transaction', async () => {
+      utmRepo.findOne.mockResolvedValueOnce(mk({ id: 1 })).mockResolvedValueOnce(mk({ id: 2 }));
+      txManager.find.mockResolvedValueOnce([mk({ id: 1 }), mk({ id: 2, isActive: false })]);
+      await expect(svc.merge(1, { targetId: 2 }, root)).rejects.toBeInstanceOf(BadRequestException);
+      expect(txManager.query).not.toHaveBeenCalled();
     });
   });
 });

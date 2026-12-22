@@ -5,8 +5,9 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, Not, IsNull } from 'typeorm';
+import { Repository, DataSource, Not, IsNull, EntityManager } from 'typeorm';
 import { RoleEntity } from '../../database/entities/role.entity';
+import { Department } from '../../database/entities/department.entity';
 import { Permission } from '../../database/entities/permission.entity';
 import { RolePermission, PermissionScope } from '../../database/entities/role-permission.entity';
 import { User } from '../../database/entities/user.entity';
@@ -25,6 +26,35 @@ import { AuditService } from '../audit/audit.service';
 // quyền tự khoá nhầm các quyền khác, tự chịu trách nhiệm, chỉ riêng lối
 // thoát quản trị này được bảo vệ cứng).
 const GUARDIAN_PERMISSION_KEY = 'roles.manage';
+
+// [AUDIT a2] MySQL ER_DUP_ENTRY (1062) - 2 request tạo trùng mã chạy song song đều qua bước "check rồi insert", request
+// sau đụng UNIQUE ở DB -> trước đây ra 500. Cùng helper với fanpages.service.ts / user-references.helper.ts.
+const isDuplicateKey = (err: unknown): boolean =>
+  typeof err === 'object' &&
+  err !== null &&
+  ((err as { code?: string }).code === 'ER_DUP_ENTRY' ||
+    (err as { errno?: number }).errno === 1062 ||
+    (err as { driverError?: { code?: string } }).driverError?.code ===
+      'ER_DUP_ENTRY');
+
+/**
+ * [AUDIT a2] Mảng `permissions` là TOÀN BỘ trạng thái mới (replace) - 1 key xuất hiện 2 lần là dữ liệu hỏng:
+ * ma trận Toàn cục (department_id/position_id NULL -> UNIQUE không chặn) sinh 2 dòng trùng, override Phòng ban
+ * đụng UQ_role_permission_department -> 500. Chặn sớm bằng 400.
+ */
+function assertNoDuplicatePermissionKeys(
+  entries: { permissionKey: string }[],
+): void {
+  const seen = new Set<string>();
+  for (const e of entries) {
+    if (seen.has(e.permissionKey)) {
+      throw new BadRequestException(
+        `Permission "${e.permissionKey}" bị lặp lại trong danh sách`,
+      );
+    }
+    seen.add(e.permissionKey);
+  }
+}
 
 @Injectable()
 export class RolesService {
@@ -113,7 +143,14 @@ export class RolesService {
       isSystem: false,
       ...(dto.color !== undefined ? { color: dto.color } : {}),
     });
-    const saved = await this.roleRepo.save(role);
+    let saved: RoleEntity;
+    try {
+      saved = await this.roleRepo.save(role);
+    } catch (err) {
+      if (isDuplicateKey(err))
+        throw new ConflictException(`Mã role "${dto.code}" đã tồn tại`);
+      throw err;
+    }
     if (callerId) {
       this.auditService.logActionAsync(callerId, 'CREATE_ROLE', 'role', saved.id, null, saved);
     }
@@ -148,15 +185,21 @@ export class RolesService {
       );
     }
 
-    const usersReassigned = await this.dataSource.transaction(async (manager) => {
-      const updateResult = await manager.update(
-        User,
-        { role: role.code },
-        { role: Role.EMPLOYEE },
-      );
-      await manager.remove(role);
-      return updateResult.affected ?? 0;
-    });
+    const usersReassigned = await this.dataSource.transaction(
+      async (manager) => {
+        // [AUDIT a2] Xoá role cũng là 1 cách "gỡ" roles.manage (role_permissions CASCADE) - trước đây KHÔNG qua luật
+        // chống khoá trang như updateRolePermissions(): xoá role tuỳ chỉnh DUY NHẤT đang giữ roles.manage là mất lối vào
+        // trang Phân quyền cho mọi người (trừ Root Admin).
+        await this.assertGuardianNotOrphaned(manager, role.id);
+        const updateResult = await manager.update(
+          User,
+          { role: role.code },
+          { role: Role.EMPLOYEE },
+        );
+        await manager.remove(role);
+        return updateResult.affected ?? 0;
+      },
+    );
 
     this.permissionsService.invalidate(role.code);
     this.permissionsService.invalidate(Role.EMPLOYEE);
@@ -173,6 +216,8 @@ export class RolesService {
 
     const allPermissions = await this.permissionRepo.find();
     const permissionByKey = new Map(allPermissions.map((p) => [p.key, p]));
+
+    assertNoDuplicatePermissionKeys(dto.permissions);
 
     // Validate từng dòng TRƯỚC khi động vào DB - fail sớm, không ghi dở dang.
     for (const entry of dto.permissions) {
@@ -200,30 +245,17 @@ export class RolesService {
       }
     }
 
-    // ⚠️ AN TOÀN CHỐNG KHOÁ TRANG: nếu update này gỡ "roles.manage" khỏi
-    // role hiện tại, phải đảm bảo còn role KHÁC giữ quyền đó - nếu không,
-    // không ai (kể cả Admin) còn cách nào tự sửa lại phân quyền qua UI nữa.
     const willHaveGuardian = dto.permissions.some((e) => e.permissionKey === GUARDIAN_PERMISSION_KEY);
-    if (!willHaveGuardian) {
-      const guardianPermission = permissionByKey.get(GUARDIAN_PERMISSION_KEY);
-      if (guardianPermission) {
-        const otherHolders = await this.rolePermissionRepo.count({
-          where: { permissionId: guardianPermission.id },
-        });
-        // otherHolders đếm CẢ role đang sửa (chưa xoá) - nếu <= 1 nghĩa là
-        // role đang sửa là nơi DUY NHẤT giữ quyền này -> chặn.
-        const currentRoleHoldsIt = await this.rolePermissionRepo.exists({
-          where: { roleId: id, permissionId: guardianPermission.id },
-        });
-        if (currentRoleHoldsIt && otherHolders <= 1) {
-          throw new BadRequestException(
-            'Không thể gỡ quyền "Quản lý phân quyền" khỏi role này - đây là role DUY NHẤT còn giữ quyền này. Hãy gán quyền đó cho 1 role khác trước.',
-          );
-        }
-      }
-    }
 
     await this.dataSource.transaction(async (manager) => {
+      // ⚠️ AN TOÀN CHỐNG KHOÁ TRANG: nếu update này gỡ "roles.manage" khỏi role hiện tại, phải đảm bảo còn role
+      // KHÁC giữ quyền đó - nếu không, không ai (kể cả Admin) còn cách nào tự sửa lại phân quyền qua UI nữa.
+      // [AUDIT a2] Kiểm tra NGAY TRONG transaction (sau khi khoá dòng permission roles.manage) thay vì trước đó: 2
+      // Admin cùng lúc gỡ roles.manage khỏi 2 role khác nhau trước đây đều thấy "còn role kia giữ" -> cả 2 commit ->
+      // không còn ai giữ.
+      if (!willHaveGuardian && permissionByKey.has(GUARDIAN_PERMISSION_KEY)) {
+        await this.assertGuardianNotOrphaned(manager, id);
+      }
       // ⚠️ BUG THẬT: PHẢI kèm departmentId: IsNull() - thiếu điều kiện này
       // sẽ xoá LUÔN mọi override riêng theo phòng ban của role, mỗi lần
       // Admin lưu ma trận Global (2 khái niệm khác nhau, phải tách delete
@@ -254,6 +286,44 @@ export class RolesService {
       );
     }
     return this.findAllRoles().then((roles) => roles.find((r) => r.id === id));
+  }
+
+  /**
+   * [AUDIT a2] Chặn thao tác làm role `roleId` mất "roles.manage" nếu nó là role DUY NHẤT còn giữ quyền này ở ma trận
+   * TOÀN CỤC. Gọi TRONG transaction của thao tác ghi.
+   *
+   * - Chỉ đếm dòng Toàn cục (department_id/position_id NULL) của role KHÁC: trước đây đếm mọi dòng có permission_id
+   *   này, gồm cả override Phòng ban/Vị trí (kể cả dòng scope='none' = TỪ CHỐI) và dòng trùng của CHÍNH role đang sửa
+   *   -> "otherHolders > 1" sai, cho gỡ quyền cuối cùng.
+   * - Khoá pessimistic dòng `permissions` của roles.manage TRƯỚC khi đọc -> các thao tác gỡ/xoá đồng thời được tuần
+   *   tự hoá (lệnh khoá là câu đầu tiên của transaction nên lần đọc sau thấy dữ liệu đã commit của transaction trước).
+   */
+  private async assertGuardianNotOrphaned(
+    manager: EntityManager,
+    roleId: number,
+  ): Promise<void> {
+    const guardian = await manager.findOne(Permission, {
+      where: { key: GUARDIAN_PERMISSION_KEY },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!guardian) return;
+    const globalWhere = {
+      permissionId: guardian.id,
+      departmentId: IsNull(),
+      positionId: IsNull(),
+    };
+    const currentRoleHoldsIt = await manager.exists(RolePermission, {
+      where: { ...globalWhere, roleId },
+    });
+    if (!currentRoleHoldsIt) return;
+    const otherHolders = await manager.count(RolePermission, {
+      where: { ...globalWhere, roleId: Not(roleId) },
+    });
+    if (otherHolders === 0) {
+      throw new BadRequestException(
+        'Không thể gỡ quyền "Quản lý phân quyền" khỏi role này - đây là role DUY NHẤT còn giữ quyền này. Hãy gán quyền đó cho 1 role khác trước.',
+      );
+    }
   }
 
   private async getRoleOrThrow(id: number): Promise<RoleEntity> {
@@ -330,11 +400,18 @@ export class RolesService {
   async updateDepartmentOverride(roleId: number, departmentId: number, dto: UpdateRolePermissionsDto, callerId?: number) {
     const role = await this.roleRepo.findOneBy({ id: roleId });
     if (!role) throw new NotFoundException('Role không tồn tại');
+    assertNoDuplicatePermissionKeys(dto.permissions);
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
     try {
+      // [AUDIT a2] Phòng ban không tồn tại trước đây đi thẳng tới INSERT -> lỗi FK (500). Báo 404 như Vị trí.
+      const department = await queryRunner.manager.findOne(Department, {
+        where: { id: departmentId },
+      });
+      if (!department) throw new NotFoundException('Phòng ban không tồn tại');
+
       // ⚠️ FIX RACE CONDITION (2026-09-16): khoá pessimistic trên dòng role
       // để serialize 2 request PUT department-overrides trùng (roleId,
       // departmentId) tới gần nhau (double-click, StrictMode double-fire...).
@@ -355,7 +432,12 @@ export class RolesService {
       const newRows: RolePermission[] = [];
       for (const p of dto.permissions) {
         const perm = permMap.get(p.permissionKey);
-        if (!perm) continue;
+        // [AUDIT a2] Trước đây `continue` - key sai/đã bị gỡ khỏi danh mục bị BỎ QUA ÂM THẦM, API vẫn trả success
+        // nên Admin tưởng đã lưu. Đồng bộ với ma trận Toàn cục: báo 400.
+        if (!perm)
+          throw new BadRequestException(
+            `Permission "${p.permissionKey}" không tồn tại`,
+          );
 
         // 'none' (TỪ CHỐI TƯỜNG MINH) là sentinel riêng của tầng Override,
         // KHÔNG phải 1 scope thật - bỏ qua check supportsScope bình thường
@@ -460,6 +542,7 @@ export class RolesService {
 
     const position = await this.positionRepo.findOneBy({ id: positionId });
     if (!position) throw new NotFoundException('Vị trí không tồn tại');
+    assertNoDuplicatePermissionKeys(dto.permissions);
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -480,7 +563,12 @@ export class RolesService {
       const newRows: RolePermission[] = [];
       for (const p of dto.permissions) {
         const perm = permMap.get(p.permissionKey);
-        if (!perm) continue;
+        // [AUDIT a2] Trước đây `continue` - key sai/đã bị gỡ khỏi danh mục bị BỎ QUA ÂM THẦM, API vẫn trả success
+        // nên Admin tưởng đã lưu. Đồng bộ với ma trận Toàn cục: báo 400.
+        if (!perm)
+          throw new BadRequestException(
+            `Permission "${p.permissionKey}" không tồn tại`,
+          );
 
         // 'none' (TỪ CHỐI TƯỜNG MINH) là sentinel riêng của tầng Override,
         // giống hệt ý nghĩa đã dùng cho Department (xem updateDepartmentOverride).

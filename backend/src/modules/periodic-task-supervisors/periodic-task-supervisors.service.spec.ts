@@ -172,6 +172,25 @@ describe('PeriodicTaskSupervisorsService', () => {
       expect(audit.logActionAsync).toHaveBeenLastCalledWith(1, 'UPDATE_TASK_SUPERVISOR', 'periodic_task_supervisor', 3, expect.objectContaining({ scope: 'users' }), expect.objectContaining({ scope: 'all' }));
     });
 
+    it('C-TASK-7: 2 lần Lưu song song cho người CHƯA có cấu hình -> INSERT sau dính UNIQUE(user_id) -> ghi đè vào dòng vừa tạo (200, không 500)', async () => {
+      // Lần đọc `existing` thấy null (request kia chưa ghi xong), rồi save() dính ER_DUP_ENTRY, nạp lại thấy dòng thắng.
+      const winner = { id: 11, userId: 3, scope: 'all', departmentIds: null, watchedUserIds: null, isActive: true, note: null };
+      repo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
+      repo.save.mockRejectedValueOnce(Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' }));
+      deptRepo.count.mockResolvedValueOnce(1);
+
+      await expect(s.upsert(3, { scope: 'departments', departmentIds: [4] }, 1)).resolves.toBeUndefined();
+
+      expect(repo.save).toHaveBeenCalledTimes(2);
+      expect(repo.save).toHaveBeenLastCalledWith(expect.objectContaining({ id: 11, userId: 3, scope: 'departments', departmentIds: [4], updatedBy: 1 }));
+      expect(audit.logActionAsync).toHaveBeenCalledWith(1, 'UPDATE_TASK_SUPERVISOR', 'periodic_task_supervisor', 3, null, expect.objectContaining({ scope: 'departments' }));
+    });
+
+    it('lỗi khác khi lưu cấu hình mới vẫn ném nguyên', async () => {
+      repo.save.mockRejectedValueOnce(new Error('boom'));
+      await expect(s.upsert(3, { scope: 'all' }, 1)).rejects.toThrow('boom');
+    });
+
     it('xoá: chưa là người giám sát -> 404; có -> xoá + Audit DELETE_TASK_SUPERVISOR', async () => {
       await expect(s.remove(3, 1)).rejects.toThrow(NotFoundException);
       repo.findOne.mockResolvedValueOnce({ userId: 3, scope: 'all' });

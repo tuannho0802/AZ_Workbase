@@ -15,6 +15,7 @@ import {
 } from '@/lib/hooks/usePeriodicTaskFeedbacks';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { TaskFeedbackEditsModal } from './TaskFeedbackEditsModal';
+import { useInFlightGuard } from '@/lib/periodic-tasks/in-flight-guard';
 
 const { Text } = Typography;
 const MAX_LEN = 2000;
@@ -41,6 +42,9 @@ export function TaskFeedbackModal({ task, open, onClose }: { task: Pick<Periodic
     const [editingId, setEditingId] = useState<number | null>(null);
     const [editingText, setEditingText] = useState('');
     const [historyFor, setHistoryFor] = useState<number | null>(null);
+    // C-TASK-12: Enter trong ô nhập KHÔNG bị `loading` của nút chặn -> Enter 2 lần (hoặc Enter rồi bấm Gửi) trước khi request
+    // đầu xong = 2 feedback giống hệt nhau + 2 lượt thông báo. Cờ đồng bộ theo từng thao tác.
+    const inFlight = useInFlightGuard();
 
     const startEdit = (id: number, text: string) => {
         setEditingId(id);
@@ -60,9 +64,11 @@ export function TaskFeedbackModal({ task, open, onClose }: { task: Pick<Periodic
             cancelEdit();
             return;
         }
+        if (!inFlight.tryStart(`edit:${id}`)) return;
         updateMut.mutate(
             { taskId: task.id, feedbackId: id, content: text },
             {
+                onSettled: () => inFlight.finish(`edit:${id}`),
                 onSuccess: () => {
                     message.success('Đã sửa feedback');
                     cancelEdit();
@@ -78,9 +84,11 @@ export function TaskFeedbackModal({ task, open, onClose }: { task: Pick<Periodic
     const submit = () => {
         const text = content.trim();
         if (!text) return;
+        if (!inFlight.tryStart('create')) return;
         createMut.mutate(
             { taskId: task.id, content: text },
             {
+                onSettled: () => inFlight.finish('create'),
                 onSuccess: () => {
                     setContent('');
                     message.success('Đã gửi feedback');

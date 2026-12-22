@@ -216,6 +216,12 @@ export class UtmsService {
     return err?.code === 'ER_DUP_ENTRY' || err?.driverError?.code === 'ER_DUP_ENTRY';
   }
 
+  private isRowReferenced(err: unknown): boolean {
+    const e = err as { code?: string; driverError?: { code?: string } } | null | undefined;
+    const code = e?.code ?? e?.driverError?.code;
+    return code === 'ER_ROW_IS_REFERENCED_2' || code === 'ER_ROW_IS_REFERENCED';
+  }
+
   // ---------------------------------------------------------------------------
   // Đọc
   // ---------------------------------------------------------------------------
@@ -517,7 +523,8 @@ export class UtmsService {
     }
 
     const wantsRename = dto.name !== undefined;
-    const wantsVisibility = dto.visibility !== undefined && dto.visibility !== utm.visibility;
+    // [B4-12] `@IsOptional()` cho qua null: color/visibility null = "không đổi" (cột NOT NULL - ghi null sẽ thành 500).
+    const wantsVisibility = dto.visibility != null && dto.visibility !== utm.visibility;
     if ((wantsRename || wantsVisibility) && !UtmAccessHelper.canEditIdentity(rel)) {
       throw new ForbiddenException('Chỉ Quản lý chính (hoặc người có quyền rộng) mới được đổi tên hoặc chế độ hiển thị UTM');
     }
@@ -534,8 +541,8 @@ export class UtmsService {
       }
     }
     if (dto.description !== undefined) utm.description = dto.description?.trim() ? dto.description.trim() : null;
-    if (dto.color !== undefined) utm.color = dto.color;
-    if (dto.visibility !== undefined) utm.visibility = dto.visibility;
+    if (dto.color != null) utm.color = dto.color;
+    if (dto.visibility != null) utm.visibility = dto.visibility;
 
     let affectedCustomers = 0;
     try {
@@ -639,7 +646,15 @@ export class UtmsService {
       throw new BadRequestException(UtmsService.buildInUseMessage(utm.name, active, trashed));
     }
 
-    await this.utmRepo.delete(utm.id); // utm_secondary_managers tự CASCADE ở DB
+    try {
+      await this.utmRepo.delete(utm.id); // utm_secondary_managers tự CASCADE ở DB
+    } catch (err) {
+      // [B4-10] KH được gán vào UTM này ngay sau bước đếm ở trên -> FK customers.utm_id (RESTRICT) chặn DELETE.
+      if (this.isRowReferenced(err)) {
+        throw new BadRequestException(`UTM "${utm.name}" vừa được gán cho khách hàng — Hãy Khoá UTM này hoặc Gộp sang UTM khác thay vì xoá`);
+      }
+      throw err;
+    }
     this.auditService.logActionAsync(user.id, 'DELETE_UTM', 'utm', utm.id, { utmId: utm.id, utmName: utm.name }, null);
     return { success: true };
   }
@@ -748,11 +763,27 @@ export class UtmsService {
 
     let moved = 0;
     let fanpageRemap: FanpageUtmMergeResult = { deleted: 0, moved: 0, promoted: false };
+    let targetName = target.name;
     await this.dataSource.transaction(async (manager) => {
+      // [B4-11] Khoá 2 dòng utms (FOR UPDATE, theo thứ tự id để 2 lượt gộp chéo A->B / B->A không deadlock) rồi kiểm
+      // tra LẠI: double-click "Gộp" hoặc UTM bị xoá/khoá/đổi tên song song sau bước kiểm tra ở trên. Khoá dòng nguồn
+      // cũng chặn KH mới được gán vào nguồn giữa lúc chuyển (FK check cần S-lock dòng cha) -> DELETE nguồn không còn
+      // dính FK RESTRICT.
+      const locked = await manager.find(Utm, {
+        where: [{ id: source.id }, { id: target.id }],
+        order: { id: 'ASC' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const lockedSource = locked.find((u) => u.id === source.id);
+      const lockedTarget = locked.find((u) => u.id === target.id);
+      if (!lockedSource || !lockedTarget) throw new NotFoundException('Không tìm thấy UTM này');
+      if (!lockedTarget.isActive) throw new BadRequestException(`UTM đích "${lockedTarget.name}" đang bị khoá`);
+      targetName = lockedTarget.name;
+
       for (;;) {
         const res = await manager.query(
           `UPDATE customers SET utm_id = ?, campaign = ?, updated_at = updated_at WHERE utm_id = ? LIMIT ${CASCADE_BATCH}`,
-          [target.id, target.name, source.id],
+          [target.id, targetName, source.id],
         );
         const affected = Number(res?.affectedRows ?? 0);
         moved += affected;
@@ -770,7 +801,7 @@ export class UtmsService {
       'utm',
       target.id,
       { sourceUtmId: source.id, sourceUtmName: source.name },
-      { targetUtmId: target.id, targetUtmName: target.name, movedCustomers: moved, fanpageLinks: fanpageRemap },
+      { targetUtmId: target.id, targetUtmName: targetName, movedCustomers: moved, fanpageLinks: fanpageRemap },
     );
     return { success: true, movedCustomers: moved, target: await this.detail(target.id, user) };
   }

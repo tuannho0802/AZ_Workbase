@@ -169,13 +169,17 @@ export default function ReportCustomersModal({ drill, onClose, query, context }:
   }
 
   // Debounce ô tìm kiếm 300ms.
+  // [B6-04] Chỉ hẹn giờ khi từ khoá THỰC SỰ đổi: trước đây timer chạy cả lúc mở modal (searchInput '' = search '') và
+  // 300ms sau setPage(1) -> người dùng bấm trang 2 ngay sau khi mở modal thì bảng tự nhảy về trang 1.
   useEffect(() => {
+    const next = searchInput.trim();
+    if (next === search) return;
     const t = setTimeout(() => {
-      setSearch(searchInput.trim());
+      setSearch(next);
       setPage(1);
     }, 300);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, search]);
 
   const quickOptions = getQuickOptions(activeMetric, drill?.preset);
   // Đổi chỉ số (Segmented metricTabs) có thể làm nút đang chọn biến mất -> coi như "Tất cả" (không gửi lọc thừa lên BE).

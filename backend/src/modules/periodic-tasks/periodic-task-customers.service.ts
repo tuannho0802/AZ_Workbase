@@ -10,6 +10,7 @@ import { Role } from '../../common/enums/role.enum';
 import { PeriodicTasksService } from './periodic-tasks.service';
 import { LinkPeriodicTaskCustomersDto } from './dto/link-periodic-task-customers.dto';
 import { PeriodicTaskAuditService, PeriodicTaskAuditAction } from './periodic-task-audit.service';
+import { isDuplicateEntryError } from './helpers/db-error.helper';
 
 /** Chủ thể gọi request - đúng shape `GetUser()` decorator trả về (xem
  * `JwtStrategy.validate()`), cần đủ field để tự tra permission `customers.view`
@@ -148,14 +149,25 @@ export class PeriodicTaskCustomersService {
       select: ['customerId'],
     });
     const existingIds = new Set(existing.map((e) => e.customerId));
-    const toInsert = uniqueIds.filter((id) => !existingIds.has(id));
+    let toInsert = uniqueIds.filter((id) => !existingIds.has(id));
 
     if (toInsert.length > 0) {
-      const rows = toInsert.map((customerId) =>
-        this.linkRepo.create({ taskId, customerId, linkedById: user.id }),
-      );
-      await this.linkRepo.save(rows);
+      const buildRows = (ids: number[]) => ids.map((customerId) => this.linkRepo.create({ taskId, customerId, linkedById: user.id }));
+      try {
+        await this.linkRepo.save(buildRows(toInsert));
+      } catch (err) {
+        // C-TASK-4: bước lọc "đã tồn tại" ở trên và INSERT không nằm trong 1 khoá - 2 request song song (bấm "Gắn" 2 lần,
+        // Lưu modal Sửa + Gắn ở TaskLinksModal) cùng gắn 1 khách -> UNIQUE(task_id, customer_id) làm request sau 500 và
+        // mất luôn các khách KHÁC trong cùng lượt. Đọc lại rồi chỉ chèn phần còn thiếu (1 lần); log/thông báo đúng phần đó.
+        if (!isDuplicateEntryError(err)) throw err;
+        const nowExisting = await this.linkRepo.find({ where: { taskId, customerId: In(toInsert) }, select: ['customerId'] });
+        const have = new Set(nowExisting.map((e) => e.customerId));
+        toInsert = toInsert.filter((id) => !have.has(id));
+        if (toInsert.length > 0) await this.linkRepo.save(buildRows(toInsert));
+      }
+    }
 
+    if (toInsert.length > 0) {
       // Phase 7 (PLAN mục 2.6): chỉ log những customerId THẬT SỰ mới thêm
       // (`toInsert`, không phải toàn bộ `uniqueIds` đã gửi lên) - tránh log
       // sai "đã gắn" cho những customerId thật ra đã tồn tại từ trước

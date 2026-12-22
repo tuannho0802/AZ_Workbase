@@ -380,23 +380,27 @@ export class ReportsMarketingService {
       .addSelect('COUNT(DISTINCT customer.id)', 'depositors')
       .addSelect('SUM(deposit.amount)', 'revenue');
 
+    type Raw = Record<string, string | number | null | undefined>;
     const [mainRows, joinedRows, depositRows] = await Promise.all([
-      mainQ.getRawMany(),
-      joinedQ.getRawMany(),
-      depositQ.getRawMany(),
+      mainQ.getRawMany<Raw>(),
+      joinedQ.getRawMany<Raw>(),
+      depositQ.getRawMany<Raw>(),
     ]);
 
+    // CỘNG DỒN (+=) thay vì gán: 2 nhóm GROUP BY khác nhau có thể ra CÙNG key (vd customer.source NULL và '' đều
+    // thành key '') - gán sẽ để dòng sau ghi đè mất số của dòng trước. Các tập khách giữa 2 nhóm SQL là rời nhau
+    // nên cộng COUNT(DISTINCT) vẫn đúng.
     for (const r of mainRows) {
       const m = upsert(keyOf(r));
-      m.totalCustomers = Number(r.total) || 0;
-      m.closedCustomers = Number(r.closed) || 0;
-      m.cohortDepositedCustomers = Number(r.cohortDeposited) || 0;
+      m.totalCustomers += Number(r.total) || 0;
+      m.closedCustomers += Number(r.closed) || 0;
+      m.cohortDepositedCustomers += Number(r.cohortDeposited) || 0;
     }
-    for (const r of joinedRows) upsert(keyOf(r)).joinedGroupCustomers = Number(r.joined) || 0;
+    for (const r of joinedRows) upsert(keyOf(r)).joinedGroupCustomers += Number(r.joined) || 0;
     for (const r of depositRows) {
       const m = upsert(keyOf(r));
-      m.depositedCustomers = Number(r.depositors) || 0;
-      m.revenue = Number(r.revenue) || 0;
+      m.depositedCustomers += Number(r.depositors) || 0;
+      m.revenue = Math.round((m.revenue + (Number(r.revenue) || 0)) * 100) / 100;
     }
     if (!group && !result.has('_all')) result.set('_all', zeroMetrics());
     return result;

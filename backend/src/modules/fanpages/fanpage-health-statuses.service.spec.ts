@@ -55,3 +55,16 @@ describe('FanpageHealthStatusesService', () => {
         expect(repo.save).toHaveBeenLastCalledWith(expect.objectContaining({ id: 4, isLocked: false }));
     });
 });
+
+describe('FanpageHealthStatusesService - bấm đúp "Thêm" (UNIQUE name chặn request sau)', () => {
+    it('create: cả 2 request qua assertNameFree, save thứ 2 dính ER_DUP_ENTRY -> 409 (không phải 500)', async () => {
+        const { svc, repo } = build();
+        repo.save.mockRejectedValueOnce(Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY', errno: 1062 }));
+        await expect(svc.create({ name: 'Hạn chế' }, 7)).rejects.toBeInstanceOf(ConflictException);
+    });
+    it('update: đổi tên trùng tên vừa được tạo song song -> 409', async () => {
+        const { svc, repo } = build({ 4: banned });
+        repo.save.mockRejectedValueOnce(Object.assign(new Error('Duplicate entry'), { errno: 1062 }));
+        await expect(svc.update(4, { name: 'Tên mới' }, 7)).rejects.toBeInstanceOf(ConflictException);
+    });
+});

@@ -17,6 +17,7 @@ import { RecipientContext } from '../notifications/catalog/recipient-resolvers';
 import { SUPERVISOR_TASK_TITLES } from '../notifications/catalog/event-catalog';
 import { UpsertSupervisorDto } from './dto/upsert-supervisor.dto';
 import { ActiveSupervisor, matchSupervisors, needsTaskFacts, TaskFacts, toActiveSupervisor } from './supervisor-match';
+import { isDuplicateEntryError } from '../periodic-tasks/helpers/db-error.helper';
 
 export interface SupervisorView {
   userId: number;
@@ -223,18 +224,34 @@ export class PeriodicTaskSupervisorsService implements OnModuleInit {
     const before = existing
       ? { scope: existing.scope, departmentIds: existing.departmentIds, watchedUserIds: existing.watchedUserIds, isActive: existing.isActive, note: existing.note }
       : null;
-    const row = existing ?? this.repo.create({ userId, createdBy: actorId });
-    row.scope = dto.scope;
-    row.departmentIds = departmentIds.length ? departmentIds : null;
-    row.watchedUserIds = watchedUserIds.length ? watchedUserIds : null;
-    row.isActive = dto.isActive ?? existing?.isActive ?? true;
-    if (dto.note !== undefined) row.note = dto.note?.trim() || null;
-    row.updatedBy = actorId;
-    await this.repo.save(row);
+    let row = existing ?? this.repo.create({ userId, createdBy: actorId });
+    const apply = (r: PeriodicTaskSupervisor, prevActive: boolean | undefined) => {
+      r.scope = dto.scope;
+      r.departmentIds = departmentIds.length ? departmentIds : null;
+      r.watchedUserIds = watchedUserIds.length ? watchedUserIds : null;
+      r.isActive = dto.isActive ?? prevActive ?? true;
+      if (dto.note !== undefined) r.note = dto.note?.trim() || null;
+      r.updatedBy = actorId;
+    };
+    apply(row, existing?.isActive);
+    let created = !existing;
+    try {
+      await this.repo.save(row);
+    } catch (err) {
+      // C-TASK-7: 2 lần bấm Lưu (hoặc 2 Admin) cho CÙNG người chưa có cấu hình -> cả 2 thấy `existing = null` rồi cùng
+      // INSERT -> UNIQUE(user_id) chặn lần sau (trước đây lọt 500). PUT là upsert -> nạp dòng vừa được tạo và ghi đè.
+      if (existing || !isDuplicateEntryError(err)) throw err;
+      const winner = await this.repo.findOne({ where: { userId } });
+      if (!winner) throw err;
+      apply(winner, winner.isActive);
+      row = winner;
+      created = false;
+      await this.repo.save(row);
+    }
     this.cache = null;
 
     const after = { scope: row.scope, departmentIds: row.departmentIds, watchedUserIds: row.watchedUserIds, isActive: row.isActive, note: row.note, supervisorName: user.name };
-    this.audit.logActionAsync(actorId, existing ? 'UPDATE_TASK_SUPERVISOR' : 'CREATE_TASK_SUPERVISOR', 'periodic_task_supervisor', userId, before, after);
+    this.audit.logActionAsync(actorId, created ? 'CREATE_TASK_SUPERVISOR' : 'UPDATE_TASK_SUPERVISOR', 'periodic_task_supervisor', userId, before, after);
     const view = (await this.list()).find((v) => v.userId === userId);
     return view!;
   }

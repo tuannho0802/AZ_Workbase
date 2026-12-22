@@ -23,6 +23,7 @@ export const GUIDE_SLUG_BY_NAV_KEY: Readonly<Record<string, string>> = {
   'thong-bao': 'thong-bao',
   'thong-bao-gui': 'gui-thong-bao',
   'thong-bao-da-gui': 'thong-bao-da-gui',
+  'cong-cu-tai-lieu': 'cong-cu-tai-lieu',
   'huong-dan': 'huong-dan-su-dung',
   profile: 'profile',
   'cai-dat': 'cai-dat',

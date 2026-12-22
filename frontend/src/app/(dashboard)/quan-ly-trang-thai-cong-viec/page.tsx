@@ -39,6 +39,7 @@ import { PeriodicTaskStatus } from '@/lib/api/periodic-task-statuses.api';
 import { useMyPermissions } from '@/lib/hooks/useMyPermissions';
 import { ListFilterBar } from '@/components/common/ListFilterBar';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
+import { useInFlightGuard } from '@/lib/periodic-tasks/in-flight-guard';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -122,7 +123,11 @@ export default function PeriodicTaskStatusesPage() {
         setModalOpen(true);
     };
 
+    // C-TASK-11: double-click OK trước khi `confirmLoading` kịp render -> 2 lần POST (lần 2 lỗi "Mã đã tồn tại") / 2 PATCH.
+    const inFlight = useInFlightGuard();
     const handleSubmit = async () => {
+        if (!inFlight.tryStart('save')) return;
+        let handedOff = false;
         try {
             const { stateAuto, ...raw } = await form.validateFields();
             // "Tình trạng" tự động theo deadline = lưu NULL; ngược lại lưu nhãn + màu (để trống màu = dùng màu trạng thái).
@@ -133,9 +138,11 @@ export default function PeriodicTaskStatusesPage() {
             };
             if (editingStatus) {
                 const { code, ...rest } = values; // code bất biến - không gửi lên khi update
+                handedOff = true;
                 updateMutation.mutate(
                     { id: editingStatus.id, data: rest },
                     {
+                        onSettled: () => inFlight.finish('save'),
                         onSuccess: (saved) => {
                             const n = saved?.backfilledLogs ?? 0;
                             message.success(
@@ -151,7 +158,9 @@ export default function PeriodicTaskStatusesPage() {
                     },
                 );
             } else {
+                handedOff = true;
                 createMutation.mutate(values, {
+                    onSettled: () => inFlight.finish('save'),
                     onSuccess: () => {
                         message.success('Đã thêm trạng thái mới');
                         setModalOpen(false);
@@ -163,6 +172,8 @@ export default function PeriodicTaskStatusesPage() {
             }
         } catch {
             // lỗi validate form - antd tự hiển thị, không cần xử lý thêm
+        } finally {
+            if (!handedOff) inFlight.finish('save');
         }
     };
 
@@ -199,9 +210,11 @@ export default function PeriodicTaskStatusesPage() {
             message.warning('Vui lòng chọn trạng thái thay thế trước khi xoá');
             return;
         }
+        if (!inFlight.tryStart('delete')) return;
         deleteMutation.mutate(
             { id: deletingStatus.id, fallbackStatusId: fallbackStatusId ?? undefined },
             {
+                onSettled: () => inFlight.finish('delete'),
                 onSuccess: (res) => {
                     message.success(
                         res.reassignedCount > 0

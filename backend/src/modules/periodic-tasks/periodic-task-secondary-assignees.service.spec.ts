@@ -217,4 +217,26 @@ describe('PeriodicTaskSecondaryAssigneesService', () => {
       expect(qb.where).toHaveBeenCalledWith('sa.taskId = :taskId', { taskId });
     });
   });
+
+  describe('C-TASK-4: thêm CÙNG 1 Phụ trách phụ 2 lần song song', () => {
+    it('INSERT thứ 2 dính UNIQUE(task_id,user_id) -> 409 (không phải 500), không ghi audit/thông báo', async () => {
+      mockUserRepo.findOne.mockResolvedValue({ id: 8, name: 'B', departmentId: 2, isActive: true });
+      // Cả 2 request đều thấy "chưa là phụ" ở bước kiểm tra.
+      mockSecondaryRepo.findOne.mockResolvedValue(null);
+      mockSecondaryRepo.save.mockRejectedValueOnce({ code: 'ER_DUP_ENTRY', errno: 1062, message: 'Duplicate entry' });
+
+      await expect(service.addSecondaryAssignee(taskId, { userId: 8 }, employeeUser, 'own')).rejects.toThrow(ConflictException);
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+      expect(mockTasksService.notifyTaskSafely).not.toHaveBeenCalled();
+    });
+
+    it('lỗi DB khác vẫn ném nguyên (không nuốt thành 409)', async () => {
+      mockUserRepo.findOne.mockResolvedValue({ id: 8, name: 'B', departmentId: 2, isActive: true });
+      mockSecondaryRepo.findOne.mockResolvedValue(null);
+      const boom = new Error('Connection lost');
+      mockSecondaryRepo.save.mockRejectedValueOnce(boom);
+
+      await expect(service.addSecondaryAssignee(taskId, { userId: 8 }, employeeUser, 'own')).rejects.toBe(boom);
+    });
+  });
 });

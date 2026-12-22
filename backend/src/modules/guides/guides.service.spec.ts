@@ -596,6 +596,12 @@ describe('GuidesService', () => {
     it('slug "manage" bị chặn (trùng route tĩnh)', async () => {
       await expect(svc.create({ ...base, slug: 'manage' }, root)).rejects.toBeInstanceOf(ConflictException);
     });
+    it('[N5] slug dạng "deleted-<id>-..." bị chặn (trùng dạng slug của bài đã xoá -> lần xoá sau đụng UNIQUE)', async () => {
+      await expect(svc.create({ ...base, slug: 'deleted-7-them-khach-hang' }, root)).rejects.toBeInstanceOf(ConflictException);
+      // Slug tự sinh từ tiêu đề rơi vào dạng đó -> đổi tiền tố thay vì báo lỗi.
+      await svc.create({ ...base, title: 'Deleted 7 them' }, root);
+      expect(txManager.create.mock.calls[0][1].slug).toBe('bai-deleted-7-them');
+    });
     it('tiêu đề/nội dung chỉ toàn khoảng trắng -> 400', async () => {
       await expect(svc.create({ title: '   ', content: 'x' }, root)).rejects.toBeInstanceOf(BadRequestException);
       await expect(svc.create({ title: 'a', content: '  \n ' }, root)).rejects.toBeInstanceOf(BadRequestException);
@@ -660,6 +666,43 @@ describe('GuidesService', () => {
       expect([action, id]).toEqual(['UPDATE_GUIDE', 1]);
       expect(oldD.title).toBe('Thêm khách hàng');
       expect(newD).toHaveProperty('contentChanged', false);
+    });
+
+    describe('[N4] khoá lạc quan expectedUpdatedAt (2 người cùng sửa 1 bài)', () => {
+      const opened = new Date('2026-12-20T03:00:00.000Z');
+      beforeEach(() => {
+        txManager.findOne = jest.fn();
+      });
+      it('bài đã bị người khác lưu sau khi mình mở -> 409, KHÔNG ghi đè', async () => {
+        txManager.findOne.mockResolvedValue({ id: 1, updatedAt: new Date('2026-12-20T03:05:00.000Z') });
+        await expect(
+          svc.update(1, { content: '# bản của tôi', expectedUpdatedAt: opened.toISOString() }, root),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(txManager.findOne).toHaveBeenCalledWith(
+          Guide,
+          expect.objectContaining({ where: { id: 1 }, lock: { mode: 'pessimistic_write' } }),
+        );
+        expect(txManager.update).not.toHaveBeenCalled();
+        expect(txManager.delete).not.toHaveBeenCalled();
+        expect(audit.logActionAsync).not.toHaveBeenCalled();
+      });
+      it('chưa ai sửa (updatedAt khớp) -> lưu bình thường; expectedUpdatedAt không lọt vào cột', async () => {
+        txManager.findOne.mockResolvedValue({ id: 1, updatedAt: opened });
+        await svc.update(1, { content: '# mới', expectedUpdatedAt: opened.toISOString() }, root);
+        expect(txManager.update).toHaveBeenCalledWith(Guide, { id: 1 }, { content: '# mới', updatedBy: 1 });
+      });
+      it('bài vừa bị xoá (soft delete) trong lúc đang sửa -> 404, không ghi', async () => {
+        txManager.findOne.mockResolvedValue(null);
+        await expect(svc.update(1, { title: 'x', expectedUpdatedAt: opened.toISOString() }, root)).rejects.toBeInstanceOf(
+          NotFoundException,
+        );
+        expect(txManager.update).not.toHaveBeenCalled();
+      });
+      it('không gửi expectedUpdatedAt (guides:sync / client cũ) -> giữ hành vi cũ, không khoá dòng', async () => {
+        await svc.update(1, { title: 'x' }, root);
+        expect(txManager.findOne).not.toHaveBeenCalled();
+        expect(txManager.update).toHaveBeenCalled();
+      });
     });
   });
 

@@ -11,6 +11,8 @@ import { CustomerAccessHelper } from '../customers/helpers/customer-access.helpe
 import { resolveReportRange, spanDaysOf } from './report-range.util';
 import { QueryReportDto } from './dto/query-report.dto';
 
+const UNKNOWN_USER_NAME = '(Không rõ)';
+
 interface PersonalBreakdownRow {
   userId: number;
   userName: string;
@@ -75,7 +77,7 @@ export class ReportsService {
    * Gắn phòng ban CỦA NHÂN VIÊN (tên + màu) vào các dòng "Cá nhân" để FE vẽ Tag phòng ban đúng màu
    * cấu hình ở /phong-ban. withDeleted: nhân viên đã nghỉ vẫn hiện đúng trong báo cáo lịch sử.
    */
-  private async attachDepartment<T extends { userId: number }>(
+  private async attachDepartment<T extends { userId: number; userName?: string }>(
     rows: T[],
   ): Promise<
     (T & {
@@ -90,7 +92,14 @@ export class ReportsService {
     const ids = [...new Set(rows.map((r) => r.userId).filter((id) => id > 0))];
     const map = new Map<
       number,
-      { name: string | null; color: string | null; role: string | null; posName: string | null; posColor: string | null }
+      {
+        userName: string | null;
+        name: string | null;
+        color: string | null;
+        role: string | null;
+        posName: string | null;
+        posColor: string | null;
+      }
     >();
     if (ids.length > 0) {
       const users = await this.userRepo.find({
@@ -100,6 +109,7 @@ export class ReportsService {
       });
       for (const u of users) {
         map.set(u.id, {
+          userName: u.name ?? null,
           name: u.department?.name ?? null,
           color: u.department?.color ?? null,
           role: u.role ?? null,
@@ -110,6 +120,11 @@ export class ReportsService {
     }
     return rows.map((r) => ({
       ...r,
+      // leftJoin('customer.salesUser') tự lọc `deleted_at IS NULL` -> Sales đã nghỉ (xoá mềm) ra userName NULL
+      // ('(Không rõ)'). Lấy lại tên từ bản ghi withDeleted ở trên để báo cáo lịch sử vẫn đúng người.
+      ...(r.userName === undefined || r.userName === UNKNOWN_USER_NAME
+        ? { userName: map.get(r.userId)?.userName ?? r.userName }
+        : {}),
       departmentName: map.get(r.userId)?.name ?? null,
       departmentColor: map.get(r.userId)?.color ?? null,
       // Role + Vị trí: để dropdown chọn Sales ở tab Doanh thu hiện Tag giống trang Khách hàng.

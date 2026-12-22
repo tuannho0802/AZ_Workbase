@@ -40,6 +40,10 @@ export const ImportExcelModal: React.FC<ImportExcelModalProps> = ({ open, onClos
       } else {
         notification.warning({ message: `⚠️ Đã nhập ${data.successCount} khách hàng. Bỏ qua ${data.skipCount} dòng bị lỗi.`, description: utmNote });
         setErrorData(data.errors);
+        // B5-14: các dòng hợp lệ ĐÃ được nhập - bỏ file khỏi modal để nút "Nhập dữ
+        // liệu" khoá lại. Trước đây modal vẫn giữ file + nút bấm được, bấm lại
+        // (tưởng chưa xong/muốn thử lại) là nhập TRÙNG toàn bộ số dòng đã nhập.
+        setFileList([]);
         onSuccess();
       }
     } catch (error: any) {

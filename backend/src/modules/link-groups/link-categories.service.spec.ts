@@ -19,13 +19,20 @@ describe('LinkCategoriesService', () => {
     create: jest.fn(),
     save: jest.fn(),
     remove: jest.fn(),
+    // [B4-05] remove() chạy trong transaction + khoá dòng category - manager giả gọi thẳng callback
+    // với 1 EntityManager giả trả về đúng các repo mock ở trên.
+    manager: { transaction: jest.fn() },
   };
   const mockGroupRepo = {
     count: jest.fn(),
   };
+  const fakeTxManager = {
+    getRepository: (entity: unknown) => (entity === LinkCategory ? mockCategoryRepo : mockGroupRepo),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockCategoryRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(fakeTxManager));
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -222,6 +229,61 @@ describe('LinkCategoriesService', () => {
         expect.objectContaining({ id: 4, name: 'Zalo', color: '#0068FF' }),
         null,
       );
+    });
+  });
+  // ===== B4 review: race / dữ liệu biên =====
+  describe('B4 review - race & dữ liệu biên', () => {
+    const dupErr = () => Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' });
+
+    it('B4-03 create: 2 request tạo cùng tên đồng thời -> UNIQUE ở DB -> 409 (không phải 500)', async () => {
+      mockCategoryRepo.findOne.mockResolvedValue(null);
+      mockCategoryRepo.create.mockImplementation((x) => x);
+      mockCategoryRepo.save.mockRejectedValue(dupErr());
+
+      await expect(service.create({ name: 'Zalo' }, 1)).rejects.toThrow(ConflictException);
+      expect(mockAuditService.logActionAsync).not.toHaveBeenCalled();
+    });
+
+    it('B4-03 create: tên được chuẩn hoá khoảng trắng; chỉ toàn khoảng trắng -> 400', async () => {
+      mockCategoryRepo.findOne.mockResolvedValue(null);
+      mockCategoryRepo.create.mockImplementation((x) => x);
+      mockCategoryRepo.save.mockImplementation((x) => Promise.resolve({ id: 3, ...x }));
+
+      await service.create({ name: '  Zalo  ' });
+      expect(mockCategoryRepo.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Zalo' }));
+
+      await expect(service.create({ name: ' \u200B ' })).rejects.toThrow(BadRequestException);
+    });
+
+    it('B4-02 update: đổi tên chỉ khác hoa/thường (collation _ci trả về CHÍNH nó) -> cho đổi, không 409', async () => {
+      const cat = { id: 1, name: 'zalo', color: '#1677ff', sortOrder: 0 };
+      mockCategoryRepo.findOne.mockResolvedValueOnce(cat).mockResolvedValueOnce(cat);
+      mockCategoryRepo.save.mockImplementation((c) => Promise.resolve(c));
+
+      const result = await service.update(1, { name: 'Zalo' });
+
+      expect(result.name).toBe('Zalo');
+    });
+
+    it('B4-12 update: color/sortOrder = null không ghi đè null vào cột NOT NULL', async () => {
+      const cat = { id: 1, name: 'Zalo', color: '#0068FF', sortOrder: 2 };
+      mockCategoryRepo.findOne.mockResolvedValue(cat);
+      mockCategoryRepo.save.mockImplementation((c) => Promise.resolve(c));
+
+      const result = await service.update(1, { color: null, sortOrder: null } as any);
+
+      expect(result).toMatchObject({ color: '#0068FF', sortOrder: 2 });
+    });
+
+    it('B4-05 remove: đếm group + xoá nằm trong CÙNG transaction và khoá dòng category (FOR UPDATE) - tránh CASCADE xoá mất group vừa được tạo song song', async () => {
+      mockCategoryRepo.findOne.mockResolvedValue({ id: 1, name: 'Zalo' });
+      mockGroupRepo.count.mockResolvedValue(0);
+
+      await service.remove(1, 7);
+
+      expect(mockCategoryRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(mockCategoryRepo.findOne).toHaveBeenCalledWith({ where: { id: 1 }, lock: { mode: 'pessimistic_write' } });
+      expect(mockCategoryRepo.remove).toHaveBeenCalled();
     });
   });
 });

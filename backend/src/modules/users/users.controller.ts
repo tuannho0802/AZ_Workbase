@@ -217,7 +217,7 @@ export class UsersController {
   @RequirePermission('users.manage')
   @ApiOperation({ summary: 'Đặt lại mật khẩu nhân viên (Admin/Assistant toàn bộ, Manager trong phòng ban quản lý)' })
   async resetPassword(@Param('id', ParseIntPipe) id: number, @Body() dto: ResetPasswordDto, @Request() req: any, @GetPermissionScope() scope?: string | null) {
-    return this.usersService.resetPassword(id, dto, req.user.id, req.user.role, scope);
+    return this.usersService.resetPassword(id, dto, req.user.id, req.user.role, scope, req.user.isRootAdmin);
   }
 
   // ── P5: thiết bị đăng nhập của nhân viên ── permission riêng `users.sessions` (mặc định chỉ Admin; scope all/department theo

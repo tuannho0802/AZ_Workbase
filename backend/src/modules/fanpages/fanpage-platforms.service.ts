@@ -6,6 +6,9 @@ import { AuditService } from '../audit/audit.service';
 import { CreateFanpagePlatformDto, UpdateFanpagePlatformDto } from './dto/fanpage-platform.dto';
 import { normalizeUrlDomains } from './helpers/fanpage-url.helper';
 
+const isDuplicateKey = (err: unknown): boolean =>
+    typeof err === 'object' && err !== null && ((err as { code?: string }).code === 'ER_DUP_ENTRY' || (err as { errno?: number }).errno === 1062);
+
 @Injectable()
 export class FanpagePlatformsService {
     constructor(
@@ -28,7 +31,8 @@ export class FanpagePlatformsService {
 
     async create(dto: CreateFanpagePlatformDto, callerId: number): Promise<FanpagePlatform> {
         await this.assertNameFree(dto.name.trim());
-        const saved = await this.repo.save(
+        // Bấm đúp / 2 người thêm cùng tên: cả 2 qua được assertNameFree, UNIQUE(name) chặn người sau -> 409 (không để thành 500).
+        const saved = await this.saveOrConflict(
             this.repo.create({
                 name: dto.name.trim(),
                 color: dto.color ?? '#1677ff',
@@ -50,7 +54,7 @@ export class FanpagePlatformsService {
         if (dto.color !== undefined) platform.color = dto.color;
         if (dto.sortOrder !== undefined) platform.sortOrder = dto.sortOrder;
         if (dto.urlDomains !== undefined) platform.urlDomains = normalizeUrlDomains(dto.urlDomains);
-        const saved = await this.repo.save(platform);
+        const saved = await this.saveOrConflict(platform);
         this.auditService.logActionAsync(callerId, 'UPDATE_FANPAGE_PLATFORM', 'fanpage_platform', id, before, saved);
         return saved;
     }
@@ -80,5 +84,14 @@ export class FanpagePlatformsService {
     private async assertNameFree(name: string, exceptId?: number): Promise<void> {
         const existing = await this.repo.findOne({ where: { name }, select: ['id'] });
         if (existing && existing.id !== exceptId) throw new ConflictException(`Nền tảng "${name}" đã tồn tại`);
+    }
+
+    private async saveOrConflict(platform: FanpagePlatform): Promise<FanpagePlatform> {
+        try {
+            return await this.repo.save(platform);
+        } catch (err) {
+            if (isDuplicateKey(err)) throw new ConflictException(`Nền tảng "${platform.name}" đã tồn tại`);
+            throw err;
+        }
     }
 }

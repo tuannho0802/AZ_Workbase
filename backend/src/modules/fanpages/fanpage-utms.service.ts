@@ -114,6 +114,7 @@ export class FanpageUtmsService {
     /** `PUT /fanpages/:id/utms` - thay toàn bộ tập UTM. Trả chip mới của Page. */
     async setUtms(pageId: number, utmIds: number[], user: FanpageCaller): Promise<FanpageUtmChip[]> {
         const page = await this.access.assertPageAccess(user, 'fanpages.edit', pageId, 'Bạn không có quyền sửa Page này');
+        this.assertNotArchived(page);
         const desired = [...new Set(utmIds.map(Number))];
 
         const currentRows = await this.linkRepo.find({ where: { fanpageId: pageId } });
@@ -198,6 +199,7 @@ export class FanpageUtmsService {
     /** `PATCH /fanpages/:id/utms/:utmId/primary` - đặt Page này làm Page CHÍNH của UTM (R9). */
     async setPrimary(pageId: number, utmId: number, user: FanpageCaller): Promise<FanpageUtmChip[]> {
         const page = await this.access.assertPageAccess(user, 'fanpages.edit', pageId, 'Bạn không có quyền sửa Page này');
+        this.assertNotArchived(page);
         const links = await this.loadLinks([utmId]);
         const target = links.find((l) => l.fanpageId === pageId);
         if (!target) throw new NotFoundException('UTM này chưa gắn với Page');
@@ -236,6 +238,14 @@ export class FanpageUtmsService {
             { utmId, utmName: info.name, primaryFanpageId: pageId, fanpageName: page.name },
         );
         return this.chipsForPage(pageId, user);
+    }
+
+    /**
+     * Page đã lưu trữ là bản ghi đóng (giống `FanpagesService.update`, FE cũng khoá tab UTM): không gắn / gỡ / nâng Page chính.
+     * Không chặn thì gọi API trực tiếp có thể biến Page ẩn khỏi danh sách thành Page chính ghi công của UTM mới.
+     */
+    private assertNotArchived(page: Fanpage): void {
+        if (page.archivedAt != null) throw new ConflictException('Page này đã được lưu trữ - hãy bỏ lưu trữ trước khi đổi UTM');
     }
 
     private async loadLinks(utmIds: number[]): Promise<UtmLinkRow[]> {

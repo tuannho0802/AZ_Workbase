@@ -65,6 +65,8 @@ export function startOfWeekVn(now: Date): Date {
 @Injectable()
 export class MarketNewsService {
   private readonly logger = new Logger(MarketNewsService.name);
+  /** Lượt đồng bộ đang chạy trên instance này (single-flight). */
+  private inflight: Promise<SyncResult> | null = null;
 
   constructor(
     @InjectRepository(MarketNewsItem) private readonly newsRepo: Repository<MarketNewsItem>,
@@ -81,6 +83,20 @@ export class MarketNewsService {
    * `cleanup` (lượt hằng ngày): xoá tin > 60 ngày, sự kiện > 180 ngày.
    */
   async syncAll(trigger: SyncTrigger, opts: { cleanup?: boolean } = {}): Promise<SyncResult> {
+    // Cùng instance: nhiều người mở trang cùng lúc khi tin đã cũ (mỗi request gọi refreshInBackgroundIfStale) hoặc bấm
+    // "Đồng bộ ngay" lúc lượt nền đang chạy -> trước đây CẢ HAI cùng qua `isRunning()` (dòng 'running' chưa kịp ghi) và
+    // cùng tải 9 feed + ghi DB. Giữ 1 lượt / instance; khác instance vẫn dựa vào dòng 'running' trong cron_runs.
+    if (this.inflight) return { skipped: 'RUNNING' };
+    const job = this.runSync(trigger, opts);
+    this.inflight = job;
+    try {
+      return await job;
+    } finally {
+      this.inflight = null;
+    }
+  }
+
+  private async runSync(trigger: SyncTrigger, opts: { cleanup?: boolean }): Promise<SyncResult> {
     if (await this.isRunning()) return { skipped: 'RUNNING' };
     const result: SyncResult = {};
     result.news = await this.recordRun('news', trigger, () => this.syncNews());
