@@ -3,6 +3,8 @@
 > Môi trường dev không giả lập được dịch vụ push của Apple/Google/Microsoft - **bắt buộc** chạy checklist này trên máy
 > thật trước khi báo "xong". Mỗi lỗi: mở **Cài đặt > Thông báo đẩy > Kiểm tra thiết bị > Sao chép thông tin** và gửi kèm.
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** chưa có dòng kết quả nào ở mục 4, và `2d6f74e` đổi hành vi push: đăng ký thiết bị gộp lệnh chạy dở (`frontend/src/lib/push/push-client.ts`) và thử lại khi trùng (`push-subscriptions.service.ts`), gửi bù bỏ mục trùng tag (`push-dispatch.service.ts`), mỗi lần gửi Thông báo thủ công có tag riêng, gửi lại thông báo thủ công y hệt trong 60 giây chỉ trả lại lần cũ (`notification-broadcasts.service.ts`). Khi thử, mỗi lần gửi Thông báo thủ công nên đổi tiêu đề/nội dung; ưu tiên chạy lại #2, #17-#24.
+
 ## 0. Chuẩn bị (1 lần)
 
 - [ ] Tạo khoá: `cd backend && npx web-push generate-vapid-keys` (KHÔNG đổi về sau).

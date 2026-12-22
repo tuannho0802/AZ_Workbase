@@ -60,6 +60,7 @@ broadcast-compose viewer=manager state=previewed
 - **Bạn không tự nhận bản của mình.** Nếu bạn nằm trong nhóm người nhận, hệ thống bỏ bạn ra khỏi danh sách.
 - **Một lần gửi tối đa 2000 người** (theo cấu hình mặc định của máy chủ). Vượt quá sẽ bị từ chối, hãy chia nhỏ theo phòng ban.
 - **Giới hạn tốc độ: 10 lần gửi mỗi giờ** cho mỗi tài khoản. Quá giới hạn thì phải chờ.
+- **Lỡ bấm Gửi hai lần không tạo hai thông báo.** Nếu trong vòng **60 giây** bạn gửi lại thông báo y hệt (cùng tiêu đề, nội dung và người nhận), hệ thống trả lại lần gửi trước, người nhận chỉ thấy một bản. Muốn gửi lại có chủ đích thì đổi nội dung hoặc chờ quá 60 giây.
 - Cửa sổ chọn **Chọn người nhận** liệt kê toàn bộ nhân viên để tìm cho tiện, nhưng nếu bạn chọn người ngoài phạm vi (Manager chọn người phòng khác), máy chủ **từ chối** cả lần gửi và báo lỗi.
 - Nếu tính năng thông báo đang bị tắt ở máy chủ, lần gửi sẽ báo “Tính năng thông báo đang tắt”. Báo Admin để bật.
 - Gửi xong có thể **sửa hoặc xoá** ở trang [Thông báo đã gửi](/huong-dan/thong-bao-da-gui) nếu bạn có quyền tương ứng.

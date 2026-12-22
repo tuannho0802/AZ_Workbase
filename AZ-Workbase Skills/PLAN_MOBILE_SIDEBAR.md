@@ -5,6 +5,11 @@
 
 ## 1. Hiện trạng (đã đọc code thật)
 
+> Bảng dưới là hiện trạng **lúc lập plan (commit `55677ef`)**, giữ làm lịch sử. Đối chiếu 22/12/2026 (commit `2d6f74e`):
+> layout đã có Drawer mobile + `useIsMobile()` (M0/S1 xong, xem mục 12); `sidebar_collapsed` chỉ áp desktop; sidebar
+> tuỳ chỉnh lưu ở bảng `user_preferences` (không phải cột `users.ui_preferences`); menu có 37 mục (có tuỳ chọn chia nhóm ở Cài đặt); migration
+> mới nhất là `1786560000000-SeedDocumentToolsPermission`.
+
 | Hạng mục | Thực tế |
 |---|---|
 | Sidebar | `(dashboard)/layout.tsx`: AntD `Sider` cố định 220px, thu gọn 64px, **không có breakpoint/Drawer** -> trên mobile vẫn chiếm 64px+ ngang màn hình |
@@ -38,6 +43,11 @@ Ràng buộc để không tăng CPU:
 
 ## 3. Thiết kế dữ liệu & quy tắc áp dụng
 
+> **Không triển khai theo thiết kế mục 2–3 này.** Thay bằng `PLAN_USER_SETTINGS_V2.md` bản 1: bảng riêng
+> `user_preferences` (migration `1786524000000-CreateUserPreferences`, cột `sidebar_config` JSON gồm order/hidden/groups/
+> favorites), API `GET/PUT /me/preferences` (`backend/src/modules/user-preferences`), FE `lib/user-settings/sidebar.ts` +
+> trang Cài đặt (`components/user-settings/SidebarSettings.tsx`). Nguyên tắc "permission thắng layout" vẫn giữ.
+
 **Cột mới** `users.ui_preferences` — `JSON NULL` (entity khai `type: 'json'` tường minh, `nullable: true`).
 
 ```json
@@ -57,7 +67,7 @@ Ràng buộc để không tăng CPU:
 ## 4. Các giai đoạn (mỗi giai đoạn tự kiểm chứng được)
 
 ### GĐ M0 — Nền tảng mobile dùng chung
-- Hook `useIsMobile()` (AntD `Grid.useBreakpoint`, mobile = `< lg`), dùng chung toàn FE.
+- Hook `useIsMobile()` (AntD `Grid.useBreakpoint`, mobile = `< lg`), dùng chung toàn FE. *(Thực tế: `lib/hooks/useIsMobile.ts` dùng `matchMedia('(max-width: 991.98px)')` + `useSyncExternalStore` thay vì `Grid.useBreakpoint` để desktop không nháy layout mobile ở lần render đầu.)*
 - `export const viewport` ở `app/layout.tsx` (`width=device-width`, `viewportFit: 'cover'`) + safe-area cho thiết bị tai thỏ.
 - Token khoảng cách: Content `m-2 p-3` mobile / `m-6 p-6` desktop.
 - Quy ước tối thiểu: vùng bấm ≥ 40px, không gây cuộn ngang toàn trang.
@@ -72,6 +82,7 @@ Ràng buộc để không tăng CPU:
 - **Kiểm tra:** 360px / 390px / 768px / 1280px: mở-đóng Drawer, badge hiển thị, đổi trang, highlight đúng mục.
 
 ### GĐ S2 — Tuỳ chỉnh Sidebar (PC) — chỉ logic + UI, lưu localStorage
+> Không làm theo GĐ này — thay bằng Cài đặt Sidebar của `PLAN_USER_SETTINGS_V2.md` (xem ghi chú mục 3 và mục 12).
 - Hàm thuần `applySidebarLayout` + `reorder` + test (mục mới, mục mất quyền, mục lạ, layout rỗng).
 - Nút **Tuỳ chỉnh** (icon `SettingOutlined`) ở đầu Sider, chỉ hiện `>= lg`.
 - Bấm vào -> Sidebar vào **chế độ sửa**: thay `Menu` bằng danh sách `@dnd-kit/sortable` (tay cầm kéo, nút ẩn/hiện mắt), có **Lưu / Huỷ / Khôi phục mặc định**. Dùng `PointerSensor` + `KeyboardSensor` (kéo bằng bàn phím để truy cập được).
@@ -80,6 +91,7 @@ Ràng buộc để không tăng CPU:
 - **Kiểm tra:** kéo thả, Huỷ không lưu, F5 giữ nguyên, tài khoản khác role không bị lộ mục.
 
 ### GĐ S3 — Đồng bộ theo user (DB)
+> Không làm theo GĐ này — thay bằng bảng `user_preferences` (`PLAN_USER_SETTINGS_V2.md`); không có cột `users.ui_preferences` hay `PATCH /users/me/ui-preferences`.
 - Migration `AddUiPreferencesToUsers` (timestamp > mới nhất, `up()`/`down()` đối xứng, `IF NOT EXISTS`).
 - Entity + DTO + `PATCH /users/me/ui-preferences`; trả `uiPreferences` trong `GET /users/me`.
 - FE: Lưu -> PATCH + cập nhật localStorage; khi vào app lấy từ `/users/me` (cache) và ghi đè localStorage nếu khác. Lỗi mạng khi lưu -> giữ bản local, báo toast, thử lại lần Lưu sau.
@@ -107,7 +119,7 @@ Spec layout chi tiết từng trang xem **mục 8**. Thứ tự đề xuất (th
 | P6 | Các trang CRUD danh mục nhỏ (Loại phép, Status khách, Nguồn media...) |
 
 ## 5. Rủi ro & lưu ý
-- `selectedKey` trong `layout.tsx` đang là chuỗi `includes()` dài, dễ sai khi thêm route; chỉ chỉnh khi thêm nhóm mới, KHÔNG refactor lan man trong các GĐ trên.
+- `selectedKey` trong `layout.tsx` đang là chuỗi `includes()` dài, dễ sai khi thêm route; chỉ chỉnh khi thêm nhóm mới, KHÔNG refactor lan man trong các GĐ trên. (Vẫn đúng ở `2d6f74e`: thêm trang `/cong-cu-tai-lieu` phải thêm 1 nhánh `includes()` mới — trang mới nào cũng phải nhớ bước này.)
 - AntD `Menu` không hỗ trợ kéo thả -> vì vậy dùng danh sách sortable riêng ở chế độ sửa (không hack Menu).
 - Header `PageGuideButton` / `CommandPaletteHost` / `NotificationBell` phải còn hoạt động trong Header gọn.
 - Lưu ý diff nhỏ: sửa trực tiếp file có sẵn, chỉ tách component mới (`SidebarCustomizer`, `useSidebarLayout`, `lib/sidebar-layout.ts`).
@@ -300,8 +312,10 @@ Trang: `nguon-media`, `quan-ly-loai-phep`, `quan-ly-status-khach`, `quan-ly-tran
 - Layout hỏng của 1 user: nút **Khôi phục mặc định** + (nếu cần) Admin xoá cột `ui_preferences` của user đó bằng SQL data (UPDATE, không đổi cấu trúc bảng).
 
 ## 12. Tiến độ
-- [ ] M0 Nền tảng
-- [ ] S1 Sidebar mobile
-- [ ] S2 Tuỳ chỉnh + DnD (localStorage)
-- [ ] S3 Đồng bộ DB theo user
+> Cập nhật 22/12/2026 (đối chiếu code `2d6f74e`): mục này trước đó chưa được tick dù M0/S1 đã có trong code.
+- [x] M0 Nền tảng — `lib/hooks/useIsMobile.ts` (+ test), `export const viewport` (`viewportFit: 'cover'`) ở `app/layout.tsx`, `src/test-utils/viewport.ts` (`setViewport`, `VIEWPORTS`).
+- [x] S1 Sidebar mobile — `(dashboard)/layout.tsx`: `< 992px` dùng `Drawer` mở từ nút hamburger, đổi trang/xoay màn hình tự đóng, `sidebar_collapsed` chỉ áp desktop; spec `layout.mobile.test.tsx`.
+- [ ] S2 Tuỳ chỉnh + DnD (localStorage) — **Thay bằng bản 1 Cài đặt (bảng `user_preferences`) của `PLAN_USER_SETTINGS_V2.md`**, không làm theo GĐ này.
+- [ ] S3 Đồng bộ DB theo user — **Thay bằng bảng `user_preferences` (`PLAN_USER_SETTINGS_V2.md`)**, không làm theo GĐ này.
 - [ ] P1 · [ ] P2 · [ ] P3 · [ ] P4 · [ ] P5 · [ ] P6
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** các đợt P đã làm một phần nhưng không theo đúng Definition of Done mục 9 — WORKFLOW_LOG có "Cải tiến giao diện Mobile cho trang Công việc định kỳ" + "Responsive Mobile cho Trang chủ" (2026-11-30) và "Rà soát + sửa giao diện Mobile toàn bộ trang" (2026-12-10, Playwright 360/390/768); 17 trang dùng `useIsMobile`, nhưng chưa có file `*.mobile.test.tsx` cho từng trang (chỉ có `layout.mobile.test.tsx`) và chưa có xác nhận kiểm tay trên máy thật. Chủ dự án quyết định đợt nào coi là xong. Trang mới `/cong-cu-tai-lieu` (2d6f74e) chưa nằm trong danh sách P1–P6.

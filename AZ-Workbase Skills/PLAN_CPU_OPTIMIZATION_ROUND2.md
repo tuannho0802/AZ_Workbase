@@ -174,6 +174,8 @@ thật (không phải tấn công).
 
 **Tiêu chí hoàn thành:** `/auth/refresh` TB < 40 ms; không còn cặp refresh song song; không có reuse giả; test xanh.
 
+*Bổ sung 22/12/2026 (commit 2d6f74e, SECURITY-RL-02):* `POST /auth/refresh` có thêm trần dồn dập 60 lần/phút/IP (`login` 30 lần/phút/IP) qua `ThrottlerDirectIpGuard` (in-memory, từng instance), vượt ngưỡng trả `429 code=RATE_LIMITED` + `retryAfterSeconds`. Khoá liên-tab ở 2A giữ số refresh/phiên thấp nên văn phòng chung 1 IP NAT không chạm ngưỡng trong điều kiện bình thường.
+
 ---
 
 ## Mục 3 — `GET /periodic-tasks` (19,1% CPU — nặng nhất)
@@ -392,6 +394,8 @@ Hiện `staleTime`: departments 5 phút, media-sources 5 phút, customer-statuse
 - [x] 7B — `GET|HEAD /keep-alive`: HEAD (Uptime monitor) không còn `logger.log` mỗi lần; GET thủ công vẫn log; lỗi luôn log. `SELECT 1` và reconnect giữ nguyên.
       **Không nới chu kỳ ping:** `idleTimeout` pool = 30 s (<< 5 phút) nên ping 5 phút không giữ được connection; giá trị còn lại là đánh thức function/Aiven, và chu kỳ do Uptime
       cấu hình ngoài code — chỉ nới (vd 10 phút) nếu chủ dự án xác nhận Aiven không ngủ trong khoảng đó. Chưa có bằng chứng → giữ 5 phút.
+
+  > ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** câu "reconnect giữ nguyên" không còn đúng: `keep-alive.controller.ts` nay reconnect kiểu single-flight (1 lượt bay cùng lúc, cách nhau tối thiểu `KEEPALIVE_RECONNECT_COOLDOWN_MS` = 30 s), không trả nguyên văn lỗi driver, và có rate limit 20 lần/phút/IP (`ThrottlerDirectIpGuard`, áp cả HEAD). HEAD vẫn không log mỗi lần. Cần xác nhận Uptime monitor không bị 429 (chu kỳ 5 phút nên bình thường không chạm).
 - [ ] 7C — theo dõi, chưa làm gì (mẫu ít).
 
 ### 7C. `PATCH /leave-requests/:id/approve` (2 lần, 196 ms), `roles/my-permissions` (10 lần, 37 ms), `users/all` (9 lần, 42 ms)
@@ -509,6 +513,7 @@ Phương án (chọn 1, đo trước/sau; mỗi cái 1 commit):
 - [x] (users/page.tsx tạo/sửa/xoá mềm, TrashTab khôi phục, profile xoá mềm → `invalidateUserLists`; helper ở `useUsers.ts`) Invalidate key này khi tạo/sửa/khoá/xoá nhân viên và khi đổi Phòng ban/Vị trí (theo quy tắc Mục 6A: **liệt kê mutation → invalidate**, không nâng TTL nếu chưa có invalidate).
 - [x] (`usersForSelectCache.test.tsx`, 4 test) Test: mở 2 modal dùng danh sách người dùng liên tiếp → chỉ 1 `GET /users/all`; sửa nhân viên → danh sách tươi.
 **Tiêu chí hoàn thành:** `GET /users/all` trùng < 5 s về 0; số lần/phiên giảm ≥ 40% (cùng kịch bản).
+*Bổ sung 22/12/2026 (commit 2d6f74e, nhóm A):* `GET /users/all` (`findEmployees`) nay chỉ trả tài khoản **đã duyệt** (`approvalStatus = APPROVED`); tài khoản tự đăng ký đang chờ duyệt không còn hiện trong dropdown chọn nhân viên.
 
 ### 9D. Danh mục ít đổi (departments, positions, roles, statuses, leave-types, media-sources) — "chỉ gọi lại khi dữ liệu thật sự đổi" — ✅ ĐÃ LÀM (2026-10-07), chờ deploy + đo
 **Bằng chứng/đã xác minh trong code:** `departments.controller.ts:40` dùng `CacheControlInterceptor(300, true)` → header `private, no-cache`, tham số `300` bị bỏ qua, mỗi lần gọi đều chạm server (log: 21 request, TB 410 ms, cộng 16 lần 401). Các hook danh mục khác chỉ dùng `staleTime` 30 s–5 phút nên vẫn hỏi lại định kỳ.
@@ -527,7 +532,7 @@ Phương án (chọn 1, đo trước/sau; mỗi cái 1 commit):
 - **Rủi ro lớn nhất = sót `bump`** → dữ liệu cũ trên máy khác tới tối đa 2 giờ (nhờ lưới an toàn). Thay đổi ngoài API (migration, seed, sửa SQL tay) không tự bump → khi sửa danh mục bằng migration/SQL phải bump thủ công (hoặc chấp nhận tối đa 2 giờ).
 
 **Việc cần làm (mỗi bước 1 commit, patch là delta trên HEAD đã pull)**
-- [x] 9D-1 BE: `RefDataVersionService` (tổng quát hoá, giữ `permSig`), gắn `bump` vào 7 nhóm service, `refSig` trong `/notifications/poll`; jest (bump đúng domain, đọc gộp 1 query, lỗi DB không làm hỏng poll).
+- [x] 9D-1 BE: `RefDataVersionService` (tổng quát hoá, giữ `permSig`), gắn `bump` vào 7 nhóm service, `refSig` trong `/notifications/poll`; jest (bump đúng domain, đọc gộp 1 query, lỗi DB không làm hỏng poll). *(Thực tế ở HEAD: không có class `RefDataVersionService` riêng; `PermissionsVersionService.bumpRef()` + `permissions/ref-data-change.subscriber.ts` bắt mọi insert/update/delete theo bảng (kể cả trong transaction, bump sau commit) nên service không phải tự gọi `bump`; chỉ SQL thô `.query()`, migration, seed là không tự bump. Đã kiểm 22/12/2026: các service danh mục sửa ở 2d6f74e chuyển sang transaction/khoá dòng nhưng không thêm SQL thô.)*
 - [x] 9D-2 BE: test quét "mọi POST/PATCH/DELETE của controller danh mục đều dẫn tới `bump`" để chống sót.
 - [x] 9D-3 FE (⚠️ LỆCH PLAN: KHÔNG đặt `refetchOnMount: false` — react-query v5 làm query đã invalidate không bao giờ refetch khi mở lại trang; mặc định `refetchOnMount: true` + `staleTime` 2 giờ đã đủ; thêm `alwaysFresh` cho 3 trang quản trị status/loại phép/trạng thái công việc vì `inUseCount` đếm từ bảng không bump domain nào; tên hằng thực tế `REF_DATA_SAFETY_STALE_MS` + `refDataQueryOptions()` ở `lib/query-stale.ts`, `REFERENCE_DATA_STALE_MS` 5 phút giữ cho `useGuides`): `useRefDataChangeSignal` + 2 giờ cho hook danh mục; gom 2 chỗ lệch cache ở trên; vitest đếm request qua `axiosInstance` thật (mở nhiều trang/modal → 1 GET; refSig đổi → đúng 1 GET đúng domain; refSig không đổi → 0 GET; BE cũ không có `refSig` → vẫn đúng).
 - [~] 9D-4 (WORKFLOW_LOG đã có entry; bảng 9F chờ số đo) Cập nhật bảng "Trước → Sau" (Mục 9F) và `WORKFLOW_LOG.md`.
@@ -578,7 +583,7 @@ Phương án (chọn 1, đo trước/sau; mỗi cái 1 commit):
 ### 10D. Đã rà, KHÔNG cần làm
 - Refresh token 401 dùng 1 lần cho nhiều request (`isRefreshing`/`failedQueue`, `refreshAccessTokenShared`) — không lặp.
 - Poll avatar `/users/me` chỉ chạy khi tab hiện và người dùng hoạt động (8 phút).
-- BE không có `@Cron`/`@Interval` đang bật; `vercel.json` chỉ có 2 cron/ngày; retry sync máy chấm công có giới hạn (delay 2 s theo chunk).
+- BE không có `@Cron`/`@Interval` đang bật; `vercel.json` chỉ có 2 cron/ngày; retry sync máy chấm công có giới hạn (delay 2 s theo chunk). *(22/12/2026: `backend/vercel.json` nay có 5 cron, xem ghi chú ở 12E.)*
 - `refetchOnWindowFocus` mặc định tắt; chỉ `my-permissions`, `ui-visibility`, poll bật riêng và đều có `staleTime`.
 
 ### 10E. Việc còn lại
@@ -703,6 +708,7 @@ export class QuietBootLogger extends ConsoleLogger {
 ### 12E. Giảm số lần cold start & theo dõi
 - [ ] Giữ UptimeRobot `HEAD /keep-alive` 5 phút. **Không** ping dày hơn: mỗi ping chạy `SELECT 1` và không ngăn được cold start do scale-out đồng thời (09:03 / 09:27).
 - [x] ~~Chấp nhận 2 Vercel Cron/ngày (23:00 và 00:05 giờ VN)~~ → 13/10/2026 dời vào khung giờ làm việc T2–T6: sync-today `0 10 * * 1-5` (17:00 VN), auto-overdue `0 2 * * 1-5` (09:00 VN); không còn cron nào chạy cuối tuần/đêm.
+  > ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `backend/vercel.json` ở HEAD không còn khớp dòng trên: sync-today là `0 13 * * 1-5` (20:00 VN), và có thêm 2 cron chạy **mỗi ngày kể cả cuối tuần**: `fanpage-kpi-cron/cleanup-runs` `30 20 * * *` (03:30 VN) và `market-news-cron/sync?mode=daily` `0 23 * * *` (06:00 VN). Cần chủ dự án xác nhận lịch này là chủ ý và cập nhật số cold start/đêm khi đo.
 - [ ] Tách "mức nền" cuối tuần: vào 1 giờ bất kỳ của Thứ Bảy/Chủ Nhật, export log (Last hour), gộp theo `requestId`, phân loại theo UA/path (UptimeRobot, Googlebot, cron, `/iclock`, poll tab bỏ mở). Chưa làm được ở lần này vì file chỉ có sáng Thứ Năm.
 - [ ] Nâng Pro: **chưa kiểm chứng** Hobby có được pre-warm hay không → không nâng chỉ vì lý do này.
 
@@ -779,6 +785,8 @@ export class QuietBootLogger extends ConsoleLogger {
 **Tiêu chí hoàn thành:** không còn `console.log` ở `auth.controller.ts`; login hoạt động y như cũ. ✅ Đã chạy thật: BE `tsc --noEmit` 0, `nest build` 0, `jest` 120 suite / 1934 test pass.
 
 ### 13A. `getAttendanceSummary` kéo TOÀN BỘ log vào RAM rồi mới gom + phân trang (BE)
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** phần bằng chứng FE bên dưới đã cũ: `AttendanceMonthlyTab.tsx` không còn gọi 1 trang `limit: 3000` mà dùng `fetchAllAttendanceSummary()` (`attendance-device/fetch-all-attendance-summary.ts`) tải lần lượt mọi trang, mỗi trang `limit` 5000, tối đa 5 trang (C-ATT-FE-2). Vì BE vẫn tải toàn bộ log trong khoảng rồi mới cắt trang, tháng có > 5000 dòng tổng hợp sẽ chạy lại cả truy vấn + vòng gom cho mỗi trang. Ngoài ra lọc quẹt trùng nay reset theo ngày (`lastKeptTapByGroup` khoá theo `groupKey_ngày`, C-ATT-7), nên lo ngại "xuyên ngày" ở 13A-2 không còn; phạm vi `own` chỉ lấy log của chính người xem (C-ATT-2). Xem `zk-device.service.ts`.
 **Bằng chứng (đọc code, `zk-device.service.ts` ~dòng 670–880):**
 - Truy vấn: `attendanceLogRepo.createQueryBuilder('log').leftJoinAndSelect('log.matchedUser', …).orderBy('log.recordTime','ASC')` rồi `qb.getMany()` — **dựng 2 entity cho mỗi dòng log** (log + TOÀN BỘ cột `User`), không `limit`.
 - Sau đó lặp trong JS: lọc quẹt trùng (`DUPLICATE_TAP_GAP_MS`), gom theo `groupKey + ngày`, `sort`, rồi mới cắt trang (`slice` hoặc cửa sổ tuần `computeWeekPageWindow`).

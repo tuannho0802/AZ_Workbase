@@ -1,6 +1,6 @@
 # 📸 PLAN: Avatar User (self-set) + Ảnh đính kèm Nghỉ phép qua Backblaze B2
 
-**Version:** 2.0.0 | **Ngày cập nhật:** 2026-09-08 | **Status:** 📋 Planning — CHƯA triển khai |
+**Version:** 2.0.0 | **Ngày cập nhật:** 2026-09-08 | **Status:** ✅ Đã triển khai (có mở rộng so với plan — xem mục "Trạng thái triển khai thực tế" ngay dưới) |
 **Author:** AI Agent (theo yêu cầu chủ dự án qua chat) | **File liên quan bắt buộc đọc trước khi code:**
 [`PERMISSIONS.md`](./PERMISSIONS.md) · [`SKILL_DATABASE_MANAGEMENT.md`](./SKILL_DATABASE_MANAGEMENT.md) ·
 [`SKILL_NESTJS_BACKEND.md`](./SKILL_NESTJS_BACKEND.md) · [`SKILL_NEXTJS_FRONTEND.md`](./SKILL_NEXTJS_FRONTEND.md)
@@ -14,6 +14,39 @@
 > Tài liệu này là **PLAN** (chưa phải code thật). Khi bắt đầu triển khai, agent phải đọc lại file này +
 > đọc code thật hiện tại (theo đúng rule ở `README.md` gốc — không tin trạng thái cũ quá 30 phút) vì có
 > thể đã có phiên khác code trước một phần.
+
+### Trạng thái triển khai thực tế (rà soát 22/12/2026, HEAD `2d6f74e`)
+
+Plan này **đã được code xong** (dòng "CHƯA triển khai" cũ không còn đúng). Phần thân bên dưới giữ nguyên
+làm tài liệu thiết kế; những chỗ code thật làm KHÁC plan:
+
+- **Migration:** `1779800000000-AddAvatarUrlToUsers.ts` thêm cột `users.avatar_url` **và** seed luôn
+  `profile.edit_avatar` (không tách file riêng như mục 3.3 khuyến nghị).
+- **Đính kèm nghỉ phép nhiều ảnh/đơn:** không dùng cột `leave_requests.attachment_url` (giờ đánh dấu
+  DEPRECATED trong entity) mà dùng bảng con `leave_request_attachments` (`object_key`) — migration
+  `1779900000000-CreateLeaveRequestAttachments.ts`. Số ảnh tối đa + dung lượng tối đa cấu hình trong bảng
+  `settings`, quyền `uploads.manage_limits` — migration `1780000000000-AddUploadSettingsAndPermission.ts`,
+  endpoint `GET/PATCH /uploads/limits`.
+- **Route thật:** `POST /uploads/avatar/presign`, `PATCH /users/me/avatar`,
+  `POST /leave-requests/attachments/presign` (body `contentType`, `leaveType`, `index`),
+  `POST /leave-requests/attachments/discard` (dọn ảnh đã PUT nhưng chưa gắn đơn),
+  `GET /leave-requests/:id/attachment-urls` (số nhiều, trả mảng; không gắn `@RequirePermission` — controller
+  tự tra scope rộng nhất của `leave_requests.approve`/`view`, chủ đơn xem qua nhánh `isOwner` trong
+  `LeaveRequestsService.getAttachmentViewUrls()`).
+- **Bucket thứ 3 + trang Storage:** `B2_BUCKET_MEDIA_LIBRARY` + module `storage` (quyền `storage.view`,
+  `storage.manage` — migration `1780100000000-AddStorageManagementPermissions.ts`), có tab "Dọn dẹp Media".
+- **Tên object key:** tên dễ đọc (`avatars/{userId}/{Ten}_{PhongBan}_{Role}_{8hex}.{ext}`,
+  `leave-attachments/{userId}/{Ten}_{Role}_{LoaiPhep}_{N}_{d-m-yy}_{8hex}.{ext}`) thay cho UUID. Từ
+  `2d6f74e` có **hậu tố ngẫu nhiên 8 ký tự hex** (`withUniqueSuffix` trong `uploads.service.ts`, lỗi S1/S2)
+  — mỗi lần presign ra key mới, không còn ghi đè ảnh đang dùng; upload bỏ ngang để lại file mồ côi, dọn ở
+  tab Dọn dẹp Media.
+- **Chặn IDOR từ `2d6f74e`:** `UsersService.updateOwnAvatar` chỉ nhận key bắt đầu `avatars/{userId}/`, chặn
+  `..`, sai trả 400 (S8). `LeaveRequestsService.create` chỉ nhận key dưới `leave-attachments/{requesterId}/`,
+  chặn `..`, bỏ key trùng, key đã gắn đơn khác trả 400 (C-LEAVE-1/S9); huỷ/xoá đơn không xoá file mà đơn
+  khác còn dùng. `assertUploadedSizeWithinLimit` kiểm thêm Content-Type thật B2 lưu, ngoài JPEG/PNG/WEBP thì
+  xoá object + 400 (S3).
+- **Chưa làm:** rate limit riêng cho các endpoint `*/presign` (mục 7); unique index
+  `leave_request_attachments.object_key` (cần migration, đề xuất của đợt rà soát 22/12/2026).
 
 ---
 
@@ -192,10 +225,15 @@ avatarUrl: string | null;
 
 ### 3.2 `leave_requests.attachment_url` — KHÔNG cần migration
 
+> Thực tế đã đổi: cột này giữ lại ở dạng DEPRECATED; ảnh đính kèm lưu ở bảng `leave_request_attachments`
+> (migration `1779900000000-CreateLeaveRequestAttachments.ts`) vì 1 đơn có nhiều ảnh.
+
 Cột đã tồn tại. Chỉ cần sửa comment trong entity cho đúng bản chất mới (lưu key, không phải URL đầy đủ,
 provider B2 thay vì R2) và thêm helper build lại URL khi trả về cho FE (xem mục 5.6).
 
 ### 3.3 Permission mới — seed trong CÙNG migration hoặc file riêng
+
+> Thực tế: seed chung trong `1779800000000-AddAvatarUrlToUsers.ts` (không có file `...AddProfileEditAvatarPermission`).
 
 Theo đúng khuôn `1779700000000-AddUserSoftDeleteAndProfilePermissions.ts` (bảng `permissions` +
 `role_permissions`):
@@ -427,6 +465,10 @@ export class UpdateOwnAvatarDto {
 
 ### 5.6 Sửa `leave-requests` module
 
+> Thực tế: route xem ảnh là `GET :id/attachment-urls` (trả mảng, không `@RequirePermission`, scope tự tra
+> trong controller); thêm `POST attachments/discard`; `create()` nhận `attachmentKeys` (mảng) và từ
+> `2d6f74e` chỉ nhận key trong `leave-attachments/{requesterId}/` — xem mục "Trạng thái triển khai thực tế".
+
 - `LeaveRequestsController` thêm 2 route:
   ```typescript
   @Post('attachments/presign')
@@ -527,29 +569,32 @@ export const uploadsApi = {
 
 ## 7. Bảo mật — checklist bắt buộc trước khi merge
 
-- [ ] Content-Type whitelist ở CẢ presign avatar lẫn presign attachment (chỉ `image/jpeg|png|webp`).
+- [x] Content-Type whitelist ở CẢ presign avatar lẫn presign attachment (chỉ `image/jpeg|png|webp`).
 - [ ] Bucket `az-imgs-leave-request-workbase` **giữ nguyên Private**, không được đổi sang Public dù
       UI có gợi ý — dữ liệu sức khoẻ nhạy cảm chỉ truy cập qua presigned GET có kiểm tra quyền.
 - [ ] Bucket `az-imgs-avatars-workbase` cũng **giữ Private** (quyết định đã chốt mục 0) — không cần
       bật Public dù avatar không nhạy cảm, tránh phải nhập thẻ.
-- [ ] Route `GET :id/attachment-url` PHẢI qua 1 hàm gác cổng chung (chủ đơn HOẶC đúng scope
+- [x] Route `GET :id/attachment-url` (thực tế `attachment-urls`) PHẢI qua 1 hàm gác cổng chung (chủ đơn HOẶC đúng scope
       view/approve) — không phải chỉ 1 `@RequirePermission` tĩnh (xem mục 5.6).
 - [ ] Application Key B2 tạo ở mục 9 chỉ scope đúng 2 bucket cần dùng, KHÔNG dùng Master Application Key
       toàn tài khoản Backblaze.
 - [ ] `B2_SECRET_ACCESS_KEY` KHÔNG bao giờ log ra console/response (theo `SKILL_FILE_MANAGEMENT.md`
       mục 6.1 — nguyên tắc "cấm log token nguyên bản" áp dụng tương tự cho secret key này).
-- [ ] Presigned URL TTL: upload (PUT) 5 phút cho cả 2 loại; GET avatar 1 giờ; GET attachment 10 phút —
+- [x] Presigned URL TTL: upload (PUT) 5 phút cho cả 2 loại; GET avatar 1 giờ; GET attachment 10 phút —
       không set TTL dài "cho chắc", đặc biệt với attachment (dữ liệu nhạy cảm).
 - [ ] Rate limit endpoint `*/presign` (tránh bị spam tạo URL/tốn quota B2) — tận dụng
-      `@nestjs/throttler` đã có sẵn trong repo.
-- [ ] Xoá avatar cũ trên B2 khi user đổi avatar mới (tránh rác tích luỹ, dù free tier 10GB khá rộng rãi).
-- [ ] Đã rà đủ TẤT CẢ endpoint trả `avatarUrl` đều gọi qua `signAvatarUrl()` (checklist đầy đủ ở mục
+      `@nestjs/throttler` đã có sẵn trong repo. *(22/12/2026: vẫn CHƯA có `@Throttle` ở
+      `uploads.controller.ts` lẫn route presign của `leave-requests.controller.ts`.)*
+- [x] Xoá avatar cũ trên B2 khi user đổi avatar mới (tránh rác tích luỹ, dù free tier 10GB khá rộng rãi).
+- [x] Đã rà đủ TẤT CẢ endpoint trả `avatarUrl` đều gọi qua `signAvatarUrl()` (checklist đầy đủ ở mục
       5.4a) — thiếu 1 chỗ là avatar hiển thị ra **object key thô** (vô nghĩa, không load được ảnh) thay
       vì URL, không phải lỗi bảo mật nhưng là bug hiển thị dễ bị bỏ sót khi review.
 
 ---
 
 ## 8. Testing checklist
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** các mục test thật với B2 chưa được đánh dấu, và `2d6f74e` đổi key avatar/đính kèm (hậu tố ngẫu nhiên) + chặn IDOR key ở `users.service.ts` `updateOwnAvatar` và `leave-requests.service.ts` `create` — cần test lại trên B2 thật (đổi avatar, tạo đơn kèm ảnh, huỷ đơn). Test tự động (jest/vitest, build) đã qua theo báo cáo đợt rà soát.
 
 - [ ] `tsc --noEmit` + `nest build` (backend) sạch sau khi thêm module `uploads`.
 - [ ] `next build` (frontend) sạch sau khi sửa `next.config.js` + thêm UI.
@@ -587,6 +632,8 @@ export const uploadsApi = {
    dashboard) — các bước đó **vẫn cần làm** trước khi build module `uploads` thật.
 
 ### 9.2 Còn lại — làm tiếp khi sẵn sàng
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** các bước ⏳ dưới đây nhiều khả năng đã làm (module `uploads`/`storage` đã chạy thật), nhưng không kiểm được từ repo — chủ dự án xác nhận App Key đúng scope (thêm bucket media-library `B2_BUCKET_MEDIA_LIBRARY`), CORS rule và biến `B2_*` trên Vercel rồi đổi ⏳ thành ✅.
 
 5. ⏳ **Tạo Application Key**: menu **App Keys** (bên trái, không phải trong từng bucket) → **Add a New
    Application Key**. Đặt tên gợi nhớ (vd `azworkbase-uploads`). Ở "Allow access to Bucket(s)" chọn
@@ -661,10 +708,19 @@ export const uploadsApi = {
 | Permission key | Scope mặc định | Dùng ở |
 |---|---|---|
 | `profile.edit_avatar` (MỚI) | `own` (cả 4 role) | `POST /uploads/avatar/presign`, `PATCH /users/me/avatar` |
-| `leave_requests.request` (đã có) | `own` | `POST /leave-requests/attachments/presign` |
-| `leave_requests.view` / `leave_requests.approve` (đã có) | theo scope role | `GET /leave-requests/:id/attachment-url` (kết hợp check chủ đơn) |
+| `uploads.manage_limits` (thêm khi triển khai) | xem migration `1780000000000` | `PATCH /uploads/limits` (`GET /uploads/limits` chỉ cần đăng nhập) |
+| `leave_requests.request` (đã có) | `own` | `POST /leave-requests/attachments/presign`, `POST /leave-requests/attachments/discard` |
+| `leave_requests.view` / `leave_requests.approve` (đã có) | theo scope role | `GET /leave-requests/:id/attachment-urls` (controller tự tra scope, kết hợp check chủ đơn) |
 
 ## Phụ lục B — File sẽ tạo/sửa (checklist đường dẫn)
+
+> Đối chiếu 22/12/2026: đã có đủ (tên thật khác chút): migration `1779800000000-AddAvatarUrlToUsers.ts`
+> (gộp permission), `1779900000000-CreateLeaveRequestAttachments.ts`, `1780000000000-AddUploadSettingsAndPermission.ts`;
+> `leave-request-attachment.entity.ts`; module `uploads/` (DTO `presign-attachment.dto.ts` nằm ở
+> `uploads/dto/`, `leave-requests/dto/discard-attachments.dto.ts`); FE `lib/api/uploads.api.ts`,
+> `components/common/AvatarUpload.tsx`, `components/leave-requests/AttachmentUploader.tsx` +
+> `AttachmentsViewerButton.tsx`; kiểu `avatarUrl` ở `lib/types/auth.types.ts` (không có `user.types.ts`);
+> `next.config.js` KHÔNG thêm `remotePatterns` (đúng khuyến nghị dùng `<img>`); file plan R2 cũ đã xoá.
 
 **Backend:**
 - [ ] `src/database/migrations/17798000000XX-AddAvatarUrlToUsers.ts` (mới)

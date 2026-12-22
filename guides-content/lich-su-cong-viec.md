@@ -79,7 +79,7 @@ Tên trường hiện bằng tiếng Việt: Tiêu đề, Mô tả, Loại kỳ,
 
 ## Các loại hành động
 
-Bộ lọc **Loại hành động** liệt kê đủ 21 loại dưới đây (kể cả loại chưa từng xảy ra trong dữ liệu của bạn):
+Bộ lọc **Loại hành động** liệt kê đủ 26 loại dưới đây (kể cả loại chưa từng xảy ra trong dữ liệu của bạn):
 
 | Nhóm | Hành động (tên hiển thị) |
 |---|---|
@@ -87,7 +87,8 @@ Bộ lọc **Loại hành động** liệt kê đủ 21 loại dưới đây (k�
 | Người phụ trách | Đổi Phụ trách chính, Thêm Phụ trách phụ, Gỡ Phụ trách phụ |
 | Liên kết | Liên kết Task cha, Huỷ liên kết Task cha, Gắn Khách hàng, Gỡ Khách hàng |
 | Khoá & Quá hạn | Khoá, Mở khoá, Đánh dấu quá hạn, Gỡ đánh dấu quá hạn |
-| Checklist | Thêm Checklist item, Sửa Checklist item, Xoá Checklist item, Sắp xếp lại Checklist, Tick/Bỏ tick hàng loạt Checklist (theo đổi trạng thái) |
+| Checklist | Thêm Checklist item, Sửa Checklist item, Tick Checklist, Bỏ tick Checklist, Xoá Checklist item, Sắp xếp lại Checklist, Tick/Bỏ tick hàng loạt Checklist (theo đổi trạng thái) |
+| Feedback | Gửi Feedback, Sửa Feedback, Xoá Feedback |
 
 Dòng **Tick/Bỏ tick hàng loạt** xuất hiện khi bạn đổi trạng thái một việc và hệ thống tự tick hoặc bỏ tick các mục checklist theo (xem [Công việc định kỳ](/huong-dan/cong-viec-dinh-ky)).
 
@@ -95,15 +96,15 @@ Dòng **Tick/Bỏ tick hàng loạt** xuất hiện khi bạn đổi trạng th�
 
 ### 1. Tìm lịch sử của một việc hoặc một người
 
-1. Gõ một phần **tên Công việc** hoặc **tên người thực hiện** vào ô tìm.
-2. Bấm **Lọc** hoặc nhấn Enter. Ô tìm **không lọc ngay khi gõ**.
+1. Gõ một phần **tên công việc** vào ô **Tên công việc...**, và/hoặc chọn một người ở ô **Người thực hiện** (ai đã làm thay đổi) hoặc ô **Phụ trách chính/phụ** (người đang phụ trách chính hoặc phụ của việc).
+2. Bấm **Lọc** (ở ô tên công việc có thể nhấn Enter). Các ô **không lọc ngay khi gõ hay chọn**.
 3. Mở ô tuần cần xem, rồi mở rộng dòng để xem trước/sau.
 
 ### 2. Lọc theo loại hành động và khoảng ngày
 
 1. Chọn **Loại hành động** (ví dụ **Đổi trạng thái**).
 2. Chọn khoảng ngày.
-3. Bấm **Lọc**. Hai bộ lọc kết hợp với ô tìm (điều kiện cùng đúng).
+3. Bấm **Lọc**. Mọi ô lọc kết hợp với nhau (điều kiện cùng đúng).
 
 Đổi một ô lọc mà chưa bấm **Lọc** thì bảng chưa đổi. Nút mũi tên tròn bên cạnh **Lọc** xoá hết bộ lọc và tải lại từ đầu.
 
@@ -125,18 +126,21 @@ task-audit-cleanup
 
 **Dọn dẹp theo thời gian** (có cả trên điện thoại):
 
-1. Bấm **Dọn dẹp theo thời gian**.
-2. Chọn khoảng ngày cần dọn, gõ `XÁC NHẬN`, bấm OK.
-3. Thông báo "Đã dọn dẹp thành công N bản ghi".
+1. Bấm **Dọn dẹp theo thời gian**. Hộp thoại **Xóa nhật ký theo nhiều khoảng ngày** mở ra.
+2. Chọn một hoặc nhiều khoảng ngày (tối đa 20, bấm **Thêm khoảng ngày** để thêm). Ngày hôm nay và tương lai không chọn được.
+3. Bấm **Xem trước** để thấy số bản ghi sẽ xoá của từng khoảng.
+4. Gõ `XÁC NHẬN` rồi bấm **Xóa**. Thông báo "Đã xoá N bản ghi".
 
-> **Không hoàn tác được.** Dọn dẹp theo thời gian xoá **mọi** bản ghi lịch sử trong khoảng ngày đã chọn, **của tất cả Công việc**, và **không áp dụng bộ lọc đang chọn** (ô tìm, loại hành động). Chọn khoảng ngày cẩn thận.
+> **Không hoàn tác được.** Dọn dẹp theo thời gian xoá **mọi** bản ghi lịch sử trong các khoảng ngày đã chọn, **của tất cả Công việc**, và **không áp dụng bộ lọc đang chọn** (ô tìm, loại hành động). Chọn khoảng ngày cẩn thận.
 
-Mỗi lần xoá hoặc dọn dẹp đều được ghi vào **Nhật ký hệ thống** (tên hành động "Admin xóa nhật ký công việc định kỳ hàng loạt" và "Admin dọn dẹp nhật ký công việc định kỳ"). Chính thao tác này **không** tạo dòng mới trong Lịch sử Công việc.
+Mỗi lần xoá hoặc dọn dẹp đều được ghi vào **Nhật ký hệ thống** (tên hành động "Admin xóa nhật ký công việc định kỳ hàng loạt" và "Admin dọn dẹp nhật ký công việc định kỳ theo nhiều khoảng ngày"). Chính thao tác này **không** tạo dòng mới trong Lịch sử Công việc.
+
+**Dọn dẹp tự động**: người có quyền **Quản lý nhật ký** (`audit.manage`) thấy thêm khung **Dọn dẹp dữ liệu tự động (Retention)** ở cuối trang. Bật dòng **Lịch sử công việc định kỳ** và đặt số ngày lưu giữ (mặc định 90) thì lịch sử cũ hơn số ngày đó sẽ được hệ thống tự xoá theo chu kỳ. Mặc định dòng này **tắt**. Cách dùng khung này giống hệt tab **Cài đặt dọn dẹp** ở [Nhật ký hệ thống](/huong-dan/nhat-ky-he-thong).
 
 ## Quy tắc & lưu ý nghiệp vụ
 
 - **Chỉ xem, không sửa.** Không ai sửa được nội dung một dòng lịch sử. Chỉ có thể xoá theo cách ở trên.
-- **Việc hệ thống tự làm không có dòng ở đây.** Hệ thống tự **đánh dấu Quá hạn** khi qua hạn kỳ, và tự **khoá** việc khi quá hạn hơn 7 ngày. Hai việc này không có người thực hiện nên **không ghi vào Lịch sử Công việc**. Muốn biết vì sao một việc đang Quá hạn hoặc bị khoá mà không có dòng nào, đây là lý do. Chỉ khi người dùng bấm tay mới có dòng **Đánh dấu quá hạn / Khoá**.
+- **Việc hệ thống tự làm không có dòng ở đây.** Hệ thống tự **đánh dấu Quá hạn** khi việc đã qua hạn kỳ **từ 3 ngày** mà chưa xong, và tự **khoá** việc khi quá hạn hơn 7 ngày. Hai việc này không có người thực hiện nên **không ghi vào Lịch sử Công việc**. Muốn biết vì sao một việc đang Quá hạn hoặc bị khoá mà không có dòng nào, đây là lý do. Chỉ khi người dùng bấm tay mới có dòng **Đánh dấu quá hạn / Khoá**.
 - **Phạm vi do quyền quyết định.** Hai người xem cùng trang có thể thấy tập log khác nhau. Đó là bình thường, không phải lỗi.
 - Quyền **Xem Lịch sử Công việc** là quyền của **trang này**. Lịch sử của **từng việc** (nút **Lịch sử** trên dòng việc) chỉ cần bạn xem được việc đó, và không phụ thuộc quyền này.
 
@@ -148,7 +152,7 @@ Mỗi lần xoá hoặc dọn dẹp đều được ghi vào **Nhật ký hệ t
 
 - **Không thấy mục Lịch sử Công việc ở menu hoặc bị đưa về Khách hàng**: bạn không có quyền **Xem Lịch sử Công việc**. Liên hệ Admin.
 - **Không thấy log của một việc mà tôi biết có tồn tại**: việc đó nằm ngoài phạm vi quyền của bạn (xem bảng phạm vi), hoặc thay đổi đó do hệ thống tự làm nên không có log.
-- **Không thấy log ở tuần cũ**: tuần cũ nằm ở trang phân trang sau, hoặc đã bị Admin dọn dẹp. Thử đổi số tuần mỗi trang hoặc bấm trang kế.
+- **Không thấy log ở tuần cũ**: tuần cũ nằm ở trang phân trang sau, hoặc đã bị Admin dọn dẹp (bằng tay hoặc tự động). Thử đổi số tuần mỗi trang hoặc bấm trang kế.
 - **Bảng không đổi khi tôi chọn bộ lọc**: bạn chưa bấm **Lọc**.
 - **Không thấy ô chọn, nút Xóa đã chọn hoặc Dọn dẹp**: bạn thiếu quyền Xoá phạm vi Toàn bộ. Trên điện thoại cũng **không có** ô chọn và nút **Xóa đã chọn**; chỉ còn **Dọn dẹp theo thời gian**.
 - **Chi tiết hiện "ID: …" thay cho tên**: log cũ không lưu tên tại thời điểm đó.

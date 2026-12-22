@@ -26,15 +26,17 @@ Chỉ **Root Admin** (tài khoản Admin có cờ Root). Admin thường và cá
 
 ## Giải thích từng phần
 
+- **Ứng dụng**: phiên bản đang chạy, môi trường, phiên bản Node và thời gian instance đã chạy liên tục.
 - **Cơ sở dữ liệu**: thời gian phản hồi (ms) và phiên bản máy chủ.
 - **Phiên đăng nhập**: tổng số phiên đang có và số tài khoản có phiên.
+- **Bảo mật đăng nhập**: số **IP đang bị khoá tạm** (do đăng nhập sai nhiều lần) và số **IP đang bị chặn chủ động**. Xem chi tiết ở [Hoạt động bảo mật](/huong-dan/hoat-dong-bao-mat).
 - **Bảng cron**: chu kỳ đang cài, lần chạy gần nhất, lần chạy tiếp theo. Có cảnh báo khi chưa từng chạy, quá hạn (chu kỳ cộng 2 ngày) hoặc lần gần nhất chưa hoàn tất.
 - **Dung lượng bảng**: số dòng chỉ là **ước lượng**. Bảng cần dọn được đánh dấu **Cần dọn** và xếp lên đầu. Số liệu được lưu tạm tối đa 5 phút.
 - **Cache bộ nhớ**: chỉ phản ánh máy chủ đang trả lời yêu cầu này, vì mỗi instance có cache riêng.
 
 ## Quy tắc & lưu ý
 
-- Nếu một phần không đọc được, chỉ phần đó báo lỗi, các phần khác vẫn hiển thị.
+- Nếu một phần không đọc được, chỉ phần đó hiện "Không đọc được phần này", các phần khác vẫn hiển thị. Phần nào chờ cơ sở dữ liệu quá khoảng 8 giây cũng được coi là lỗi, để trang không bị treo trắng đúng lúc hệ thống đang chậm. Bấm **Làm mới** để thử lại.
 - Nút **Làm mới** không truy vấn lại dung lượng bảng quá 1 lần mỗi 30 giây.
 
 ## Vì sao tôi không thấy trang này?

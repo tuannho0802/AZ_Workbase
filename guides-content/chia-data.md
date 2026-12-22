@@ -59,6 +59,7 @@ Cần nhớ:
 - Khách **chưa có Sales chính**: **người đầu tiên bạn chọn** trở thành **Sales chính**, những người còn lại là **Sales phụ**.
 - Khách **đã có Sales chính**: Sales chính **giữ nguyên**, người mới thành **Sales phụ**.
 - Người **đã được gán sẵn** cho khách đó thì không bị gán trùng.
+- Hai người cùng chia **một khách cùng lúc** (hoặc lỡ bấm xác nhận 2 lần): hệ thống xử lý **lần lượt**. Lượt sau thấy khách đã có Sales chính nên người được chọn chỉ thành **Sales phụ** (hoặc báo lỗi nếu khách không còn trong phạm vi chia của bạn), không còn ghi đè Sales chính hay gán trùng. Khách vừa bị xoá trong lúc đó sẽ báo **không tồn tại**.
 - Mỗi lần chia tối đa **500 khách** và **50 Sales**.
 - Người nhận được **thông báo**, gộp theo người (không phải 1 thông báo cho mỗi khách).
 - Chia nhầm thì bấm **Hoàn tác** ngay trong thông báo *Đã chia ... khách cho ... Sales* (còn hiệu lực **5 phút**, xem mục bên dưới).
@@ -74,7 +75,7 @@ Bấm vào một dòng ở tab **✅ Đã assign** để mở **chi tiết khác
 
 - **Người nhận** (kèm tag **Sales chính**), **Trạng thái** (Đang hoạt động / Đã chuyển giao / Đã thu hồi), **Người gán**, **Lý do**, **Ngày gán**.
 - **Gán thêm Sales**: thêm người nhận mới cho khách này.
-- **Sửa**: đổi người nhận hoặc lý do của một lượt gán đang hoạt động.
+- **Sửa**: đổi người nhận hoặc lý do của một lượt gán đang hoạt động. Lý do tối đa **500 ký tự**.
 - **Thu hồi**: huỷ một lượt gán đang hoạt động.
 
 Quy tắc khi sửa/thu hồi:
@@ -82,7 +83,7 @@ Quy tắc khi sửa/thu hồi:
 - Làm được khi bạn là Admin, có phạm vi **Tất cả**, hoặc là người **quản lý phòng ban** của khách (phạm vi **Phòng ban**), hoặc (phạm vi **Của tôi**) **chính bạn là người đã gán** lượt đó. Ngoài ra hệ thống báo "Bạn không có quyền sửa/thu hồi lượt gán data này".
 - Thu hồi **Sales chính**: Sales được gán **sớm nhất** còn lại sẽ lên làm Sales chính. Nếu không còn ai, khách **quay về chưa gán** và xuất hiện lại ở tab **Có thể chia**.
 - Đổi người nhận của lượt đang là Sales chính thì **Sales chính đổi theo** người mới.
-- Chỉ sửa/thu hồi được lượt đang **hoạt động**.
+- Chỉ sửa/thu hồi được lượt đang **hoạt động**. Lượt đã bị người khác thu hồi trước đó (hoặc bạn lỡ bấm **Thu hồi** 2 lần) sẽ báo lỗi, không bị thu hồi hay kích hoạt lại lần nữa.
 
 Sau khi sửa/thu hồi, khách có thể chuyển giữa hai tab, nên cả hai danh sách tự làm mới.
 

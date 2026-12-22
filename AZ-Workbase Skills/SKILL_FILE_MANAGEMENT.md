@@ -84,30 +84,33 @@ const isActive = Number(record.isActive) === 1;
 AZ-Workbase/
 ├── backend/                        # NestJS API Server (Port 3001)
 │   ├── src/
-│   │   ├── common/                 # Guards (JwtAuth/Permission/RootAdmin), Filters, Decorators, Interceptors, security/ (IP), validators/, observability/
+│   │   ├── common/                 # Guards (JwtAuth/Permission/RootAdmin/ThrottlerBehindProxy/ThrottlerDirectIp), Filters, Decorators, Interceptors,
+│   │   │                            #    security/ (IP, helmet headers, cron-secret, adms-source), validators/, observability/
 │   │   ├── config/                 # TypeORM config
 │   │   ├── database/
 │   │   │   ├── entities/           # ⭐ NGUỒN SỰ THẬT - Luôn đọc trước
 │   │   │   ├── migrations/         # Schema version history
 │   │   │   └── seeds/              # Dữ liệu mẫu
-│   │   ├── modules/                 # ⚠️ ~30 module — luôn `ls backend/src/modules`. Nhóm chính: customers, users, auth,
+│   │   ├── modules/                 # ⚠️ 37 module (22/12/2026) — luôn `ls backend/src/modules`. Nhóm chính: customers, users, auth,
 │   │   │                            #    RBAC (roles, permissions, positions, ui-visibility), periodic-tasks, notifications, utms,
 │   │   │                            #    guides, reports, storage/uploads, retention/system/sidebar-badges, zk-device, audit...
 │   │   └── integrations/zk-device/  # Giao thức TCP thô, chạy ĐỘC LẬP không qua NestJS DI
 │   ├── scripts/                     # ⚠️ Nằm ở backend/scripts (NGANG HÀNG src/, KHÔNG lồng trong src/)
-│   │                                 #    Script test/tiện ích độc lập (vd test-b2-presign.ts)
+│   │                                 #    Script test/tiện ích độc lập (vd test-b2-presign.ts, guides-sync.ts, sim-cross-delete.mjs,
+│   │                                 #    security-loadtest/ — chỉ chạy local)
 │   └── .env.development            # Config môi trường dev (KHÔNG commit — xem .env.development.example)
 │
 ├── frontend/                       # Next.js 16 App (Port 3000)
 │   ├── src/
 │   │   ├── app/
-│   │   │   ├── (auth)/login/       # Trang đăng nhập
+│   │   │   ├── (auth)/             # login, register, account-status, change-password-required
 │   │   │   └── (dashboard)/        # Các trang chính sau login — route tên tiếng Việt, luôn `ls "frontend/src/app/(dashboard)"`
 │   │   ├── components/             # Shared UI components
 │   │   └── lib/
 │   │       ├── api/                # Axios instance + API methods
 │   │       ├── hooks/              # React Query hooks
 │   │       ├── stores/             # Zustand state stores
+│   │       ├── doc-tools/          # Xử lý PDF/Word/Excel/OCR trên trình duyệt cho trang /cong-cu-tai-lieu
 │   │       └── types/              # TypeScript interfaces
 │   └── src/proxy.ts                # Route protection (Next.js 16 đổi tên từ middleware.ts)
 │
@@ -118,13 +121,14 @@ AZ-Workbase/
     ├── SKILL_NEXTJS_FRONTEND.md
     ├── PERMISSIONS.md               # Nguồn chân lý RBAC — cập nhật liên tục
     ├── PLAN_*.md                    # Kế hoạch theo từng tính năng (xem trạng thái ở đầu mỗi file)
+    ├── *_CASES.md                   # SYSTEM_AUDIT_CASES / CROSS_DELETE_CASES: case đã rà + mã spec bảo vệ
     ├── README_AZWORKBASE_PROJECT.md # ⚠️ Lịch sử/roadmap gốc, KHÔNG phản ánh tiến độ thật
     └── WORKFLOW_LOG.md             # Nhật ký tư duy & hành động
 ```
 
 > Cây thư mục trên chỉ minh hoạ các cấp quan trọng — không liệt kê hết mọi file. Khi cần danh sách đầy
 > đủ, luôn `ls`/`find` trực tiếp thay vì tin cây này (đã từng lỗi thời khi mới có 5 module, thực tế đã
-> lên ~30 module tính tới lần rà soát 2026-10-16).
+> lên ~30 module tính tới lần rà soát 2026-10-16, 37 module tính tới 22/12/2026).
 
 ---
 

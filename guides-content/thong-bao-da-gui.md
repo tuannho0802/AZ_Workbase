@@ -59,7 +59,7 @@ broadcast-sent-drawer
 
 - Hiện đầy đủ nội dung, số **Đã đọc**, **Chưa đọc** và **Đối tượng**.
 - Danh sách người nhận có 3 tab: **Tất cả**, **Chưa đọc**, **Đã đọc**, và ô **Tìm theo tên**.
-- Cột **Trạng thái**: **Đã đọc** (kèm thời điểm đọc), **Chưa đọc**, hoặc **Đã khoá** nếu tài khoản người nhận đang bị khoá.
+- Bảng người nhận có cột **Nhân viên**, **Phòng ban**, **Trạng thái** và **Thời điểm đọc**. Cột **Trạng thái**: **Đã đọc**, **Chưa đọc**, hoặc **Đã khoá** nếu tài khoản người nhận đang bị khoá.
 
 ## Sửa và xoá
 
@@ -72,6 +72,7 @@ broadcast-sent-drawer
 - Số **đã đọc / chưa đọc** tính trên tất cả bản gửi đi, kể cả người nhận đã khoá tài khoản (họ vẫn nằm trong “chưa đọc”) hoặc đã tự ẩn thông báo.
 - Người nhận được chốt lúc gửi (xem [Gửi thông báo](/huong-dan/gui-thong-bao)); nhân viên vào sau không xuất hiện trong danh sách.
 - Người nhận đã bị xoá khỏi hệ thống hiện tên là “(Đã xoá)”.
+- Gửi lại **y hệt** một thông báo (cùng người gửi, tiêu đề, nội dung và đối tượng) trong vòng **60 giây** chỉ được tính là **một** lần gửi: danh sách không có dòng trùng và người nhận không bị báo hai lần. Muốn gửi lại thật sự, hãy đợi quá 60 giây hoặc đổi nội dung.
 
 ## Vì sao tôi không thấy …?
 

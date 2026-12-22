@@ -50,7 +50,24 @@ status ENUM('closed', 'pending', 'potential', 'lost')
 role ENUM('admin', 'manager', 'assistant', 'employee')
 ```
 
+> **Thực tế trong code (rà 22/12/2026):** `customers.status` là `VARCHAR(50)` chứa mã trạng thái của bảng
+> `customer_statuses` (Admin tự thêm / xoá trạng thái), `users.role` là chuỗi tham chiếu `roles.code` (Admin
+> tạo được role tuỳ chỉnh) - KHÔNG phải ENUM. Tên index thực tế phần lớn do TypeORM tự đặt (`IDX_<hash>`) hoặc
+> đặt tay dạng `IDX_<bảng>_<cột>` (VD `IDX_customers_phone_deleted_created`, `IDX_audit_logs_customer_created`),
+> không theo quy ước `idx_{column}` ở trên. Khi viết mới, làm theo file entity / migration gần nhất.
+
 ### 2. Complete Schema with Relationships
+
+> **⚠️ Sơ đồ dưới đây là bản thiết kế ban đầu, KHÔNG còn khớp schema thật (rà 22/12/2026).** Nguồn sự thật là
+> `backend/src/database/entities/*.entity.ts` (86 entity) + `backend/src/database/migrations/`. Khác biệt chính:
+> - Không có bảng `data_sharing`, `campaigns`, `refresh_tokens`. Chia data dùng `customer_assignments`
+>   (+ `bulk_operations`); refresh token lưu dạng hash ở cột `users.hashed_refresh_token`.
+> - `customers`: `phone` cho phép NULL, `source` là `VARCHAR(100)` (không ENUM, danh mục ở bảng `media_sources`), có thêm `marketing_user_id`,
+>   `utm_id`, `fanpage_id`, `input_date`, `assigned_date`, `deleted_by_id`...; `sales_user_id` / `department_id`
+>   NULL được, FK `ON DELETE SET NULL`; `status` là mã của `customer_statuses`.
+> - `users`: thêm `is_root_admin`, `position_id`, `hashed_refresh_token`... ; `role` = `roles.code`.
+> - `audit_logs`: có thêm cột `customer_id` (migration `AddAuditLogsCustomerId1786545000000`, xem `CUSTOMER_HISTORY.md`).
+> - Phân quyền động nằm ở `roles` / `permissions` / `role_permissions` (xem `PERMISSIONS.md`).
 
 ```sql
 -- ============================================
@@ -324,6 +341,10 @@ ORDER BY c.created_at DESC
 LIMIT 20 OFFSET 0;
 ```
 
+> **Lưu ý (rà 22/12/2026):** Query 2 và 3 dưới đây dựa trên bảng `data_sharing` KHÔNG tồn tại. Phạm vi xem khách
+> thật được áp trong code bằng `CustomerAccessHelper.applyViewFilter` (`backend/src/modules/customers/helpers/customer-access.helper.ts`)
+> theo scope của permission (`own` / `department` / `all`, xem `PERMISSIONS.md`) và bảng `customer_assignments`.
+
 **Query 2: RBAC - Employee sees only own + shared**
 ```sql
 SELECT c.*
@@ -373,6 +394,10 @@ GROUP BY d.id, d.name;
 ```
 
 ### 4. TypeORM Entity Relationships
+
+> **Lưu ý (rà 22/12/2026):** ví dụ dưới đây là bản minh hoạ cũ (enum `source` / `status`, quan hệ `DataSharing`
+> không còn). Entity thật: `backend/src/database/entities/customer.entity.ts` (soft delete bằng `@DeleteDateColumn`,
+> `status` là chuỗi mã trạng thái, các FK người dùng / phòng ban `nullable` + `onDelete: 'SET NULL'`).
 
 **Example: Customer Entity with Relations**
 ```typescript
@@ -516,6 +541,10 @@ npm run migration:generate --name=TenMigration
 npm run migration:run
 ```
 
+> App KHÔNG tự chạy migration khi khởi động (`synchronize: false`, không bật `migrationsRun` trong
+> `src/config/database.config.ts` / `src/database/data-source.ts`). Deploy production (Vercel) cũng không chạy:
+> sau khi merge commit có migration mới, PHẢI chạy tay `npm run migration:run` trỏ vào DB production.
+
 #### Các lệnh quan trọng khác:
 ```bash
 # Xem trạng thái tất cả migration (đã chạy hay chưa)
@@ -532,7 +561,7 @@ npm run migration:generate --name=AddHashedRefreshToken
 
 > Bảng liệt kê cứng từng có ở đây (chỉ 4 dòng: `InitialSchema`, `CreateCustomersTable`,
 > `AddDateFieldsToCustomers`, `AddHashedRefreshTokenToUsers`) đã lỗi thời nặng — repo thật hiện có
-> **100+ migration** (tính tới lần rà soát gần nhất, xem timestamp mới nhất bên dưới), phần lớn thuộc hệ
+> **170+ migration** (tính tới lần rà soát gần nhất, xem timestamp mới nhất bên dưới), phần lớn thuộc hệ
 > thống RBAC động (`AddCustomRbacSystem`, `AddDetailedRbacPermissions`, `AddDepartmentPermissionOverrides`...
 > — xem `PERMISSIONS.md`), leave-requests, zk-device, link-groups, audit... Việc giữ 1 bảng tay lúc nào
 > cũng đồng bộ với 100+ file là không khả thi và tự nó sẽ lại lỗi thời — **KHÔNG duy trì danh sách đầy đủ
@@ -542,15 +571,26 @@ npm run migration:generate --name=AddHashedRefreshToken
 > npm run migration:show   # xem thêm migration nào ĐÃ chạy trên DB đang kết nối, không chỉ trên disk
 > ```
 >
-> Migration gần nhất tại lần rà soát này (2026-10-16), chỉ để tham khảo — **PHẢI `ls | sort | tail` lại
-> lần nữa trước khi tạo migration mới**, vì có thể đã có người khác thêm migration mới hơn giữa lúc bạn
-> đọc file này và lúc bạn thật sự code:
-> `1786350000000-CreateBulkOperations.ts`
+> Migration gần nhất tại lần rà soát này (22/12/2026, commit 2d6f74e, 173 file), chỉ để tham khảo — **PHẢI
+> `ls | sort | tail` lại lần nữa trước khi tạo migration mới**, vì có thể đã có người khác thêm migration mới hơn
+> giữa lúc bạn đọc file này và lúc bạn thật sự code:
+> `1786560000000-SeedDocumentToolsPermission.ts` (seed quyền `document_tools.use` cho mọi role hiện có - trang
+> "Công cụ tài liệu" `/cong-cu-tai-lieu` bị ẩn cho tới khi chạy migration này). Các migration ngay trước:
+> `1786545000000-AddAuditLogsCustomerId`, `1786546000000-BackfillCustomersClosedDate`,
+> `1786547000000-AddIpAccessLogsUserEmailIndexes`, `1786548000000-AddUsersLastAttemptIp`.
+> Lưu ý: timestamp nhảy từ `1786548…` lên `1786560…` - migration mới đặt timestamp LỚN HƠN mốc mới nhất.
 
 #### Lưu ý quan trọng khi viết Migration thủ công:
 ```typescript
-// ✅ LUÔN dùng IF NOT EXISTS để an toàn với môi trường đã có:
-await queryRunner.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS hashed_refresh_token TEXT NULL`);
+// ✅ LUÔN kiểm tra tồn tại trước để an toàn với môi trường đã có.
+// ⚠️ MySQL (khác MariaDB) KHÔNG hỗ trợ `ADD COLUMN IF NOT EXISTS` / `ADD CONSTRAINT IF NOT EXISTS`
+// (từng gây ER_PARSE_ERROR 1064 thật - xem comment trong 1782200000000-AddColorToPeriodicTasks,
+// 1783700000000-AddPeriodHoursToLeaveRequests). Dùng hasColumn() / getTable():
+if (!(await queryRunner.hasColumn('users', 'hashed_refresh_token'))) {
+  await queryRunner.query(`ALTER TABLE users ADD COLUMN hashed_refresh_token TEXT NULL`);
+}
+// Index: kiểm tra information_schema.STATISTICS trước khi CREATE INDEX (pattern ở 1786545000000-AddAuditLogsCustomerId).
+// Seed dữ liệu (permission...): INSERT ... ON DUPLICATE KEY UPDATE / WHERE NOT EXISTS (pattern ở 1786560000000-SeedDocumentToolsPermission).
 
 // ✅ Luôn viết đủ cả up() và down()
 // ✅ Đặt tên file: <timestamp>-<PascalCaseName>.ts
@@ -558,6 +598,11 @@ await queryRunner.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS hashed_refre
 ```
 
 ### 6. Seed Data Script
+
+> **⚠️ Script thật (`backend/src/database/seeds/initial-data.seed.ts`, chạy bằng `npm run seed`) TRUNCATE các bảng
+> `deposits`, `customers`, `users`, `departments` trước khi nạp dữ liệu mẫu** - CHỈ chạy trên DB local trống,
+> KHÔNG BAO GIỜ trỏ vào DB production. Role / permission / `role_permissions` không nằm trong seed này mà do
+> migration tạo (`AddCustomRbacSystem` và các migration `Seed...Permission`). Đoạn code dưới đây là bản minh hoạ.
 
 ```typescript
 // database/seeds/initial-data.seed.ts
@@ -773,6 +818,10 @@ FROM customers
 WHERE id = 1;
 ```
 
+> **Thực tế (rà 22/12/2026):** app không dùng mã hoá AES cột `phone` và không dùng VIEW để phân quyền; phạm vi
+> dữ liệu áp ở tầng code (permission + scope, `CustomerAccessHelper`). Ví dụ VIEW dưới đây tham chiếu bảng
+> `data_sharing` không tồn tại, chỉ để minh hoạ.
+
 **Row-Level Security (RLS) with Views:**
 ```sql
 -- Create view for employee role
@@ -825,6 +874,7 @@ Before Production Deployment:
 - Test migrations on staging before production
 - Monitor query performance regularly
 - Backup before major changes
+- **Bẫy `updated_at` khi UPDATE hàng loạt / backfill:** `customers.updated_at`, `utms.updated_at`... là `ON UPDATE CURRENT_TIMESTAMP`, giao diện lấy cột này làm "Sửa cuối". Câu UPDATE hàng loạt không phải do người dùng sửa thì gán lại chính nó (`SET ..., c.updated_at = c.updated_at`), nếu không mọi bản ghi sẽ hiện như vừa được sửa lúc chạy migration. Backup bảng (hoặc cột cũ) trước khi backfill. Mẫu đầy đủ: `PLAN_UTM_MANAGEMENT.md` mục 4.2.
 
 ## References
 - [MySQL Documentation](https://dev.mysql.com/doc/)
@@ -890,6 +940,9 @@ nâng quyền cho user DB tương ứng.
 
 ---
 
-**Skill Version:** 1.2.0  
+**Skill Version:** 1.3.0  
+**Rà soát 22/12/2026 (commit 2d6f74e):** đánh dấu sơ đồ / ví dụ cũ không khớp schema thật (mục 1-4, 6, 10),
+sửa mẹo `ADD COLUMN IF NOT EXISTS` (MySQL không hỗ trợ), cập nhật migration mới nhất và ghi rõ migration chạy tay.  
+
 **Last Updated:** 2026-09-16 — Thêm mục 13 (checklist FULLTEXT stopword sau restore/clone DB, bug thật đã gặp
 và fix, xem `WORKFLOW_LOG.md` entry 2026-09-16 14:40)

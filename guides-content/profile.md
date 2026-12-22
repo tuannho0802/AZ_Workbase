@@ -93,6 +93,7 @@ Tài khoản **tự đăng ký** không bị buộc đổi mật khẩu và mậ
 - Chấp nhận ảnh **JPG, PNG, WebP**.
 - Dung lượng tối đa mặc định là **1 MB** (Admin có thể thay đổi giới hạn này).
 - Ảnh mới hiện ngay ở Profile sau khi tải lên thành công.
+- Nếu ảnh mới bị từ chối (sai định dạng, quá dung lượng) hoặc bạn huỷ giữa chừng, **ảnh đại diện đang dùng được giữ nguyên**.
 
 ## Fanpage / Group đang quản lý
 

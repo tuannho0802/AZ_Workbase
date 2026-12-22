@@ -102,9 +102,9 @@ Xem cách dùng ở [Khách hàng](/huong-dan/khach-hang).
 
 - **Khoá chỉ ẩn nguồn ở ô chọn trên giao diện.** Hệ thống không dùng khoá để chặn dữ liệu nhập vào từ chỗ khác, ví dụ file Excel vẫn ghi được nguồn đã khoá.
 - **Nhập Excel khớp theo tên nguồn, đúng từng chữ.** Cột **Nguồn** trống hoặc ghi tên không có trong danh sách sẽ tự thành **Other**, hệ thống không báo lỗi. Vì vậy nên giữ nguồn **Other**: nếu đã xoá, khách nhập từ Excel vẫn bị gán chữ "Other" nhưng không còn dòng nào khớp để tô màu.
-- **Tên nguồn không được trùng nhau**: thêm hoặc đổi tên trùng sẽ báo `Nguồn "…" đã tồn tại`.
+- **Tên nguồn không được trùng nhau**: thêm hoặc đổi tên trùng sẽ báo `Nguồn "…" đã tồn tại`. Khoảng trắng thừa ở đầu, cuối hoặc giữa tên được tự bỏ khi lưu, nên " Zalo" và "Zalo" là cùng một tên; tên chỉ khác chữ hoa/thường (ví dụ "zalo" và "Zalo") cũng bị coi là trùng. Riêng việc đổi hoa/thường cho **chính nguồn đó** (ví dụ "facebook" thành "Facebook") vẫn làm được.
 - **Số khách dùng nguồn khi xoá không tính khách đã nằm trong Thùng rác.** Nếu một nguồn chỉ còn khách trong Thùng rác dùng, hệ thống vẫn cho xoá, và khi khôi phục các khách đó sẽ mang tên nguồn đã xoá.
-- **Danh sách được lưu tạm khoảng 5 phút** trên trình duyệt. Người khác có thể phải tải lại trang mới thấy nguồn vừa thêm hoặc vừa khoá.
+- **Danh sách được lưu tạm trên trình duyệt** và chỉ tự làm mới ở lần kiểm tra định kỳ kế tiếp (có thể mất vài phút). Người khác có thể phải tải lại trang mới thấy nguồn vừa thêm hoặc vừa khoá.
 - Mọi thao tác thêm, sửa, khoá, mở khoá, xoá đều được ghi vào **Nhật ký hệ thống**.
 
 ## Vì sao tôi không thấy …?

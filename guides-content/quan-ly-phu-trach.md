@@ -57,7 +57,7 @@ assignment-group-picker
 1. Bấm **Sửa** ở dòng nhóm cần đổi (ví dụ **Sales phụ trách**).
 2. Chọn lại **Phòng ban** (ít nhất 1) và, nếu muốn thu hẹp, **Vị trí**.
 3. Có thể đổi **Tên hiển thị**, **Mô tả** và **màu** Tag của nhóm.
-4. Bấm **OK** để lưu. Thông báo "Đã cập nhật Quản lý phụ trách".
+4. Bấm **OK** để lưu. Thông báo **Đã cập nhật "Quản lý phụ trách"**.
 
 **Key không đổi được** sau khi tạo (nó là định danh mà hệ thống dùng để tra danh sách).
 
@@ -96,6 +96,8 @@ Bộ lọc phía trên bảng: ô tìm theo **tên hoặc key**, lọc theo **Ph
 - Xoá nhóm tuỳ chỉnh đang dùng sẽ làm các ô gắn key đó **trả về danh sách rỗng** cho tới khi tạo lại nhóm cùng key.
 - Nhóm này **chỉ lọc danh sách người hiện trong ô chọn**. Nó **không** thay đổi quyền xem hay quyền chia khách của ai; việc đó do trang **Phân quyền** quyết định.
 - Người đã được gán từ trước nhưng nay **không còn khớp** nhóm vẫn giữ nguyên lượt gán cũ; chỉ khi chọn mới họ mới không còn xuất hiện.
+- Nếu một **phòng ban** hoặc **vị trí** bạn chọn vừa bị xoá ở nơi khác, khi bấm **OK** hệ thống báo "Phòng ban không tồn tại" (hoặc "Vị trí không tồn tại") và **không lưu gì**: cấu hình cũ của nhóm được giữ nguyên, ô chọn Sales/Marketing không bị trống. Tải lại trang, chọn lại rồi lưu.
+- Bấm **OK** hai lần liên tiếp không tạo nhóm trùng: lần sau báo key đã tồn tại.
 - Mọi lần tạo, sửa, xoá đều được ghi vào **Nhật ký hệ thống**.
 
 ## Vì sao tôi không thấy …?

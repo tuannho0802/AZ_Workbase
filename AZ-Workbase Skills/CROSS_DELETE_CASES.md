@@ -5,7 +5,7 @@ Tài liệu này ghi lại mọi trường hợp đã kiểm tra khi xoá dữ l
 - thêm hoặc sửa một hàm xoá, khôi phục, gộp,
 - thêm một bước "kiểm tra còn ai dùng không".
 
-Cập nhật lần cuối: 14/12/2026.
+Cập nhật lần cuối: 14/12/2026 (bổ sung 22/12/2026: các hàm xoá được khoá chống race ở commit 2d6f74e, ghi chú "22/12" trong bảng).
 
 ## 1. Ba nguyên tắc
 
@@ -45,20 +45,20 @@ Cập nhật lần cuối: 14/12/2026.
 ### Danh mục cha bị xoá khi con đang trong Thùng rác (DEP / POS / ST)
 | Mã | Trường hợp | Kết quả | Code | Spec |
 |---|---|---|---|---|
-| DEP-1 | Xoá phòng ban chỉ còn nhân viên trong Thùng rác | **Đã sửa** (trước đây lỗi 500 do khoá ngoại NO ACTION): bắt chọn phòng ban đích và di dời cả người trong Thùng rác | `DepartmentsService.remove` | `[DEP-1]` |
+| DEP-1 | Xoá phòng ban chỉ còn nhân viên trong Thùng rác | **Đã sửa** (trước đây lỗi 500 do khoá ngoại NO ACTION): bắt chọn phòng ban đích và di dời cả người trong Thùng rác. 22/12: di dời + xoá trong CÙNG 1 transaction, phòng đích phải đang hoạt động, vỡ FK do người vừa được gán -> 409 (AUDIT a2) | `DepartmentsService.remove` | `[DEP-1]` |
 | POS-1 | Xoá vị trí chỉ còn nhân viên trong Thùng rác | **Đã sửa** (trước đây xoá được, người đó khôi phục ra mất vị trí và mất override quyền theo vị trí): vẫn chặn, báo số người trong Thùng rác | `PositionsService.remove` | `[POS-1]` |
-| ST-1 | Xoá trạng thái Công việc chỉ còn Task trong Thùng rác dùng | **Đã sửa** (trước đây lỗi 500 do RESTRICT): bắt chọn trạng thái thay thế và chuyển cả Task trong Thùng rác | `PeriodicTaskStatusesService.remove` | `[ST-1]` |
-| ST-2 | Xoá trạng thái Khách hàng chỉ còn khách trong Thùng rác dùng | **Đã sửa** (trước đây khách khôi phục ra mang mã trạng thái không còn): xử lý như ST-1 | `CustomerStatusesService.remove` | `[ST-2]` |
-| ST-3 | Xoá loại phép đang có đơn, kể cả đơn đã huỷ | Bắt chọn loại thay thế ✅ (đơn nghỉ không có xoá mềm, "Thùng rác" của đơn là trạng thái huỷ) | `LeaveTypesService.remove` | leave-types.service.spec |
+| ST-1 | Xoá trạng thái Công việc chỉ còn Task trong Thùng rác dùng | **Đã sửa** (trước đây lỗi 500 do RESTRICT): bắt chọn trạng thái thay thế và chuyển cả Task trong Thùng rác. 22/12: chuyển + xoá trong transaction theo dữ liệu lúc xoá; Task mới chen vào khi không gửi fallback -> 409 (C-TASK-8) | `PeriodicTaskStatusesService.remove` | `[ST-1]` |
+| ST-2 | Xoá trạng thái Khách hàng chỉ còn khách trong Thùng rác dùng | **Đã sửa** (trước đây khách khôi phục ra mang mã trạng thái không còn): xử lý như ST-1. 22/12: khoá `FOR UPDATE` dòng trạng thái + trạng thái thay thế rồi đếm lại trong transaction (B2-04/B2-05) | `CustomerStatusesService.remove` | `[ST-2]` |
+| ST-3 | Xoá loại phép đang có đơn, kể cả đơn đã huỷ | Bắt chọn loại thay thế ✅ (đơn nghỉ không có xoá mềm, "Thùng rác" của đơn là trạng thái huỷ). 22/12: còn đơn ĐÃ DUYỆT thì loại thay thế phải cùng cờ "Trừ phép năm" (C-LEAVE-5) | `LeaveTypesService.remove` | leave-types.service.spec |
 
 ### Khách hàng / UTM / Nhóm link / Page / Công việc (CU / UTM / LG / FP / TK)
 | Mã | Trường hợp | Kết quả | Code |
 |---|---|---|---|
-| UTM-1 | Xoá UTM khi còn khách, kể cả khách trong Thùng rác | Chặn, báo riêng số khách đang dùng và số trong Thùng rác ✅ | `UtmsService.remove` |
-| UTM-2 | Gộp UTM khi có khách trong Thùng rác | Khách trong Thùng rác đi theo sang UTM đích. Liên kết Page ↔ UTM được chuyển trước khi xoá UTM nguồn ✅ | `UtmsService.merge` |
-| LG-1 | Xoá Nhóm link khi khách (kể cả trong Thùng rác) đã tham gia | Chặn, gợi ý dùng chức năng Ẩn ✅ | `LinkGroupsService.remove` |
-| LG-2 | Xoá category còn nhóm | Chặn ✅ (khoá ngoại CASCADE sẽ xoá luôn nhóm và dữ liệu "đã tham gia") | `LinkCategoriesService.remove` |
-| FP-1 | Xoá Page khi có khách được ghi công trực tiếp cho Page (`customers.fanpage_id`, kể cả trong Thùng rác) | **Đã sửa** (DB không có khoá ngoại, nên khách trỏ tới Page đã mất và biến khỏi mọi báo cáo "theo Page" lẫn "chưa quy về Page"): đặt `fanpage_id` về NULL để khách quay về quy kết theo UTM. Đồng thời dọn trạng thái bot và theo dõi follower của Page, tất cả trong cùng transaction | `FanpagesService.remove` (spec `[FP-1]`) |
+| UTM-1 | Xoá UTM khi còn khách, kể cả khách trong Thùng rác | Chặn, báo riêng số khách đang dùng và số trong Thùng rác ✅. 22/12: khách được gán ngay sau bước đếm -> 400 thay vì 500 (B4-10) | `UtmsService.remove` |
+| UTM-2 | Gộp UTM khi có khách trong Thùng rác | Khách trong Thùng rác đi theo sang UTM đích. Liên kết Page ↔ UTM được chuyển trước khi xoá UTM nguồn ✅. 22/12: khoá `FOR UPDATE` cả 2 UTM theo thứ tự id rồi kiểm tra lại (B4-11) | `UtmsService.merge` |
+| LG-1 | Xoá Nhóm link khi khách (kể cả trong Thùng rác) đã tham gia | Chặn, gợi ý dùng chức năng Ẩn ✅. 22/12: khoá dòng nhóm rồi đếm + xoá trong 1 transaction, lượt tick "đã join" chen giữa không bị CASCADE xoá (B4-06) | `LinkGroupsService.remove` |
+| LG-2 | Xoá category còn nhóm | Chặn ✅ (khoá ngoại CASCADE sẽ xoá luôn nhóm và dữ liệu "đã tham gia"). 22/12: khoá dòng category rồi đếm + xoá trong 1 transaction, nhóm tạo xen giữa không bị xoá dây chuyền (B4-05) | `LinkCategoriesService.remove` |
+| FP-1 | Xoá Page khi có khách được ghi công trực tiếp cho Page (`customers.fanpage_id`, kể cả trong Thùng rác) | **Đã sửa** (DB không có khoá ngoại, nên khách trỏ tới Page đã mất và biến khỏi mọi báo cáo "theo Page" lẫn "chưa quy về Page"): đặt `fanpage_id` về NULL để khách quay về quy kết theo UTM. Đồng thời dọn trạng thái bot và theo dõi follower của Page, tất cả trong cùng transaction. 22/12: chỉ xoá được Page **đã lưu trữ** (chưa lưu trữ -> 409); Page đang là Page chính của UTM dùng chung thì nâng Page khác lên làm Page chính (F-1) | `FanpagesService.remove` (spec `[FP-1]`) |
 | FP-2 | Bot gửi số liệu cho Page vừa bị xoá | Trả 400 "Không tìm thấy Page id" cho riêng lượt gửi của Page đó (bot gửi từng Page một), các Page khác không ảnh hưởng ✅ | `FanpageKpiService.ingest` |
 | CU-1 | Khách bị xoá mềm khi đang gắn Task, nhóm, ghi chú Page, UTM | API đọc không lỗi. Danh sách khách của Task lọc bỏ khách đã xoá. Khôi phục thì mọi liên kết sống lại ✅ | |
 | CU-2 | Xoá cứng khách | Nạp / rút tiền, ghi chú, lịch sử giao khách, liên kết Task và thành viên nhóm xoá theo (CASCADE). Ghi chú lead ở Page chỉ bỏ liên kết tới khách (SET NULL) ✅. Chỉ xoá cứng được khách đã xoá mềm | `CustomersService.hardDelete` |
@@ -84,6 +84,8 @@ Script dựng dữ liệu nối chéo mọi module, rồi chạy 6 giai đoạn:
 
 Sau mỗi giai đoạn, script gọi **toàn bộ API GET** (khoảng 177, tự đọc từ `*.controller.ts`) và kiểm tra dữ liệu mồ côi. Có lỗi 5xx hoặc vi phạm thì thoát với mã 1.
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** kết quả "0 lỗi" dưới đây đo trên code 14/12. 2d6f74e đổi `FanpagesService.remove` (chỉ xoá Page đã lưu trữ, `fanpages.service.ts`) trong khi script dựng Page mới rồi gọi thẳng `DELETE /fanpages/:id` và chờ mã < 300 (`scripts/sim-cross-delete.mjs` bước "xoá Page F") → nhiều khả năng giờ nhận 409. Cần sửa script (lưu trữ Page trước khi xoá) và chạy lại trên DB local.
+
 Kết quả ngày 14/12/2026:
 - **Code trước khi sửa (cộng dồn 2 đợt kiểm thử):** 5 lỗi 5xx và 6 vi phạm dữ liệu.
 - **Code sau khi sửa:** 0 lỗi.
@@ -96,4 +98,5 @@ Lọc spec theo mã case: `npx jest -t "\[ZK-"` (thay `ZK-` bằng `US-`, `EC-`,
 - [ ] Cột UNIQUE trên bảng có xoá mềm: check trùng phải gồm Thùng rác, trả 409 kèm tên bản ghi đang giữ (không để lỗi `ER_DUP_ENTRY` thành 500).
 - [ ] Mã tham chiếu dạng chữ (status, code): xoá danh mục thì bắt chọn mã thay thế và chuyển cả bản ghi trong Thùng rác.
 - [ ] Khôi phục: kiểm tra những gì có thể đã đổi trong lúc bản ghi nằm Thùng rác (mã máy, UNIQUE, cha đã xoá).
+- [ ] Bước "đếm còn ai dùng" rồi xoá/chuyển: đặt trong CÙNG transaction, khoá `FOR UPDATE` dòng cha (hoặc dùng UPDATE có điều kiện + `affected` thật), dịch lỗi FK/`ER_DUP_ENTRY` sang 4xx. Đếm ngoài transaction thì bản ghi tạo xen giữa sẽ bị CASCADE xoá hoặc làm DELETE lỗi 500 (bài học đợt 22/12/2026).
 - [ ] Thêm một bước vào `scripts/sim-cross-delete.mjs`, một spec có mã case, và một dòng vào tài liệu này.

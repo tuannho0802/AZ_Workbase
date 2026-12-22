@@ -9806,3 +9806,39 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Kiểm thử:** jest backend 3669/3669; vitest UserLoginIpCell + users OK; local MariaDB: backfill đúng (tài khoản chỉ có log theo email -> IP + "denied"); giả lập CREATE INDEX kẹt -> migration vẫn thành công, in KILL; sau đó `backfill:login-ip` điền đủ; đăng nhập sai qua API -> lưu `last_attempt_*`.
 
 ---
+
+## [2026-12-22 15:09] | Rà soát lỗi, race condition, rate limit / bảo mật + trang Công cụ tài liệu (commit 2d6f74e) [deploy] | [Status: Success]
+
+**Actor:** Agent (5 nhóm rà soát song song + 1 nhánh tính năng, gộp thành 1 bản vá)
+**Yêu cầu:** rà toàn bộ BE + FE tìm bug, race condition, query lỗi; kiểm rate limit và chống bot / DDoS; thêm trang Công cụ tài liệu (PDF / Word / Excel / OCR chạy trong trình duyệt).
+
+**Đã làm (tóm tắt, chi tiết theo mã lỗi trong báo cáo của đợt rà soát):**
+- Bảo mật: rate limit theo IP ở đăng nhập, refresh, keep-alive và vài route công khai (`@nestjs/throttler`, đếm trong bộ nhớ từng instance); chống bắn mật khẩu song song vượt ngưỡng khoá (BF-01); BE chỉ tin header `x-az-client-ip` khi FE gửi kèm `FIREWALL_BYPASS_SECRET` (RL-01); tuỳ chọn `ZK_ADMS_ALLOWED_IPS` chặn log chấm công giả (ADMS-01); `/keep-alive` không còn đóng pool DB hay lộ lỗi driver.
+- Tài khoản / phân quyền: chỉ Admin tác động được tài khoản Admin, chỉ Root Admin tác động được Root Admin; không tự reset mật khẩu qua endpoint quản trị; luật chống khoá trang Phân quyền đếm lại đúng và áp cả khi xoá role; `GET /users/all` chỉ trả tài khoản đã duyệt.
+- Khách hàng / báo cáo / UTM: khoá chống chia data trùng, phiếu nạp/rút trùng trong 10 giây trả phiếu cũ, giới hạn khoảng ngày báo cáo 1830 ngày + rate limit theo người dùng cho `/reports/*`, sửa xoá dây chuyền nhóm liên kết / category.
+- Công việc / nghỉ phép / chấm công / thông báo: chặn tự duyệt, tự sửa, tự bỏ thùng rác đơn nghỉ của chính mình (trừ Admin); duyệt phép năm kiểm số dư; khoá lạc quan task; giới hạn khoảng ngày (62 / 731 / 366 ngày); gửi lại thông báo chung y hệt trong 60 giây trả lần trước.
+- Fanpage / lưu trữ / hệ thống: tên file avatar và đính kèm có hậu tố ngẫu nhiên, chặn IDOR avatar và đính kèm nghỉ phép; xoá Page qua API cần Page đã lưu trữ; khoá lạc quan bài hướng dẫn (409).
+- Trang `/cong-cu-tai-lieu`, quyền `document_tools.use` (migration `1786560000000-SeedDocumentToolsPermission`), thư viện `pdf-lib`, `pdfjs-dist`, `tesseract.js`, `jszip`, `fflate`, `docx-preview` (tải lười), CSP cho WebAssembly và `cdn.jsdelivr.net`.
+
+**Kiểm thử:** BE jest 4021/4021, `tsc` 0 lỗi, `nest build` OK; FE vitest 2000/2000, `next build` OK, lint không thêm lỗi.
+
+**Việc cần làm phía người dùng:** đặt `FIREWALL_BYPASS_SECRET` (cùng giá trị BE và FE), tuỳ chọn `ZK_ADMS_ALLOWED_IPS`; chạy `npm run migration:run` và `npm run guides:sync -- --apply` ở backend; mạng công ty cho truy cập `cdn.jsdelivr.net`.
+
+---
+
+## [2026-12-22 15:50] | Tài liệu: rà soát + cập nhật README và toàn bộ file .md theo code ở 2d6f74e | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** rà từng tài liệu (thư mục `AZ-Workbase Skills/` và README), theo từng phần; đánh dấu các Plan đã xong từ trước nay cần rà lại; cập nhật README và toàn bộ tài liệu .md.
+
+**Đã làm:**
+- Đối chiếu 81 file .md với code ở `2d6f74e` (README gốc, DEPLOY_BOT_KPI_FANPAGE, README của backend / frontend / bot / security-loadtest, 26 file `AZ-Workbase Skills/`, 47 file `guides-content/`). Chỉ đổi file .md, không đổi code.
+- Sửa các chỗ sai hoặc lỗi thời (đường dẫn, module, endpoint, permission key, lệnh, migration, dòng trạng thái Plan ghi "chưa làm" nhưng code đã có) và bổ sung các thay đổi của `2d6f74e`.
+- Plan / phase / checklist đã đánh dấu xong mà code nay khác, bị `2d6f74e` đổi hành vi hoặc chưa kiểm được từ repo: chèn dòng `> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** ...` ngay dưới phần đó (tìm nhanh bằng `grep -rn "Cần rà soát lại (22/12/2026" .`).
+- `guides-content/`: chỉ sửa nội dung cho đúng, không chèn dấu rà soát (bài hiện cho nhân viên), frontmatter giữ nguyên định dạng `guides:sync`.
+
+**Kiểm thử:** FE `vitest run src/lib/guides` 579/579; BE `jest src/modules/guides` 173/173 (gồm test đọc toàn bộ `guides-content/`).
+
+**Việc cần làm phía người dùng:** xem các dòng "Cần rà soát lại"; sau khi merge chạy `npm run guides:sync` (chạy thử) rồi `npm run guides:sync -- --apply` ở backend để bài hướng dẫn mới lên DB.
+
+---

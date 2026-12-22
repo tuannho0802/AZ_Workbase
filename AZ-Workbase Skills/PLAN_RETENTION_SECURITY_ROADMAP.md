@@ -62,7 +62,7 @@
 | P3.6 | `1786337000000-AddApiHitLoggingToIpAccess` | log request API (3.6.2): `security_config.ip_access_log_api_enabled` (1); `ip_access_logs` + `hit_count`, `bucket_minute`, `endpoint_group`, `last_status`, `endpoint` → 80, ENUM `outcome` + `api`, khoá duy nhất `uk_ip_access_logs_bucket`; `ip_access_stats` + `api_hits`, `api_window_started_at`, `api_window_count` |
 | P3.7 | `1786336000000-CreateLoginIpBlacklist` | bảng `login_ip_blacklist` (IP bị Admin chặn chủ động, có hạn hoặc vĩnh viễn) |
 | P4 | `1786330000000-AllowNullAuditUserId` | `audit_logs.user_id` → `NULL` được |
-| P5 | *(không có)* | mở rộng JSON, không đổi schema |
+| P5 | `1786335000000-AddUsersSessionsPermission` | chỉ seed permission `users.sessions` (mặc định role `admin`); phiên vẫn mở rộng JSON, không đổi schema |
 | P6 | `1786340000000-AddPasswordPolicyToUsers` | `must_change_password`, `password_changed_at`, `password_expires_at` |
 | P7 | `1786350000000-CreateBulkOperations` | bảng `bulk_operations` |
 
@@ -71,6 +71,8 @@ Quy ước chung: `up()`/`down()` đối xứng, idempotent bằng `hasTable`/`h
 ---
 
 ## PHASE 1 — Retention tự động (A1)
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `retention.service.ts` thêm khoá MySQL `GET_LOCK` (hậu tố `RETENTION_RUN_LOCK_SUFFIX` trong `retention.constants.ts`) chống 2 lượt chạy chồng; lượt thứ hai trả `{ skipped: true, reason: 'ALREADY_RUNNING' }`, lỗi bất ngờ đánh dấu `failed` (B2-10). Nút "Chạy ngay" ở `RetentionSettingsPanel` chưa hiện thông báo riêng cho `ALREADY_RUNNING`. Còn mở (B2-R2, chưa sửa): người không phải Admin có `audit.manage` vẫn chạy thật và bật/tắt được dọn `security_events`.
 
 **Mục tiêu:** `audit_logs`, log task, `notifications`, `attendance_logs` không phình vô hạn; Admin bật/tắt, đặt số ngày giữ **và chu kỳ chạy** ngay trên FE; công tắc **thực sự có tác dụng**.
 
@@ -140,12 +142,15 @@ DTO: `retentionDays` `@IsInt() @Min(7)` (attendance `@Min(365)`). Quyền: audit
 - **Sự kiện bảo mật (P4):** bản xem trước hiển thị riêng số sự kiện bảo mật trong khoảng; chỉ xoá chúng khi Admin tick "Bao gồm sự kiện bảo mật".
 - FE: nhiều `RangePicker` (thêm/bớt) → "Xem trước" (bảng số dòng từng khoảng) → "Xác nhận xoá" (gõ "XOA").
 - [ ] Spec: khoảng chồng lấn được gộp; khoảng ngược → 400; dryRun không xoá; đúng 1 audit; mặc định không xoá sự kiện bảo mật.
+- *Bổ sung 22/12/2026 (commit 2d6f74e, nhóm A3):* endpoint 1 khoảng cũ `DELETE /audit-logs/cleanup` nay cũng **không** xoá action trong `RETENTION_PROTECTED_AUDIT_ACTIONS` và trả số dòng thật đã xoá (`affected`); muốn xoá cả sự kiện bảo mật thì dùng `POST /audit-logs/cleanup-ranges` với `includeSecurityEvents=true`. `DELETE /audit-logs/bulk` giới hạn 1–1000 ID nguyên dương; `retentionDays` ở `POST /audit-logs/settings` phải là số nguyên 7–3650 (khớp `RetentionService.parseDays`).
 
 ---
 
 ## PHASE 3 — Khoá đăng nhập theo IP + cấu hình dùng chung + bắt buộc secret (A3, A4)
 
 ### 3.1 Bảng cấu hình `security_config` (dùng chung cho khoá tài khoản và khoá IP)
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** luồng khoá tài khoản đổi để chặn race BF-01: `AuthService.login` gọi `UsersService.reserveLoginAttempt()` (1 câu `UPDATE … WHERE failed_login_attempts < max`) giữ chỗ lượt thử **trước** bcrypt; không giữ được chỗ thì trả `LOGIN_LOCKED` mà không so mật khẩu; `recordFailedLogin()` chỉ chốt khoá, không cộng thêm. Lượt sai chạy song song với lượt đúng lúc chạm ngưỡng có thể nhận `LOGIN_LOCKED` thay vì `WRONG_PASSWORD`. Xem `users.service.ts`, `auth.service.ts`.
 
 Migration `1786310000000-CreateSecurityConfig` — **1 dòng duy nhất** (`id = 1`), seed mặc định:
 
@@ -166,6 +171,8 @@ Migration `1786310000000-CreateSecurityConfig` — **1 dòng duy nhất** (`id =
 
 ### 3.2 Khoá theo IP
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** plan ghi "**Không** dùng `@Throttle` trong bộ nhớ cho login", nhưng 2d6f74e đã thêm `ThrottlerDirectIpGuard` + `@Throttle` cho `POST /auth/login` (30 lần/phút/IP) và `POST /auth/refresh` (60 lần/phút/IP), trả `429 code=RATE_LIMITED` + `retryAfterSeconds` (`auth.controller.ts`, `common/guards/throttler-direct-ip.guard.ts`). Đây là lớp chặn dồn dập rẻ đặt trước bảng `login_ip_blocks` (bảng DB vẫn là nguồn sự thật để khoá), đếm riêng từng instance. Ngoài ra `getClientIp()` (`common/security/client-ip.ts`) chỉ tin `x-az-client-ip` khi request kèm `x-az-internal-secret` khớp biến `FIREWALL_BYPASS_SECRET` (chưa đặt biến thì vẫn tin header như cũ và ghi cảnh báo); login dùng `getDirectClientIp` (`req.ip`), không đọc header này.
+
 Migration `1786320000000-AddLoginIpSecurity`: bảng `login_ip_blocks(id, ip VARCHAR(45) UNIQUE, failed_count INT, window_started_at DATETIME, blocked_until DATETIME NULL, last_email VARCHAR(255) NULL, created_at, updated_at)` + cột `users.last_login_ip VARCHAR(45) NULL`.
 
 - [ ] **Truyền IP vào login:** `login(@Body() dto, @Req() req)` → `authService.login(dto, ip)`. Dùng 1 helper `getClientIp(req)` chung với `ThrottlerBehindProxyGuard` (`x-az-client-ip`, fallback `req.ip`).
@@ -179,7 +186,7 @@ Migration `1786320000000-AddLoginIpSecurity`: bảng `login_ip_blocks(id, ip VAR
 ### 3.3 Admin xem/Reset
 
 - [ ] `GET /security/ip-blocks` (đang khoá + gần đây), `DELETE /security/ip-blocks/:ip` (mở khoá), audit `UNBLOCK_LOGIN_IP`.
-- [ ] Mở rộng "Mở khoá" tài khoản (`PATCH /users/:id/unlock-login`) để hiện thêm `last_login_ip`.
+- [ ] Mở rộng "Mở khoá" tài khoản (`PATCH /users/:id/unlock-login`) để hiện thêm `last_login_ip`. *(Từ 2d6f74e: người không phải Admin không mở khoá được tài khoản Admin, `assertNotAdminTargetForNonAdmin` trong `users.service.ts`.)*
 - [ ] Quyền: tái dùng `users.manage`; **không** tạo key mới trừ khi tách (nếu tách → seed migration, giữ bypass `role === 'admin'` ở cả 3 lớp).
 - [ ] FE: khối "IP bị khoá" (đếm ngược dùng lại `useCountdown`).
 - [ ] Spec: ngưỡng 10 chạm đúng; cửa sổ hết thì đếm lại; thành công không reset; đổi config trong DB có hiệu lực sau ≤ 30 giây; giá trị config sai bị kẹp.
@@ -377,6 +384,8 @@ Quyết định: giữ lưu trong `users.hashed_refresh_token`, nâng định d�
 `users`: `must_change_password TINYINT(1) NOT NULL DEFAULT 0` (`BooleanTransformer`), `password_changed_at DATETIME NULL`, `password_expires_at DATETIME NULL` (NULL = vô hạn). Người dùng hiện tại: `must_change = 0`, `expires = NULL` (không ép người cũ).
 
 ### 6.3 Việc phải làm
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `PATCH /users/:id/reset-password` (luồng bật `must_change_password`) bị siết ở `users.service.ts` `resetPassword()`: không ai tự reset mật khẩu của chính mình qua endpoint này (403, phải dùng Đổi mật khẩu trong hồ sơ); người không phải Admin không reset/sửa role/khoá được tài khoản Admin; Admin thường không reset/vô hiệu hoá được Root Admin (`users.controller.ts` truyền `req.user.isRootAdmin`). Cần đối chiếu lại spec P6 và guide `nhan-vien`.
 - [x] BE: tạo user / reset-password nhận `passwordExpiryDays?: number | null` (trống/null = vô hạn); đặt cờ + tính `password_expires_at`.
 - [x] Đăng nhập trả `mustChangePassword` (cờ bật **hoặc** `password_expires_at <= NOW()` theo đồng hồ DB).
 - [x] **Chặn ở BE, không chỉ FE:** guard toàn cục chỉ cho `change-password`, `logout`, `me`, `refresh` khi cờ bật; endpoint khác → `403 PASSWORD_CHANGE_REQUIRED`. FE chỉ điều hướng sang trang đổi.
@@ -402,6 +411,8 @@ Quyết định: giữ lưu trong `users.hashed_refresh_token`, nâng định d�
 - Dọn bản ghi hết hạn bằng cron retention (P1).
 - [ ] Spec: hoàn tác đúng; xung đột bị bỏ qua; quá 5 phút → 410; người khác → 403.
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `undo()` nay đọc dữ liệu hiện tại bằng `SELECT … FOR UPDATE` (B1-09, `customers-bulk.service.ts`) nên phép so `updated_at` và phép ghi hoàn tác là nguyên tử. Còn mở, trái với ghi chú "ghi ảnh chụp trong cùng transaction" ở mục 9: `bulkUpdateStatus` đọc ảnh chụp `before` **ngoài** transaction (B1-R3, chưa sửa); `customers.updated_at` chỉ chính xác đến giây nên sửa tay cùng giây với bulk không bị phát hiện khi hoàn tác (C-2, cần migration `TIMESTAMP(6)` hoặc cột version).
+
 ---
 
 ## PHASE 8 — Trang "Sức khoẻ hệ thống" cho Root Admin (B5)
@@ -414,6 +425,7 @@ Quyết định: giữ lưu trong `users.hashed_refresh_token`, nâng định d�
   - **Phiên:** tổng số phiên đang có = quét cột `hashed_refresh_token` các user có giá trị rồi parse (P5).
   - Phiên bản app, ping DB, số IP đang bị khoá.
 - FE: trang chỉ-đọc (thẻ + bảng) + nút "Làm mới"; không có hành động nguy hiểm.
+- *Bổ sung 22/12/2026 (commit 2d6f74e):* mỗi phần của `GET /system/health` có trần `HEALTH_SECTION_TIMEOUT_MS = 8000` (`system-health.service.ts`): 1 truy vấn DB treo chỉ làm phần đó báo lỗi, trang vẫn trả về.
 
 ---
 
@@ -445,12 +457,12 @@ Quyết định: giữ lưu trong `users.hashed_refresh_token`, nâng định d�
 | C3 | Tách `customers.service.ts` (4297), `users.service.ts` (1729), `leave-requests.service.ts` (1396) | Tách theo nghiệp vụ như `customers-period-stats.service.ts`; giữ nguyên public API, test xanh trước/sau. Làm **sau** P1–P6 vì P3/P5/P6 sửa nhiều ở `users.service.ts`/`auth.service.ts`, tách trước sẽ xung đột merge. |
 | C4 | Giảm `any` (~372 BE, ~288 FE) | Làm dần theo file đang sửa; bật `no-explicit-any` mức `warn` rồi siết. Chưa đo lại. |
 | C5 | Spec controller: `customers`, `leave-requests`, `users`, `roles`, `reports`, `zk-device` | Ưu tiên khoá guard/route (đúng `@RequirePermission` từng endpoint) theo mẫu `periodic-tasks.controller.spec.ts`. |
-| C6 | README gốc lỗi thời (Next 14, antd 5, roadmap 4 tuần) | `README_AZWORKBASE_PROJECT.md` đã có banner "lịch sử"; cập nhật `README.md` gốc theo `package.json` thật. |
+| C6 | README gốc lỗi thời (Next 14, antd 5, roadmap 4 tuần) *(22/12/2026: `README.md` gốc đã ghi Next.js 16, Ant Design 6, NestJS 11)* | `README_AZWORKBASE_PROJECT.md` đã có banner "lịch sử"; cập nhật `README.md` gốc theo `package.json` thật. |
 | C7 | (Mới) `login()` trả "Tài khoản không tồn tại" cho email lạ và "Mật khẩu sai…" cho email có thật → lộ việc email có tồn tại | Chưa sửa vì FE/UX đang dựa vào các thông báo này; cân nhắc gộp 1 thông báo chung sau khi P3–P4 xong. |
 | C8 | Cắt NGAY phiên đang mở của IP vừa bị chặn chủ động (guard toàn cục kiểm blacklist, hoặc `FORCE_LOGOUT` các phiên có `ip` đó trong JSON phiên) | Bản P3.7 chỉ chặn `login` + `refresh`; access token còn hạn dùng được tới khi hết hạn. Cùng nhóm: nút "Chặn" trên tab Theo dõi IP / ngăn Chi tiết IP, CIDR, chặn theo quốc gia, chặn `register`. |
 
 ## KHÔNG LÀM
-- **D1** `?secret=` / xoay secret / so sánh hằng thời gian cho cron **cũ**. (Endpoint cron **mới** ở P1 vẫn dùng `timingSafeEqual` + header, chi phí ~0.)
+- **D1** `?secret=` / xoay secret / so sánh hằng thời gian cho cron **cũ**. (Endpoint cron **mới** ở P1 vẫn dùng `timingSafeEqual` + header, chi phí ~0.) *Cập nhật 22/12/2026 (commit 2d6f74e, CRON-01): phần so sánh hằng thời gian đã làm cho 3 cron cũ (`periodic-tasks`, `fanpages`, `zk-device`) qua helper `common/security/cron-secret.ts`; `?secret=` vẫn được nhận như cũ.*
 - **D2** `npm audit` BE 4 moderate (`uuid` trong `exceljs`): rủi ro thấp; không hạ bản `exceljs` theo gợi ý npm.
 
 ## 5. Thứ tự & phụ thuộc
@@ -504,8 +516,8 @@ Thứ tự: **P1 → P2 → P3 → P4 → P5 → P6 → P7 → P8 → P9 → P10
 
 ## 8. Việc còn cần xác nhận khi bắt tay làm (không chặn việc viết plan)
 
-1. **Gói Vercel cho phép mấy cron?** (quyết định thêm vào `vercel.json` hay dùng phương án dự phòng ở 1.1).
-2. **Login gọi BE trực tiếp hay qua route FE?** (quyết định có phải forward `x-az-client-ip` ở P3.2).
+1. **Gói Vercel cho phép mấy cron?** (quyết định thêm vào `vercel.json` hay dùng phương án dự phòng ở 1.1). *(22/12/2026: `backend/vercel.json` hiện có 5 cron; retention vẫn chạy qua `auto-overdue`, `system-cron/retention` chưa có trong `vercel.json`.)*
+2. **Login gọi BE trực tiếp hay qua route FE?** (quyết định có phải forward `x-az-client-ip` ở P3.2). *(Đã rõ: login/refresh gọi thẳng BE, lấy IP bằng `getDirectClientIp` (`req.ip`); chỉ `register` đi qua route FE.)*
 3. Chấp nhận **độ trễ ≤ ~15 giây** của đăng xuất cưỡng bức (P5), hay muốn đánh đổi bằng cách thu hẹp thời hạn access token.
 4. Các giá trị mặc định ở "Giả định" (mục 1): cửa sổ IP 10 phút, khoá IP 5 phút, giữ sự kiện bảo mật 180 ngày.
 5. ✅ **(P3.6) Đã chốt 2026-10-14:** log cả mọi request API đã đăng nhập (gom theo thùng 1 phút, xem 3.6.2).

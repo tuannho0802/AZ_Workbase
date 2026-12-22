@@ -148,6 +148,8 @@ Nếu mục đích của bạn là bỏ hẳn phòng ban, hãy dùng **Xoá** (c
 
 - **“Tên phòng ban đã tồn tại”**: đổi tên khác. Nhớ rằng phòng đã bị tắt trạng thái vẫn giữ tên.
 - **Báo lỗi về Manager “đang bị khoá tài khoản”**, “không tìm thấy user”, hoặc “chỉ có thể gán user có vai trò Admin/Assistant/Manager”: trong danh sách Quản lý của phòng vẫn còn một người đã bị khoá, đã bị xoá hoặc đã đổi sang vai trò khác. Họ vẫn hiện ở cột **Quản lý** nhưng **không có trong danh sách chọn**, nên trong ô **Quản lý phòng ban** có thể hiện như một dãy số thay vì tên. Hãy **gỡ người đó khỏi ô** rồi bấm **OK** lại.
+- **Xoá báo phòng ban “vừa có thêm nhân viên/dữ liệu liên quan trong lúc xoá”**: trong lúc bạn xoá, có người vừa được chuyển vào phòng này. Việc di dời và xoá diễn ra cùng lúc nên khi báo lỗi thì **chưa ai bị di dời** và phòng vẫn còn nguyên. Tải lại trang rồi xoá lại.
+- **Xoá báo “Phòng ban đích … đang bị vô hiệu hoá”**: phòng đích vừa bị gạt **Ngừng hoạt động**. Tải lại trang và chọn một phòng đích đang hoạt động.
 - **Xoá báo phòng còn nhân viên dù hộp thoại ghi “không còn nhân viên”**: hộp thoại chỉ đếm nhân viên đang hoạt động, còn khi xoá hệ thống đếm **cả tài khoản bị khoá**. Hãy bấm **Xem** để biết còn ai, rồi chuyển họ sang phòng khác ở trang **Nhân viên** và xoá lại.
 
 ## Vì sao tôi không thấy …?

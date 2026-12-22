@@ -1,13 +1,16 @@
 # 📘 PLAN: Lấp đầy "Hướng dẫn sử dụng" + Mẫu minh hoạ trực quan theo Role / Quyền / Quản lý phụ trách
 
-> **Trạng thái:** Kế hoạch (chưa code). Viết sau khi `git pull` HEAD `64929eb` (2026-10-02) và đọc trực tiếp:
+> **Trạng thái (cập nhật 22/12/2026, đối chiếu commit `2d6f74e`):** ĐÃ TRIỂN KHAI P0, P1, P2a, P2, P3, P4, P6 — 37/37 mục
+> menu có bài trong `guides-content/` (`PENDING_GUIDE_SLUGS` ở `frontend/src/lib/guides/guide-slugs.ts` đã rỗng), migration
+> `1785700000000`…`1786000000000-AddGuideExclusions` đã có. Còn P5 và việc duyệt xuất bản (29 bài vẫn `published: false`).
+> **Trạng thái ban đầu:** Kế hoạch (chưa code). Viết sau khi `git pull` HEAD `64929eb` (2026-10-02) và đọc trực tiếp:
 > `guide-demos.tsx`, `guide-markdown.ts`, `nav-config.tsx`, toàn bộ `app/(dashboard)/*/page.tsx` (grep quyền + component),
 > `customers/page.tsx` (cột bảng), `ui-visibility.constants.ts`, `PERMISSIONS.md`, `PLAN_HARDENING.md` (P7),
 > `PLAN_POSITION_FIELD_VISIBILITY_ASSIGNMENT_GROUPS.md`.
 > **Giới hạn của audit này:** đọc cấu trúc + grep, CHƯA chạy app, CHƯA đọc logic từng service. Mọi mục ghi
 > "cần xác nhận" phải đọc code thật ở bước 0 của phase tương ứng trước khi viết hướng dẫn.
 > **Không cần migration** cho P0–P5 (D2 đã làm). **P6 (Loại trừ / Exclude) cần 1 migration.**
-> **Cập nhật 2026-10-02 (bổ sung, làm sau):** thêm (1) *Loại trừ Role/Vị trí/Phòng ban* (F12, §2.6, D6, P6) và (2) *bộ mẫu minh hoạ trực quan cho module Task* (F13, §2.7, D7, P2a). Hai mục này CHƯA code.
+> **Cập nhật 2026-10-02 (bổ sung, làm sau):** thêm (1) *Loại trừ Role/Vị trí/Phòng ban* (F12, §2.6, D6, P6) và (2) *bộ mẫu minh hoạ trực quan cho module Task* (F13, §2.7, D7, P2a). Hai mục này CHƯA code *(lúc viết; nay đã làm xong cả P2a và P6, xem mục 5)*.
 
 ---
 
@@ -68,6 +71,10 @@ Nội dung Markdown + khối ```az-demo ... ```
 - **Không tự chạy lên DB production** (quy ước dự án): bạn chạy tay và xác nhận.
 - Soạn trên UI vẫn dùng được; nếu bài sửa tay trên UI khác hash trong file thì script **báo xung đột, không ghi đè** (cờ `--force` mới ghi).
 - Lý do: sửa 1 file → commit → sync ≈ 1 phút, có lịch sử git, review được, AI/tài khoản nào cũng sửa được cùng 1 chỗ.
+- **Khoá lạc quan (2d6f74e, lỗi N4):** `PATCH /guides/:id` nhận `expectedUpdatedAt`; bài đã bị người khác lưu sau
+  lúc mở → **409** thay vì ghi đè im lặng. Trình soạn (`GuideEditorModal`) gửi trường này; `guides:sync` cũng gửi `updated_at`
+  lúc đọc kế hoạch, nên bài bị sửa tay trên UI xen giữa lúc sync sẽ báo lỗi thay vì bị ghi đè. Không gửi trường này = không kiểm
+  tra (client cũ).
 
 ### 2.2. Bộ mẫu minh hoạ tách theo module
 ```
@@ -120,6 +127,11 @@ Kèm 3 mẫu phụ để giải thích "vì sao":
 ### 2.5. Map slug ↔ trang (30 mục menu, khớp `NAV_ITEMS`)
 `khach-hang`, `chia-data`, `cong-viec-dinh-ky`, `lich-su-cong-viec`, `hieu-suat-cong-viec`, `nghi-phep`, `thong-bao`, `gui-thong-bao`, `thong-bao-da-gui`, `huong-dan-su-dung`, `profile`, `nhom-toi-quan-ly`, `bao-cao-doanh-so`, `duyet-phep`, `nhat-ky-he-thong`, `nhan-vien`, `phong-ban`, `vi-tri`, `quan-ly-phu-trach`, `loai-phep`, `status-khach`, `trang-thai-cong-viec`, `thung-rac`, `nguon-media`, `nhom-lien-ket`, `quan-ly-utm`, `may-cham-cong`, `bao-cao-data-loi`, `phan-quyen`, `luu-tru-anh`.
 Thêm bài tổng: `bat-dau` (cách dùng menu, Ctrl+K, vai trò & phạm vi xem — dùng mẫu `header-search`, `permission-note`).
+> Cập nhật 22/12/2026: map thật ở `GUIDE_SLUG_BY_NAV_KEY` (`frontend/src/lib/guides/guide-slugs.ts`) nay có **37 mục**, thêm
+> so với danh sách 30 ở trên: `tin-tuc`, `cai-dat`, `hoat-dong-bao-mat` (`security-activity`), `suc-khoe-he-thong`
+> (`system-health`), `bao-cao-kpi-fanpage`, `fanpage`, `cong-cu-tai-lieu` (trang Công cụ tài liệu, 2d6f74e). Bài đứng riêng
+> (không gắn menu): `huong-dan-soan-bai`, `thong-bao-day`; ngoài ra có các bài `bat-dau-<vai trò>` (admin/assistant/content/media/sale).
+> Nguồn đúng là file `guide-slugs.ts` + test `nav-guide-coverage.test.ts`, không phải danh sách trên.
 
 ### 2.6. Loại trừ (Exclude) Role / Vị trí / Phòng ban — *làm sau (P6)*
 **Nhu cầu:** làm 1 bài cho toàn bộ người dùng, trừ 1 số nhóm. Ví dụ bài hướng dẫn \"Khách hàng\" cho mọi người **trừ Vị trí Media** → mọi User thấy, riêng Media không thấy.
@@ -202,6 +214,8 @@ Tiêu chí "xong" cho mỗi bài: mọi tên cột/nút **khớp đúng chữ tr
 
 ## 5. Lộ trình theo phase
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** các bài P1–P4 viết trước 2d6f74e, mà 2d6f74e đổi hành vi ở nhiều trang (không tự duyệt/sửa/huỷ đơn nghỉ của chính mình, duyệt phép năm bị chặn khi thiếu số dư, giới hạn khoảng ngày khi xuất chấm công/báo cáo; người không phải Admin không reset mật khẩu/sửa role/khoá Admin; phạm vi "own" của chấm công; Root Admin...; xem `reports/summary.md` của đợt rà soát). Nội dung `guides-content/*.md` được rà riêng trong cùng đợt cập nhật tài liệu; sau khi duyệt vẫn phải chạy `npm run guides:sync -- --apply` ở backend (gồm bài mới `cong-cu-tai-lieu`). 29 bài còn `published: false` chờ chủ dự án duyệt.
+
 > Cỡ: **S** ≈ ≤ nửa phiên · **M** ≈ 1 phiên · **L** ≈ 2+ phiên. Mỗi phase = 1 commit riêng (không kèm `[deploy]` tới khi bạn duyệt), xong thì ghi `WORKFLOW_LOG.md`. Trước mỗi phase: `git pull` lại, đọc trang thật, chạy `tsc` + `vitest`/`jest`.
 
 ### P0 — Nền tảng (làm TRƯỚC, cỡ L)
@@ -246,12 +260,12 @@ Thứ tự: `khach-hang` → `chia-data` → `quan-ly-phu-trach` → `status-kha
 
 ### P4 — Quản trị tổ chức & hệ thống (cỡ L)
 `nhan-vien` → `phong-ban` → `vi-tri` → `phan-quyen` → `nhat-ky-he-thong` → `may-cham-cong` → `luu-tru-anh`.
-- [x] (2026-10-08) `nhan-vien` (xem WORKFLOW_LOG). (2026-10-08) `phong-ban` đã viết (`published: false` chờ duyệt, `permissions: [departments.view]`) + 4 mẫu mới trong `demos/departments.demos.tsx` (`department-table` viewer=admin|assistant|employee, `department-form` mode=create|edit, `department-delete` variant=with-users|empty, `department-drawer`). (2026-10-08) `vi-tri` đã viết (`published: false`, `permissions: [positions.view]`) + 4 mẫu `demos/positions.demos.tsx` (`position-table` viewer=admin|assistant|employee, `position-form` mode=create|edit, `position-delete` variant=has-users|free, `position-visibility` state=inherit|override). Còn lại P4: `phan-quyen` → `nhat-ky-he-thong` → `may-cham-cong` → `luu-tru-anh`.
+- [x] (2026-10-08) `nhan-vien` (xem WORKFLOW_LOG). (2026-10-08) `phong-ban` đã viết (`published: false` chờ duyệt, `permissions: [departments.view]`) + 4 mẫu mới trong `demos/departments.demos.tsx` (`department-table` viewer=admin|assistant|employee, `department-form` mode=create|edit, `department-delete` variant=with-users|empty, `department-drawer`). (2026-10-08) `vi-tri` đã viết (`published: false`, `permissions: [positions.view]`) + 4 mẫu `demos/positions.demos.tsx` (`position-table` viewer=admin|assistant|employee, `position-form` mode=create|edit, `position-delete` variant=has-users|free, `position-visibility` state=inherit|override). Còn lại P4: `phan-quyen` → `nhat-ky-he-thong` → `may-cham-cong` → `luu-tru-anh`. *(Cập nhật 22/12/2026: 4 bài này đã có file trong `guides-content/` — đều `published: false` chờ duyệt; `PENDING_GUIDE_SLUGS` rỗng, nên P4 đã xong phần viết.)*
 
 ### P5 — Hoàn thiện (cỡ S)
 - [ ] Rà lại toàn bộ guide với app thật theo từng role (đăng nhập thử 4 role + 1 role tuỳ chỉnh).
 - [ ] (Tuỳ chọn, mở P8 GĐ2) Ctrl+K tìm cả tiêu đề hướng dẫn user được xem.
-- [ ] Cập nhật `PERMISSIONS.md` mục 2.14 (nếu D2) + dòng quy trình "sửa trang → sửa guide" vào `SKILL_NEXTJS_FRONTEND.md`.
+- [x] Cập nhật `PERMISSIONS.md` mục 2.14 (nếu D2) + dòng quy trình "sửa trang → sửa guide" vào `SKILL_NEXTJS_FRONTEND.md`. *(22/12/2026: `PERMISSIONS.md` §2.14 đã có D2 + loại trừ P6; dòng quy trình đã thêm vào "Checklist Before Code Commit" của `SKILL_NEXTJS_FRONTEND.md`.)*
 
 ### P6 — Loại trừ Role/Vị trí/Phòng ban (cỡ M–L, *bổ sung, làm sau*)
 - [x] Bước 0: `git pull`, đọc `guide-access.helper.ts`, `guides.service.ts`, 3 entity `guide-*`, `GuideEditorModal`, `GuideAudienceTags`, `guides-sync` (parser + hash); xác nhận \"Media\" là Vị trí nào trong bảng `positions`.

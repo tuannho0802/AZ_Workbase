@@ -103,6 +103,8 @@ task-create-modal
 
 Mỗi việc có **một** Phụ trách chính và có thể có nhiều Phụ trách phụ. Phụ trách phụ **thấy và sửa được** việc, nhưng **không được xoá** (khi quyền Xoá của bạn ở phạm vi "Chỉ của mình").
 
+Một người không thể vừa là Phụ trách chính vừa là Phụ trách phụ của cùng một việc: chọn một Phụ trách phụ làm Phụ trách chính thì người đó **tự được gỡ** khỏi danh sách Phụ trách phụ.
+
 ```az-demo
 task-assignees
 ```

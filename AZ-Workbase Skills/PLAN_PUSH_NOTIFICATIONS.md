@@ -1,6 +1,7 @@
 # PLAN: Thông báo đẩy (Web Push) cho điện thoại & máy tính
 
-> Trạng thái: **Kế hoạch** (2026-12-04) - chưa code. Dựa trên code thật ở `2f217d0`.
+> Trạng thái: ~~**Kế hoạch** (2026-12-04) - chưa code~~ → **GĐ 0-5 đã code xong (2026-12-04), GĐ 6 còn phần thử trên thiết bị
+> thật** (xem mục 14 và `PUSH_DEVICE_TEST_CHECKLIST.md`; rà soát 22/12/2026, HEAD `2d6f74e`). Bản plan dựa trên code thật ở `2f217d0`.
 > Liên quan: `PLAN_NOTIFICATION_SYSTEM.md` (thông báo trong app), `PLAN_USER_SETTINGS_V2.md` (trang Cài đặt),
 > `PERMISSIONS.md`.
 
@@ -14,7 +15,7 @@
 | Người dùng **chủ động bật** trên từng thiết bị, xin quyền đúng chuẩn | Nút "Bật thông báo trên thiết bị này" ở **Cài đặt > Thông báo đẩy** (iOS/Safari bắt buộc xin quyền từ 1 cú bấm) |
 | Chọn **loại thông báo** muốn nhận - chia theo **Module**, chỉ hiện Module mình **có quyền** | Công tắc tổng mỗi Module (mặc định BẬT hết) + công tắc từng sự kiện, Công việc tách chi tiết tới **Checklist: thêm / sửa / xoá / tick / bỏ tick** |
 | **Giờ yên lặng** + **gửi bù** sau giờ yên lặng để không sót | Trong giờ yên lặng không đẩy (vẫn vào hộp thư trong app); hết giờ gửi bù: 1 thông báo tổng hợp / từng thông báo / không gửi bù |
-| **Nội dung màn hình khoá**: Chi tiết hoặc Tóm gọn | Chi tiết = câu đầy đủ ("Lan chuyển công việc X sang Đang làm"); Tóm gọn = "Công việc: bạn có 1 cập nhật mới" (không lộ tên) |
+| **Nội dung màn hình khoá**: Chi tiết hoặc Tóm gọn | Chi tiết = câu đầy đủ ("Lan chuyển công việc X sang Đang làm"); Tóm gọn = "Công việc: bạn có 1 thông báo mới" (không lộ tên; câu thật trong `push-payload.ts`) |
 
 Thứ tự: **GĐ 0 Nền tảng → GĐ 1 Gửi đẩy cơ bản (BE) → GĐ 2 Cài đặt thiết bị (FE) → GĐ 3 Chọn loại theo Module → GĐ 4 Giờ yên
 lặng + gửi bù → GĐ 5 Nội dung Tóm gọn/Chi tiết + hoàn thiện → GĐ 6 Kiểm thử thiết bị thật.** Mỗi GĐ ra 1 patch dùng được.
@@ -180,12 +181,14 @@ emitNow(input)  ──ghi notifications (như cũ)──►  PushDispatchService
   `notifications` -> gọi thêm `PushDispatchService.dispatch()` ngay sau khi ghi (có thể nhiều người nhận: gửi theo lô).
 - **Payload** (≤ 3 KB, mã hoá): `{ title, body, url, tag, badge, pushKey }`
   - `url`: dùng lại `resolve-link` của FE (vd `/cong-viec-dinh-ky?focus=<id>`), BE dựng theo `entity_type/id`.
-  - `tag` = `event:entity` -> thông báo cùng Task thay nhau trên màn hình, không chồng 10 cái.
+  - `tag` = `event:entity` -> thông báo cùng Task thay nhau trên màn hình, không chồng 10 cái. *(Từ `2d6f74e`: tag dựng
+    bằng `pushTagFor()` trong `push-payload.ts`; thông báo thủ công mang `entityId` = id lần gửi nên mỗi lần gửi 1 tag
+    riêng, không còn chung `manual.broadcast:none:batch` — lỗi C-PUSH-3.)*
   - Header **`Topic`** cùng giá trị cho sự kiện gộp (checklist, cập nhật) -> máy offline chỉ nhận bản mới nhất.
   - `TTL` 24 giờ; `Urgency`: `high` cho giao việc / nhắc hạn / broadcast, `normal` còn lại.
 - **Nội dung theo `content_mode`:**
   - Chi tiết: `title` = "AZWorkbase · Công việc", `body` = câu thông báo đầy đủ (đúng `notifications.title`).
-  - Tóm gọn: `title` = "AZWorkbase", `body` = "Công việc: bạn có 1 cập nhật mới" (chỉ tên Module, KHÔNG tên người/Task).
+  - Tóm gọn: `title` = "AZWorkbase", `body` = "Công việc: bạn có 1 thông báo mới" (chỉ tên Module, KHÔNG tên người/Task; đúng câu trong `push-payload.ts`).
 - **Chống SSRF:** endpoint phải `https://` và host thuộc danh sách: `fcm.googleapis.com`, `*.push.services.mozilla.com`,
   `*.notify.windows.com`, `web.push.apple.com`, `*.push.apple.com` (danh sách trong hằng số + test). Sai -> 400 khi đăng ký.
 - **Hiệu năng:** người nhận không ai có thiết bị -> 1 query rỗng rồi thoát; danh sách cài đặt cache 60 s theo người.
@@ -230,7 +233,7 @@ Biến môi trường: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT=m
 ## 8. Frontend
 
 ### 8.1 Nền tảng PWA (GĐ 0)
-- `app/manifest.ts` (Next tự phục vụ `/manifest.webmanifest`): name "AZWorkbase", short_name "Workbase", `display:
+- `app/manifest.ts` (Next tự phục vụ `/manifest.webmanifest`): name "AZWorkbase", short_name "AZWorkbase", `display:
   standalone`, `start_url: "/"`, `scope: "/"`, theme/background theo màu thương hiệu, icon 192/512 + maskable (dựng từ
   `logo.png`, thêm vào `public/icons/`). `apple-touch-icon` đã có.
 - `public/sw.js` (KHÔNG cache trang - chỉ xử lý push để không ảnh hưởng cơ chế cập nhật hiện tại):
@@ -338,12 +341,14 @@ Phụ thuộc: 0 → 1 → 2; 3, 4, 5 sau 2 (độc lập nhau). Mỗi GĐ 1 pat
   - `NotificationsService.registerDeliveryListener()` + `notifyDelivered()` - gọi SAU khi ghi hộp thư trong `emitNow`; thông báo thủ công (`NotificationBroadcastsService.send`) gọi qua `waitUntil` (trừ người gửi, urgency high).
   - `modules/push/`: `push-endpoint` (allowlist chống SSRF, hash, đoán tên thiết bị), `push-payload` (url khớp `resolve-link.ts`, tag/Topic), `push-sender` (web-push, TTL 24h), `PushSubscriptionsService` (upsert theo hash, tối đa 10 máy - thay máy lâu không mở nhất, chuyển chủ khi máy dùng chung, IDOR -> 404), `PushDispatchService` (lọc công tắc tổng, song song 10, 404/410 xoá, lỗi khác `fail_count` ≥ 10 xoá, gửi thử 5 lần/10 phút).
   - API `/me/push/{config, subscriptions, subscriptions/unsubscribe, subscriptions/:id, settings, test}`.
+  > ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `push-subscriptions.service.ts` register: 2 request đăng ký cùng endpoint cùng lúc giờ thử lại 1 lần theo đường cập nhật thay vì 500 (C-PUSH-1); `notifications.service.ts` không đẩy lần 2 khi sự kiện có `dedupe_key` không chèn thêm dòng nào (C-NOTI-3, cron chạy chồng); `notification-broadcasts.service.ts` gửi lại y hệt trong 60 giây trả lần gửi cũ, không đẩy lại (C-NOTI-2); tag broadcast theo id lần gửi (C-PUSH-3).
 - [x] GĐ 2 - Tab "Thông báo đẩy" (thiết bị) (2026-12-04)
   - `lib/push/push-support.ts` (nhận biết unsupported / ios-needs-install / denied / default / granted, kể cả iPadOS giả Mac), `push-client.ts` (đăng ký SW, subscribe ngay trong onClick, đổi khoá VAPID -> đăng ký lại), `usePushDeviceSync` (sau đăng nhập: đăng ký SW + làm mới thiết bị, 1 lần / phiên tab).
   - `components/user-settings/PushSettings.tsx` + tab "Thông báo đẩy" trong Cài đặt (mở thẳng bằng `/cai-dat?tab=push`).
   - Đăng xuất: gỡ thiết bị hiện tại trước khi huỷ phiên (tối đa 2.5s).
   - Test: BE 4 spec push + hook trong notifications/broadcasts; FE `push-support.test.ts`, `PushSettings.test.tsx`.
   - Chưa làm (để GĐ 3-5): chọn loại theo Module, giờ yên lặng + gửi bù, chế độ Tóm gọn/Chi tiết trên UI (BE đã đọc `content_mode`).
+  > ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `frontend/src/lib/push/push-client.ts` gộp các lần đăng ký đang chạy dở theo endpoint (single-flight, C-PUSH-4) — tự đồng bộ thiết bị, trang Cài đặt, tin nhắn resubscribe của `sw.js` và bấm đúp "Bật" không còn gửi POST song song. Cần thử lại bật/tắt trên thiết bị thật.
 - [x] GĐ 3 - Chọn loại theo Module (+ Checklist chi tiết) (2026-12-04)
   - BE `notifications/catalog/push-catalog.ts`: 4 Module (Công việc định kỳ / Khách hàng / Fanpage / Thông báo từ quản lý) ->
     nhóm -> khoá. Test HỢP ĐỒNG: mọi sự kiện trong `EVENT_CATALOG` phải có khoá. Sự kiện mới chưa phân loại -> theo tiền tố.
@@ -364,6 +369,7 @@ Phụ thuộc: 0 → 1 → 2; 3, 4, 5 sau 2 (độc lập nhau). Mỗi GĐ 1 pat
     Idempotent: "giành" `last_catchup_at` bằng UPDATE có điều kiện.
   - FE `PushQuietCard`: bật/tắt, giờ từ-đến, thứ, múi giờ (+ gợi ý múi giờ thiết bị nếu KHÁC GIỜ thật), ngoại lệ quản lý, kiểu gửi bù,
     trạng thái "Đang trong giờ yên lặng đến …".
+  > ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `push-dispatch.service.ts` catch-up bỏ mục trùng tag với mục vừa đẩy live trong cùng lượt (C-PUSH-2) — dòng gộp tạo trong giờ yên lặng rồi có sự kiện mới sau giờ yên lặng không còn bị đẩy 2 lần. Cần thử lại kịch bản giờ yên lặng + gửi bù trên thiết bị thật.
 - [x] GĐ 5 - Tóm gọn/Chi tiết, badge, hướng dẫn (2026-12-04)
   - FE `PushContentCard`: Chi tiết / Tóm gọn + khung xem trước màn hình khoá (`previewNotification` khớp định dạng BE),
     vào bản nháp + nút Lưu chung (`contentMode` thêm vào `DRAFT_FIELDS`).

@@ -35,6 +35,7 @@ Việc soạn bài dùng quyền **Quản lý Hướng dẫn sử dụng** (cấ
 | **Role được xem** | Chọn một hoặc nhiều vai trò. Để trống = mọi vai trò. |
 | **Vị trí được xem** | Chọn vị trí. Để trống = mọi vị trí. |
 | **Phòng ban được xem** | Chọn phòng ban. Để trống = mọi phòng ban. |
+| **Role loại trừ** / **Vị trí loại trừ** / **Phòng ban loại trừ** | Ngược với ba ô "được xem": người thuộc mục đã chọn **không** xem được bài. Để trống = không loại trừ ai. Một mục đã chọn ở ô "được xem" thì không chọn được ở ô loại trừ tương ứng (và ngược lại). |
 | **Cần quyền để xem** | Chọn một hoặc nhiều quyền (gom theo nhóm như trang Phân quyền). Người xem phải có **tất cả** quyền đã chọn. Đổi ma trận quyền thì bài tự ẩn/hiện theo. |
 
 ### Chọn "ai được xem" cho đúng
@@ -43,11 +44,12 @@ Việc soạn bài dùng quyền **Quản lý Hướng dẫn sử dụng** (cấ
 - **Bài dành riêng cho một nhóm thì phải chọn đúng nhóm đó.** Ví dụ bài dành cho Sale: chọn **Vị trí được xem = Sale**; bài dành cho Admin: chọn **Role được xem = Admin**. Nếu để trống, bài sẽ hiện cho **tất cả mọi người**.
 - **Giữa các ô là "VÀ":** người xem phải thoả tất cả ô đã chọn. Ví dụ Role = Employee **và** Vị trí = Content.
 - **Trong cùng một ô** chỉ cần thuộc **một** mục đã chọn. Ví dụ Role = Admin, Assistant: người nào thuộc một trong hai đều xem được.
+- **Loại trừ thắng "được xem":** người thuộc bất kỳ mục loại trừ nào sẽ không thấy bài. Ví dụ bài cho mọi người trừ Media: để trống **Vị trí được xem**, chọn **Vị trí loại trừ = Media**. Người có quyền soạn bài vẫn thấy bài để xem trước.
 - Bài về một trang cụ thể nên chọn **Cần quyền để xem** bằng đúng quyền để vào trang đó (ví dụ bài Khách hàng cần *Xem khách hàng*), để người không có quyền không thấy bài thừa.
 
 ## Sửa, ẩn, xoá bài
 
-- **Sửa:** mở bài, bấm **Sửa**, chỉnh rồi bấm **Lưu** (hiện **Đã cập nhật hướng dẫn**).
+- **Sửa:** mở bài, bấm **Sửa**, chỉnh rồi bấm **Lưu** (hiện **Đã cập nhật hướng dẫn**). Nếu trong lúc bạn đang sửa có người khác đã lưu bài này trước, hệ thống **không ghi đè** mà báo bài vừa được người khác cập nhật. Khi đó hãy chép lại phần mình vừa viết, đóng hộp thoại, mở lại bài để thấy bản mới rồi sửa tiếp.
 - **Ẩn tạm (chưa xoá):** sửa bài và tắt **Xuất bản**. Bài thành bản nháp, người đọc không thấy nữa.
 - **Xoá:** bấm **Xoá**, xác nhận **Xoá**. Bài bị xoá mềm và đường dẫn (slug) được giải phóng để dùng lại.
 

@@ -161,7 +161,7 @@ Bot quét xong Page nào là gửi số liệu Page đó ngay, hệ thống tự
 
 Bài đăng hoặc dòng số liệu **nhập tay** thì bot không đụng tới. Bài do bot tạo mà bạn sửa tay thì thành bài thủ công, bot không ghi đè nữa.
 
-Hai trang nối nhau hai chiều: ở báo cáo, bấm **Chi tiết Page trong Fanpage** để mở Page; ở trang Fanpage, cột **Bot quét** (người có quyền xem báo cáo) cho biết lần quét gần nhất và link **Xem Báo cáo KPI** mở đúng ngày và Page đó.
+Hai trang nối nhau hai chiều: ở báo cáo, bấm link **Chi tiết Page** dưới tên Page để mở Page đó trong trang Fanpage; ở trang Fanpage, cột **Bot quét** (người có quyền xem báo cáo) cho biết lần quét gần nhất và link **Xem Báo cáo KPI** mở đúng ngày và Page đó.
 
 ## Câu hỏi thường gặp
 

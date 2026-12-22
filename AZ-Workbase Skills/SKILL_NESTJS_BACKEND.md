@@ -24,7 +24,8 @@ Guide development of NestJS backend for AZWorkbase project following strict arch
 ```
 backend/
 ├── src/
-│   ├── common/                # decorators, enums, filters, guards, interceptors, utils
+│   ├── common/                # decorators, enums, filters, guards (gồm 2 guard throttler), interceptors, utils,
+│   │                          # security/ (helmet headers, client-ip, cron-secret, adms-source, khoá IP), observability/
 │   ├── config/                 # database.config.ts (đọc từ biến môi trường)
 │   ├── database/
 │   │   ├── entities/            # ⭐ NGUỒN SỰ THẬT — luôn đọc trước khi sửa field
@@ -33,27 +34,29 @@ backend/
 │   ├── integrations/
 │   │   └── zk-device/            # giao thức TCP thô máy chấm công, chạy ĐỘC LẬP không qua NestJS DI
 │   ├── modules/                  # 1 module = 1 domain nghiệp vụ, danh sách thật hiện tại:
-│   │   ├── attendance-export/
-│   │   ├── audit/
-│   │   ├── auth/
-│   │   ├── customers/            # bao gồm cả CRUD + assignment (chia data) + deposit + import Excel
-│   │   ├── departments/
-│   │   ├── deposits/
-│   │   ├── leave-requests/
-│   │   ├── link-groups/          # Category/Group liên kết + Quản lý chính/phụ theo Group
-│   │   ├── media-sources/
-│   │   ├── permissions/
-│   │   ├── reports/
-│   │   ├── roles/
-│   │   ├── users/
-│   │   └── zk-device/            # module NestJS wrap quanh integrations/zk-device (controller/cron)
-│   ├── keep-alive/                # cron giữ kết nối DB không bị timeout trên serverless
+│   │   │   # (37 module tính tới 22/12/2026 — liệt kê theo nhóm, tên thư mục đúng như `ls`)
+│   │   ├── auth/, users/, roles/, permissions/, positions/, departments/, ui-visibility/, user-preferences/
+│   │   ├── customers/            # CRUD + assignment (chia data) + nạp/rút + import Excel + lịch sử
+│   │   ├── customer-statuses/, deposits/, bulk-operations/, assignment-groups/, media-sources/
+│   │   ├── utms/, link-groups/   # link-groups: Category/Group liên kết + Quản lý chính/phụ theo Group
+│   │   ├── fanpages/, fanpage-kpi/  # Page + số liệu KPI do bot-kpi-fanpage gửi lên
+│   │   ├── periodic-tasks/, periodic-task-statuses/, periodic-task-supervisors/
+│   │   ├── leave-requests/, leave-types/, attendance-export/
+│   │   ├── zk-device/            # module NestJS wrap quanh integrations/zk-device (controller/cron/ADMS)
+│   │   ├── notifications/, push/, sidebar-badges/
+│   │   ├── reports/, market-news/, guides/, shared-fonts/
+│   │   ├── uploads/, storage/    # Backblaze B2 (presigned URL) — xem mục 17
+│   │   └── audit/, retention/, system/
+│   ├── keep-alive/                # endpoint công khai giữ kết nối DB (UptimeRobot gọi) — có rate limit theo IP (20/phút)
 │   ├── database.config.ts
 │   ├── vercel.ts                  # entry point khi chạy dạng Vercel Serverless Function
 │   ├── app.controller.ts          # Landing page tại "/"
 │   └── main.ts                    # Bootstrap: CORS, Swagger, ValidationPipe, cache app cho serverless
 ├── scripts/                      # Script test/tiện ích ĐỘC LẬP, KHÔNG phải code sản phẩm
-│   └── test-b2-presign.ts         # vd: test presigned URL Backblaze B2 (npm run b2:test-presign)
+│   ├── test-b2-presign.ts         # vd: test presigned URL Backblaze B2 (npm run b2:test-presign)
+│   ├── guides-sync.ts             # npm run guides:sync (dry-run) / -- --apply
+│   ├── sim-cross-delete.mjs       # npm run sim:cross-delete — GHI DB, chỉ chạy với DB localhost
+│   └── security-loadtest/         # thử dồn dập login/race — CHỈ chạy local, tự thoát nếu không phải localhost
 ├── test/
 ├── .env.development.example      # mẫu để commit — KHÔNG chứa giá trị thật
 ├── .env.development               # giá trị thật, gitignored, KHÔNG commit
@@ -65,6 +68,14 @@ backend/
 ```
 
 ### 2. Module Development Pattern
+
+> ⚠️ Ví dụ Customer Module bên dưới là scaffold GỐC, chỉ để minh hoạ thứ tự Entity → DTO → Service → Controller → Module.
+> Nó lệch code thật ở nhiều chỗ, KHÔNG chép nguyên: (1) không có bảng/module `data_sharing` — chia data qua
+> `customer_assignments` (mục 12); (2) `source` là chữ tự do, `status` là mã trong bảng `customer_statuses` (không phải
+> enum); (3) mọi `@Param('id' | '...Id')` kiểu số PHẢI qua `ParseIntPipe` (spec quét tĩnh `common/route-param-ids.spec.ts`,
+> case PARAM-ID-01); (4) `page`/`limit`/`sortOrder` qua `safePage`/`safeLimit`/`safeSortOrder` (`common/utils/pagination.util.ts`);
+> (5) phân quyền theo `scope` từ `PermissionGuard` (`@GetPermissionScope()`), không so `userRole === 'employee'`;
+> (6) tìm kiếm `LIKE` phải escape `%`/`_`/`\` (xem `users.service.ts` A1-LIKE); (7) "kiểm tra rồi ghi" phải chống race (mục 16).
 
 **Always follow this sequence:**
 1. Create Entity (TypeORM)
@@ -525,8 +536,24 @@ export class CustomersController {
 - Scope dữ liệu (`all`/`department`...) lấy qua `@GetPermissionScope()`; route chỉ Root Admin dùng `RootAdminGuard` (không có key).
 - Route cố ý chỉ cần đăng nhập (vd `GET /sidebar/badges`, `GET /customer-statuses`) phải có comment giải thích lý do.
 - Chi tiết + ma trận 3 tầng (Toàn cục → phòng ban → vị trí): `PERMISSIONS.md` §1.7, §1.8.
+- **Luật thao tác lên tài khoản quyền cao hơn (commit 2d6f74e, A1-PRIV — `users.service.ts`):** người không phải role
+  `admin` (kể cả có `users.manage` scope all/department) KHÔNG được sửa, đặt lại mật khẩu, mở khoá đăng nhập, hạ role,
+  vô hiệu hoá tài khoản `admin`; Admin thường KHÔNG được đặt lại mật khẩu / vô hiệu hoá Root Admin; không ai tự đặt lại
+  mật khẩu của chính mình qua endpoint quản trị (phải qua Đổi mật khẩu ở hồ sơ). Thêm hàm quản trị user mới phải giữ
+  đúng các rào này.
+- **Không tự xử lý việc của chính mình (C-LEAVE-2 — `leave-requests.service.ts` `assertNotOwnRequest`):** người
+  không phải Admin không tự duyệt, tự sửa hộ, tự đưa vào thùng rác đơn nghỉ của chính mình. Admin giữ lối thoát hiểm.
+- **Chống khoá trang Phân quyền (`[AUDIT a2]` — `roles.service.ts`):** không cho gỡ/xoá làm mất người giữ `roles.manage`
+  cuối cùng, kể cả qua `DELETE /roles/:id`; kiểm tra chạy TRONG transaction sau khi khoá dòng permission `roles.manage`.
 
 ### 4. Error Handling (MANDATORY)
+
+> Hai khối code bên dưới là bản rút gọn. Bản thật: `common/filters/http-exception.filter.ts` giữ thêm các field phụ
+> của body lỗi (vd `code: 'RATE_LIMITED'`, `retryAfterSeconds` mà FE đọc), lỗi DB tạm thời trả thông điệp "Hệ thống đang
+> bận...", chỉ gửi lỗi 5xx lên Sentry (4xx chỉ `logger.warn`). `main.ts` thật còn: header bảo mật helmet
+> (`app.use(securityHeaders)`, `common/security/security-headers.ts`), `trust proxy` (bắt buộc cho rate limit theo IP),
+> `setGlobalPrefix('api', { exclude: iclock/* })` (máy chấm công gọi `/iclock/cdata` không có prefix), Swagger có
+> Basic auth / tắt được ở production. Luôn đọc file thật trước khi sửa.
 
 **Global Exception Filter:**
 
@@ -652,22 +679,33 @@ export const typeOrmConfig: TypeOrmModuleOptions = {
 };
 ```
 
+> `ormconfig.ts` ở trên là minh hoạ. Cấu hình thật: `src/config/database.config.ts` (app) và
+> `src/database/data-source.ts` (CLI migration). DB local/prod được dựng ban đầu bằng đồng bộ entity, nên migration
+> KHÔNG chạy lại được từ DB trống (xem `CROSS_DELETE_CASES.md` mục 1.2).
+
 **Create migration:**
 
 ```bash
-npm run typeorm migration:create -- -n CreateCustomersTable
+npm run migration:generate --name=CreateCustomersTable   # script thật trong backend/package.json
+# Migration seed dữ liệu/permission thường viết tay: đặt file <timestamp>-<Tên>.ts vào src/database/migrations/
 ```
 
 **Run migrations:**
 
 ```bash
-npm run typeorm migration:run
+npm run migration:run      # chạy TAY sau khi deploy — Vercel không tự chạy migration
+npm run migration:show     # xem migration nào chưa chạy
 ```
+
+> Ví dụ commit 2d6f74e thêm `1786560000000-SeedDocumentToolsPermission` (seed quyền `document_tools.use` cho mọi role):
+> thiếu bước chạy tay này thì trang "Công cụ tài liệu" bị ẩn với mọi role trừ Admin (Admin bypass mọi quyền).
 
 ### 6. Validation Rules
 
 **Phone Number:**
-- Vietnamese format: `^(09|08|07|03|05)[0-9]{8}$`
+- Vietnamese format: `^(09|08|07|03|05)[0-9]{8}$` — DTO khách hàng thật nhận thêm mã giữ chỗ `MISSING_<số>`:
+  `^((09|08|07|03|05)[0-9]{8}|MISSING_[0-9]+)$`, và SĐT là **tuỳ chọn** (dùng `@ValidateIf`, không dùng `@IsOptional()`
+  vì chuỗi rỗng `''` từ Ant Design vẫn bị `@Matches()` chặn) — xem `customers/dto/create-customer.dto.ts`
 - Example: 0901234567
 
 **Email:**
@@ -682,6 +720,12 @@ npm run typeorm migration:run
 **Date Fields:**
 - Use `@IsDateString()` or `@IsDate()`
 - Format: YYYY-MM-DD
+- ⚠️ `@IsDateString()` nhận cả ISO đầy đủ và ngày không có thật (`2026-02-31`). Ngày dùng làm mốc xoá/lọc hoặc body
+  không qua DTO (`dto: any`) phải tự kiểm ở service: đúng `YYYY-MM-DD` + là ngày có thật (mẫu: `parseLeaveDate()` ở
+  `leave-requests.service.ts`, C-ATT-4 ở `zk-device.service.ts`).
+- **Khoảng ngày phải có trần** (chống quét toàn bảng, commit 2d6f74e): `/leave-requests/approved-range` 62 ngày, thống kê
+  nghỉ phép 731 ngày, xuất chấm công 366 ngày, báo cáo khách hàng 1830 ngày (`reports/report-range.util.ts`). Endpoint
+  mới nhận `from`/`to` phải đặt trần tương tự.
 
 ### 7. Testing Requirements
 
@@ -758,26 +802,43 @@ Before any deployment:
 - [ ] All passwords hashed with bcrypt (salt rounds: 10)
 - [ ] JWT secrets are random and stored in .env
 - [ ] SQL injection prevented (using TypeORM parameterized queries)
-- [ ] XSS prevented (Helmet middleware)
+- [ ] XSS prevented (Helmet middleware — `common/security/security-headers.ts`, gắn bằng `app.use(securityHeaders)` trong `main.ts`)
 - [ ] CORS properly configured
-- [ ] Rate limiting enabled (10 requests per minute per IP)
+- [ ] Rate limiting gắn THEO ROUTE cho endpoint công khai / tốn tài nguyên (xem bảng bên dưới — KHÔNG có giới hạn toàn cục)
+- [ ] Endpoint cron so secret bằng `assertCronSecretAllowQuery()` / `safeSecretEquals()` (`common/security/cron-secret.ts`, so hằng thời gian; thiếu `CRON_SECRET` -> 503)
+- [ ] Biến môi trường bảo mật đã đặt ở Vercel: `FIREWALL_BYPASS_SECRET` (BE trùng FE), `ZK_ADMS_ALLOWED_IPS` (tuỳ chọn), `CRON_SECRET`
 - [ ] Input validation on all DTOs
 - [ ] Soft delete for sensitive data (no hard deletes)
 - [ ] Audit logs for critical actions
 
-**Rate Limiting Setup:**
+**Rate Limiting Setup (thực tế — `@nestjs/throttler`, KHÔNG dùng `express-rate-limit`):**
+
+`ThrottlerModule.forRoot()` trong `app.module.ts` chỉ đăng ký storage dùng chung; **không** bind `ThrottlerGuard` làm
+`APP_GUARD` toàn cục (sẽ áp lên mọi endpoint). Mỗi route cần chống spam tự gắn guard + `@Throttle()`:
 
 ```typescript
-// main.ts
-import rateLimit from 'express-rate-limit';
-
-app.use(
-  rateLimit({
-    windowMs: 1 * 60 * 1000, // 1 minute
-    max: 100, // limit each IP to 100 requests per windowMs
-  })
-);
+@Post('login')
+@UseGuards(ThrottlerDirectIpGuard)          // đếm theo req.ip, KHÔNG tin header client tự gắn
+@Throttle({ default: { limit: 30, ttl: 60_000 } })
+login(...) {}
 ```
+
+| Guard | Đếm theo | Dùng ở (22/12/2026) |
+|---|---|---|
+| `ThrottlerDirectIpGuard` (`common/guards/throttler-direct-ip.guard.ts`) | `req.ip` (qua `trust proxy: 1`) — trả 429 kèm `code: 'RATE_LIMITED'` + `retryAfterSeconds` | `POST /auth/login` 30/phút, `POST /auth/refresh` 60/phút, `GET /keep-alive` 20/phút |
+| `ThrottlerBehindProxyGuard` (`common/guards/throttler-behind-proxy.guard.ts`) | header `x-az-client-ip` từ route BotID ở FE, CHỈ tin khi kèm `x-az-internal-secret` = `FIREWALL_BYPASS_SECRET` (`common/security/client-ip.ts`); fallback `req.ip` | `POST /auth/register` 5 lần/10 phút |
+| `ReportsThrottlerGuard` (`modules/reports/reports-throttler.guard.ts`) | `user:<id>` (phải đứng SAU `JwtAuthGuard`) | `/reports/*`: 60/phút báo cáo tổng hợp, 120/phút danh sách/chi tiết khách |
+| `ThrottlerGuard` gốc | `req.ip` | `POST /utms` 30/giờ, `POST /notification-broadcasts` 10/giờ |
+
+Quy tắc:
+- Route trình duyệt gọi THẲNG BE → `ThrottlerDirectIpGuard`. Chỉ route đi qua route trung gian ở FE mới đọc `x-az-client-ip`.
+- API sau đăng nhập mà cả văn phòng dùng chung 1 IP NAT → đếm theo user (như `ReportsThrottlerGuard`), không theo IP.
+- Storage throttler là **in-memory theo từng instance serverless**: đây chỉ là lớp chặn ứng dụng. Chặn bot/DDoS thật phải đặt
+  thêm luật ở tầng edge (Vercel Firewall).
+- Đăng nhập sai nhiều lần: khoá theo tài khoản bằng `reserveLoginAttempt()` (giữ chỗ lượt thử TRƯỚC bcrypt, 1 câu UPDATE
+  nguyên tử — SECURITY-BF-01) + khoá theo IP lưu DB (`login-ip-block.service.ts`). Đừng quay lại kiểu "đọc khoá → so
+  bcrypt → cộng bộ đếm" (bắn song song vượt ngưỡng).
+- `/iclock/cdata` (ADMS máy chấm công, công khai): chỉ nhận IP trong `ZK_ADMS_ALLOWED_IPS` nếu biến này được đặt (`common/security/adms-source.ts`).
 
 ### 9. Common Mistakes to Avoid
 
@@ -796,6 +857,7 @@ app.use(
 - Implement proper error handling
 - Write unit tests for services
 - Use transactions for multi-table operations
+- Chống race cho mọi bước "kiểm tra rồi ghi" và chống bấm 2 lần (mục 16)
 - Log errors with context
 - Validate user permissions before operations
 - Use environment variables for config
@@ -847,6 +909,12 @@ const customers = await repository
 ```
 
 **Caching Strategy:**
+
+> Dự án KHÔNG cài `@nestjs/cache-manager`; ví dụ dưới chỉ là minh hoạ. Cache thật là cache in-memory tự viết trong
+> `common/utils/` (vd `auth-user-cache.util.ts`, `session-alive-cache.util.ts`, `password-policy-cache.util.ts`) và
+> ETag/Cache-Control qua interceptor — trên serverless mỗi instance giữ cache riêng, nhớ gọi hàm invalidate khi ghi
+> (vd `invalidateAuthUser()` sau khi sửa user).
+
 ```typescript
 // For rarely changing data (departments, brokers)
 import { CacheModule } from '@nestjs/cache-manager';
@@ -900,23 +968,28 @@ Non-admin users (Employee/Assistant) are allowed to share data **ONLY IF** they 
   1. The user is only a `Shared Sales`.
   2. The data belongs to someone else.
 
-**Implementation in Service:**
+**Implementation in Service** (rút gọn từ `customers.service.ts` `bulkAssign`, theo `scope` chứ không theo tên role):
 ```typescript
-// Authorization check inside bulkAssign
-if (callerRole !== Role.ADMIN && callerRole !== Role.MANAGER) {
-  const isUnassignedCreator = (customer.salesUserId === null && customer.createdById === callerId);
-  const isPrimarySales = (customer.salesUserId === callerId);
-
-  if (!isUnassignedCreator && !isPrimarySales) {
-    throw new ForbiddenException(`Access Denied`);
+const denyReason = (customer: Customer): string | null => {
+  if (isAllScope) return null;                                   // scope 'all' (Admin luôn coi như all)
+  if (isDepartmentScope) {                                       // chỉ khách thuộc phòng ban mình quản lý
+    return customer.departmentId == null || !callerManagedDepartmentIds.includes(customer.departmentId) ? msg : null;
   }
-}
+  const isUnassignedCreator = customer.salesUserId === null && customer.createdById === callerId;
+  const isPrimarySales = customer.salesUserId === callerId;
+  return !isUnassignedCreator && !isPrimarySales ? msg : null;
+};
 ```
+- Kiểm quyền 2 lần: lần đầu trên dữ liệu đọc thường (báo lỗi sớm), lần hai TRONG transaction sau khi khoá các hàng
+  `customers` bằng `lock: { mode: 'pessimistic_write' }` (theo thứ tự PK) — chống 2 người chia cùng khách cùng lúc tạo
+  trùng phân công ACTIVE / ghi đè Sales chính (commit 2d6f74e, B1-02/B1-03). `customerIds` lặp phải được bỏ trùng trước.
 
 ### 12.3. Querying "Shareable" Data
 The `/unassigned` list should include data the user can share to others.
 - **Query Logic:** `(customer.salesUserId IS NULL) OR (customer.salesUserId = :userId)`.
-- **Note:** Admins see all unassigned data + their own. Managers see all data in their department.
+- **Note:** theo `scope` của quyền (không theo tên role): scope `all` (hoặc role `admin`) thấy mọi khách chưa gán + của
+  mình; scope `department` thấy khách chưa gán thuộc phòng ban mình quản lý + của mình; scope `own` chỉ thấy khách chưa
+  gán do mình tạo + khách mình là Sales chính (`customers.service.ts` `getUnassigned`).
 
 ### 13. Audit Logging & Data Attribution (NEW)
 
@@ -991,6 +1064,9 @@ Always use the source `src/main.ts` as the entry point in `vercel.json` to allow
   ]
 }
 ```
+
+> `vercel.json` thật còn khối `crons` (sync chấm công, quá hạn công việc, dọn lượt quét KPI, tin thị trường) và
+> `maxLambdaSize`/`bundle`. Endpoint cron phải xác thực `CRON_SECRET` bằng so sánh hằng thời gian (helper dùng chung: `common/security/cron-secret.ts`; không so bằng `!==`).
 
 ### 14.2. Asset Bundling (nest-cli.json)
 Configure NestJS to include the `public` folder in the build artifact (`dist`).
@@ -1081,3 +1157,40 @@ qb.leftJoinAndSelect('task.primaryAssignee', 'primaryAssignee');
 **Không dùng `select: false` cho cột nhạy cảm của `User`** (email, phone, annual*, compensatory*...): quá nhiều nơi đang đọc (`users/me`, nghỉ phép, đăng nhập, profile FE) — chỉ làm khi đã lập bảng "ai đọc cột nào".
 
 **Backlog chưa rà (còn `leftJoinAndSelect` User, ngoài Plan CPU 14):** `audit.service.ts`, `customers-export.service.ts`, `leave-requests*.service.ts`, `link-group-customers.service.ts`, `reports-customer-*.service.ts`, `utm-customers.service.ts`, `utms.service.ts`, `users.service.ts`, `periodic-task-customers.service.ts`. Khi động vào các file này hãy áp quy ước trên; một số chỗ có thể hợp lệ (dùng nội bộ, không trả JSON) — kiểm trước khi đổi.
+
+---
+
+### 16. Chống race condition & bấm 2 lần (MANDATORY — rút ra từ đợt rà soát 22/12/2026, commit 2d6f74e)
+
+Serverless có nhiều instance, người dùng double-click, 2 quản lý thao tác cùng lúc: mọi chuỗi "đọc → kiểm tra → ghi"
+ngoài transaction đều có thể bị 2 request cùng lọt qua. Chọn 1 trong các mẫu đã dùng trong code:
+
+| Mẫu | Khi nào | Ví dụ trong code |
+|---|---|---|
+| **UPDATE có điều kiện + kiểm `affected`** | Chuyển trạng thái 1 bản ghi (chờ duyệt → duyệt/từ chối/huỷ) | `claimPendingTransition()` (`leave-requests.service.ts`, LR-RACE-01..05), `claimPendingRegistration()` (`users.service.ts`, A1-RACE). `affected = 0` → 409 "đã có người xử lý trước" |
+| **Trừ/cộng số dư nguyên tử có điều kiện** | Số dư không được âm | `decrement({ id, annualLeaveBalance: MoreThanOrEqual(n) }, ...)` trong CÙNG transaction với bước chốt trạng thái (C-LEAVE-3) |
+| **Transaction + `lock: { mode: 'pessimistic_write' }` rồi ĐỌC LẠI + kiểm lại** | Đếm "còn ai dùng" rồi xoá/chuyển; chia data; gộp | `CustomerStatusesService.remove` (B2-04), `LinkGroupsService.remove` / `LinkCategoriesService.remove` (B4-05/06), `CustomersService.bulkAssign` (B1-02/03), `RolesService` (chống khoá trang). Khoá nhiều dòng thì **theo thứ tự id tăng dần** để tránh deadlock (`UtmsService.merge`, B4-11) |
+| **Chỉ UPDATE đúng cột request đổi** (không `save(entity)` cả bản đọc từ đầu request) | Sửa 1 phần bản ghi mà request khác có thể sửa cột khác | `TASK_WRITABLE_FIELDS` (`periodic-tasks/helpers/task-patch.helper.ts`, C-TASK-1), `CustomerStatusesService.update` (B2-03) |
+| **Khoá lạc quan theo `updatedAt`** | 2 người cùng mở trình soạn | `UpdateGuideDto.expectedUpdatedAt` (`guides.service.ts`, N4): lệch → 409 |
+| **Chống gửi lặp (double-submit)** | Không có idempotency key | Phiếu nạp/rút giống hệt của cùng người trong 10 giây → trả lại phiếu cũ (`customers/helpers/double-submit.guard.ts`: `lockCustomerRow()` + `DOUBLE_SUBMIT_WINDOW_SECONDS`); thông báo chung giống hệt trong 60 giây → trả lần gửi trước (`BROADCAST_DUPLICATE_WINDOW_SECONDS`) |
+| **Dịch lỗi ràng buộc DB sang 4xx** | Lưới cuối khi 2 request vẫn cùng qua bước kiểm tra | `isDuplicateEntryError()` / `isRowReferencedError()` (`periodic-tasks/helpers/db-error.helper.ts`): `ER_DUP_ENTRY` → 409, vỡ FK khi xoá → 409/400. Không để lọt 500 |
+
+Quy tắc thêm:
+- Mảng id từ client phải bỏ trùng (`Array.from(new Set(ids))`) trước khi xử lý.
+- FE có khoá nút khi đang gửi, nhưng BE vẫn phải tự chống — không tin FE.
+- Mỗi lần sửa race: viết spec mô phỏng 2 request (xem `customers/customers-race.spec.ts`, `fanpage-kpi-ingest-concurrency.spec.ts`), giữ code cũ trong comment `[AGENT] OLD CODE`.
+
+### 17. Lưu trữ file Backblaze B2 (presigned URL) — avatar & đính kèm nghỉ phép
+
+Luồng: FE xin presign (`POST /uploads/avatar/presign`, `POST /leave-requests/attachments/presign`) → PUT thẳng lên B2 →
+gửi `key` về BE để xác nhận (`PATCH /users/me/avatar`, `POST /leave-requests` với `attachmentKeys`). File không đi qua BE.
+
+- **Key có hậu tố ngẫu nhiên** (commit 2d6f74e, S1/S2): `withUniqueSuffix()` trong `uploads/uploads.service.ts` thêm 8 ký tự
+  hex trước phần mở rộng (vd `..._1a2b3c4d.png`). Key cũ "dễ đọc" thuần deterministic làm 2 lần presign ra cùng key → ghi
+  đè ảnh của đơn khác / avatar đang dùng. Phần tên dễ đọc vẫn giữ để trang Dọn dẹp Media nhận dạng.
+- **Key phải thuộc namespace của người gọi** (S8, C-LEAVE-1): chỉ nhận `avatars/{userId}/...` / `leave-attachments/{requesterId}/...`,
+  chặn `..`; key đính kèm đã gắn với đơn khác → 400 (S9). Không bao giờ nhận object key tuỳ ý từ client.
+- **Kiểm lại sau khi upload:** HEAD object để kiểm dung lượng (`assertUploadedSizeWithinLimit`) và Content-Type thật B2 đã lưu
+  (presigned PUT không ràng buộc Content-Type, S3) — không phải JPEG/PNG/WEBP thì xoá object + 400.
+- **Xoá object best-effort và bỏ qua key còn được bản ghi khác tham chiếu** (`deleteAttachmentObjects()` ở `leave-requests.service.ts`).
+- Script thử presign: `npm run b2:test-presign`.

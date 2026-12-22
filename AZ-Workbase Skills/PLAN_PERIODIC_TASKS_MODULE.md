@@ -1,12 +1,43 @@
 # 📐 PLAN: Module "Công việc định kỳ" (Periodic Tasks — Daily / Weekly / Monthly / Yearly)
 
-> **Trạng thái tài liệu:** Kế hoạch (CHƯA code). Viết SAU KHI `git clone` bản mới nhất
-> (commit `beecdf1`, 2026-09-14) và đọc trực tiếp code thật — không suy đoán từ transcript.
+> **Trạng thái tài liệu:** ~~Kế hoạch (CHƯA code)~~ → **Đã triển khai Phase 1–8b** (rà soát 22/12/2026,
+> HEAD `2d6f74e`: module `backend/src/modules/periodic-tasks/`, trang `/cong-viec-dinh-ky`). Bản gốc viết
+> SAU KHI `git clone` bản mới nhất (commit `beecdf1`, 2026-09-14) và đọc trực tiếp code thật — không suy
+> đoán từ transcript. Phần thân giữ nguyên làm tài liệu thiết kế; xem mục "Trạng thái thực tế" ngay dưới
+> cho những chỗ code đã đi khác plan.
 > **Người xác nhận business rule:** Chủ dự án (qua chat, xem mục 1).
 > **Phải đọc trước khi code:** `PERMISSIONS.md` (đặc biệt mục 1.7, 1.8), `SKILL_NESTJS_BACKEND.md`,
 > `SKILL_DATABASE_MANAGEMENT.md` mục 5 (quy trình migration bắt buộc), `SKILL_FILE_MANAGEMENT.md`.
 
 ---
+
+### Trạng thái thực tế (rà soát 22/12/2026, HEAD `2d6f74e`)
+
+- **Migration thật** (khác danh sách dự kiến ở mục 7): `1781900000000-CreatePeriodicTaskStatuses`,
+  `1782000000000-CreatePeriodicTasks`, `1782100000000-SeedPeriodicTasksPermissions`,
+  `1782200000000-AddColorToPeriodicTasks`, `1782300000000-CreatePeriodicTaskLinks`,
+  `1782400000000-CreatePeriodicTaskCustomers` (seed luôn `periodic_tasks.link_customer`),
+  `1782500000000-CreatePeriodicTaskSecondaryAssignees`, `1782600000000-AddPeriodicTaskLockColumns` (seed
+  luôn `approve` + `edit_locked`), `1782700000000-CreatePeriodicTaskChecklistItems`,
+  `1782800000000-CreatePeriodicTaskAuditLogs`, sau đó còn nhiều migration mở rộng (quá hạn, thùng rác,
+  hiệu suất, phản hồi, giám sát, `completed_at`, time tracking…) — xem `ls backend/src/database/migrations | grep -i task`.
+- **Permission thêm ngoài mục 4:** `periodic_task_statuses.view`, `periodic_tasks.audit_view`
+  (`1783200000000`), `periodic_tasks.trash_manage` (`1784300000000`), `periodic_tasks.performance_view`
+  (`1784500000000`), `periodic_tasks.feedback_history_view` (`1786519000000`). `periodic_tasks.delete` từ
+  2026-09-24 xoá theo scope own/department/all, không còn "chỉ Admin" (`1784200000000`).
+- **Có cron** (ngược với mục 2.1): `GET /api/periodic-tasks-cron/auto-overdue` và
+  `/deadline-reminders` (`periodic-task-reminders-cron.controller.ts`, bảo vệ bằng `CRON_SECRET`; từ
+  `2d6f74e` so secret bằng `timingSafeEqual` qua `common/security/cron-secret.ts`). Endpoint này **chưa có
+  throttle** (ghi chú của đợt rà soát 22/12/2026).
+- `primary_assignee_id` không còn FK tới `users` (`1786539000000-DropPrimaryAssigneeFkAddSnapshot`), có
+  thêm `primary_assignee_name_snapshot` khi user bị xoá cứng.
+- **Thay đổi hành vi từ `2d6f74e` (nhóm C):** `update`/`lock`/`unlock`/`markOverdue`/`unmarkOverdue` chỉ
+  ghi các cột request đổi (`helpers/task-patch.helper.ts`, C-TASK-1); auto-overdue lặp lại đủ điều kiện ở
+  UPDATE (C-TASK-2); tick checklist có điều kiện, bấm 2 lần không ghi 2 log (C-TASK-3); gán trùng phụ
+  trách phụ/liên kết/khách trả 409/400 thay vì 500 (`helpers/db-error.helper.ts`, C-TASK-4); kiểm lại vòng
+  lặp sau khi chèn liên kết (C-TASK-5); đổi phụ trách chính sang người đang là phụ thì BE tự gỡ dòng phụ
+  (C-TASK-6); xoá trạng thái đang dùng mà không có trạng thái thay thế trả 409 (C-TASK-8); FE chặn bấm 2
+  lần (`lib/periodic-tasks/in-flight-guard.ts`, C-TASK-11..13).
 
 ## 0. Đối chiếu với code thật (căn cứ viết plan — KHÔNG suy đoán)
 
@@ -84,6 +115,10 @@ giờ giẫm chân nhau, kể cả nếu sau này có module Task generic riêng
 
 ### 2.1. Đây là 1 THỰC THỂ duy nhất, không tách Template/Instance
 
+> Cập nhật 22/12/2026: vẫn không có recurrence/template, nhưng câu "không cần cron" bên dưới không còn
+> đúng — module có cron `periodic-tasks-cron/auto-overdue` và `/deadline-reminders` (gọi từ dịch vụ cron
+> ngoài, xem mục "Trạng thái thực tế").
+
 Khác với bản research ban đầu (giả định có recurrence engine), bản chốt nghiệp vụ (mục 1.1) xác nhận
 **không có sinh tự động** — nên **KHÔNG tạo bảng `periodic_task_templates`**. Mỗi lần Admin/User bấm
 "Tạo Task Daily hôm nay" là 1 dòng mới trong `periodic_tasks`, độc lập hoàn toàn, không tham chiếu
@@ -160,6 +195,9 @@ từng xảy ra với `getAssigned()` thiếu filter, ghi trong `PERMISSIONS.md`
 
 ### 2.4. Ẩn field liên quan Customer — dùng permission CÓ SẴN, KHÔNG phụ thuộc `UiVisibilityRule` (Phase 3 chưa xong)
 
+> Cập nhật 22/12/2026: module `ui-visibility` nay đã có service thật, nhưng `periodic-task-customers.service.ts`
+> vẫn tự kiểm `periodic_tasks.link_customer` + `CustomerAccessHelper` đúng như mục này (không dùng `UiVisibilityRule`).
+
 Theo bằng chứng ở mục 0 (`UiVisibilityRule` mới có entity, chưa có service/consumer thật), **không
 được** xây plan này phụ thuộc vào 1 hạ tầng generic đang dở dang của plan khác — sẽ tự khoá chính
 plan này vào tiến độ của 1 việc không liên quan. Thay vào đó, module `periodic-tasks` **tự thực hiện
@@ -213,6 +251,10 @@ unlinked`, `customer_linked`, `customer_unlinked`, `locked` (approve, xem Phase 
 `deleted`, `restored`.
 
 ### 2.7. Xoá — theo đúng quy ước chung của dự án
+
+> Cập nhật 22/12/2026: từ 2026-09-24 `periodic_tasks.delete` xoá theo scope own/department/all
+> (`PeriodicTasksService.remove()`, migration `1784200000000-UpdatePeriodicTasksDeleteDescription`); seed
+> ban đầu vẫn chỉ Admin. Có thêm Thùng rác (`periodic_tasks.trash_manage`: khôi phục/xoá vĩnh viễn).
 
 `periodic_tasks.delete` là permission riêng (seed mặc định CHỈ role `admin` = `all`, các role khác
 KHÔNG có dòng nào — đúng mẫu `customers.delete`/`leave_requests.delete` đã seed trong migration cũ).
@@ -403,6 +445,10 @@ periodic_task_checklist_items    (kiểu Trello — item phẳng, KHÔNG có vò
 | `periodic_task_statuses.manage` | false | bật/bật/tắt/tắt | CRUD trạng thái (mirror `customer_statuses.manage`) |
 | `periodic_task_statuses.delete` | false | bật/tắt/tắt/tắt | Xoá trạng thái — chỉ Admin (mirror `customer_statuses.delete`) |
 
+> Cập nhật 22/12/2026: bảng trên là seed gốc. Thực tế có thêm `periodic_task_statuses.view`,
+> `periodic_tasks.audit_view`, `periodic_tasks.trash_manage`, `periodic_tasks.performance_view`,
+> `periodic_tasks.feedback_history_view`; `periodic_tasks.delete` nay theo scope (xem mục 2.7). Nguồn đúng: `PERMISSIONS.md`.
+
 `GET /periodic-task-statuses` **không gắn** `@RequirePermission()` (mirror `customer-statuses.
 controller.ts` — mở cho mọi user đã đăng nhập để đổ dropdown chọn trạng thái khi tạo/sửa Task).
 
@@ -431,6 +477,13 @@ controller.ts` — mở cho mọi user đã đăng nhập để đổ dropdown c
 | `GET /periodic-tasks/:id/audit-logs` | `periodic_tasks.view` | |
 | `GET/POST/PATCH/DELETE /periodic-task-statuses` | xem mục 4 | mirror `customer-statuses.controller.ts` y hệt |
 
+> Cập nhật 22/12/2026: các endpoint trên đều có ở `periodic-tasks.controller.ts`. Thêm ngoài plan: `GET links`
+> (Phase 8b), `GET managed-departments`, `GET audit-logs`/`audit-logs/actions`/`audit-logs/:id`
+> (`periodic_tasks.audit_view`), thùng rác `trash`, `trash/restore`, `trash/bulk`, `trash/empty`
+> (`periodic_tasks.trash_manage`), dọn lịch sử `audit-logs/bulk|cleanup|cleanup-ranges`, `:id/status-logs`,
+> `:id/mark-overdue`/`unmark-overdue`, checklist `:id/checklist-items*`, `:id/linked-children-checklist`;
+> controller riêng cho phản hồi, hiệu suất, cron.
+
 ---
 
 ## 6. Phân kỳ thực hiện (Phase) — mỗi Phase = 1 lần code + build + test riêng, không dồn hết 1 lần
@@ -455,6 +508,8 @@ controller.ts` — mở cho mọi user đã đăng nhập để đổ dropdown c
   Phase nhỏ, dễ review.
 
 ### Phase 2 — Liên kết phân cấp DAG (multi-parent, skip-level) + Rollup %
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `periodic-task-links.service.ts` đổi: gán liên kết trùng trả 400/409 thay vì 500 (C-TASK-4) và kiểm lại vòng lặp SAU khi chèn, có vòng thì xoá liên kết vừa thêm + 400 (C-TASK-5, 2 người nối A→B và B→A cùng lúc).
 - Migration: tạo `periodic_task_links`.
 - `PeriodicTaskLinksService`: validate rank (mục 2.2 bước 1), cycle detection (bước 2), CRUD cạnh.
 - Endpoint `GET /:id/rollup`, `GET /:id/children`, `GET /:id/parents`.
@@ -471,6 +526,8 @@ controller.ts` — mở cho mọi user đã đăng nhập để đổ dropdown c
   scope → 400/403 (không cho gắn "chui"), response ẩn đúng field khi thiếu `customers.view`.
 
 ### Phase 4 — Phụ trách chính/phụ
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** quy tắc "không vừa chính vừa phụ" nay có thêm chiều ngược: đổi phụ trách chính (`periodic-tasks.service.ts` update) sang người đang là phụ thì BE tự gỡ dòng phụ của người đó (C-TASK-6); thêm phụ trách phụ trùng trả 409 thay vì 500 (C-TASK-4, `periodic-task-secondary-assignees.service.ts`).
 - Migration: thêm cột `primary_assignee_id` (đã có từ Phase 1 thực ra — xem lại: **đặt
   `primary_assignee_id` NOT NULL ngay từ Phase 1** vì đây là field lõi bắt buộc của Task, không phải
   tính năng phụ; migration Phase 4 CHỈ tạo bảng `periodic_task_secondary_assignees`).
@@ -479,6 +536,8 @@ controller.ts` — mở cho mọi user đã đăng nhập để đổ dropdown c
   (không cho gán cùng 1 user vừa chính vừa phụ — validate ở service).
 
 ### Phase 5 — Approve/Lock (tuỳ chọn, có thể lùi lại nếu chủ dự án muốn ưu tiên phần khác trước)
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `lock()`/`unlock()` (và `update()`, `markOverdue`/`unmarkOverdue`) trong `periodic-tasks.service.ts` không còn `save(task)` cả bản ghi mà chỉ ghi cột đổi (`helpers/task-patch.helper.ts`, C-TASK-1) — khoá không còn ghi đè trạng thái người khác vừa kéo Kanban. Cần test lại luồng khoá/mở khoá + quá hạn tự động trên dữ liệu thật.
 - Migration: thêm cột `is_locked/locked_by_id/locked_at/lock_note` vào `periodic_tasks`, seed 2
   permission `periodic_tasks.approve` (toggle `is_locked`, 2 chiều tự do) và
   `periodic_tasks.edit_locked` (vượt rào sửa khi đang khoá — mặc định chỉ Admin, xem mục 2.9).
@@ -494,6 +553,8 @@ controller.ts` — mở cho mọi user đã đăng nhập để đổ dropdown c
   Global) → PATCH bình thường; Root Admin luôn bypass; audit log ghi đúng action `locked`/`unlocked`.
 
 ### Phase 6 — Checklist con kiểu Trello (tách riêng theo đúng yêu cầu chủ dự án — làm SAU CÙNG)
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** tick item giờ là UPDATE có điều kiện theo `isDone` cũ, khớp 0 dòng thì không ghi log/thông báo (C-TASK-3, `periodic-task-checklist-items.service.ts`); FE khoá checkbox đang lưu + chặn Enter thêm trùng (C-TASK-13, `TaskChecklistInline.tsx`, `TaskChecklistModal.tsx`).
 - Migration: tạo `periodic_task_checklist_items`.
 - CRUD item phẳng trong 1 Task, không có quyền/scope riêng (thừa hưởng quyền `periodic_tasks.edit`
   của chính Task cha — không cần permission riêng cho checklist).
@@ -561,9 +622,10 @@ test PASS (không có spec nào đụng trực tiếp file vừa sửa nên số
 
 **Còn thiếu (chưa làm, không phải bug):**
 - View Timeline/Gantt (lùi lại theo đúng thống nhất ban đầu).
-- Chưa cài thêm cơ chế "tải thêm" nếu số Task vượt quá 100 ở 3 view Agenda/Kanban/Calendar (giới hạn
+- *(Đã làm sau — đối chiếu 22/12/2026: 3 view không phải Bảng dùng `usePeriodicTasksInfinite(nonTableFilters, …)`
+  trong `cong-viec-dinh-ky/page.tsx`, tải nhiều trang 100 Task thay vì 1 trang.)* ~~Chưa cài thêm cơ chế "tải thêm" nếu số Task vượt quá 100 ở 3 view Agenda/Kanban/Calendar (giới hạn
   cứng theo Backend) — hiện tại đủ dùng vì quy mô Task còn nhỏ (vài chục), nhưng cần lưu ý nếu về sau
-  dữ liệu tăng nhiều — lúc đó cân nhắc phân trang thật cho các view này thay vì chỉ tăng `limit`.
+  dữ liệu tăng nhiều — lúc đó cân nhắc phân trang thật cho các view này thay vì chỉ tăng `limit`.~~
 
 ### Phase 8b — UI "nối/xếp hàng" Task đã liên kết + Pill màu tên Task (2026-09-15)
 
@@ -636,6 +698,10 @@ cho `taskLinkChains.ts`, không regression).
 ---
 
 ## 7. Migration list dự kiến (timestamp CHỈ là placeholder — phải `ls` lại thật trước khi code)
+
+> Cập nhật 22/12/2026: tên/timestamp thật khác bảng dưới (permission `link_customer`/`approve`/`edit_locked`
+> không có migration riêng mà seed chung trong migration tạo bảng/cột; có thêm
+> `1782200000000-AddColorToPeriodicTasks`) — xem danh sách thật ở mục "Trạng thái thực tế" đầu file.
 
 | # | Timestamp dự kiến (base sau `1781800000000`) | Tên | Phase |
 |---|---|---|---|

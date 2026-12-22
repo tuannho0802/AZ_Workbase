@@ -84,7 +84,7 @@ Trên điện thoại (màn hình hẹp), bảng đổi thành từng thẻ khá
 ## Quy tắc và lưu ý
 
 - **Mọi người có quyền vào trang đều thấy toàn bộ Thùng rác.** Danh sách không lọc theo phạm vi xem (Của tôi / Phòng ban / Tất cả) như trang Khách hàng. Vì vậy hãy chỉ cấp quyền `customers.trash_manage` cho người thực sự cần.
-- **Khách trong Thùng rác biến khỏi các trang khác**: Khách hàng, Chia data, số liệu thống kê, danh sách khách của nhóm liên kết. Một số trang quản lý (như Quản lý trạng thái, Nguồn) chỉ đếm khách còn hiện nên có thể báo "không có khách dùng" dù vẫn còn khách trong Thùng rác. Khi khôi phục, các giá trị này có thể đã bị đổi hoặc xóa trong thời gian đó.
+- **Khách trong Thùng rác biến khỏi các trang khác**: Khách hàng, Chia data, số liệu thống kê, danh sách khách của nhóm liên kết. Các cột đếm số khách ở trang quản lý (như cột **Đang dùng** ở Quản lý Status khách, **Số KH** ở Quản lý UTM) chỉ đếm khách còn hiện, nên có thể báo "không có khách dùng" dù vẫn còn khách trong Thùng rác. Khi **xoá** một trạng thái khách hoặc một UTM, hệ thống tính cả khách trong Thùng rác và từ chối nếu còn khách dùng; riêng trang **Nguồn** vẫn chỉ tính khách còn hiện, nên khi khôi phục, nguồn của khách có thể đã bị đổi hoặc xóa trong thời gian đó.
 - **Cột "Người xóa" có thể hiện —**: khách bị xóa từ trước khi hệ thống ghi cột này và nhật ký cũ không còn thông tin. Với khách cũ, hệ thống tự dò lại từ Nhật ký hệ thống; dò được thì hiện tên và lần sau sẽ lưu luôn.
 - **Bộ lọc "Người xóa" chưa tìm thấy khách cũ** cho tới khi tên người xóa của họ được dò lại ở một lần xem danh sách không lọc theo ô này.
 - **Chưa có chức năng khôi phục hoặc xóa vĩnh viễn hàng loạt**: thao tác từng khách một.

@@ -23,7 +23,7 @@ Trang có 4 tab: **Mapping nhân viên**, **Bảng chấm công**, **Tổng hợ
 | **Đồng bộ ngay**, **Gán nhân viên** / **Đổi mapping**, **Gỡ** | `attendance.manage` | Admin, Assistant, Manager |
 | **Dọn dẹp log cũ** (xoá vĩnh viễn) | `attendance.delete` | Chỉ Admin |
 
-Phạm vi xem phụ thuộc cấu hình ở **Phân quyền**. Với phạm vi **Phòng ban quản lý**, bạn chỉ thấy chấm công của nhân viên **đã map** thuộc phòng ban bạn quản lý (log chưa map bị ẩn); nếu bạn chưa quản lý phòng ban nào thì bảng trống. Nếu thiếu `attendance.view`, mục menu bị ẩn và gõ thẳng đường dẫn sẽ đưa bạn về trang Khách hàng.
+Phạm vi xem phụ thuộc cấu hình ở **Phân quyền**. Với phạm vi **Phòng ban quản lý**, bạn chỉ thấy chấm công của nhân viên **đã map** thuộc phòng ban bạn quản lý (log chưa map bị ẩn); nếu bạn chưa quản lý phòng ban nào thì bảng trống. Với phạm vi **Của mình**, bạn chỉ thấy chấm công của **chính bạn** (Admin luôn thấy hết). Phạm vi này áp dụng cho cả **Xuất Excel**: file xuất ra chỉ chứa đúng những người bạn được xem. Nếu thiếu `attendance.view`, mục menu bị ẩn và gõ thẳng đường dẫn sẽ đưa bạn về trang Khách hàng.
 
 ## Bắt đầu nhanh
 
@@ -59,7 +59,7 @@ Cách tính trạng thái (giờ Việt Nam):
 - **Về sớm**: giờ ra trước 18:00.
 - **Thiếu chấm ra**: ngày đó chỉ có 1 lượt quẹt (giờ ra hiện "—", chưa suy ra được giờ ra thật nên không tính về sớm).
 - **Đúng giờ**, **Đi muộn & về sớm** theo hai điều kiện trên.
-- Các lượt quẹt của cùng một người cách nhau **dưới 2 tiếng** được coi là một lượt có mặt (giữ lượt đầu), để quẹt lặp không bị hiểu thành giờ vào/ra khác nhau.
+- Các lượt quẹt của cùng một người **trong cùng một ngày** cách nhau **dưới 2 tiếng** được coi là một lượt có mặt (giữ lượt đầu), để quẹt lặp không bị hiểu thành giờ vào/ra khác nhau. Lượt quẹt sang ngày khác (ví dụ 23:30 và 00:30 hôm sau) luôn được tính riêng cho từng ngày.
 
 ### Tab Tổng hợp chấm công
 
@@ -79,7 +79,7 @@ attendance-table tab=logs
 
 Đây là **log thô** từng lượt quẹt: **Thời gian**, **Nhân viên** (hoặc thẻ cam **Chưa khớp: ...**), **Nguồn**, **Mã máy**. **Nguồn** là **Máy tự đẩy** (máy gửi lên ngay khi quẹt) hoặc **Đồng bộ thủ công** (do bấm **Đồng bộ ngay**). Bộ lọc: **Lọc theo nhân viên** (gồm cả mã máy chưa map), **Trạng thái khớp** (**Đã khớp** / **Chưa khớp**), khoảng ngày, **Tải lại**, **Xuất Excel**.
 
-**Dọn dẹp log cũ** (chỉ `attendance.delete`): chọn một ngày, hệ thống xoá vĩnh viễn mọi log **trước** ngày đó sau một bước xác nhận cuối. Không hoàn tác được.
+**Dọn dẹp log cũ** (chỉ `attendance.delete`): chọn một ngày (không được sau hôm nay), hệ thống xoá vĩnh viễn mọi log **trước** ngày đó sau một bước xác nhận cuối. Không hoàn tác được.
 
 ## Quy tắc & lưu ý nghiệp vụ
 
@@ -87,6 +87,8 @@ attendance-table tab=logs
 - Log có thể đến theo 2 đường: máy tự đẩy khi quẹt, và đồng bộ thủ công. Ngoài ra, quản trị có thể cấu hình một dịch vụ giám sát bên ngoài gọi định kỳ để tự đồng bộ log của ngày hôm nay (lịch gọi do bên cấu hình quyết định, không nằm trong ứng dụng); nếu thiếu dữ liệu, hãy bấm **Đồng bộ ngay**.
 - Nhân viên chỉ có chấm công khi mã máy của họ đã được **map**. Log đến trước khi map vẫn được lưu và sẽ được khớp lại ở lần đồng bộ sau.
 - **Gỡ** mapping không xoá log cũ.
+- **Xuất Excel** (tab Bảng chấm công và Logs chấm công) mỗi lần tối đa **366 ngày**; khoảng dài hơn sẽ bị từ chối, hãy chia nhỏ.
+- Lượt quẹt có giờ vô lý (năm trước 2015 hoặc ở tương lai quá 2 ngày, thường do đồng hồ máy bị reset) bị **bỏ qua**, cả khi máy tự đẩy lẫn khi đồng bộ thủ công.
 - Bảng chấm công chỉ **gộp để hiển thị**; log thô ở tab **Logs chấm công** vẫn giữ nguyên để tra soát.
 
 ## Vì sao tôi không thấy …?

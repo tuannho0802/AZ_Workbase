@@ -92,6 +92,8 @@ Các nguyên nhân hay gặp:
 - Đang trong **giờ yên lặng** - thông báo được giữ để gửi bù.
 - iPhone mở bằng Safari thường thay vì biểu tượng trên Màn hình chính.
 
+Thông báo đẩy **cùng loại về cùng một việc** (cùng Task, cùng khách) **thay nhau** trên màn hình, chỉ giữ bản mới nhất, nên có lúc bạn thấy ít thông báo đẩy hơn số thông báo trong chuông. Mỗi lần quản lý gửi **Thông báo từ quản lý** thì hiện riêng, không đè lên lần trước. Danh sách đầy đủ luôn có trong chuông.
+
 Trên app đã cài (Màn hình chính iPhone, hoặc cài Workbase như app trên máy tính), **biểu tượng app** hiện **số thông báo chưa đọc**; đọc hết trong chuông là số tự mất.
 
 ## Xem thêm

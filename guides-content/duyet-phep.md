@@ -69,16 +69,17 @@ leave-approve-table
 
 - **Duyệt**: đơn thành **Đã duyệt**, hệ thống ghi tên bạn ở cột **Người duyệt** và thời điểm xử lý. Nếu loại phép được bật *Trừ phép năm* (mặc định là *Phép năm* và *Nghỉ ốm*), số phép năm còn lại của nhân viên **bị trừ ngay lúc duyệt** đúng bằng số ngày của đơn.
 - **Từ chối**: bắt buộc nhập lý do, nếu để trống hệ thống nhắc *"Vui lòng nhập lý do từ chối"*. Đơn thành **Từ chối**, nhân viên thấy lý do ở bảng của họ. Số phép không thay đổi.
-- Chỉ đơn **Chờ duyệt** mới duyệt hoặc từ chối được. Nếu đơn vừa bị người khác xử lý, thao tác báo lỗi và bạn cần tải lại danh sách.
+- Chỉ đơn **Chờ duyệt** mới duyệt hoặc từ chối được. Nếu đơn vừa bị người khác xử lý (hoặc chủ đơn vừa huỷ), thao tác báo lỗi và danh sách **tự tải lại**. Hai người bấm Duyệt cùng lúc thì chỉ một lượt được tính, phép chỉ bị trừ một lần.
+- **Không tự xử lý đơn của chính mình**: trừ Admin, không ai **tự duyệt**, **tự sửa hộ** hay **tự Huỷ (hoàn phép)** đơn nghỉ của chính mình, kể cả khi đơn nằm trong phạm vi của bạn. Nút vẫn hiện nhưng bấm sẽ báo *"Bạn không thể tự duyệt đơn nghỉ phép của chính mình"*. Đơn của bạn cần một người duyệt khác (ví dụ Admin).
 
-**Lưu ý khi duyệt phép năm**: hệ thống chỉ kiểm tra "còn đủ phép" **lúc nhân viên tạo đơn**, không kiểm tra lại lúc bạn duyệt. Nếu nhân viên gửi nhiều đơn chờ cùng lúc, tổng số ngày có thể vượt số phép còn lại. Hãy cân nhắc trước khi duyệt các đơn trừ phép năm cùng một người.
+**Lưu ý khi duyệt phép năm**: hệ thống **kiểm tra lại số phép còn lại ngay lúc bạn bấm Duyệt**. Nếu nhân viên không còn đủ phép (ví dụ đã được duyệt một đơn khác trước đó), thao tác bị chặn với thông báo *"Không đủ phép năm để duyệt đơn này (cần N ngày). Đơn vẫn ở trạng thái Chờ duyệt."* và số phép giữ nguyên. Khi đó hãy trao đổi với nhân viên, hoặc Từ chối đơn.
 
 ## Sửa hộ một đơn
 
 Khi nhân viên chọn sai ngày hay sai loại, người có quyền **Sửa** bấm **Sửa** ở hàng đơn để mở hộp thoại **Sửa đơn nghỉ phép**. Bạn đổi được **Loại phép**, **Thời gian nghỉ**, **Thời lượng** và **Lý do**, rồi bấm **Lưu thay đổi**.
 
 - Chỉ sửa được đơn **Chờ duyệt** hoặc **Đã duyệt**. Đơn **Từ chối** và **Đã hủy** không sửa được.
-- Số ngày được **tính lại** theo ngày mới (tính theo lịch, gồm cả thứ Bảy, Chủ nhật; nửa ngày chỉ có tác dụng khi nghỉ đúng 1 ngày).
+- Số ngày được **tính lại** theo ngày mới (tính theo lịch, gồm cả thứ Bảy, Chủ nhật). **Nửa ngày** (Sáng/Chiều) chỉ chọn được khi nghỉ đúng 1 ngày; chọn nửa ngày cho khoảng nhiều ngày thì hộp thoại báo *"Nghỉ nửa ngày chỉ áp dụng cho đơn trong đúng 1 ngày"*. Mỗi đơn dài tối đa **366 ngày**.
 - Nếu đơn **đã duyệt**, hệ thống tự cân lại phép năm: hoàn số ngày cũ rồi trừ số ngày mới (nếu loại phép có trừ phép năm). Nếu nhân viên không đủ phép cho số ngày mới, thao tác bị chặn với thông báo *"Không đủ phép năm để sửa đơn…"* và số phép giữ nguyên.
 - Hộp thoại này **không** có ô **Khung giờ**; khung giờ của đơn giữ nguyên.
 - Giống lúc tạo đơn, việc sửa **không kiểm tra trùng ngày** với đơn khác.
@@ -96,7 +97,7 @@ Tab này liệt kê đơn **Đã duyệt** và **Từ chối** trong phạm vi b
 
 Chỉ người có quyền `leave_requests.delete` (mặc định là Admin) làm các việc này.
 
-1. **Huỷ** (ở tab Lịch sử): đưa đơn **Đã duyệt** hoặc **Từ chối** vào tab **Thùng rác**; đơn đổi thành **Đã hủy**. Hộp thoại xác nhận *"Chuyển đơn vào thùng rác?"* nêu rõ: nếu đơn đã duyệt và loại phép có trừ phép năm, **số ngày đã trừ được hoàn lại** cho nhân viên. Ảnh đính kèm vẫn được giữ.
+1. **Huỷ** (ở tab Lịch sử): đưa đơn **Đã duyệt** hoặc **Từ chối** vào tab **Thùng rác**; đơn đổi thành **Đã hủy**. Hộp thoại xác nhận *"Chuyển đơn vào thùng rác?"* nêu rõ: nếu đơn đã duyệt và loại phép có trừ phép năm, **số ngày đã trừ được hoàn lại** cho nhân viên. Ảnh đính kèm vẫn được giữ. Người được cấp quyền này (không phải Admin) không Huỷ được đơn của chính mình.
 2. **Xoá vĩnh viễn** (ở tab Thùng rác): xoá hẳn đơn **cùng ảnh đính kèm**, **không khôi phục được**. Đây là cách duy nhất xoá hẳn một đơn; đơn chưa vào thùng rác không xoá vĩnh viễn được.
 3. **Chọn nhiều dòng**: tick các ô ở Lịch sử hoặc Thùng rác, thanh *"Đã chọn N đơn"* hiện ra để Huỷ hoặc Xoá vĩnh viễn hàng loạt. Nếu một số đơn không xử lý được, một hộp thoại liệt kê đơn nào và vì sao, các đơn còn lại vẫn được xử lý. Đổi bộ lọc hoặc trang sẽ **bỏ chọn**.
 
@@ -115,7 +116,7 @@ Hiện các đơn nghỉ của **người khác trong phạm vi bạn được x
 
 ## Tab Thống kê
 
-Cùng quyền Xem (`leave_requests.view`). Chọn kỳ, rồi lọc theo **phòng ban** và **loại phép**. Trang hiển thị các chỉ số như *Tổng đơn nghỉ*, *Ngày nghỉ đã duyệt*, *Nhân sự xin nghỉ*, *Tỷ lệ duyệt*, *Tỷ lệ từ chối*, *Đơn bổ sung*, cùng biểu đồ theo thời gian, theo phòng ban và bảng xếp hạng nhân viên. **Số liệu chỉ tính trong phạm vi bạn xem**, nên Manager chỉ thấy phòng mình.
+Cùng quyền Xem (`leave_requests.view`). Chọn kỳ (kỳ tuỳ chọn dài tối đa **731 ngày**, khoảng 2 năm), rồi lọc theo **phòng ban** và **loại phép**. Trang hiển thị các chỉ số như *Tổng đơn nghỉ*, *Ngày nghỉ đã duyệt*, *Nhân sự xin nghỉ*, *Tỷ lệ duyệt*, *Tỷ lệ từ chối*, *Đơn bổ sung*, cùng biểu đồ theo thời gian, theo phòng ban và bảng xếp hạng nhân viên. **Số liệu chỉ tính trong phạm vi bạn xem**, nên Manager chỉ thấy phòng mình.
 
 ### Xuất Excel
 
@@ -144,6 +145,8 @@ Mẫu E/F có 3 **biểu đồ gốc của Excel** (cột chồng Đã duyệt/T
 - **Không thấy nút Sửa**: thiếu quyền Sửa đơn nghỉ phép, hoặc đơn đã **Từ chối** / **Đã hủy**.
 - **Không thấy nút Huỷ hay ô chọn nhiều dòng**: thiếu quyền Xoá đơn nghỉ phép.
 - **Bấm Huỷ ở đơn Chờ duyệt không được**: đơn chờ chỉ chủ đơn huỷ được. Hãy duyệt hoặc từ chối trước.
+- **Bấm Duyệt / Sửa / Huỷ đơn của chính mình bị báo lỗi**: chỉ Admin được tự xử lý đơn của mình. Nhờ người duyệt khác.
+- **Bấm Duyệt báo "Không đủ phép năm"**: nhân viên không còn đủ phép cho đơn này; đơn vẫn chờ duyệt.
 - **Đơn đã duyệt không còn ở Lịch sử**: có thể đã được Huỷ vào Thùng rác.
 
 ## Xem thêm

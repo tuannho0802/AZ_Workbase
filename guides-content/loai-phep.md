@@ -83,11 +83,11 @@ Loại phép **Hệ thống** vẫn sửa được tên, màu, mô tả, hai c�
 
 - **Trừ phép năm** quyết định có kiểm tra và trừ số phép năm còn lại hay không:
   - Lúc nhân viên **tạo đơn**: nếu không đủ phép, hệ thống chặn với thông báo *"Không đủ phép năm. Còn lại: … ngày, cần: … ngày"*.
-  - Lúc người duyệt **duyệt đơn**: số ngày của đơn bị trừ.
+  - Lúc người duyệt **duyệt đơn**: số ngày của đơn bị trừ. Nếu lúc duyệt số phép còn lại **không đủ** (ví dụ đã có đơn khác được duyệt trước), hệ thống **từ chối duyệt** và đơn vẫn ở trạng thái Chờ duyệt.
   - Khi người có quyền **Huỷ** một đơn đã duyệt: số ngày được hoàn lại.
 - **Hưởng lương** quyết định ký hiệu ở bảng **Tổng hợp chấm công** (**Máy chấm công**): *P* và *X/2* tính công, *KL* và *1/2K* không lương.
 
-**Đổi cờ không tính lại những gì đã xảy ra.** Hệ thống chỉ áp dụng cờ mới cho các lần duyệt, huỷ về sau; số phép đã trừ trước đó giữ nguyên. Riêng khi huỷ một đơn đã duyệt, số ngày hoàn lại được tính **theo cờ hiện tại** của loại phép chứ không theo lúc duyệt. Vì vậy, khi đã có đơn được duyệt, hãy cẩn thận khi bật hoặc tắt **Trừ phép năm**: số phép của nhân viên có thể lệch.
+**Không đổi được Trừ phép năm khi loại đó đang có đơn đã duyệt.** Khi huỷ một đơn đã duyệt, số ngày hoàn lại được tính **theo cờ hiện tại** của loại phép, nên đổi cờ lúc đã có đơn được duyệt sẽ làm lệch số phép của nhân viên. Vì vậy, nếu loại phép đang có ít nhất một đơn **đã duyệt** (chưa bị huỷ), hệ thống **từ chối** bật/tắt **Trừ phép năm** và báo số đơn đang dùng. Muốn đổi cách tính, hãy **tạo loại phép mới** với cờ mong muốn. Các trường khác (tên, màu, mô tả, Hưởng lương, thứ tự) vẫn sửa được bình thường.
 
 ## Xoá một loại phép
 
@@ -103,7 +103,7 @@ leave-type-delete-fallback
 Sau khi xoá, thông báo cho biết số đơn đã được chuyển. Lưu ý:
 
 - **Không hoàn tác được.** Các đơn đã chuyển sang loại mới và không tự quay lại.
-- Chuyển đơn **không tính lại phép năm** đã trừ trước đó. Nên chọn loại thay thế có **cùng cách trừ phép năm** với loại bị xoá.
+- Chuyển đơn **không tính lại phép năm** đã trừ trước đó. Vì vậy, nếu loại bị xoá đang có đơn **đã duyệt**, loại thay thế **bắt buộc** có **cùng cách trừ phép năm**; chọn loại khác cách tính, hệ thống từ chối xoá.
 - Bạn có thể chọn một loại **Hệ thống** làm loại thay thế.
 
 ## Quy tắc & lưu ý nghiệp vụ

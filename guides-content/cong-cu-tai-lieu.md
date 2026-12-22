@@ -25,7 +25,7 @@ Không có quyền thì mục này không hiện ở thanh bên, và mở thẳn
 
 ## Bắt đầu nhanh
 
-1. Mở **Công cụ tài liệu** ở thanh bên trái (nhóm **Công cụ**).
+1. Mở **Công cụ tài liệu** ở thanh bên trái (nếu bạn bật nhóm menu ở trang Cài đặt, mục này nằm trong nhóm **Công cụ**), hoặc nhấn **Ctrl + K** và gõ tên trang.
 2. Bấm vào thẻ công cụ cần dùng.
 3. Kéo thả file vào khung, hoặc bấm vào khung để chọn file.
 4. Chọn tuỳ chọn, rồi bấm nút chạy (vd **Gộp & tải về**). File kết quả tự tải về máy.
@@ -43,7 +43,7 @@ Không có quyền thì mục này không hiện ở thanh bên, và mở thẳn
 | **Đánh số trang** | Thêm số trang vào góc trên hoặc dưới | Gõ `2-` để bỏ trang bìa |
 | **Ảnh → PDF** | Gom ảnh chụp/scan thành 1 PDF | Ảnh chụp điện thoại tự xoay đúng chiều |
 | **PDF → Ảnh** | Xuất từng trang thành JPG/PNG | Tối đa 200 trang mỗi lần |
-| **PDF → Word / văn bản** | Lấy chữ ra file .docx hoặc .txt | Chỉ lấy chữ, không giữ bảng/ảnh/bố cục |
+| **PDF → Word / văn bản** | Lấy chữ ra file .docx hoặc .txt | Có nhãn **Thử nghiệm**. Chỉ lấy chữ, không giữ bảng/ảnh/bố cục |
 | **Word → PDF** | Xem trước file .docx rồi lưu thành PDF | Dùng hộp thoại In của trình duyệt |
 | **Excel / CSV → PDF** | In bảng tính ra PDF | Dùng hộp thoại In của trình duyệt |
 | **Nhận dạng chữ (OCR)** | Đọc chữ từ ảnh chụp hoặc PDF scan | Tiếng Việt và tiếng Anh, tối đa 30 trang mỗi lượt |

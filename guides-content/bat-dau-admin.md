@@ -20,16 +20,20 @@ Dành cho **Admin**. Admin có **toàn bộ menu** và đủ quyền: **Xoá kh�
 | Trang | Dùng để làm gì |
 |---|---|
 | **Trang chủ** | Lối tắt tới các trang bạn được dùng. |
+| **Tin tức thị trường** | Tin tức, lịch kinh tế và biểu đồ. Xem bài [Tin tức thị trường](/huong-dan/tin-tuc). |
 | **Khách hàng** | Xem, tìm, thêm, sửa khách; nhập/xuất Excel; xoá khách. Xem bài [Khách hàng](/huong-dan/khach-hang). |
 | **Chia Data** | Gán khách hàng cho Sales phụ trách. |
 | **Công việc định kỳ** | Tạo và theo dõi việc lặp lại theo Ngày/Tuần/Tháng/Năm; xem theo phạm vi cá nhân, phòng ban hoặc tất cả. |
 | **Lịch sử Công việc** | Nhật ký thay đổi của mọi công việc định kỳ, dọn dẹp theo khoảng ngày. |
 | **Hiệu suất công việc** | Thống kê % hoàn thành, xong muộn, quá hạn theo từng nhân viên. |
 | **Nghỉ phép** | Tạo và theo dõi đơn nghỉ phép của chính bạn. |
+| **Công cụ tài liệu** | Gộp/tách/xoay PDF, chuyển đổi PDF, Word, Excel, ảnh và OCR ngay trên máy bạn. Xem bài [Công cụ tài liệu](/huong-dan/cong-cu-tai-lieu). |
 | **Duyệt phép** | Duyệt hoặc từ chối đơn nghỉ phép của nhân viên. |
 | **Báo cáo doanh số** | Doanh thu và số khách theo Cá nhân, Phòng ban hoặc Tổng tất cả. |
 | **Báo cáo data lỗi** | Danh sách khách bị nhập sai hoặc thiếu thông tin để sửa. |
 | **Thùng rác** | Khôi phục hoặc xoá vĩnh viễn khách đã xoá. |
+| **Quản lý Fanpage** | Danh sách Page/Group, bài đăng, số liệu và ghi chú. Xem bài [Fanpage](/huong-dan/fanpage). |
+| **Báo cáo KPI Fanpage** | Số clip, lượt xem của từng Page mỗi ngày (bot quét) và chấm Đạt/Chưa đạt KPI. Xem bài [Báo cáo KPI Fanpage](/huong-dan/bao-cao-kpi-fanpage). |
 
 ### Thông báo và cá nhân
 
@@ -39,6 +43,7 @@ Dành cho **Admin**. Admin có **toàn bộ menu** và đủ quyền: **Xoá kh�
 | **Gửi thông báo** | Soạn và gửi thông báo tới nhân viên hoặc cả phòng ban. |
 | **Thông báo đã gửi** | Xem lại thông báo đã gửi và ai đã đọc, ai chưa đọc. |
 | **Profile** | Thông tin cá nhân và Fanpage/Group bạn phụ trách. |
+| **Cài đặt** | Giao diện riêng của bạn (màu, font chữ, Sáng/Tối, sắp xếp menu) và thông báo đẩy. Xem bài [Cài đặt](/huong-dan/cai-dat). |
 | **Nhóm tôi quản lý** | Các nhóm liên kết bạn là quản lý chính hoặc phụ. |
 | **Quản lý UTM** | UTM bạn quản lý và số khách theo từng UTM. |
 | **Hướng dẫn sử dụng** | Đọc hướng dẫn; Admin còn **soạn, sửa, xoá, xuất bản** bài. Xem [Hướng dẫn soạn bài](/huong-dan/huong-dan-soan-bai). |
@@ -69,7 +74,9 @@ Dành cho **Admin**. Admin có **toàn bộ menu** và đủ quyền: **Xoá kh�
 | Trang | Dùng để làm gì |
 |---|---|
 | **Nhật ký hệ thống** | Lịch sử thao tác của toàn hệ thống, dùng khi cần truy vết ai đã làm gì. |
+| **Hoạt động bảo mật** | Đăng nhập sai, tài khoản/IP bị khoá và cấu hình bảo mật. |
 | **Quản lý lưu trữ ảnh** | Xem dung lượng lưu trữ (ảnh đại diện, tệp đính kèm nghỉ phép, thư viện ảnh chung). |
+| **Sức khoẻ hệ thống** | Dung lượng dữ liệu, lịch dọn dữ liệu, phiên đăng nhập. Chỉ **Root Admin** thấy mục này. |
 
 ## Việc nên làm khi mới bắt đầu (gợi ý thứ tự)
 

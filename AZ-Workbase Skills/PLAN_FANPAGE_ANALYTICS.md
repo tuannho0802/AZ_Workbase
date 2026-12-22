@@ -3,7 +3,8 @@
 > **Đặt file tại:** `AZ-Workbase Skills/PLAN_FANPAGE_ANALYTICS.md`
 > **Đối chiếu lại code (2026-11-11):** đã kiểm tra `origin/main` HEAD `e2ff1aa` — `UiVisibilityService.getHiddenElementKeys`, key `tab:deposits`, `CustomerAccessHelper.applyViewFilter`, `UtmAccessHelper.canUse` đều tồn tại đúng như mô tả; migration lớn nhất vẫn là `1786380000000`.
 > **Cơ sở:** đọc trực tiếp code `origin/main` HEAD `cde9954` (2026-11-10, "Add Multi owner and color Tag"). Mọi đường dẫn bên dưới là file thật tại thời điểm đó.
-> **Trạng thái:** ĐỀ XUẤT **v1.1 (2026-11-11)** — đã chốt Q1, Q6, Q7 (xem mục 2 và 3.7–3.8); các câu còn lại dùng mặc định. Chưa chạy build/test, chưa đụng DB.
+> **Trạng thái (cập nhật 2026-12-22, đối chiếu code HEAD `2d6f74e`):** ĐÃ TRIỂN KHAI GĐ0–GĐ8 (2026-11-11 → 2026-11-26, xem mục 10 và 16.8; migration `1786390000000` → `1786396000000`). Còn mở: C3 ảnh Insights, M8 (DROP cột cũ), bảng test tay 4 role ở GĐ7. Sau đó module đã đổi hướng (dòng "Thay đổi sau v1.3" bên dưới) nên nhiều mô tả nhập tay trong plan không còn đúng. *(Trạng thái gốc: ĐỀ XUẤT v1.1 (2026-11-11) — đã chốt Q1, Q6, Q7; các câu còn lại dùng mặc định.)*
+> **Thay đổi sau v1.3 (có trong code, chưa từng ghi vào plan):** số liệu Page và bài đăng **chỉ xem, do bot quét Facebook ghi** (module `fanpage-kpi` + `bot-kpi-fanpage`): migration `1786521000000-RemoveFanpageManualDataPermissions` gỡ `fanpage_posts.manage`, `fanpage_posts.delete`, `fanpage_metrics.delete` (`fanpage_metrics.manage` chỉ còn nghĩa đặt mục tiêu follower tháng); `1786522000000-RemoveFanpagePostTypes` bỏ hẳn Loại bài (bảng `fanpage_post_types`, cột `post_type_id`, key `fanpage_post_types.manage`); không còn tab "Nhập số liệu", lưới bulk, "Dán nhiều link", thêm/sửa/xoá bài tay (bài chỉ còn sửa ghi chú: `PATCH /fanpages/:id/posts/:postId/note`); `likes/comments/shares` của bài được dùng lại cho số bot quét. Thêm **Team Page** (`1786523000000-CreateFanpageTeamsAndSeedPermission`, key `fanpage_teams.manage`, `/fanpage-teams`, `GET /fanpages/stats/teams`). Đợt `2d6f74e` (`reports/group-d-content.md` F-1…F-6): xoá vĩnh viễn Page chỉ được khi Page đã lưu trữ (409), xoá Page đang là Page chính của UTM dùng chung tự nâng Page khác lên chính, Page đã lưu trữ không gắn/gỡ/đổi Page chính UTM (409), Team/Nền tảng/Tình trạng bấm đúp → 409 thay 500, form Lead/ghi chú chống gửi 2 lần.
 > **Thay đổi v1.1:** (1) 1 UTM gắn được nhiều Page + quy tắc quy kết khách/tiền chặt chẽ (3.7); (2) xếp hạng chỉ tính người phụ trách có đóng góp dữ liệu, có phân quyền xem (3.8); (3) hiện tiền nạp trong báo cáo Page, có phân quyền riêng + tôn trọng ẩn UI `tab:deposits`; (4) thêm 3 permission key, bỏ setting bật/tắt xếp hạng.
 > **Thay đổi v1.2 (2026-11-11, Q10/Q11 đã chốt theo đề xuất):** thêm **Lead (khách hàng) nhập thủ công + tạo từ Ghi chú tiến trình** (mục 15, GĐ5b, Q10–Q11, X28–X32). Đụng tới quy tắc quy kết 3.7 (R2/R5) → đọc mục 15.3 trước khi làm GĐ5.
 > **Thay đổi v1.3 (2026-11-26) — GĐ8 Tinh giản nhập tay:** số liệu kênh chỉ còn **Follow kênh + Lượt xem kênh** (bỏ Reach, Tương tác) và nhập được theo **kỳ** (1 ngày / tuần / tháng / nhiều ngày); bài đăng chỉ giữ **Lượt xem**; cột Follower sửa nhanh ngay trên bảng; bỏ công tắc "Theo dõi". Mục 16 là nguồn sự thật; các mô tả cũ về 4 chỉ số (C1/C4, 5.1-M2, 8.5, 8.6) và `is_active` (3.1) **được thay bằng mục 16** — đọc 16 trước.
@@ -153,6 +154,8 @@ Page không có snapshot đúng ngày → dùng **giá trị gần nhất trư�
 | R9 | **Liên kết tính theo hiện tại**, không theo lịch sử: đổi Page chính của UTM thì số cả kỳ cũ dồn theo Page chính mới. Modal đổi phải cảnh báo rõ + ghi audit. | Minh bạch, không có "số ma" |
 | R10 | **Gỡ UTM khỏi Page chính** khi UTM còn Page khác → **bị chặn (409)**: phải chọn Page chính mới trước (không tự chuyển ngầm). Gỡ khỏi Page **không phải chính** → bình thường. Gỡ khi là Page duy nhất → UTM về "Chưa quy về Page". | Số không nhảy bất ngờ |
 
+> **Bổ sung từ `2d6f74e` (F-1, F-3 trong `reports/group-d-content.md`):** (1) **Xoá vĩnh viễn** Page đang là Page chính của UTM dùng chung không còn làm UTM mất Page chính: trong cùng transaction xoá, `FanpagesService.remove` nâng Page gắn UTM sớm nhất còn lại (ưu tiên Page chưa lưu trữ) lên Page chính — ngoại lệ có chủ đích của R10, cùng tinh thần gộp UTM X12. (2) Page **đã lưu trữ** không được gắn/gỡ UTM hay nhận Page chính: `FanpageUtmsService.setUtms`/`setPrimary` trả 409 "Page này đã được lưu trữ - hãy bỏ lưu trữ trước khi đổi UTM".
+
 **Quyền thao tác liên kết:**
 - Gắn UTM vào Page: `fanpages.edit` trên Page **và** `UtmAccessHelper.canUse` trên UTM.
 - Gỡ UTM: cùng điều kiện, hoặc scope `all`/`department` phủ tới Page. UTM hạn chế người sửa không có quyền dùng → chip **khoá**, không gỡ được (tránh phá liên kết của người khác).
@@ -194,7 +197,7 @@ Page không có snapshot đúng ngày → dùng **giá trị gần nhất trư�
 | X11 | D1/D3 ↔ scope khách hàng | Chủ Page thấy số khách/tiền của khách mình không được xem | Luôn áp `CustomerAccessHelper.applyViewFilter` với scope `customers.view` của người gọi (R6); quyền xem Page không mở rộng quyền xem khách; UI ghi "theo phạm vi dữ liệu của bạn" |
 | X12 | D1 ↔ **Gộp UTM** (UtmMergeModal đã có) và xoá UTM | `fanpage_utms` trỏ UTM đã gộp/xoá; 2 UTM gộp có Page chính khác nhau | FK `ON DELETE CASCADE`; thêm bước **remap `fanpage_utms`** trong transaction gộp: khử trùng (Page đã gắn cả 2 UTM chỉ giữ 1 dòng), **Page chính của UTM đích được giữ**, Page chính của UTM nguồn thành "tham gia"; có test + audit |
 | X13 | D3 tiền ↔ phân quyền tiền ↔ UI Visibility | Lộ tiền cho người không được xem; Admin đã ẩn `tab:deposits` nhưng báo cáo Page vẫn hiện | Cổng 4 lớp (3.7): `fanpage_revenue.view` + phạm vi khách + tôn trọng `tab:deposits` (BE bỏ hẳn trường) + chỉ Tổng nạp; test từng lớp |
-| X14 | E4 lưu trữ ↔ `fanpages.delete` CASCADE | Xoá nhầm mất cả số liệu | Xoá cứng chỉ được từ tab "Đã lưu trữ", confirm hiển thị số bài/snapshot/ghi chú sẽ mất (đếm thật) |
+| X14 | E4 lưu trữ ↔ `fanpages.delete` CASCADE | Xoá nhầm mất cả số liệu | Xoá cứng chỉ được từ tab "Đã lưu trữ", confirm hiển thị số bài/snapshot/ghi chú sẽ mất (đếm thật). Từ `2d6f74e` BE cũng chặn: `DELETE /fanpages/:id` trả 409 nếu Page chưa lưu trữ (F-2) |
 | X15 | B2 nhắc ↔ giới hạn cron Vercel Hobby (2/2) | Không thể thêm cron thứ 3 | Q5: endpoint `CRON_SECRET` + Uptime ngoài; dedupe nên gọi lặp an toàn |
 | X16 | A1/B3 badge ↔ CPU backend | Poll badge mỗi phút nặng DB | Badge `fanpage` chỉ **1 query gộp** + dùng sẵn cache 60s/user; chỉ tính cho user có `fanpages.view`; ghi bài/Page đã nằm trong cơ chế xoá cache khi có request ghi |
 | X17 | Mở rộng list ↔ JOIN owners nhân dòng | Đếm sai khi JOIN thêm bảng | KHÔNG JOIN thêm vào query chính. Sau khi lấy danh sách Page, chạy **1 truy vấn gộp theo `fanpage_id IN (...)`** cho bài/ghi chú/snapshot/UTM (thay 2 `loadRelationCountAndMap` hiện tại) |
@@ -221,6 +224,8 @@ Page không có snapshot đúng ngày → dùng **giá trị gần nhất trư�
 Quy ước: `IF NOT EXISTS`, `up()`/`down()` đối xứng, cột `string | null` trong entity khai `type: 'varchar'`, `synchronize:false` giữ nguyên, **không sửa migration cũ**, không tự chạy lên DB thật.
 
 ### 5.1. Chuỗi migration (3 file DDL + 1 file seed quyền, tách bạch)
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** M1–M4 đã chạy thành file `1786390000000`…`1786393000000`, nhưng phần M2 về bài đăng đã bị đổi sau: `1786522000000-RemoveFanpagePostTypes` xoá bảng `fanpage_post_types` + cột `post_type_id`; `likes/comments/shares` giữ lại làm số bot quét (`fanpage-post.entity.ts`); `reach/engagement` bỏ khỏi entity, cột DB còn chờ M8 (16.3). M3 không có `CHECK` (lý do ghi trong `1786393000000-CreateFanpageUtms.ts`).
 
 | # | Tên | Nội dung |
 |---|---|---|
@@ -270,6 +275,8 @@ fanpage-statuses.service.ts, fanpage-post-types.service.ts   # mirror fanpage-pl
 
 ### 6.3. Endpoints (thứ tự khai báo: route tĩnh trước `:id`)
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** bảng dưới là thiết kế đã làm rồi bị đổi. Code hiện (`fanpages.controller.ts`) KHÔNG còn `POST /fanpages/:id/posts/bulk` và thêm/sửa/xoá bài tay, `PUT/DELETE /fanpages/:id/snapshots/:date`, `GET /fanpage-metrics/grid`, `PUT /fanpage-metrics/bulk`, `/fanpage-post-types`. Có thêm: `GET /fanpages/owner-options`, `GET /fanpages/:id/activity`, `GET /fanpages/stats/summary`, `GET /fanpages/stats/teams`, `PATCH /fanpages/:id/posts/:postId/note`, CRUD `/fanpage-teams`. `top-posts` xếp theo lượt xem (16.4). Đối chiếu controller trước khi dựa vào bảng này.
+
 | Method + route | Permission | Ghi chú |
 |---|---|---|
 | `GET /fanpages` *(mở rộng)* | `fanpages.view` | Thêm trường: `cadence{state,daysSinceLastPost,weekCount,target,streak,postedToday}`, `posts30d`, `lastPostDate`, `health{id,name,color}`, `latestMetrics{followers,date,delta,deltaDays}`, `utms[]`, `isOrphan`. Thêm filter: `healthStatusId`, `cadence`, `archived=false\|true\|all` (**mặc định `false`**), `orphan=true`, `utmId`. Trường cũ giữ nguyên |
@@ -313,6 +320,8 @@ fanpage-statuses.service.ts, fanpage-post-types.service.ts   # mirror fanpage-pl
 ---
 
 ## 7. Phân quyền
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** key `fanpage_metrics.delete` và `fanpage_post_types.manage` đã bị gỡ (migration `1786521000000`, `1786522000000`); `fanpage_metrics.manage` chỉ còn nghĩa đặt mục tiêu follower tháng (`PUT /fanpages/:id/targets/:month`); thêm `fanpage_teams.manage` (`1786523000000`). Seed thật và ma trận cần đối chiếu lại với `PERMISSIONS.md` §2.20 (file đó vẫn còn dòng `fanpage_post_types.manage`).
 
 | Key mới | Loại | Scope | Seed mặc định | Dùng cho |
 |---|---|---|---|---|
@@ -454,6 +463,8 @@ Xếp hạng người phụ trách có đóng góp dữ liệu · kỳ 30 ngày 
 
 ### 8.6. Tab "Nhập số liệu" (C2) và Drawer chi tiết
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** tab "Nhập số liệu", lưới dán Excel, nút "Dán nhiều link", cột Loại bài, ô sửa số liệu bài, nút "＋ Thêm số liệu" và "＋ Nhập" ở cột Followers (8.3), tab "Nhập số liệu" trong khung trang (8.2) đã bị gỡ: follower / lượt xem / bài đăng chỉ xem, do bot quét (`app/(dashboard)/fanpage/page.tsx` dòng ghi chú "Không còn tab Nhập số liệu"). Drawer hiện có các tab Tổng quan, Thông tin, Bài đăng (chỉ sửa ghi chú bài), Số liệu (chỉ xem), UTM, Data khách hàng, Ghi chú tiến trình, Lịch sử, Nhật ký cập nhật (`FanpageDetailDrawer.tsx`).
+
 **Lưới nhập nhanh**
 
 ```
@@ -511,46 +522,69 @@ Mỗi giai đoạn **độc lập deploy được** và có giá trị riêng; k
 
 ### GĐ0 — Chốt quyết định (0,5 ngày)
 - [x] Q1, Q6, Q7 đã chốt (2026-11-11). Còn lại Q2–Q5, Q8, Q9: xác nhận dùng mặc định hoặc đổi.
-- [ ] `git pull`, `ls` thư mục migrations để lấy timestamp thật (X23).
+- [x] `git pull`, `ls` thư mục migrations để lấy timestamp thật (X23).
 
 ### GĐ1 — Nền tảng dữ liệu & luật tính toán (BE) — *chưa có thay đổi nhìn thấy*
-- [ ] M1 (cadence/tình trạng/lưu trữ/domain nền tảng) + entity + seed + backfill; M4 (8 key + 1 setting).
-- [ ] `fanpage-cadence.helper` + `fanpage-url.helper` (+ spec đầy đủ: biên tuần, Thứ Hai/Chủ Nhật, bài NULL ngày, streak khi hôm nay chưa đăng, trang mới).
-- [ ] `FanpageScopedQuery`; refactor `list` dùng nó và thay 2 `loadRelationCountAndMap` bằng truy vấn gộp (**kiểm tra số query không tăng**).
-- [ ] List trả thêm `cadence/posts30d/lastPostDate/health/isOrphan`; filter mới; `archived=false` mặc định.
-- [ ] `archive/unarchive`, `history`, danh mục `fanpage-health-statuses`, chống trùng URL bài (409), `PUT` đặt `target_posts_per_week`.
-- [ ] Route tĩnh khai trước `:id` (X18).
+
+> Đã làm 2026-11-11 (WORKFLOW_LOG "PLAN_FANPAGE_ANALYTICS GĐ0–1"; migration `1786390000000`, `1786391000000`; `helpers/fanpage-cadence.helper.ts`, `fanpage-url.helper.ts`, `fanpage-scoped-query.ts`). Mục tiêu tuần đặt qua `PATCH /fanpages/:id` (`targetPostsPerWeek`), không có route `PUT` riêng.
+>
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** chống trùng URL bài (409) không còn: bài chỉ do bot tạo, `fanpage-posts.service.ts` chỉ còn `list` và `updateNote`.
+
+- [x] M1 (cadence/tình trạng/lưu trữ/domain nền tảng) + entity + seed + backfill; M4 (8 key + 1 setting).
+- [x] `fanpage-cadence.helper` + `fanpage-url.helper` (+ spec đầy đủ: biên tuần, Thứ Hai/Chủ Nhật, bài NULL ngày, streak khi hôm nay chưa đăng, trang mới).
+- [x] `FanpageScopedQuery`; refactor `list` dùng nó và thay 2 `loadRelationCountAndMap` bằng truy vấn gộp (**kiểm tra số query không tăng**).
+- [x] List trả thêm `cadence/posts30d/lastPostDate/health/isOrphan`; filter mới; `archived=false` mặc định.
+- [x] `archive/unarchive`, `history`, danh mục `fanpage-health-statuses`, chống trùng URL bài (409), `PUT` đặt `target_posts_per_week`.
+- [x] Route tĩnh khai trước `:id` (X18).
 - **Hoàn thành khi:** `tsc --noEmit`, `nest build`, jest toàn bộ pass; spec đối chiếu `overview` = `list` mỗi role.
 
 ### GĐ2 — FE khung Tab + A1, A2, A5, E1, E3, E4 *(giá trị thấy ngay)*
-- [ ] Tabs + đồng bộ URL; thẻ KPI bấm-để-lọc; cột Nhịp đăng; `CadenceBadge`, `HealthTag`; form Page thêm Tình trạng + công tắc Theo dõi + mục tiêu tuần.
-- [ ] Menu `⋯`: Lưu trữ/Bỏ lưu trữ; tab "Đã lưu trữ" + xoá có đếm số liệu sẽ mất (X14).
-- [ ] Modal "Tình trạng ⚙" (mirror `FanpagePlatformsModal`); tự nhận nền tảng khi dán link; kiểm tra trùng URL bài hiển thị thân thiện.
-- [ ] Mặc định ngày hôm nay ở form bài; Drawer tab **Tổng quan** (chưa có heatmap) + tab **Lịch sử**.
-- [ ] `fanpageKeys` factory; mobile card list; empty/loading/error states.
+
+> Đã làm 2026-11-11 (WORKFLOW_LOG "GĐ2–3").
+>
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** công tắc "Theo dõi" đã bỏ ở GĐ8 Patch 2 (16.6); form bài (ngày mặc định hôm nay, kiểm trùng URL bài) đã gỡ cùng việc chuyển bài sang chỉ xem. Xoá vĩnh viễn nay BE cũng chặn khi Page chưa lưu trữ (X14).
+
+- [x] Tabs + đồng bộ URL; thẻ KPI bấm-để-lọc; cột Nhịp đăng; `CadenceBadge`, `HealthTag`; form Page thêm Tình trạng + công tắc Theo dõi + mục tiêu tuần.
+- [x] Menu `⋯`: Lưu trữ/Bỏ lưu trữ; tab "Đã lưu trữ" + xoá có đếm số liệu sẽ mất (X14).
+- [x] Modal "Tình trạng ⚙" (mirror `FanpagePlatformsModal`); tự nhận nền tảng khi dán link; kiểm tra trùng URL bài hiển thị thân thiện.
+- [x] Mặc định ngày hôm nay ở form bài; Drawer tab **Tổng quan** (chưa có heatmap) + tab **Lịch sử**.
+- [x] `fanpageKeys` factory; mobile card list; empty/loading/error states.
 - **Hoàn thành khi:** `tsc` sạch (ngoại trừ lỗi `logo.png` sẵn có), eslint file đổi sạch, vitest pass, click-through trình duyệt 4 role.
 
 ### GĐ3 — Nhịp đăng chủ động: B1, B2, B3 + badge
-- [ ] Tab **Hôm nay** + modal thêm bài nhanh + toast Hoàn tác.
-- [ ] `FanpageRemindersService`, `FanpagesCronController`, 2 event + resolver + catalog + FE `resolve-link` (X21); gọi thử bằng `dryRun` trước.
-- [ ] Badge sidebar `fanpage` (1 query gộp, dùng cache 60s có sẵn; thêm vào `BadgeCacheInvalidationMiddleware` đường dẫn ghi của Fanpage).
-- [ ] Hướng dẫn bạn thêm monitor Uptime (mục 9).
+
+> Đã làm 2026-11-11 (`fanpage-reminders.service.ts`, `fanpages-cron.controller.ts`, badge `fanpageToDo` ở `sidebar-badges.service.ts`, event `fanpage.silent` / `fanpage.weekly_at_risk`). Việc monitor Uptime đã thật sự được thêm trên production hay chưa: chủ dự án xác nhận.
+>
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** modal "+ Thêm bài" nhanh và toast Hoàn tác ở tab Hôm nay đã gỡ (bài chỉ do bot quét, `FanpageTodayTab.tsx`). Endpoint cron từ `2d6f74e` so secret bằng helper chung so sánh hằng thời gian (`common/security/cron-secret`), vẫn nhận `?secret=`.
+
+- [x] Tab **Hôm nay** + modal thêm bài nhanh + toast Hoàn tác.
+- [x] `FanpageRemindersService`, `FanpagesCronController`, 2 event + resolver + catalog + FE `resolve-link` (X21); gọi thử bằng `dryRun` trước.
+- [x] Badge sidebar `fanpage` (1 query gộp, dùng cache 60s có sẵn; thêm vào `BadgeCacheInvalidationMiddleware` đường dẫn ghi của Fanpage).
+- [x] Hướng dẫn bạn thêm monitor Uptime (mục 9).
 - **Hoàn thành khi:** test dedupe (gọi 2 lần cùng ngày = 1 thông báo), test múi giờ quanh 17:00 VN và nửa đêm.
 
 ### GĐ4 — Số liệu & biểu đồ: C1, C2, C4, C5, A3
-- [ ] M2; `fanpage-metrics.service` (upsert, bulk theo dòng, optimistic theo `updatedAt`); helper delta/carry-forward/bucket.
-- [ ] Tab **Nhập số liệu** (lưới, dán từ Excel, cảnh báo giảm >50%), modal 1 dòng trong Drawer, tab Drawer **Số liệu**.
-- [ ] Tab **Thống kê** (gate `fanpage_stats.view`): tăng trưởng, nhịp đăng theo tuần, top bài; số liệu từng bài (ô sửa tại chỗ); mục tiêu tháng; heatmap 12 tuần. (Khối Page→Khách và Xếp hạng thêm ở GĐ5/GĐ6.)
-- [ ] Cột Followers + delta trong bảng; thẻ KPI "Follower 30 ngày".
+
+> Đã làm 2026-11-12 (WORKFLOW_LOG "Fanpage GĐ4", kiểm chứng ở GĐ6/GĐ7).
+>
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** phần nhập tay của GĐ4 đã bị gỡ sau đó: không còn tab Nhập số liệu, lưới bulk, modal 1 dòng, ô sửa số liệu từng bài (migration `1786521000000`). Còn lại: tab Thống kê, mục tiêu tháng, cột Follower chỉ xem (`FanpageFollowerCell.tsx`), số liệu do bot quét.
+
+- [x] M2; `fanpage-metrics.service` (upsert, bulk theo dòng, optimistic theo `updatedAt`); helper delta/carry-forward/bucket.
+- [x] Tab **Nhập số liệu** (lưới, dán từ Excel, cảnh báo giảm >50%), modal 1 dòng trong Drawer, tab Drawer **Số liệu**.
+- [x] Tab **Thống kê** (gate `fanpage_stats.view`): tăng trưởng, nhịp đăng theo tuần, top bài; số liệu từng bài (ô sửa tại chỗ); mục tiêu tháng; heatmap 12 tuần. (Khối Page→Khách và Xếp hạng thêm ở GĐ5/GĐ6.)
+- [x] Cột Followers + delta trong bảng; thẻ KPI "Follower 30 ngày".
 - **Hoàn thành khi:** test carry-forward, test hai người sửa cùng ô (X24), test Page không có snapshot không làm tổng sai.
 
 ### GĐ5 — Liên kết nghiệp vụ: D1, D3 (Q1, Q7 đã chốt) — **giai đoạn nhạy cảm nhất, làm kỹ nhất**
-- [ ] M3 (`fanpage_utms` + `primary_utm_id` UNIQUE + CHECK).
-- [ ] `fanpage-utms.service`: gắn/gỡ, Page đầu tiên tự thành chính, đổi Page chính (quyền cả hai Page), chặn 409 khi gỡ Page chính còn Page khác (R10), kiểm tra `canUse`, audit 3 action + nhãn `audit-meta.ts` + test lưới an toàn.
-- [ ] **Remap `fanpage_utms` trong luồng gộp UTM** (X12): khử trùng, giữ Page chính của UTM đích; test.
-- [ ] `fanpage-outcomes.service`: quy kết theo 3.7 (R1–R10), tái dùng `CustomerAccessHelper.applyViewFilter` + `utm-stats.helper` (khoảng ngày); dòng Tổng DISTINCT; dòng "Chưa quy về Page".
-- [ ] **Cổng tiền 4 lớp** (3.7): `fanpage_revenue.view` + phạm vi khách + `UiVisibilityService.getHiddenElementKeys` (`tab:deposits`) + chỉ Tổng nạp; BE **bỏ hẳn** trường khi không qua cổng.
-- [ ] FE: chọn UTM nhiều + chip Page chính/dùng chung trong Drawer; khối Page → Khách & Tiền nạp (8.5.1); lọc Page theo UTM; modal đổi Page chính (cảnh báo R9).
+
+> Đã làm 2026-11-12 (WORKFLOW_LOG "GĐ5 - Liên kết Page ↔ UTM"; migration `1786393000000`, `fanpage-utms.service.ts`, `fanpage-outcomes.service.ts`, remap khi gộp UTM ở `helpers/fanpage-utm-merge.ts`). Lệch có chủ đích: M3 không tạo `CHECK` (MySQL lỗi 3823), bất biến giữ ở service. Bổ sung `2d6f74e`: xem ghi chú dưới R10 (mục 3.7).
+
+- [x] M3 (`fanpage_utms` + `primary_utm_id` UNIQUE + CHECK).
+- [x] `fanpage-utms.service`: gắn/gỡ, Page đầu tiên tự thành chính, đổi Page chính (quyền cả hai Page), chặn 409 khi gỡ Page chính còn Page khác (R10), kiểm tra `canUse`, audit 3 action + nhãn `audit-meta.ts` + test lưới an toàn.
+- [x] **Remap `fanpage_utms` trong luồng gộp UTM** (X12): khử trùng, giữ Page chính của UTM đích; test.
+- [x] `fanpage-outcomes.service`: quy kết theo 3.7 (R1–R10), tái dùng `CustomerAccessHelper.applyViewFilter` + `utm-stats.helper` (khoảng ngày); dòng Tổng DISTINCT; dòng "Chưa quy về Page".
+- [x] **Cổng tiền 4 lớp** (3.7): `fanpage_revenue.view` + phạm vi khách + `UiVisibilityService.getHiddenElementKeys` (`tab:deposits`) + chỉ Tổng nạp; BE **bỏ hẳn** trường khi không qua cổng.
+- [x] FE: chọn UTM nhiều + chip Page chính/dùng chung trong Drawer; khối Page → Khách & Tiền nạp (8.5.1); lọc Page theo UTM; modal đổi Page chính (cảnh báo R9).
 - **Hoàn thành khi (hợp đồng số liệu, bắt buộc xanh):**
   - `Σ cột "chính" của mọi Page == Tổng DISTINCT` với dữ liệu có UTM dùng chung cho 2–3 Page.
   - Cùng Page, 4 role (Admin/Manager/Assistant/Employee) + khách ngoài phạm vi → số khách đúng bằng đếm trực tiếp theo `customers.view` scope của từng người; khách xoá mềm không tính.
@@ -566,6 +600,9 @@ Mỗi giai đoạn **độc lập deploy được** và có giá trị riêng; k
 - **Hoàn thành khi:** các test ở 15.6 xanh; `tsc --noEmit`, `nest build`, jest, vitest pass. *(2026-11-12: code + spec đã viết; `tsc --noEmit` BE/FE + `nest build` sạch; jest/vitest CHƯA chạy theo yêu cầu.)* **→ 2026-11-12 (GĐ7): đã chạy toàn bộ, xem "Kết quả kiểm chứng" ở GĐ6.**
 
 ### GĐ6 — Hoàn thiện: B4, B5, A4, E5a, C3
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** 2 mục đã xong là "Dán nhiều link" và "Danh mục Loại bài" đã bị gỡ khỏi code (bài chỉ do bot tạo; migration `1786522000000-RemoveFanpagePostTypes` xoá bảng `fanpage_post_types`, cột `post_type_id`, key `fanpage_post_types.manage`). Export Excel và Xếp hạng vẫn còn.
+
 - [x] Dán nhiều link (BE bulk + FE xem trước).
 - [x] Export Excel (sheet Page / Bài đăng / Số liệu; sheet Số liệu chỉ khi có quyền xem; sheet Khách chỉ khi qua phạm vi khách; **cột tiền chỉ khi qua cổng 4 lớp 3.7**; mirror `leave-export` tách model thuần + test).
 - [x] Danh mục Loại bài + cột/tag.
@@ -595,6 +632,8 @@ Mỗi giai đoạn **độc lập deploy được** và có giá trị riêng; k
 
   Đọc kết quả: **không có N+1** — số truy vấn không theo số dòng mà tăng theo **số lô 500 Page** (thiết kế X: `FANPAGE_BATCH_SIZE = 500`; 300 Page = 1 lô, 1.000 Page = 2 lô). Thời gian tăng gần tuyến tính theo dữ liệu. **Chưa đo:** độ trễ mạng tới DB production (Aiven) — mỗi truy vấn cộng thêm 1 RTT nên dự kiến cộng ≈ (số truy vấn × RTT); và chưa đo caller scope `own/department` (cần seed `role_permissions`). Nếu `list`/`overview` chậm trên production, việc đầu tiên là gộp bớt truy vấn trong mỗi lô.
 - [ ] **Bảng test thủ công 4 role × tab (bạn click-through trên bản deploy)** — kỳ vọng theo seed mặc định (`department_id IS NULL`); Admin có thể đã đổi ở trang Phân quyền nên đối chiếu ma trận thật trước:
+
+  > ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** bảng kỳ vọng dưới đây còn dòng "Tab Nhập số liệu", nút "Loại bài", "Xoá … bài … số liệu" — các thứ đó đã gỡ; thiếu Team Page (`fanpage_teams.manage`). Cập nhật bảng trước khi test tay.
 
   | Hạng mục | Admin | Assistant | Manager | Employee |
   |---|---|---|---|---|
@@ -738,6 +777,8 @@ Hệ quả: R2/R4/R5 và X9 áp dụng trên hàm quy kết **một chỗ** (`fa
 | 3. Luật tạo | **SĐT bắt buộc** cho Lead từ Page (khoá chống trùng; khách không SĐT thì bấm đúp/gõ lại sẽ nhân đôi vì không có khoá nào chặn). Có `checkDuplicateContact` trước khi tạo; nút gửi có `loading` + khoá chống bấm đúp (FE) và `Idempotency` theo (Page, SĐT) ở BE bằng chính UNIQUE phone | Bấm đúp, retry mạng, 2 người nhập cùng SĐT |
 | 4. Truy vấn | Mọi số đếm/bảng Lead chỉ `COUNT(DISTINCT customers.id)` trên **bảng `customers`**, lọc `fanpage_id` rồi mới (nếu cần) tra UTM; **cấm JOIN `fanpage_notes`/`deposits`/bảng N-N vào truy vấn đếm** (JOIN làm nhân dòng, giống X17). Tên "từ ghi chú" lấy bằng truy vấn phụ `IN (...)` sau đó | Nhân dòng do JOIN |
 
+> **Bổ sung từ `2d6f74e` (F-6):** khoá chống bấm đúp ở tầng 3 trước đây không phủ lúc đang chạy `checkDuplicateContact` — bấm "Thêm khách" / "Thêm ghi chú" (kèm khách) 2 lần khi đang kiểm trùng SĐT vẫn gửi 2 request. Đã vá ở `FanpageLeadsTab.tsx` (`handleCreate`) và `FanpageNotesTab.tsx` (`handleAdd`), test `FanpageLeadsTab.doubleSubmit.test.tsx`.
+
 **Xử lý khi SĐT trùng khách sẵn có (không phải lỗi đếm):** chặn tạo, hiện modal cảnh báo như trang Khách hàng (chỉ nêu người tạo/sales/nhóm, không lộ `id`/SĐT đầy đủ). **Không** tự gắn khách cũ vào Page (tránh lộ/đổi khách ngoài phạm vi và tránh số Page nhảy). Muốn quy khách cũ về Page: người có `customers.edit` đổi qua luồng riêng (ngoài v1, đã có R9 khi làm).
 
 **Thứ tự quy kết một chỗ** (15.3) dùng đúng một hàm `resolveCreditedPage(customer)` ở `fanpage-outcomes`; tab Lead, thẻ KPI, báo cáo Page → Khách, export **đều gọi hàm/truy vấn này**, không tự viết lại.
@@ -797,6 +838,8 @@ Hệ quả: R2/R4/R5 và X9 áp dụng trên hàm quy kết **một chỗ** (`fa
 
 ### 16.4. Thay đổi API (Patch 1 — BE, đã làm)
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** 16.4–16.5 mô tả đường nhập tay đã làm xong rồi bị gỡ: `PUT /fanpages/:id/snapshots/:date`, `PUT /fanpage-metrics/bulk`, `POST/PATCH .../posts` (kể cả bulk) không còn trong `fanpages.controller.ts`; số liệu kênh và bài do bot quét ghi (module `fanpage-kpi`). Còn đúng: `period_start` (M6), export bảng Số liệu Từ–Đến, top bài xếp theo lượt xem.
+
 | Điểm | Trước | Sau |
 |---|---|---|
 | `PUT /fanpages/:id/snapshots/:date` + `PUT /fanpage-metrics/bulk` (từng dòng) | `followers, reach, engagement, views, note` | `followers, views, note` + **`periodStart?`** (`:date`/`date` = ngày **cuối** kỳ) |
@@ -843,3 +886,5 @@ Hệ quả: R2/R4/R5 và X9 áp dụng trên hàm quy kết **một chỗ** (`fa
 | Patch FE (16.5): bộ chọn Kỳ ở lưới + modal Số liệu, ô Follower sửa tại chỗ, bài/Top bài chỉ Lượt xem, bỏ công tắc/cột/bộ lọc Theo dõi | ✅ (FE `tsc` sạch với file liên quan; vitest fanpage pass) |
 | Patch 2 — bỏ `is_active` (M7, code BE) | ✅ (jest fanpages 33 suite/465 test; M7 `1786396000000` — **cần chạy trên MySQL thật**) |
 | M8 — DROP cột cũ | ⏳ sau cùng, cần backup + xác nhận |
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** phần "bộ chọn Kỳ ở lưới + modal Số liệu, ô Follower sửa tại chỗ" của Patch FE đã bị gỡ khi số liệu chuyển sang chỉ xem do bot quét (migration `1786521000000`; `app/(dashboard)/fanpage/page.tsx` không còn tab Nhập số liệu, `FanpageFollowerCell.tsx` chỉ hiển thị). Endpoint `PUT /fanpages/:id/snapshots/:date`, `PUT /fanpage-metrics/bulk` ở 16.4 không còn trong `fanpages.controller.ts`. Phần bỏ công tắc Theo dõi vẫn đúng.

@@ -2,7 +2,7 @@
 
 > **Đặt file tại:** `AZ-Workbase Skills/PLAN_UTM_MANAGEMENT.md`
 > **Cơ sở:** đọc trực tiếp code trên `origin/main` HEAD `aaaa7dd` (2026-09-29). Mọi `file:dòng` bên dưới là vị trí thật tại thời điểm đó.
-> **Trạng thái (cập nhật 2026-09-29):** ĐANG THỰC HIỆN — BE GĐ 1–3 xong, còn FE (GĐ 4–5), Gộp UTM/gợi ý (GĐ 6), QA/rollout (GĐ 7). Xem mục **0.1** (tiến độ) và **0.2** (điều chỉnh so với plan gốc). Các mục 3–12 bên dưới là thiết kế GỐC — khi khác mục 0.2 thì **0.2 thắng**.
+> **Trạng thái (cập nhật 2026-12-22, đối chiếu code HEAD `2d6f74e`):** ĐÃ TRIỂN KHAI — BE GĐ 1–3b, FE GĐ 4–5 và Gộp UTM / gợi ý trùng / "Dùng gần đây" (GĐ 6) đều đã có trong code (`backend/src/modules/utms/`, `frontend/src/components/utms/`, trang `/quan-ly-utm`; WORKFLOW_LOG 2026-09-29 → 2026-09-30). Còn lại: gợi ý chủ sở hữu cho UTM backfill (GĐ 6) chưa làm; nghiệm thu trên DB thật (9.2) do chủ dự án xác nhận. Xem mục **0.1** (tiến độ) và **0.2** (điều chỉnh so với plan gốc). Các mục 3–12 bên dưới là thiết kế GỐC — khi khác mục 0.2 thì **0.2 thắng**.
 
 ---
 
@@ -26,11 +26,13 @@
 | 2 | Migration backfill + `npm run utm:backfill` | ✅ Xong (code) — ⏳ **chủ dự án cần chạy pre-flight 4.0 + migration trên DB thật** | `c778beb` |
 | 2b | Migration seed permission `utms.*` | ✅ Xong (`1785200000000`) — ⏳ chạy tay sau khi backup | `5600c30` |
 | 3 | Tích hợp Customers BE: DTO `utmId`, create/update (resolve + validate), lọc `utmId`, join `utm{id,name,color}` ở list + detail, audit snapshot, Import Excel (gom theo tên, lỗi theo dòng, `createdUtms`), `hardDeleteUser` | ✅ Xong (chưa commit tại thời điểm ghi) | jest 69 suite / 1229 test, `tsc` + `nest build` sạch |
-| 3b | Còn thiếu ở BE | ⏳ `GET /utms/customer-counts`, `GET /utms/:id/customers` (áp scope `customers.view`), `reports-customer-detail` trả `utm`; audit `MERGE_UTM` chờ GĐ 6 | |
-| 4 | FE: `UtmSelect`, `CustomerForm`, cột/lọc bảng, thống nhất nhãn "UTM", types | ⬜ Chưa | |
-| 5 | FE: trang `/quan-ly-utm`, modal quản lý phụ, nav, `audit-meta` | ⬜ Chưa | |
-| 6 | Gộp UTM, `/utms/duplicates`, `/utms/recent`, gợi ý chủ | ⬜ Chưa | |
-| 7 | QA, tài liệu, rollout theo 9.1 | ⬜ Chưa | |
+| 3b | Còn thiếu ở BE | ✅ Xong (2026-09-29, WORKFLOW_LOG "UTM Phần 4"): `GET /utms/customer-counts`, `GET /utms/:id/customers` (áp scope `customers.view`), `reports-customer-detail` trả `utm`, audit `MERGE_UTM` | `utms.controller.ts`, `utm-customers.service.ts` |
+| 4 | FE: `UtmSelect`, `CustomerForm`, cột/lọc bảng, thống nhất nhãn "UTM", types | ✅ Xong (2026-09-29, "UTM Phần 5") | `components/utms/UtmSelect.tsx`, `UtmFilterSelect.tsx` |
+| 5 | FE: trang `/quan-ly-utm`, modal quản lý phụ, nav, `audit-meta` | ✅ Xong (2026-09-29 → 30); thêm sau: tab "UTM đã khoá" (migration `1785300000000-AddLockedAtToUtms`), tab "Thống kê" (`GET /utms/stats`), Bulk Khoá/Mở/Xoá (`POST /utms/bulk/status`, `/bulk/delete`) | `app/(dashboard)/quan-ly-utm/page.tsx`, `components/utms/*` |
+| 6 | Gộp UTM, `/utms/duplicates`, `/utms/recent`, gợi ý chủ | ✅ Gộp, gợi ý trùng, "Dùng gần đây" xong — ⬜ **gợi ý chủ sở hữu cho UTM backfill chưa làm** (không thấy trong code) | `UtmMergeModal.tsx`, `utms.service.ts` (`merge`, `findDuplicates`, `findRecent`) |
+| 7 | QA, tài liệu, rollout theo 9.1 | ✅ Tài liệu: `PERMISSIONS.md` (key `utms.*`), `guides-content/quan-ly-utm.md` — ⏳ nghiệm thu 9.2 trên DB thật; ✅ mục "bẫy `updated_at`" đã thêm vào `SKILL_DATABASE_MANAGEMENT.md` (Common Mistakes, 22/12/2026) | |
+
+> **Đợt rà soát `2d6f74e` (22/12/2026) vá thêm cho UTM** (chi tiết `reports/group-b-customers.md`): xoá UTM đúng lúc khách vừa được gán → 400 "đang dùng" thay vì 500, xoá hàng loạt không hỏng cả lô (B4-10); Gộp UTM khoá 2 dòng nguồn/đích theo id trong transaction, chống bấm đúp / gộp chéo (B4-11); PATCH gửi `color`/`visibility` = `null` coi là "không đổi" thay vì ghi vào cột NOT NULL rồi 500 (B4-12); tìm khách theo UTM escape `%`/`_` (B4-15) và ô tìm/lọc giới hạn độ dài (B4-17); FE chống Enter 2 lần ở form UTM (`UtmFormModal`, B6-03) và gỡ quản lý nhanh liên tiếp (`UtmManagersModal`, `quan-ly-utm`, B6-07).
 
 ### 0.2. Điều chỉnh so với plan gốc (đã chốt với chủ dự án — ƯU TIÊN hơn mục 3–12)
 
@@ -380,6 +382,8 @@ Import `CustomersModule`/`PermissionsModule`/`AuditModule`; export `UtmsService`
 | `PATCH /utms/:id/primary-manager` `{userId}` | JwtAuth + helper | chính, quyền rộng | Người mới nếu đang là phụ → tự gỡ khỏi phụ |
 | `GET /utms/:id/customers` | `customers.view` | chính/phụ/quyền rộng | Lọc theo scope `customers.view` |
 
+> **Code thật (đối chiếu `utms.controller.ts` ở `2d6f74e`):** guard theo mục 0.2 — không có `utms.manage`; `duplicates`, `PATCH /:id`, `activate/deactivate`, `merge` gate `utms.edit`; quản lý phụ / chuyển chính gate `utms.assign`; `DELETE /:id` gate `utms.delete`. Có thêm `GET /utms/scoped`, `GET /utms/stats`, `GET /utms/stats/customers` (`utms.view`), `POST /utms/bulk/status` (`utms.edit`), `POST /utms/bulk/delete` (`utms.delete`). `POST /utms` giới hạn 30 lần/giờ (`ThrottlerGuard`).
+
 ### 7.3. Tích hợp vào Customers
 - `CreateCustomerDto`/`UpdateCustomerDto`: `utmId?: number | null` (`@IsOptional @IsInt`), giữ `campaign?` (`@ApiProperty deprecated`). `forbidNonWhitelisted` đang bật nên **phải khai đủ** field mới.
 - Hàm `UtmsService.resolveForCustomer({utmId?, campaign?}, caller)` trả `{utmId, name} | null`:
@@ -409,7 +413,7 @@ Import `CustomersModule`/`PermissionsModule`/`AuditModule`; export `UtmsService`
 |---|---|
 | `lib/api/utms.api.ts` | client cho mọi endpoint mục 7.2 + types (`Utm`, `UtmManagers`) |
 | `lib/hooks/useUtms.ts` | `useUtmOptions(q)` (staleTime ~60s, debounce 300ms, invalidate khi tạo/sửa), `useManagedUtms`, mutation hooks (mirror `useLinkGroups.ts`) |
-| `components/customers/UtmSelect.tsx` | Ant Design `Select showSearch`, option = `Tag` màu + tên; `allowClear`; **nhóm "Dùng gần đây" lên đầu** (giai đoạn 6); footer **"＋ Tạo UTM “{từ đang gõ}”"** chỉ khi `can('utms.create')` và không trùng chính xác → POST → tự chọn; UTM khoá **ẩn** khỏi danh sách trừ khi đang là giá trị hiện tại (gắn "(đã khoá)"); chống bấm đúp (loading guard — `SKILL_NEXTJS_FRONTEND.md` 8.2) |
+| `components/utms/UtmSelect.tsx` *(code thật đặt ở `components/utms/`, không phải `components/customers/`)* | Ant Design `Select showSearch`, option = `Tag` màu + tên; `allowClear`; **nhóm "Dùng gần đây" lên đầu** (giai đoạn 6); footer **"＋ Tạo UTM “{từ đang gõ}”"** chỉ khi `can('utms.create')` và không trùng chính xác → POST → tự chọn; UTM khoá **ẩn** khỏi danh sách trừ khi đang là giá trị hiện tại (gắn "(đã khoá)"); chống bấm đúp (loading guard — `SKILL_NEXTJS_FRONTEND.md` 8.2) |
 | `app/(dashboard)/quan-ly-utm/page.tsx` | Trang quản lý (8.3) |
 | `components/utms/UtmFormModal.tsx`, `UtmManagersModal.tsx`, `UtmMergeModal.tsx`, `UtmDuplicatesPanel.tsx` | Tái dùng cấu trúc modal quản lý phụ của `nhom-toi-quan-ly`/`nhom-lien-ket` |
 
@@ -483,7 +487,7 @@ Dropdown mở ra là thấy ngay UTM dùng gần đây → gõ 1–2 ký tự đ
 ## 11. Việc có thể làm sau (không nằm trong phạm vi hiện tại)
 - **Bỏ hẳn `customers.campaign`** (chỉ dùng JOIN `utms`) sau khi ổn định vài chu kỳ: cần dựng lại FULLTEXT trên `utms.name` + sửa mọi nơi đọc `campaign`. Chỉ nên làm khi có nhu cầu thật.
 - **Category cho UTM** (giống `link_categories`) hoặc gắn UTM ↔ Nguồn (`media_sources`) để dropdown lọc theo Nguồn đã chọn. Chưa làm ở v1 vì dữ liệu cũ dùng 1 UTM ở nhiều Nguồn → không backfill đúng được.
-- Báo cáo hiệu quả theo UTM (số KH, tỉ lệ chốt, FTD theo UTM) trong trang Báo cáo doanh số — dữ liệu chuẩn hoá sẵn sàng sau plan này.
+- Báo cáo hiệu quả theo UTM (số KH, tỉ lệ chốt, FTD theo UTM) trong trang Báo cáo doanh số — dữ liệu chuẩn hoá sẵn sàng sau plan này. *(Đã có một phần: tab "Chất lượng UTM" ở `/reports` — `reports-utm-quality.service.ts`, WORKFLOW_LOG 2026-09-30 — và tab "Thống kê" ở `/quan-ly-utm`.)*
 - Thông báo khi được thêm làm quản lý phụ (dùng catalog thông báo; không đưa PII).
 
 ---

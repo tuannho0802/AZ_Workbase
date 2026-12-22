@@ -15,80 +15,83 @@ Guide development of Next.js frontend for AZWorkbase project with focus on Ant D
 
 ### 1. Project Structure
 
-> ⚠️ **Block dưới đây ĐÃ CẬP NHẬT (2026-09-08) khớp code thật** — bản gốc trước đó là scaffold lúc khởi
-> tạo dự án (route `deposits/` riêng, component `Header.tsx`/`Sidebar.tsx`/`CustomerTable.tsx` mẫu,
-> hook `useAuth.ts` riêng) — KHÔNG khớp thực tế: dự án dùng route tiếng Việt trong `(dashboard)/`, auth
-> nằm trong `stores/auth.store.ts` + `hooks/useMyPermissions.ts` (không có `useAuth.ts`/`usePermissions.ts`
-> riêng như bản cũ mô tả), và không có thư mục `components/deposits/` (deposit UI nằm trong
-> `components/customers/DepositForm.tsx`, `CustomerDepositTable.tsx` vì gắn liền vào Customer Detail).
-> Danh sách dưới lấy trực tiếp từ `find frontend/src -maxdepth 2` — nếu lệch khi đọc lại, tin `find`/`ls`
-> thật, không tin bảng này.
+> ⚠️ **Block dưới đây ĐÃ CẬP NHẬT (22/12/2026, đối chiếu commit `2d6f74e`) khớp code thật** — bản 2026-09-08
+> trước đó đã thiếu rất nhiều route/thư mục thêm sau (fanpage, công việc định kỳ, thông báo, cài đặt, công cụ tài
+> liệu...). Bản gốc nữa là scaffold lúc khởi tạo dự án (route `deposits/` riêng, `Header.tsx`/`Sidebar.tsx`/
+> `CustomerTable.tsx` mẫu, hook `useAuth.ts` riêng) — KHÔNG khớp thực tế: dự án dùng route tiếng Việt trong
+> `(dashboard)/`, auth nằm trong `stores/auth.store.ts` + `hooks/useMyPermissions.ts`, deposit UI nằm trong
+> `components/customers/DepositForm.tsx`, `CustomerDepositTable.tsx`. Danh sách dưới lấy từ `ls`/`find frontend/src`
+> — nếu lệch khi đọc lại, tin `find`/`ls` thật, không tin bảng này.
 
 ```
 frontend/
-├── public/                        # logo, favicon...
+├── public/                        # logo, favicon, sw.js (Service Worker thông báo đẩy)...
+├── scripts/                       # script phụ trợ build/kiểm tra
 ├── src/
-│   ├── proxy.ts                   # Next.js proxy config (nếu có)
+│   ├── proxy.ts                   # Route protection (cookie cờ `azw-session`) — Next.js 16 đổi tên từ middleware.ts
+│   ├── instrumentation.ts, instrumentation-client.ts, sentry.server.config.ts   # Sentry (PLAN_HARDENING P5)
+│   ├── test-utils/viewport.ts     # setViewport()/VIEWPORTS cho test mobile (PLAN_MOBILE_SIDEBAR)
 │   ├── app/                       # Next.js 16 App Router
-│   │   ├── layout.tsx, globals.css, not-found.tsx, favicon.ico, logo.png
-│   │   ├── api/auth/               # Next.js Route Handler phụ trợ (KHÔNG phải backend NestJS)
+│   │   ├── layout.tsx, globals.css, error.tsx, global-error.tsx, not-found.tsx, manifest.ts,
+│   │   │   robots.ts (chặn mọi bot, 2d6f74e), favicon.ico, apple-icon.png, logo.png
+│   │   ├── api/auth/register/      # Next.js Route Handler phụ trợ (BotID + chuyển tiếp IP), KHÔNG phải backend NestJS
 │   │   ├── (auth)/
 │   │   │   ├── login/
 │   │   │   ├── register/           # Đăng ký tài khoản mới (chờ Admin duyệt)
-│   │   │   └── account-status/     # Trạng thái chờ duyệt
+│   │   │   ├── account-status/     # Trạng thái chờ duyệt
+│   │   │   └── change-password-required/  # Buộc đổi mật khẩu (P6)
 │   │   └── (dashboard)/            # Route thật dùng tên tiếng Việt cho URL, KHÔNG dùng tên tiếng Anh:
-│   │       ├── layout.tsx          # Sidebar + Auth guard (dùng nav-config.tsx)
-│   │       ├── customers/          # Khách hàng (bao gồm cả deposit — không có route /deposits riêng)
-│   │       ├── chia-data/          # Chia/gán data
-│   │       ├── trash-can/          # Thùng rác (soft-deleted)
-│   │       ├── users/              # Quản lý nhân viên + duyệt đăng ký mới
-│   │       ├── profile/            # Trang cá nhân
-│   │       ├── phong-ban/          # Phòng ban
-│   │       ├── nghi-phep/          # Xin nghỉ phép
-│   │       ├── duyet-phep/         # Duyệt nghỉ phép
-│   │       ├── nguon-media/        # Danh mục Nguồn (Facebook/TikTok/Google...)
-│   │       ├── nhom-lien-ket/      # Category/Group liên kết
-│   │       ├── nhom-toi-quan-ly/   # Nhóm mình quản lý
-│   │       ├── phan-quyen/         # RBAC UI (role/permission matrix)
-│   │       ├── reports/            # Báo cáo
-│   │       ├── audit-logs/         # Nhật ký audit log
-│   │       └── attendance-device/  # Máy chấm công
+│   │       ├── layout.tsx          # Sidebar (Sider desktop / Drawer mobile) + Header + Auth guard (dùng nav-config.tsx)
+│   │       ├── page.tsx, error.tsx # Trang chủ (lưới thẻ chức năng), error boundary của dashboard
+│   │       ├── customers/          # Khách hàng (gồm deposit/withdrawal) + customers/reports/invalid-data
+│   │       ├── chia-data/  trash-can/  nguon-media/  nhom-lien-ket/  nhom-toi-quan-ly/
+│   │       ├── quan-ly-status-khach/  quan-ly-utm/  quan-ly-phu-trach/  reports/
+│   │       ├── fanpage/  bao-cao-kpi-fanpage/            # Fanpage + báo cáo KPI (bot)
+│   │       ├── cong-viec-dinh-ky/  lich-su-cong-viec/  hieu-suat-cong-viec/  quan-ly-trang-thai-cong-viec/
+│   │       ├── nghi-phep/  duyet-phep/  quan-ly-loai-phep/  attendance-device/
+│   │       ├── thong-bao/ (gui/, da-gui/)  tin-tuc/  huong-dan/[[...slug]]  cai-dat/  profile/
+│   │       ├── cong-cu-tai-lieu/   # Công cụ tài liệu (2d6f74e) — xem mục 15
+│   │       └── users/  phong-ban/  vi-tri/  phan-quyen/  audit-logs/  security-activity/  system-health/  storage-img/
 │   ├── components/
-│   │   ├── common/                 # AntdAppProvider.tsx, SimpleList.tsx, CountBadge.tsx
-│   │   ├── customers/               # ⭐ Nhiều nhất — bao gồm cả deposit/note/group-membership/assignment UI:
-│   │   │                            #   CustomerForm, CustomerDetailDrawer, CustomerInfoTab, CustomerNotesTab,
-│   │   │                            #   CustomerDepositTable, DepositForm, CustomerAssignmentsTab, BulkAssignModal,
-│   │   │                            #   CustomerGroupMembershipsTab, GroupPickerModal, ImportExcelModal, SalesUserSelect...
-│   │   ├── link-groups/             # GroupManagersModal.tsx
-│   │   └── audit/                   # AuditDiffViewer.tsx
-│   ├── lib/                      # Utilities
-│   │   ├── nav-config.tsx          # ⭐ Cấu hình sidebar/menu — có kèm nav-config.test.tsx
-│   │   ├── api/                    # 1 file / module BE — axios-instance.ts, auth/users/customers/
-│   │   │                           #   departments/leave-requests/link-groups/media-sources/reports/
-│   │   │                           #   roles/zk-device/attendance-export/assignments.api.ts, index.ts
-│   │   ├── hooks/                  # React Query hooks — useCustomers, useUsers, useDepartments,
-│   │   │                           #   useLinkGroups, useMediaSources, useReports, useRoles, useZkDevice,
-│   │   │                           #   useDebounce, useCustomerStats, useSidebarBadgeCounts
-│   │   ├── stores/                 # ⭐ Zustand — auth.store.ts (JWT + cookie persistence). KHÔNG có
-│   │   │                           #   ui.store.ts riêng như bản cũ mô tả — modal/UI state nằm cục bộ
-│   │   │                           #   trong từng component (useState), không tập trung qua store.
-│   │   ├── types/                  # audit.types.ts, auth.types.ts, customer.types.ts, reports.types.ts,
-│   │   │                           # roles.types.ts, zk-device.types.ts — KHÔNG có file riêng cho mọi
-│   │   │                           # module (vd departments/media-sources dùng type khai inline/từ customer.types.ts)
-│   │   └── utils/                  # formatters, validators dùng chung
-│   └── proxy.ts                    # Route protection (JWT check qua cookie) — Next.js 16 đổi tên từ middleware.ts
-├── .env.local
-├── .env.production
-├── next.config.js
-├── tailwind.config.js
-├── postcss.config.mjs
-├── tsconfig.json
-└── package.json
+│   │   ├── common/                 # AntdAppProvider (App.useApp + showMessage), PageHeader, ResponsiveTable,
+│   │   │                           #   MobileRecordList, BulkActionBar, CommandPalette, ThemedTag, AvatarUpload...
+│   │   ├── customers/               # ⭐ Nhiều nhất — CustomerForm, CustomerFilters, CustomerDetailDrawer + các tab,
+│   │   │                            #   DepositForm/CustomerDepositTable, WithdrawalForm/CustomerWithdrawalTable,
+│   │   │                            #   BulkAssignModal, ImportExcelModal, ExportCustomersModal, CustomerCells...
+│   │   ├── doc-tools/               # Công cụ tài liệu: ToolGrid, ToolPanel, FilePicker, JobBar, tools/*Tool.tsx (2d6f74e)
+│   │   ├── periodic-tasks/  fanpage/  leave-requests/  notifications/  guides/  utms/  link-groups/
+│   │   ├── audit/  security/  sessions/  system/  user-settings/  users/  market-news/
+│   │   └── providers/AppThemeProvider.tsx   # ConfigProvider (vi_VN + theme theo cài đặt người dùng)
+│   └── lib/
+│       ├── nav-config.tsx          # ⭐ Cấu hình sidebar/menu (key, path, permission) — có nav-config.test.tsx
+│       ├── api/                    # 1 file / module BE (*.api.ts) + axios-instance.ts, ref-cache-version.ts, index.ts
+│       ├── auth/                   # proactive-refresh, shared-refresh (1 tab refresh cho mọi tab), token-expiry,
+│       │                           #   logout-redirect (đăng xuất xong mới rời trang, 2d6f74e)
+│       ├── hooks/                  # React Query hooks (useCustomers, usePeriodicTasks, useFanpages...) + useMyPermissions,
+│       │                           #   useIsMobile, useDebounce, useSidebarBadgeCounts...
+│       ├── stores/                 # Zustand: auth.store.ts, ui-prefs.store.ts, command-palette.store.ts,
+│       │                           #   notification-ui.store.ts — KHÔNG có ui.store.ts kiểu mục 4 (modal state nằm cục bộ)
+│       ├── types/                  # audit, auth, customer, leave-export, leave-stats, notification,
+│       │                           #   periodic-task-audit, reports, roles, zk-device (.types.ts) — không đủ mọi module
+│       ├── doc-tools/              # Logic Công cụ tài liệu chạy trên trình duyệt (2d6f74e) — xem mục 15
+│       ├── periodic-tasks/in-flight-guard.ts   # chống bấm 2 lần (mục 8.2)
+│       ├── guides/  user-settings/  notifications/  push/  market-news/  observability/  permissions/  ui/
+│       └── utils/                  # hàm thuần theo nghiệp vụ (+ *.test.ts cạnh file)
+├── next.config.js                  # header bảo mật + CSP (xem mục 15)
+├── vitest.config.mts, vitest.setup.ts
+├── eslint.config.mjs, tailwind.config.js, postcss.config.mjs, tsconfig.json
+├── AGENTS.md / CLAUDE.md           # cảnh báo Next 16 khác bản cũ — đọc node_modules/next/dist/docs/ trước khi dùng API lạ
+└── package.json                    # next 16.4.6, react 19.2.4, antd ^6.3.5, @tanstack/react-query ^5, zustand ^5, vitest
 ```
 > Không có thư mục `src/constants/` (`routes.ts`/`roles.ts`) như bản cũ mô tả — role/permission check
-> dùng trực tiếp hook `useMyPermissions()` thay vì mảng role tĩnh (xem `PERMISSIONS.md`).
+> dùng trực tiếp hook `useMyPermissions()` (`can('resource.action')`) thay vì mảng role tĩnh (xem `PERMISSIONS.md`).
 
 ### 2. TypeScript Types (MANDATORY)
+
+> ⚠️ Code mẫu mục 2–6 là **scaffold minh hoạ lúc khởi tạo dự án**, KHÔNG khớp code thật (đối chiếu 22/12/2026):
+> không có `lib/types/user.types.ts` (kiểu `User` + role nằm ở `lib/types/auth.types.ts`); `Customer` thật trong
+> `lib/types/customer.types.ts` không có `source` enum cứng hay `status` 4 giá trị cố định (nguồn/trạng thái lấy từ danh mục
+> Admin cấu hình). Chỉ giữ lại để tham khảo nguyên tắc; viết code mới thì đọc file thật.
 
 **Define types for all data structures:**
 
@@ -173,6 +176,12 @@ export interface AuthResponse {
 ```
 
 ### 3. API Client Setup (CRITICAL)
+
+> ⚠️ File thật `lib/api/axios-instance.ts` khác mẫu dưới: timeout 20s, `withCredentials: true`; refresh **chủ động**
+> trước khi gửi (`ensureFreshAccessToken`, `lib/auth/proactive-refresh.ts`) và refresh dùng chung giữa các tab
+> (`refreshAccessTokenShared`, `lib/auth/shared-refresh.ts`); 401 của endpoint kiểm tra mật khẩu không bị coi là hết
+> phiên; hết phiên gọi `logoutLocal()`; toast lỗi qua `showMessage` của `AntdAppProvider` (không gọi `message` static);
+> GET danh mục gắn `?v=` (`ref-cache-version.ts`). Sửa interceptor thì đọc file thật.
 
 **Axios instance with JWT interceptor:**
 
@@ -309,6 +318,14 @@ export const customersApi = {
 
 ### 4. State Management with Zustand
 
+> ⚠️ `auth.store.ts` thật: persist vào **localStorage** (key `auth-storage`), KHÔNG còn ghi token vào cookie (cookie
+> dễ vượt trần 4KB, xem chú thích đầu file); `proxy.ts` chỉ đọc cookie cờ nhỏ `azw-session`. `logout()` là **async**
+> (gỡ push, `POST /auth/logout`, rồi xoá token/cookie); `logoutLocal()` chỉ xoá phía máy. Nút Đăng xuất phải dùng
+> `logoutThenRedirect(logout)` (`lib/auth/logout-redirect.ts`, 2d6f74e): chờ `logout()` xong mới chuyển `/login`, bấm
+> lần 2 khi đang đăng xuất bị bỏ qua — gán `window.location.href` ngay sau `logout()` sẽ huỷ trang trước khi token bị
+> xoá (lỗi A4-8). Không có `ui.store.ts` như mẫu dưới; các store khác: `ui-prefs.store.ts`, `command-palette.store.ts`,
+> `notification-ui.store.ts`.
+
 **Auth Store:**
 
 ```typescript
@@ -389,6 +406,10 @@ export const useUIStore = create<UIState>((set) => ({
 ```
 
 ### 5. Custom Hooks
+
+> ⚠️ Không có `useAuth.ts`: kiểm tra quyền bằng `const { can } = useMyPermissions(); can('customers.edit')`
+> (không so `role` cứng). `useCustomers` thật (`lib/hooks/useCustomers.ts`) chỉ là `useQuery` nhận
+> `CustomerFilterParams`; mutation khách hàng nằm ở component/hook khác. Mẫu dưới chỉ để tham khảo cấu trúc.
 
 **useAuth Hook:**
 
@@ -507,6 +528,11 @@ export const useCustomers = (filters: CustomerFilters) => {
 ```
 
 ### 6. Component Development Patterns
+
+> ⚠️ Không có `components/customers/CustomerTable.tsx`: bảng khách hàng khai cột trực tiếp trong
+> `app/(dashboard)/customers/page.tsx` (desktop `Table`, mobile thẻ), ô Sales/Marketing dùng chung ở
+> `components/customers/CustomerCells.tsx`. `CustomerFilters.tsx` có thật nhưng props/trường khác mẫu ở cuối mục 8.7.
+> Đọc file thật trước khi sửa.
 
 **Customer Table Component:**
 
@@ -798,36 +824,53 @@ export function ActionButton() {
 }
 ```
 
-#### 8.2. Preventing Double Submissions
-Always use a loading state for mutation actions. This prevents users from clicking multiple times during slow network requests, which can lead to duplicate data or 401 Unauthorized race conditions during token refresh.
+Ở repo, `<App>` được bọc sẵn qua `components/common/AntdAppProvider.tsx` (trong `app/layout.tsx`, bên trong
+`AppThemeProvider`). Code KHÔNG phải component (vd interceptor axios) dùng `showMessage` export từ cùng file thay cho
+`message` static.
+
+#### 8.2. Preventing Double Submissions (chống bấm 2 lần — CẬP NHẬT 2d6f74e)
+Đợt rà soát 2d6f74e sửa hàng loạt lỗi "bấm 2 lần tạo 2 bản ghi" (nhân viên trùng A4-1, phiếu nạp/rút nhân đôi B1-06,
+khách trùng B5-01, import trùng B5-14, UTM trùng B6-03, checklist/feedback công việc...). Bài học: **chỉ dùng state
+`loading`/`isPending` KHÔNG đủ** — state chỉ đổi ở lần render sau, nên 2 sự kiện trong cùng 1 khung render (bấm đúp,
+Enter 2 lần, Enter + click) cùng thấy `false`; phím Enter trong ô nhập (implicit submit của Form) cũng không bị
+`loading`/`confirmLoading` của nút chặn. Phải khoá bằng **ref** (đổi đồng bộ), vẫn giữ `loading` để hiện spinner:
 
 ```typescript
 const [isProcessing, setIsProcessing] = useState(false);
+const submittingRef = useRef(false);
 
-const handleSave = async () => {
-  if (isProcessing) return; // Guard
+const handleSave = async (values: FormValues) => {
+  if (submittingRef.current) return; // Guard đồng bộ - không chờ render
+  submittingRef.current = true;
   setIsProcessing(true);
   try {
-    await api.saveData();
-    message.success('Saved!');
+    // Bước kiểm tra phụ (vd kiểm trùng SĐT) cũng phải nằm SAU guard, nếu không lần bấm 2 lọt qua lúc đang chờ mạng.
+    await api.saveData(values);
+    message.success('Đã lưu');
   } catch (err) {
     // Error handled by interceptor or locally
   } finally {
+    submittingRef.current = false;
     setIsProcessing(false);
   }
 };
 
 return (
-  <Button 
-    type="primary" 
-    loading={isProcessing} 
-    disabled={isProcessing} 
-    onClick={handleSave}
-  >
-    Save Changes
+  <Button type="primary" loading={isProcessing} disabled={isProcessing} onClick={() => form.submit()}>
+    Lưu
   </Button>
 );
 ```
+
+- Dùng `useMutation`: guard ở đầu `handleFinish` (`if (submittingRef.current || mutation.isPending) return;`) và nhả
+  ref ở `onSettled` (mẫu: `components/utms/UtmFormModal.tsx`); reset ref khi mở lại Modal.
+- Nhiều thao tác độc lập trên cùng trang (tick từng checklist item...): dùng `useInFlightGuard()` /
+  `createInFlightGuard()` ở `lib/periodic-tasks/in-flight-guard.ts` — `tryStart(key)` / `finish(key)` theo từng key
+  (mẫu: `TaskChecklistInline.tsx`, `TaskFeedbackModal.tsx`).
+- Kết quả trả về muộn của lượt cũ không được ghi đè lượt mới (đổi người/bản ghi nhanh): so id/lượt trước khi `setState`
+  (xem `profile/page.tsx`, `CustomerDetailTabs.staleResponse.test.tsx`).
+- Mỗi chỗ sửa có test `*.doubleSubmit.test.tsx` / `*.fastClick.test.tsx` cạnh component — viết thêm test tương tự khi
+  làm form mới. BE cũng chặn trùng (vd phiếu nạp/rút giống hệt trong 10 giây trả lại phiếu cũ) nhưng FE vẫn phải guard.
 
 #### 8.3. Table Performance (Scrolling & Sticky)
 For tables with many columns (like Customers list), always use `scroll={{ x: 'max-content' }}` and `sticky` headers for a better user experience.
@@ -841,6 +884,10 @@ For tables with many columns (like Customers list), always use `scroll={{ x: 'ma
   pagination={{ showSizeChanger: true }}
 />
 ```
+
+> Cập nhật (WORKFLOW_LOG 2026-12-10): `scroll={{ x: 'max-content' }}` + cột `ellipsis` làm bảng phình theo chuỗi dài
+> nhất (antd chuyển `table-layout: fixed`). Bảng mới nên khai `width` cho mọi cột và dùng
+> `scroll={{ x: scrollXOf(columns) }}` (`lib/utils/table-scroll.ts`); repo vẫn còn nhiều chỗ `'max-content'` cũ.
 
 #### 8.4. Space Component Deprecation (CRITICAL) — CONFIRMED, đã áp dụng toàn repo
 Đã xác nhận với `antd` `6.3.5` hiện tại của repo (`node_modules/antd/es/space/index.d.ts`): `direction` bị
@@ -861,7 +908,12 @@ Ant Design `6.x` đánh dấu prop `message` của `<Alert />` là `@deprecated 
 Lưu ý: đừng nhầm với `description={error.message}` hay `.data?.message` (đọc field `message` từ object lỗi
 Axios/API) — đó không phải prop của `<Alert />`, không cần đổi.
 
-(Đã quét sạch toàn bộ `frontend/src` — không còn `<Alert message=... />` nào, xem `WORKFLOW_LOG.md`.)
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** câu "đã quét sạch" không còn đúng — vẫn còn `<Alert message=...>`
+> ở `components/utms/UtmCustomersModal.tsx`, `components/periodic-tasks/TaskCustomersModal.tsx`,
+> `components/customers/BulkStatusModal.tsx`, `components/link-groups/GroupCustomersModal.tsx`,
+> `components/system/RetentionSettingsPanel.tsx`, `app/(dashboard)/reports/ReportCustomersModal.tsx`,
+> `ReportCustomerDetailModal.tsx` (đã có từ trước 2d6f74e). `lib/antd-deprecations.test.ts` chỉ quét `<Space direction>`,
+> chưa quét `<Alert message>`.
 
 #### 8.6. `useForm` warning "Instance created by useForm is not connected to any Form element" (CRITICAL)
 Xảy ra khi Modal chứa `<Form>` dùng `destroyOnHidden` (hoặc mặc định `destroyOnClose` ở bản cũ) — `<Form
@@ -1082,7 +1134,10 @@ export const CustomerFilters: React.FC<CustomerFiltersProps> = ({
 
 ### 7. Route Protection (`proxy.ts` — Next.js 16 đổi tên từ `middleware.ts`)
 
-> Code mẫu dưới đây là bản rút gọn. File thật `frontend/src/proxy.ts` còn xử lý thêm (vd loại trừ route công khai/BotID) — LUÔN đọc file thật trước khi sửa.
+> Code mẫu dưới đây là bản rút gọn **và đã cũ**. File thật `frontend/src/proxy.ts` (đối chiếu 22/12/2026): bỏ qua mọi
+> request không phải điều hướng trang (`Sec-Fetch-Dest !== 'document'`, để script BotID ở path ngẫu nhiên không bị
+> redirect); bỏ qua `/login`; coi là đã đăng nhập khi cookie cờ `azw-session === '1'` (token thật nằm ở localStorage,
+> xem mục 4); chỉ còn đọc cookie `auth-storage` cũ làm fallback tương thích ngược. LUÔN đọc file thật trước khi sửa.
 
 ```typescript
 // proxy.ts
@@ -1132,6 +1187,11 @@ export const config = {
 
 ### 8. Ant Design Theme Configuration
 
+> ⚠️ Mẫu dưới đã cũ: theme thật nằm ở `components/providers/AppThemeProvider.tsx` (`ConfigProvider locale={viVN}`, màu
+> chủ đạo/font/cỡ chữ/sáng-tối lấy từ Cài đặt người dùng, `lib/user-settings/theme-tokens.ts`). `app/layout.tsx` bọc
+> `AppThemeProvider` > `AntdAppProvider`. Không hardcode màu nền trắng/chữ đen trong component (có test
+> `hardcoded-colors.test.ts`) vì có chế độ Tối.
+
 ```typescript
 // app/layout.tsx
 import { ConfigProvider } from 'antd';
@@ -1175,6 +1235,9 @@ export default function RootLayout({
 
 ### 9. Performance Optimization
 
+> Ghi chú khớp repo: không có `CustomerDetailModal` (dùng `CustomerDetailDrawer`), và `lodash` KHÔNG có trong
+> `package.json` — debounce dùng hook `lib/hooks/useDebounce.ts` (`useDebounce(value, delay)`).
+
 **Code Splitting:**
 ```typescript
 // Dynamic import for heavy components
@@ -1212,6 +1275,10 @@ const sortedCustomers = useMemo(() => {
 ```
 
 ### 10. Error Handling
+
+> Ghi chú khớp repo: không có `components/common/ErrorBoundary.tsx`. Dự án dùng error boundary của App Router:
+> `app/error.tsx`, `app/(dashboard)/error.tsx`, `app/global-error.tsx` (gửi lỗi lên Sentry). Lỗi API hiển thị qua
+> interceptor axios / `lib/utils/error-message.util.ts`.
 
 **Error Boundary Component:**
 ```typescript
@@ -1267,6 +1334,10 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
 ### 11. Utility Functions
 
+> Ghi chú khớp repo: không có `lib/utils/formatters.ts` / `validators.ts`. Hàm thuần nằm theo nghiệp vụ trong
+> `lib/utils/` (vd `format-ago.ts`, `date-vn.ts`, `password-policy.ts`, `table-scroll.ts`), mỗi file có `*.test.ts` cạnh bên.
+> Mẫu dưới chỉ minh hoạ.
+
 **Formatters:**
 ```typescript
 // lib/utils/formatters.ts
@@ -1309,6 +1380,10 @@ export const isValidEmail = (email: string): boolean => {
 ```
 
 ### 12. Testing
+
+> Ghi chú khớp repo: test chạy bằng **Vitest** (`npm test` = `vitest run`, cấu hình `vitest.config.mts` +
+> `vitest.setup.ts` có polyfill `matchMedia`), không phải Jest — dùng `vi.fn()` thay `jest.fn()`. File test đặt cạnh
+> code (`*.test.ts(x)`); test viewport mobile dùng `setViewport()` ở `src/test-utils/viewport.ts`.
 
 **Component Test Example:**
 ```typescript
@@ -1382,11 +1457,19 @@ describe('CustomerTable', () => {
 - [ ] Vietnamese translations used
 - [ ] Performance optimization (memoization, debouncing)
 - [ ] Accessibility considered (ARIA labels, keyboard navigation)
+- [ ] Nút/Form ghi dữ liệu có guard chống bấm 2 lần bằng ref (mục 8.2), Đăng xuất dùng `logoutThenRedirect`
+- [ ] Sửa trang/permission → cập nhật bài `guides-content/<slug>.md` (map ở `lib/guides/guide-slugs.ts`; test
+      `nav-guide-coverage.test.ts` đỏ nếu mục menu mới thiếu bài) rồi chạy `npm run guides:sync -- --apply` ở backend
+- [ ] Trang mới: thêm mục `nav-config.tsx` (kèm `permission`), nhánh pathname → key trong `(dashboard)/layout.tsx`,
+      migration seed permission ở BE nếu có quyền mới, nhãn ở `lib/permissions/resource-labels.ts` (mẫu: `cong-cu-tai-lieu`)
+- [ ] `npm test`, `npx tsc --noEmit`, `npm run build` qua
 
 ## Common Mistakes to Avoid
 
 ❌ **NEVER:**
-- Store sensitive data in localStorage (use httpOnly cookies for tokens)
+- Store sensitive data in localStorage (use httpOnly cookies for tokens) — ⚠️ lưu ý thực tế: token JWT của repo ĐANG
+  nằm trong localStorage (`auth.store.ts`, đổi từ cookie ngày 2026-09-25 vì cookie vượt 4KB), cookie chỉ còn cờ
+  `azw-session`. Đừng thêm dữ liệu nhạy cảm khác vào localStorage.
 - Skip loading/error states
 - Use inline styles (use Tailwind classes)
 - Forget to cleanup useEffect dependencies
@@ -1422,12 +1505,13 @@ To ensure clarity in ownership and data flow, follow these naming conventions ac
 ### 13.2. Visual Hierarchy in Tables
 - Display **Primary Sales** as the main name with a blue background Tag.
 - Display **Shared Sales** as a count badge (e.g., `+2`) with a Tooltip containing the full list of names.
+- Code thật dùng chung: `renderSalesTag` trong `components/customers/CustomerCells.tsx` (trang Khách hàng + mẫu minh hoạ Hướng dẫn).
 
 ### 13.3. Customer Assignment Indication
 In the Assignment/Sharing screens (e.g., `/chia-data`), use a specific icon to help the user identify their own assigned data.
 - **Icon:** `👤` (User icon)
 - **Color:** `green`
-- **Logic:** `isMyPrimary = customer.salesUserId === currentUser.id`
+- **Logic:** `isMyPrimary = record.salesUser?.id === user?.id` (code thật ở `chia-data/page.tsx`, hiện `<Tag color="green">👤</Tag>` kèm Tooltip "Bạn đang là Sales phụ trách chính")
 
 ### 14. Audit Tooltip & Data Enrichment (NEW)
 
@@ -1470,6 +1554,9 @@ const renderAuditTrail = (record: Customer) => {
 };
 ```
 
+> Ghi chú: `console.log` debug trong mẫu trên mâu thuẫn với Checklist "No console.logs in production code".
+> `customers/page.tsx` đã không còn log; `chia-data/page.tsx` (`renderAuditTrail`) vẫn còn `console.log('Tooltip record:'...)`.
+
 **Type Parity (Interface Consistency):**
 When adding audit fields to types, ensure BOTH global types (`src/lib/types/customer.types.ts`) and any inline types (e.g., in `chia-data/page.tsx`) are updated. Mismatched types are the #1 cause of "Property does not exist" build errors.
 
@@ -1480,3 +1567,32 @@ Avoid hardcoded "Admin" labels. Use the `record.createdBy` object populated by t
   <InfoCircleOutlined style={{ color: '#1890ff', cursor: 'help' }} />
 </Tooltip>
 ```
+
+### 15. Công cụ tài liệu (`/cong-cu-tai-lieu`) & header bảo mật `next.config.js` (2d6f74e)
+
+**Trang Công cụ tài liệu** (`app/(dashboard)/cong-cu-tai-lieu/page.tsx`): 11 công cụ (gộp/tách/xoay-xoá/đánh số trang
+PDF, ảnh ↔ PDF, PDF → Word/TXT nhãn "Thử nghiệm", Word/Excel/CSV → PDF qua hộp thoại In, OCR Việt/Anh, xem & xoá thông
+tin ẩn PDF), mở bằng `?tool=<id>` (id trong `lib/doc-tools/tools.ts`).
+- **Mọi xử lý chạy trên trình duyệt**: không API BE, không bảng DB, file không gửi lên server. Không thêm endpoint
+  upload cho trang này.
+- **Quyền** `document_tools.use` (`DOC_TOOLS_PERMISSION`): gate thuần FE — ẩn menu (`nav-config.tsx`) + trang tự
+  `router.replace('/')` khi thiếu quyền. Quyền được seed cho mọi role bởi migration BE
+  `1786560000000-SeedDocumentToolsPermission` — chưa chạy migration thì trang bị ẩn. Sidebar có nhóm mặc định "Công cụ"
+  (`lib/user-settings/sidebar.ts`).
+- **`lib/doc-tools/`**: `pdf-ops.ts` (pdf-lib) chạy trong Web Worker `pdf-ops.worker.ts` qua `run-pdf-op.ts` (tự chạy ở
+  luồng chính nếu không tạo được worker); `pdfjs.ts` dùng bản **legacy** của pdfjs-dist (bản thường lỗi trên Chrome 143);
+  `ocr.ts` (tesseract.js); `docx-writer.ts`, `sheet.ts`, `print.ts`, `download.ts`; `files.ts` giới hạn mặc định 50 MB/file,
+  150 MB tổng, 30 file; `use-doc-job.ts` điều phối 1 việc (chặn chạy chồng, Huỷ/đổi file/rời trang = abort, kết quả lượt cũ
+  về muộn bị bỏ, lỗi tiếng Việt).
+- **CDN**: lõi OCR, dữ liệu ngôn ngữ, bộ giải mã wasm/cmap của pdf.js tải từ `cdn.jsdelivr.net` với phiên bản ghim ở
+  `lib/doc-tools/cdn.ts`, PHẢI trùng `package.json` (`pdfjs-dist` 6.5.438, `tesseract.js` 7.0.0 — test ở `misc.test.ts`).
+  Nâng 2 gói này thì sửa `cdn.ts` cùng lúc. Mạng công ty chặn jsDelivr thì OCR không chạy.
+
+**`next.config.js` — header bảo mật** (áp cho `/:path*`): `X-Content-Type-Options`, `X-Frame-Options: SAMEORIGIN`,
+`Referrer-Policy`, `Permissions-Policy`, HSTS, `X-Robots-Tag: noindex, nofollow, noarchive` (2d6f74e), và CSP.
+- CSP mặc định **Report-Only**; đặt biến môi trường `CSP_ENFORCE=true` để chặn thật. `connect-src` lấy origin từ
+  `NEXT_PUBLIC_API_URL` + B2 + Sentry + jsDelivr; `script-src` có `'wasm-unsafe-eval'` + `https://cdn.jsdelivr.net`
+  cho Công cụ tài liệu (2d6f74e) và TradingView. Thêm thư viện/tài nguyên ngoài mới thì phải thêm domain vào CSP.
+- `poweredByHeader: false` (ẩn `X-Powered-By`), `app/robots.ts` chặn mọi bot, `metadata.robots` noindex (2d6f74e).
+- `/api/auth/register` (Route Handler) chuyển IP người dùng sang BE bằng header `x-az-client-ip` kèm secret
+  `FIREWALL_BYPASS_SECRET`; BE phải đặt cùng giá trị biến này, thiếu thì BE không tin header IP từ FE (RL-01, 2d6f74e).

@@ -44,7 +44,7 @@ storage-usage viewer=manage
 - Ba ô nhỏ bên dưới là dung lượng và số file của từng nhóm ảnh.
 - "Cập nhật lúc ..." là thời điểm số liệu được tính; đây là **số tính sẵn**, không phải số tức thời. Nút tải lại nhỏ (biểu tượng mũi tên) chỉ đọc lại số tính sẵn.
 - **Tính lại ngay** (cần `storage.manage`): liệt kê toàn bộ file trên B2 và cộng lại dung lượng thật. Thao tác này tốn lượt gọi B2 nên không tự chạy; chỉ bấm khi thật sự cần.
-- **Đổi hạn mức mềm** (cần `storage.manage`): nhập số GB mới (tối thiểu 1) rồi bấm dấu tick để lưu.
+- **Đổi hạn mức mềm** (cần `storage.manage`): nhập số GB mới (số nguyên, tối thiểu 1) rồi bấm dấu tick để lưu.
 - Nếu khung hiện "Chưa có dữ liệu": số liệu chưa từng được tính. Người có `storage.manage` bấm **Tính lại ngay** để có số ngay.
 
 ### Các tab nhóm ảnh
@@ -68,6 +68,7 @@ Chuyển qua lại giữa **Avatar nhân viên** và **Đính kèm nghỉ phép*
 - **Xoá là xoá thật trên B2 và không hoàn tác được.** Với avatar, hệ thống gỡ avatar khỏi hồ sơ nhân viên đang dùng file đó (người đó quay về không có ảnh); với đính kèm nghỉ phép, hệ thống xoá bản ghi đính kèm khỏi đơn nghỉ phép liên quan. Việc này làm trước khi xoá file thật để không để lại ảnh vỡ.
 - Mỗi lần xoá được ghi vào **Nhật ký hệ thống** (xoá từng file, xoá hàng loạt, đổi hạn mức), kèm thông tin avatar/đơn nghỉ phép đã bị gỡ.
 - Ảnh trong tab xem được tải bằng đường dẫn tạm thời (khoảng 10 phút); tải lại trang nếu ảnh không hiện sau khi để lâu.
+- Tên file avatar và ảnh đính kèm nghỉ phép có thêm **một đoạn mã ngẫu nhiên 8 ký tự** ở cuối, ví dụ `..._1_8-9-26_1a2b3c4d.png`. Đây là bình thường: nhờ đoạn mã này, hai ảnh trùng tên (ví dụ hai đơn cùng người, cùng loại phép, cùng ngày) không còn ghi đè lên nhau. Ảnh cũ tải lên trước khi có thay đổi này vẫn giữ tên không có đoạn mã.
 - Thêm ảnh vào các nhóm **Avatar nhân viên** và **Đính kèm nghỉ phép** không làm ở trang này mà ở nơi nghiệp vụ tương ứng (hồ sơ nhân viên, đơn nghỉ phép).
 
 ## Vì sao tôi không thấy …?

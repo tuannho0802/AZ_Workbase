@@ -61,9 +61,16 @@ notification-list view=hidden
 - Muốn xoá hẳn một thông báo thì phải **Ẩn trước**: hệ thống từ chối xoá vĩnh viễn thông báo đang hiện, để tránh bấm nhầm mất thông báo chưa đọc.
 - Thông báo đã ẩn không còn được tính vào số chưa đọc trên chuông.
 
+### Thao tác nhiều thông báo cùng lúc
+
+Đánh dấu ô vuông ở từng dòng, hoặc **Chọn tất cả** (chọn các dòng đang hiện trên trang):
+
+- Ở các tab thường: **Đánh dấu đã đọc**, **Ẩn mục đã chọn**, và **Xoá tất cả** (cất **mọi** thông báo của tab đang chọn sang tab **Đã ẩn**; vẫn khôi phục được).
+- Ở tab **Đã ẩn**: **Khôi phục mục đã chọn**, **Xoá vĩnh viễn mục đã chọn**, **Khôi phục tất cả** và **Xoá tất cả** (xoá vĩnh viễn mọi thông báo đã ẩn, có hộp xác nhận, **không hoàn tác được**).
+
 ## Quy tắc & lưu ý
 
-- Trình duyệt **tự kiểm tra thông báo mới khoảng 2 phút một lần**, nên thông báo có thể đến chậm đôi chút. Khi có thông báo mới, góc màn hình hiện thông báo nổi, tối đa 3 cái mỗi lần, phần dư gộp thành “và N thông báo mới khác”. Lần kiểm tra đầu tiên khi mở phiên không hiện thông báo nổi.
+- Trình duyệt **tự kiểm tra thông báo mới khoảng 7–8 phút một lần** trong giờ làm việc (thứ Hai đến thứ Sáu, tới 18:45), và kiểm tra thêm khi bạn quay lại tab Workbase. Ngoài khung giờ này và cuối tuần, trình duyệt không tự kiểm tra; thông báo mới hiện khi bạn tải lại trang hoặc mở trang **Thông báo**. Vì vậy số trên chuông có thể đến chậm; muốn nhận ngay, hãy bật [Thông báo đẩy](/huong-dan/thong-bao-day). Khi có thông báo mới, góc màn hình hiện thông báo nổi, tối đa 3 cái mỗi lần, phần dư gộp thành “và N thông báo mới khác”. Lần kiểm tra đầu tiên khi mở phiên không hiện thông báo nổi.
 - Nội dung thông báo chỉ hiển thị dạng chữ thuần.
 - Thông báo **tự động** (Khách hàng, Công việc) do hệ thống tạo theo sự kiện (được chia khách, đổi trạng thái việc, việc bị đánh dấu quá hạn, khôi phục việc từ thùng rác, việc vừa hết hạn mà chưa xong, sửa/xoá feedback, liên kết việc cha - con, đổi trạng thái khách hàng loạt…). Thay đổi **hàng loạt** được gộp thành 1 thông báo cho mỗi người, ví dụ "đổi trạng thái 12 khách hàng bạn phụ trách"; bấm vào sẽ mở trang danh sách. Khi có feedback mới trên một việc, ngoài người phụ trách và người giám sát, **người tạo việc và những người từng gửi feedback** trên việc đó cũng được báo, để trao đổi qua lại không bị sót. Muốn gửi thông báo cho người khác, xem [Gửi thông báo](/huong-dan/gui-thong-bao).
 

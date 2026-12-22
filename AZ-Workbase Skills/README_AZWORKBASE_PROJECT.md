@@ -5,7 +5,9 @@
 > ví dụ mục "Phase 2 (Deferred)" liệt kê Leave Request Management/Project Management, nhưng thực tế module
 > Nghỉ phép (`leave-requests/`) đã được triển khai từ lâu, cùng nhiều module khác không có trong roadmap
 > gốc này: `departments/`, `link-groups/` (Category/Group liên kết + Quản lý chính-phụ), `media-sources/`,
-> `zk-device/` (chấm công), `audit/`). Version stack liệt kê ở mục "Tech Stack Details" bên dưới (Next.js
+> `zk-device/` (chấm công), `audit/`, `periodic-tasks/` (Công việc định kỳ), `fanpages/` + `fanpage-kpi/`, `utms/`,
+> `notifications/` + `push/`, `guides/`, `reports/`... và trang "Công cụ tài liệu" `/cong-cu-tai-lieu` chạy hoàn toàn
+> trên trình duyệt, quyền `document_tools.use`, thêm ở commit 2d6f74e). Version stack liệt kê ở mục "Tech Stack Details" bên dưới (Next.js
 > 14+, Ant Design 5.x, Nest.js 10+) cũng đã lỗi thời — xem version thực tế tại `package.json` của từng
 > project hoặc [`../README.md`](../README.md).
 >
@@ -27,14 +29,16 @@
 ## 🎯 Core Objectives
 
 ### Phase 1 (Month 1) - MVP
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** mục 2–3 ✅ không còn đúng như mô tả gốc. RBAC giờ là phân quyền động (bảng `permissions`/`role_permissions`, role tuỳ chỉnh, không còn cố định 4 role) và 2d6f74e đổi luật: người không phải Admin không sửa/đặt lại mật khẩu/khoá tài khoản Admin, Admin thường không thao tác lên Root Admin, chống gỡ người giữ `roles.manage` cuối cùng (`users.service.ts`, `roles.service.ts`). "Data Sharing" không dùng bảng `data_sharing` mà là chia data qua `customer_assignments` (`customers.service.ts` `bulkAssign`, 2d6f74e thêm khoá `FOR UPDATE` chống chia trùng). Nguồn đúng: `PERMISSIONS.md`.
+
 1. ✅ **Marketing Data Module** (Top Tier) - MUST COMPLETE
 2. ✅ **Authentication & RBAC** (4 Roles)
 3. ✅ **Data Sharing System** (Between Sales)
 
 ### Phase 2 (Month 2+) - Deferred
-- Leave Request Management (A Tier)
-- Project Management (B Tier)
-- Task Management (C Tier)
+- Leave Request Management (A Tier) — **đã triển khai** (`backend/src/modules/leave-requests/`, `leave-types/`; trang `nghi-phep`, `duyet-phep`)
+- Project Management (B Tier) — chưa có module riêng
+- Task Management (C Tier) — **đã triển khai** dạng Công việc định kỳ (`backend/src/modules/periodic-tasks/`; trang `cong-viec-dinh-ky`)
 
 ---
 
@@ -589,6 +593,12 @@ module.exports = {
 
 ### 4. Backend Environment Variables
 
+> Khối dưới là cấu hình gốc thời PM2 (lịch sử). Biến thật: xem `backend/.env.development.example`; production đặt ở
+> Vercel Dashboard. Từ commit 2d6f74e (22/12/2026) có thêm: `FIREWALL_BYPASS_SECRET` (đặt ở project backend, **cùng giá
+> trị** với frontend; thiếu thì BE vẫn tin header `x-az-client-ip` không xác thực, xem `common/security/client-ip.ts`) và
+> `ZK_ADMS_ALLOWED_IPS` (tuỳ chọn, danh sách IP công khai văn phòng phân tách dấu phẩy, chặn log chấm công giả qua
+> `/iclock/cdata`, xem `common/security/adms-source.ts`). `CRON_SECRET` bắt buộc cho các endpoint cron (thiếu → 503).
+
 `backend/.env.production`:
 
 ```bash
@@ -697,11 +707,10 @@ npm run test
 npm run test:cov
 ```
 
-**Frontend (Jest + React Testing Library):**
+**Frontend (Vitest + React Testing Library):**
 ```bash
 cd frontend
-npm run test
-npm run test:cov
+npm run test          # vitest run (không có script test:cov)
 ```
 
 ### Integration Tests
@@ -738,6 +747,10 @@ export default function () {
 
 Run: `k6 run load-test.js`
 
+> Thực tế dự án không có script K6. Công cụ dồn dập hiện có là `backend/scripts/security-loadtest/` (thêm ở 2d6f74e,
+> tái hiện SECURITY-BF-01 / RL-02): **chỉ chạy local**, script tự thoát nếu URL không phải `localhost`/`127.0.0.1` —
+> không bắn vào server/domain thật. Xem `backend/scripts/security-loadtest/README.md`.
+
 ---
 ## 🚀 Vercel Deployment Workflow
 
@@ -760,6 +773,14 @@ Kèm thêm từ khóa `[deploy]` vào bất kỳ vị trí nào trong commit mes
 git commit -m "update homepage [deploy]"
 git push origin main
 ````
+
+* **Migration KHÔNG tự chạy khi deploy:** sau khi deploy commit có migration mới, chạy tay `npm run migration:run` ở
+  `backend/` (trỏ DB production). Ví dụ commit 2d6f74e cần migration `1786560000000-SeedDocumentToolsPermission`
+  (quyền `document_tools.use`; thiếu thì trang "Công cụ tài liệu" bị ẩn) và `npm run guides:sync -- --apply` cho bài
+  hướng dẫn mới.
+* **Bot KPI Fanpage** (`bot-kpi-fanpage/`): build bộ cài riêng bằng GitHub Actions khi commit có chữ `[release]`, phải tăng
+  `version` trong `bot-kpi-fanpage/package.json` trước (xem
+  `.github/workflows/release-bot.yml`), không liên quan `[deploy]`.
 
 ## 🐛 Common Issues & Solutions
 
@@ -797,11 +818,11 @@ FLUSH PRIVILEGES;
 
 ## 🚀 Post-Launch Checklist
 
-- [ ] Setup daily database backup (cronjob)
-- [ ] Configure monitoring (Uptime Robot / Pingdom)
-- [ ] Setup error tracking (Sentry)
-- [ ] Create user documentation
-- [ ] Plan Phase 2 features (Leave requests)
+- [ ] Setup daily database backup (cronjob) — thực tế: backup **hằng tuần** (Chủ nhật) qua `.github/workflows/db-backup.yml`
+- [x] Configure monitoring (Uptime Robot / Pingdom) — UptimeRobot, lịch bật/tắt ở `.github/workflows/uptime-keepalive-weekend.yml`
+- [x] Setup error tracking (Sentry) — `@sentry/nestjs` (BE, chỉ gửi lỗi 5xx) và `@sentry/nextjs` (FE)
+- [x] Create user documentation — trang "Hướng dẫn sử dụng" (`guides-content/`, đồng bộ bằng `npm run guides:sync`)
+- [x] Plan Phase 2 features (Leave requests) — đã triển khai (`leave-requests/`)
 - [ ] Collect user feedback
 - [ ] Performance optimization based on real usage
 

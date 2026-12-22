@@ -60,7 +60,9 @@ Giá trị mặc định lúc cài là 5 lần / 5 phút cho tài khoản, 10 l�
 - Đổi cấu hình **có hiệu lực sau tối đa 30 giây**, không cần đăng nhập lại hay khởi động lại.
 - Việc lưu cấu hình được ghi lại trong **Nhật ký hệ thống** (giá trị cũ và mới).
 - Đăng nhập thành công **không** xoá bộ đếm sai của IP đang chạy.
-- Sự kiện bảo mật được giữ riêng theo số ngày ở ô **Giữ sự kiện bảo mật**, không bị dọn cùng đợt với nhật ký thường.
+- Nhiều lần thử mật khẩu gửi **cùng lúc** vẫn bị đếm đủ từng lần: khi tài khoản chạm ngưỡng, các lần thử tiếp theo bị chặn ngay, kể cả khi chúng được gửi song song.
+- Ngoài các ngưỡng ở trên, máy chủ còn có một **giới hạn cố định 30 lần đăng nhập mỗi phút cho mỗi IP** (không chỉnh ở trang này). Vượt quá, màn hình đăng nhập báo phải chờ và đếm ngược. Lượt bị chặn kiểu này **không** ghi thành sự kiện trong bảng.
+- Sự kiện bảo mật được giữ riêng theo số ngày ở ô **Giữ sự kiện bảo mật**, không bị dọn cùng đợt với nhật ký thường. Số ngày này (và ô **Giữ log theo dõi IP**) chỉ có tác dụng khi dòng **Sự kiện bảo mật** (hoặc **Log theo dõi IP**) được **bật** trong tab **Cài đặt dọn dẹp** ở [Nhật ký hệ thống](/huong-dan/nhat-ky-he-thong); mặc định cả hai đều tắt, nên sự kiện không tự bị xoá.
 - Mở khoá thủ công: **tài khoản** ở trang [Nhân viên](/huong-dan/nhan-vien), **IP** ở tab **IP bị khoá** cũng trong trang Nhân viên. Tab đó cùng hai khối **IP bị chặn chủ động** (blacklist) và **IP được miễn khoá** (whitelist) cần thêm quyền quản lý nhân viên phạm vi toàn hệ thống.
 - **Chặn chủ động** khác khoá tự động: khoá tự động chỉ xảy ra khi IP sai đủ số lần và tự hết sau vài phút; chặn chủ động do Admin bấm, có hiệu lực ngay, đặt hạn 1 giờ / 24 giờ / 7 ngày / 30 ngày hoặc vĩnh viễn. Mỗi lần chặn/gỡ chặn đều hiện ở trang này (loại sự kiện **Chặn IP đăng nhập chủ động** / **Gỡ chặn IP đăng nhập**).
 
@@ -68,7 +70,7 @@ Giá trị mặc định lúc cài là 5 lần / 5 phút cho tài khoản, 10 l�
 
 - Không thấy mục **Hoạt động bảo mật** ở menu: bạn thiếu `audit.manage`.
 - Không thấy một lượt đăng nhập sai vừa xảy ra: bấm **Làm mới**, kiểm tra bộ lọc và khoảng ngày; số liệu dải tổng quan có thể trễ tới 30 giây.
-- Sự kiện cũ biến mất: đã quá số ngày ở **Giữ sự kiện bảo mật**.
+- Sự kiện cũ biến mất: dọn dẹp tự động sự kiện bảo mật đang bật và sự kiện đã quá số ngày ở **Giữ sự kiện bảo mật**, hoặc có người đã xoá nhật ký và tick **Bao gồm sự kiện bảo mật**.
 - Email trong cột tài khoản hiện "[không phải email]": người dùng đã gõ nhầm chuỗi khác (ví dụ mật khẩu) vào ô email nên hệ thống không lưu nguyên văn.
 
 ## Xem thêm

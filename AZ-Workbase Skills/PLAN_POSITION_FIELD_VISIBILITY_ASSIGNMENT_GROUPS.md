@@ -1,6 +1,9 @@
 # 📐 PLAN: Position (Vị trí) + Ẩn/hiện Field-Tab theo Role×Phòng ban×Vị trí + Quản lý phụ trách (Assignment Group Config)
 
-> **Trạng thái tài liệu:** Kế hoạch (chưa code). Được viết SAU KHI đã `git clone` bản mới nhất
+> **Trạng thái tài liệu:** ĐÃ TRIỂN KHAI (đối chiếu code HEAD `2d6f74e`, 22/12/2026): Phase 1–4 đã có trong code —
+> module `backend/src/modules/{positions,ui-visibility,assignment-groups}`, migration `1780300000000` → `1781100000000`,
+> trang `/vi-tri` và `/quan-ly-phu-trach`, tab "Theo Vị trí" ở `/phan-quyen` (WORKFLOW_LOG 2026-09-10). Một số chỗ code
+> khác thiết kế gốc, xem các dòng "Code thật" bên dưới. Bản gốc là kế hoạch viết SAU KHI đã `git clone` bản mới nhất
 > (commit `93f0e8d`, 2026-09-10) và đọc trực tiếp code thật — không suy đoán từ transcript phiên trước.
 > **Người yêu cầu xác nhận business rule:** Chủ dự án (qua chat).
 > **Phải đọc trước khi code:** `PERMISSIONS.md` mục 1.7, `SKILL_NESTJS_BACKEND.md`,
@@ -111,6 +114,11 @@ Default cứng của trục đó (deny cho permission / allow cho visibility)
 
 ### 2.4. Field/Tab visibility CHỈ áp dụng cho role KHÔNG PHẢI admin
 
+> **Code thật (đã đổi so với bản gốc):** lối thoát hiểm nay chỉ dành cho **Root Admin** (`role = 'admin'` VÀ cột
+> `users.is_root_admin = 1`), cả ở `PermissionGuard` (`common/guards/permission.guard.ts`) lẫn
+> `UiVisibilityService.getHiddenElementKeys(..., isRootAdmin)`. Admin thường (`is_root_admin = 0`) đi qua ma trận phân
+> quyền và luật ẩn/hiện như mọi role khác. Câu "`role === 'admin'` luôn full" ở 2.3/2.4 dưới đây là thiết kế gốc.
+
 - Đúng tinh thần "lối thoát hiểm" đã có ở `PermissionGuard`: `role === 'admin'` luôn thấy toàn
   bộ field + toàn bộ tab, **bất kể Position/Department override đang cấu hình gì** — tránh
   trường hợp Admin tự cấu hình nhầm rồi tự khoá mắt chính mình (giống nguyên tắc đã ghi ở
@@ -148,6 +156,12 @@ Default cứng của trục đó (deny cho permission / allow cho visibility)
   code** (không phải thời điểm viết plan này) — luôn `ls` lại trước khi đặt tên file.
 
 ### 2.8. Không phá vỡ hành vi hiện tại của "Chia data" (bulk-assign) picker
+
+> **Code thật (đã đổi sau plan, theo báo lỗi trực tiếp của người dùng "chọn Sales ra full User"):** picker "Chọn Sales
+> nhận data" ở `chia-data/page.tsx` nay lấy NỀN là danh sách của config `key='sales'`
+> (`useAssignmentGroupUsers('sales')`); 3 dropdown Phòng ban/Vị trí/Vai trò chỉ lọc sâu hơn trong tập đó. Chưa cấu hình
+> config `sales` thì picker trống kèm lời nhắc vào trang Quản lý phụ trách. Chỉ là lọc ở FE: BE `bulk-assign` vẫn nhận
+> mọi user đang hoạt động. Mục 2.8 và mục 9 bên dưới là quyết định gốc.
 
 - Comment trong `chia-data/page.tsx` đã nói rõ picker "Chọn Sales nhận data" **cố tình** không
   lọc theo phòng ban (BE cho phép gán khách hàng cho bất kỳ ai đang active). Plan này **KHÔNG
@@ -244,6 +258,10 @@ const { allowed, scope } = await this.permissionsService.hasPermission(
 `JwtStrategy.validate()` trả về, tương tự cách `departmentId` đã có sẵn — đọc kỹ
 `jwt.strategy.ts` thật trước khi sửa (chưa đọc trong phiên khảo sát này, PHẢI đọc trước khi code).
 
+> **Code thật:** KHÔNG thêm `positionId` vào JWT payload (payload chỉ có `sub/email/role`). `JwtStrategy.validate()`
+> (`modules/auth/strategies/jwt.strategy.ts`) đọc LIVE từ DB mỗi request `departmentId`, `positionId`, `isRootAdmin`, nên
+> đổi Vị trí có hiệu lực ngay, không chờ đăng nhập lại.
+
 ### 3.4. Bảng mới `ui_visibility_rules` — ẩn/hiện Field & Tab
 
 ```sql
@@ -277,6 +295,11 @@ CREATE TABLE ui_visibility_rules (
   DB constraint khó hiểu.
 
 ### 3.5. Danh mục `element_key` khởi tạo (resource = `'customers'`)
+
+> **Code thật:** danh mục cố định ở `backend/src/modules/ui-visibility/ui-visibility.constants.ts` nay có **9 key**: 7 key
+> bảng dưới + `tab:withdrawals` (tab Rút tiền) và `tab:history` (tab Lịch sử). Ngoài ra migration
+> `1780900000000-SeedContentPositionVisibilityRules` có seed sẵn luật ẩn mẫu cho Vị trí Content (bản gốc mục 3.4 nói
+> không seed).
 
 > Giống triết lý `permissions` catalogue (mục 1.7 PERMISSIONS.md): danh sách này CỐ ĐỊNH trong
 > code, Admin CHỈ được bật/tắt qua UI, KHÔNG tự thêm `element_key` tuỳ ý qua UI (tránh tạo "khoá
@@ -376,6 +399,17 @@ CRUD, đọc `GET /assignment-groups/:key/users` chỉ cần đăng nhập — g
 | `DELETE /assignment-groups/:id` | `assignment_groups.manage` | Không xoá được config `is_system=true` |
 | `GET /assignment-groups/:key/users` | Chỉ cần đăng nhập | Trả `{id, name}[]` user hợp lệ theo `key` — FE gọi thay cho logic hardcode hiện tại |
 
+> **Code thật (`assignment-groups.controller.ts` / `.service.ts` ở `2d6f74e`):**
+> - Quyền tách nhỏ thay cho `assignment_groups.manage`: `assignment_groups.create` (POST), `.update` (PATCH), `.delete`
+>   (DELETE); `assignment_groups.view` chỉ để FE gate menu/trang `/quan-ly-phu-trach`. `GET /assignment-groups` và
+>   `GET /assignment-groups/:id` CỐ Ý chỉ cần đăng nhập (form/trang Khách hàng, Chia data đều gọi).
+> - Ngoài `sales`/`marketing` còn 2 config hệ thống `link_group_primary_manager`, `link_group_secondary_manager`
+>   (migration `1781200000000-AddLinkGroupManagerAssignmentConfigs`) cho dropdown Quản lý chính/phụ ở `/nhom-lien-ket`.
+> - Từ `2d6f74e` (B2-07, B2-09 trong `reports/group-b-customers.md`): tạo/sửa chạy trong 1 transaction có khoá dòng
+>   config; id phòng ban/vị trí bị khử trùng, phải > 0, tối đa 200 phòng ban / 500 vị trí, phải tồn tại (không thì 400, không còn xoá
+>   sạch phòng ban cũ rồi 500). Còn tồn (B2-R5, chưa sửa): PATCH không gửi `positionIds` sẽ xoá hết vị trí của config,
+>   FE phải luôn gửi đủ cả hai mảng.
+
 ---
 
 ## 4. Thay đổi Backend chi tiết (theo đúng thứ tự bắt buộc ở `SKILL_NESTJS_BACKEND.md`)
@@ -444,7 +478,22 @@ CRUD, đọc `GET /assignment-groups/:key/users` chỉ cần đăng nhập — g
   `customers.service.ts` thật (CHƯA đọc chi tiết trong khảo sát này, PHẢI đọc trước khi code) để
   chèn đúng chỗ, không phá `applyViewFilter()` đang có.
 
+> **Code thật:** `PositionsController`: `GET /positions/public` (không cần đăng nhập, cho form đăng ký), `GET /positions` và
+> `GET /positions/:id` chỉ cần đăng nhập; POST/PATCH gate `positions.manage`, DELETE gate `positions.delete`; key
+> `positions.view` chỉ gate menu/trang `/vi-tri` ở FE. `UiVisibilityController` dùng đường dẫn
+> `GET /ui-visibility/my-hidden?resource=customers` và `GET/PUT/DELETE /roles/:id/ui-visibility-rules` (gate
+> `roles.manage`), không phải `/ui-visibility/roles/:id/rules`. Từ `2d6f74e` (`reports/group-a-accounts.md` phần 2):
+> tạo/sửa Vị trí trùng `code` → 409, `departmentId` không tồn tại → 400 (trước là 500); lưu luật ẩn/hiện khoá dòng role,
+> chặn `elementKey` lặp trong 1 lần lưu (400) và không ghi kết quả cũ vào cache khi Admin vừa lưu.
+
 ### 4.5. Migration (dự kiến — PHẢI re-verify timestamp thật trước khi code, xem cảnh báo mục 0)
+
+> **Code thật (đã có trong repo):** `1780300000000-AddPositionsTable`, `1780400000000-AddPositionOverrideToRolePermissions`,
+> `1780500000000-AddPositionsViewPermission`, `1780600000000-AddPositionsDeletePermission`,
+> `1780700000000-CreateUiVisibilityRules`, `1780800000000-SeedSamplePositions`,
+> `1780900000000-SeedContentPositionVisibilityRules`, `1781100000000-CreateAssignmentGroupConfigs`,
+> `1781200000000-AddLinkGroupManagerAssignmentConfigs`. Không có migration #5 riêng: key `positions.*` seed trong
+> `1780300000000`/`1780500000000`/`1780600000000`, key `assignment_groups.*` seed trong `1781100000000`.
 
 | # | Tên file dự kiến | Nội dung |
 |---|---|---|
@@ -463,6 +512,10 @@ CRUD, đọc `GET /assignment-groups/:key/users` chỉ cần đăng nhập — g
 ## 5. Thay đổi Frontend chi tiết (theo đúng `SKILL_NEXTJS_FRONTEND.md`)
 
 ### 5.1. Hooks mới
+
+> **Code thật:** `useMyHiddenElements` nằm trong `lib/hooks/useUiVisibility.ts` (cùng các hook sửa luật);
+> `useAssignmentGroupUsers` nằm trong `lib/hooks/useAssignmentGroups.ts`; `lib/hooks/usePositions.ts`. Trang CRUD Vị trí là
+> `/vi-tri` (kèm `PositionVisibilityDrawer.tsx` cấu hình ẩn/hiện theo Vị trí), không phải `/positions`.
 
 - `lib/hooks/useMyHiddenElements.ts` — gọi `GET /ui-visibility/my-hidden?resource=customers`,
   style giống hệt `useMyPermissions.ts` (staleTime 60s), trả về `isHidden(elementKey): boolean`.
@@ -504,6 +557,10 @@ CRUD, đọc `GET /assignment-groups/:key/users` chỉ cần đăng nhập — g
 |---|---|---|---|
 | `positions.manage` | positions | CRUD Vị trí | Admin/Assistant = `all` (không cần scope thật vì Position là bảng cấu hình toàn cục, không theo phòng ban — set `supportsScope=false`) |
 | `assignment_groups.manage` | assignment_groups | CRUD "Quản lý phụ trách" | Admin/Assistant = `all`, `supportsScope=false` |
+
+> **Code thật:** quyền đã tách nhỏ (WORKFLOW_LOG 2026-09-10 "granular CRUD permission"): `positions.view` / `.manage` /
+> `.delete` và `assignment_groups.view` / `.create` / `.update` / `.delete`. Không có key `assignment_groups.manage`.
+> Đối chiếu bảng catalogue trong `PERMISSIONS.md`.
 
 - **KHÔNG** tạo permission riêng cho "ui_visibility" — dùng lại `roles.manage` (đúng lý do đã nêu
   ở mục 4.4, vì bản chất đây vẫn là cấu hình phân quyền, thuộc phạm vi module `roles`).
@@ -549,6 +606,8 @@ CRUD, đọc `GET /assignment-groups/:key/users` chỉ cần đăng nhập — g
 ---
 
 ## 8. Checklist verify trước khi báo "xong" (đúng `SKILL_FILE_MANAGEMENT.md` + custom instructions)
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** plan đã triển khai nhưng checklist chưa ai tick. `tsc`/`nest build`/`jest` có chạy theo WORKFLOW_LOG 2026-09-10 và lại xanh ở đợt `2d6f74e` (`reports/summary.md`); các mục test tay (Postman, UI Content chỉ còn 2 tab, dropdown Sales/Marketing như cũ) không có bằng chứng trong repo — chủ dự án xác nhận rồi tick. Lưu ý: seed `1780900000000` chỉ ẩn 7 key gốc cho Vị trí Content; 2 key thêm sau (`tab:withdrawals`, `tab:history`) không có trong seed, nên nếu Admin chưa cấu hình thêm ở `/phan-quyen` thì Content thấy cả tab Rút tiền và Lịch sử, không còn "chỉ 2 tab" như mục tiêu ở mục 1 (cần kiểm trên DB thật).
 
 - [ ] `tsc --noEmit` sạch cả `backend/` và `frontend/`.
 - [ ] `nest build` (backend) và `next build` (hoặc tối thiểu `tsc --noEmit`) chạy thật, dán kết

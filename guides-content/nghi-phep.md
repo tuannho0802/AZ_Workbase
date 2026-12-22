@@ -42,8 +42,8 @@ leave-form
 | Trường | Bắt buộc | Lưu ý |
 |---|---|---|
 | **Loại phép** | Có | Danh sách lấy từ trang [Quản lý Loại phép](/huong-dan/loai-phep), mỗi loại một màu. Phải chọn loại **trước** khi đính kèm ảnh. |
-| **Thời gian nghỉ** | Có | Chọn khoảng ngày. Ngày bắt đầu không được sau ngày kết thúc. |
-| **Thời lượng** | Không | *Cả ngày*, *Nửa ngày (Sáng)*, *Nửa ngày (Chiều)*. Nửa ngày chỉ có tác dụng khi bạn nghỉ **đúng 1 ngày** (tính là 0,5 ngày). Nghỉ nhiều ngày luôn tính theo số ngày đầy đủ. |
+| **Thời gian nghỉ** | Có | Chọn khoảng ngày. Ngày bắt đầu không được sau ngày kết thúc. Mỗi đơn tối đa **366 ngày**; dài hơn hãy tách thành nhiều đơn. |
+| **Thời lượng** | Không | *Cả ngày*, *Nửa ngày (Sáng)*, *Nửa ngày (Chiều)*. Nửa ngày chỉ chọn được khi bạn nghỉ **đúng 1 ngày** (tính là 0,5 ngày). Chọn nửa ngày cho khoảng nhiều ngày sẽ báo *"Nghỉ nửa ngày chỉ áp dụng cho đơn trong đúng 1 ngày"* và không tạo được đơn: hãy chọn *Cả ngày* hoặc tách riêng ngày nghỉ nửa buổi thành một đơn. |
 | **Khung giờ (Period Hours)** | Không | Nghỉ theo giờ trong ngày, ví dụ 14:00 - 17:00, bước 15 phút. Phải chọn **đủ cả Từ giờ và Đến giờ** (hoặc để trống cả hai) và giờ bắt đầu phải trước giờ kết thúc. Khung giờ **không làm đổi số ngày**. |
 | **Lý do** | Có | Hiện ở bảng và ở trang của người duyệt. |
 | **Ảnh đính kèm** | Không | Xem mục bên dưới. |
@@ -96,9 +96,10 @@ Chỉ đơn **Chờ duyệt** mới có nút **Hủy**. Bấm nút, xác nhận 
 
 ## Quy tắc & lưu ý nghiệp vụ
 
-- **Phép năm**: với loại phép được Admin bật *trừ phép năm* (mặc định là *Phép năm* và *Nghỉ ốm*), hệ thống **kiểm tra số phép còn lại lúc tạo đơn**; không đủ sẽ báo *"Không đủ phép năm. Còn lại: … ngày, cần: … ngày"* và không tạo đơn. Số phép chỉ **bị trừ khi đơn được duyệt**, không trừ lúc gửi hay lúc bị từ chối/hủy.
+- **Phép năm**: với loại phép được Admin bật *trừ phép năm* (mặc định là *Phép năm* và *Nghỉ ốm*), hệ thống **kiểm tra số phép còn lại lúc tạo đơn**; không đủ sẽ báo *"Không đủ phép năm. Còn lại: … ngày, cần: … ngày"* và không tạo đơn. Số phép chỉ **bị trừ khi đơn được duyệt**, không trừ lúc gửi hay lúc bị từ chối/hủy. Vì vậy nếu bạn có nhiều đơn cùng chờ duyệt mà tổng số ngày vượt số phép còn lại, đơn được duyệt sau có thể **bị từ chối duyệt** vì không đủ phép (đơn vẫn ở Chờ duyệt).
 - **Trùng ngày không bị chặn**: bạn vẫn tạo được đơn mới dù đã có đơn khác trùng khoảng ngày (kể cả khác loại). Hãy tự kiểm tra để tránh gửi trùng.
 - Người duyệt được xác định theo quyền: Admin (hoặc người có phạm vi duyệt "Tất cả") duyệt được mọi đơn; còn lại là Manager/Assistant được gán quản lý **phòng ban của bạn**, hoặc người được gán riêng làm **người duyệt phép** của bạn. Chi tiết ở [Duyệt phép](/huong-dan/duyet-phep).
+- **Không ai tự duyệt đơn của chính mình** (trừ Admin). Nếu bạn là Manager hoặc Assistant có quyền duyệt, đơn của bạn phải do người duyệt khác hoặc Admin xử lý; người duyệt cũng không tự sửa hộ hay tự bỏ vào thùng rác đơn của chính họ.
 - Các loại phép khác nhau còn ảnh hưởng cách tính công ở **Máy chấm công**.
 - Tạo, hủy đơn đều được ghi vào **Nhật ký hệ thống**.
 
@@ -107,6 +108,7 @@ Chỉ đơn **Chờ duyệt** mới có nút **Hủy**. Bấm nút, xác nhận 
 - **Không vào được trang, bị đưa về Khách hàng**: bạn thiếu quyền **Tạo đơn xin nghỉ phép**. Liên hệ Admin.
 - **Danh sách trống dù đã tạo đơn**: kiểm tra bộ lọc (Loại phép, Trạng thái, khoảng ngày) và thử bấm xoá từng bộ lọc.
 - **Không thấy nút Hủy**: đơn không còn ở trạng thái **Chờ duyệt**.
+- **Bấm Hủy thì báo lỗi rồi nút Hủy biến mất**: đơn vừa được người duyệt xử lý (duyệt hoặc từ chối) đúng lúc bạn bấm. Danh sách tự tải lại để hiện trạng thái mới.
 - **Không thấy ô tải ảnh hoạt động**: chưa chọn **Loại phép**, hoặc đã đủ số ảnh tối đa.
 - **Không thấy đơn của đồng nghiệp**: trang này chỉ hiện đơn của bạn. Người có quyền xem đơn người khác dùng trang **Duyệt phép**.
 - **Thiếu loại phép trong danh sách**: danh sách do Admin quản lý ở **Quản lý Loại phép**.

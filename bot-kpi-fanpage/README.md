@@ -1,9 +1,9 @@
 # Bot Báo cáo KPI Fanpage
 
-Bot chạy trên **1 máy Windows có giao diện** (máy văn phòng), dùng trình duyệt đã đăng nhập **tài khoản FB A** (tài khoản theo dõi các Page) để đọc mỗi Page Facebook trong module Fanpage của AZWorkbase: số clip, lượt xem, lượt thích, bình luận, follower, theo khung **9:00 hôm trước đến 9:00 hôm sau** (giờ VN). Số liệu gửi lên trang **Báo cáo KPI Fanpage** qua API của backend.
+Bot chạy trên **máy Windows** (VPS cài bằng bộ cài, hoặc máy văn phòng; từ v1.1.9 chạy được nhiều máy cùng lúc, web tự chia Page), dùng trình duyệt đã đăng nhập **tài khoản FB A** (tài khoản theo dõi các Page) để đọc mỗi Page Facebook trong module Fanpage của AZWorkbase: số clip, lượt xem, lượt thích, bình luận, follower, theo khung **9:00 hôm trước đến 9:00 hôm sau** (giờ VN). Số liệu gửi lên trang **Báo cáo KPI Fanpage** qua API của backend.
 
 - Không cần Claude API, không tốn phí.
-- Bot không biết mật khẩu Facebook: bạn tự đăng nhập 1 lần, bot giữ phiên trong thư mục `profile/`.
+- Bot không biết mật khẩu Facebook: bạn tự đăng nhập 1 lần, bot giữ phiên (cookie) trong `fb-session.json` ở thư mục dữ liệu (`data/` khi chạy tay, `C:\ProgramData\AZBotKpiFanpage` khi cài bằng bộ cài). Thư mục `profile/` của bản cũ (≤ 1.1) được tự chuyển sang file này.
 - Gửi lại cùng ngày sẽ ghi đè, không nhân đôi. Máy tắt mấy ngày thì lần chạy sau tự quét bù (tối đa `MAX_CATCHUP_DAYS` ngày).
 
 ## Vì sao bot KHÔNG chạy trên Vercel
@@ -130,7 +130,7 @@ npm run scan-page -- "https://www.facebook.com/profile.php?id=..." [YYYY-MM-DD|t
 
 ## Nút "Quét ngay" trên web hoạt động thế nào
 
-1. Admin mở **Báo cáo KPI Fanpage** > thẻ **Bot quét Facebook** > chọn *Ngày đã chốt còn thiếu* / *Tạm tính hôm nay* / *Quét lại 1 ngày* > **Quét ngay**.
+1. Người có quyền `fanpage_kpi.manage` (mặc định Admin) mở **Báo cáo KPI Fanpage**, chọn ngày ở ô chọn ngày rồi bấm **Quét lại ngày dd/mm** (ngày đang diễn ra: **Quét tạm tính ngày dd/mm**; ngày thiếu số tương tác: **Quét bù số liệu ngày dd/mm**). Ngày đã có số liệu thì web hỏi Chỉ Page còn thiếu / Bổ sung / Ghi đè (bot v1.2.1+).
 2. Backend lưu yêu cầu (bảng `settings`, không cần migration).
 3. Lần heartbeat kế tiếp của agent (tối đa 60 giây trong giờ làm việc, 15 phút ngoài giờ) nhận yêu cầu và quét. Trong lúc quét web hiện "Đang quét Page X (3/12)".
 4. Xong thì lịch sử ghi Thành công / Lỗi kèm lý do, bảng báo cáo tự làm mới.
@@ -183,6 +183,11 @@ Nhật ký mỗi lần chạy nằm ở `data/logs/`.
 - **Đổi tab trình duyệt** mỗi `TAB_RECYCLE_PAGES` Page (mặc định 8) và ngay sau Page lỗi mạng.
 - **Nghỉ giữa 2 Page** mặc định 15 giây (trước 30), dao động ±30%. Máy đã cài giữ số đang đặt trong `bot.env` - đổi ở giao diện bot nếu muốn.
 - **Cảnh báo link trỏ nhầm Page**: tên Page trên Facebook khác hẳn tên trong Workbase -> nhật ký + Chi tiết lượt quét ghi `⚠ Tên trên Facebook: "..."`.
+
+### Chưa phát hành (commit 2d6f74e, 22/12): gửi lại "bắt đầu lượt" không tạo lượt trùng
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `src/api.mjs` đã đổi nhưng `package.json` vẫn `1.2.3`, commit không có `[release]` -> chưa có bộ cài mới, VPS vẫn chạy bản cũ. Muốn phát hành: tăng `version` + commit `[release]` (mục "Phát hành bản mới").
+- `startRun` gửi kèm `requestKey` (UUID, giữ nguyên khi thử lại sau timeout) -> backend trả lại đúng lượt cũ, không còn lượt mồ côi bị báo "Bot ngừng giữa chừng". Backend cũ báo field lạ -> bot chỉ bỏ đúng field đó (`postStrip`), vẫn giữ mã máy.
+- Backend (đã deploy cùng commit, không cần bot mới): gửi số liệu cùng Page song song chạy lần lượt (khoá dòng Page), báo kết thúc lượt 2 lần chỉ xử lý 1 lần. Chi tiết: `DEPLOY_BOT_KPI_FANPAGE.md` mục 26.
 
 ### Bản v1.2.3 (22/12): trình duyệt SẬP / TREO không còn làm hỏng cả lượt
 - Log Tổng kết tuần 21/12 (VPS A12, 2 GB RAM, 2 tab): Chromium sập 5 lần (thiếu RAM), bản cũ mở lại tối đa 3 lần rồi báo **LỖI cả lượt** (10/26 Page chưa quét); lịch thử lại 60 phút sau quét lại **cả tuần** -> sập tiếp, lặp mãi. Một tab còn **treo** ở "Ngọc Luxury" hơn 16 giờ (giao diện hiện "980 phút").
@@ -279,4 +284,4 @@ Ngoài ping / danh sách Page / heartbeat, `npm run check` gọi thử mọi API
 
 - Bot mở trình duyệt có cửa sổ (`HEADLESS=false`) và nghỉ vài giây giữa các trang cho giống người dùng thật.
 - Nếu Facebook đổi giao diện làm bot đọc sai, xem `src/facebook.mjs`.
-- Chỉ chạy **1** agent cho cả công ty (1 máy). Hai máy cùng chạy vẫn không gửi trùng số liệu, nhưng sẽ tranh nhau nhận lệnh "Quét ngay".
+- Mỗi máy chỉ chạy **1** agent. Từ v1.1.9 nhiều máy (VPS) chạy cùng lúc được: web tự chia Page cho từng máy (mục "Bản v1.1.9"); bot cũ hơn 1.1.9 thì quét tất cả Page và tranh nhau nhận lệnh "Quét ngay".

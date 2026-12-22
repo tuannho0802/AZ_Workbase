@@ -87,7 +87,7 @@ group-managers
 | Thêm / gỡ **Nhân viên Content** | Có | Có | Không | Không |
 
 - Chỉ Admin và Quản lý chính mới thấy nút **Thêm** và nút gỡ. Người còn lại thấy hộp thoại ở chế độ chỉ xem kèm dòng giải thích.
-- Một người **không thể vừa là Quản lý chính vừa là Quản lý phụ** (hoặc Nhân viên Content) của cùng một nhóm, và không thêm trùng được một người hai lần. Quản lý phụ và Nhân viên Content thì được phép trùng nhau.
+- Một người **không thể vừa là Quản lý chính vừa là Quản lý phụ** (hoặc Nhân viên Content) của cùng một nhóm, và không thêm trùng được một người hai lần. Quản lý phụ và Nhân viên Content thì được phép trùng nhau. Khi bạn **Sửa** nhóm và chọn làm Quản lý chính một người đang là Quản lý phụ hoặc Nhân viên Content của nhóm đó, hệ thống tự gỡ người đó khỏi hai danh sách này.
 - Danh sách người để chọn không phải toàn công ty: **Quản lý chính** và **Quản lý phụ** lấy từ cấu hình "Quản lý chính / Quản lý phụ - Nhóm liên kết", **Nhân viên Content** lấy từ cấu hình "Nhân viên Content". Admin chỉnh các cấu hình này ở trang **Quản lý phụ trách**. Mặc định là nhân viên Phòng Marketing, riêng Content còn lọc theo vị trí Content.
 - Nút **Quản lý phụ / Content** chỉ hiện với Admin và người đã được gán vào nhóm đó. Nhóm chưa có Quản lý chính thì chỉ Admin thêm được Quản lý phụ/Content.
 - Người được gán chỉ cần là nhân viên đang hoạt động; tài khoản đã khoá không thêm được.
@@ -102,4 +102,5 @@ Quản lý chính, Quản lý phụ và Nhân viên Content đều thấy nhóm 
 - **Khoá Category hiện chỉ là đánh dấu.** Nút Khoá chỉ đổi Tag thành "Đã khoá"; nhóm trong Category đó vẫn thêm mới được và vẫn hiện ở checklist khách như bình thường. Muốn thực sự ngừng dùng thì Ẩn từng nhóm.
 - **Không có liên hệ với "Nguồn".** Dòng chú thích đầu trang gợi ý đặt tên Category trùng tên Nguồn, nhưng thực tế checklist Nhóm ở form khách hàng hiện **tất cả nhóm đang hiện**, không lọc theo nguồn của khách.
 - **Đổi tên nhóm không ảnh hưởng** dữ liệu "đã tham gia" của khách (liên kết theo nhóm, không theo tên).
+- **Tên được chuẩn hoá khi lưu:** khoảng trắng thừa ở đầu, cuối hoặc giữa tên Category / tên nhóm được tự bỏ, và tên chỉ khác chữ hoa/thường bị coi là trùng (ví dụ "zalo" và "Zalo"). Đổi hoa/thường cho chính Category hoặc nhóm đó thì vẫn làm được.
 - Mọi thao tác thêm, sửa, ẩn, khoá, xoá và đổi Quản lý phụ/Content đều được ghi vào **Nhật ký hệ thống**.

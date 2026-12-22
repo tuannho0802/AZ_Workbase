@@ -26,16 +26,19 @@ customer-table-by-viewer persona=assistant
 | Trang | Dùng để làm gì |
 |---|---|
 | **Trang chủ** | Lối tắt tới các trang bạn được dùng. |
+| **Tin tức thị trường** | Tin tức, lịch kinh tế và biểu đồ. Xem bài [Tin tức thị trường](/huong-dan/tin-tuc). |
 | **Khách hàng** | Xem, tìm, thêm, sửa khách; nhập/xuất Excel. Xem bài [Khách hàng](/huong-dan/khach-hang). |
 | **Chia Data** | Gán khách hàng cho Sales phụ trách. |
 | **Công việc định kỳ** | Tạo và theo dõi việc lặp lại theo Ngày/Tuần/Tháng/Năm. |
 | **Lịch sử Công việc** | Nhật ký thay đổi của các công việc định kỳ. |
 | **Hiệu suất công việc** | Thống kê % hoàn thành, xong muộn, quá hạn theo nhân viên. |
 | **Nghỉ phép** | Tạo và theo dõi đơn nghỉ phép của chính bạn. |
-| **Duyệt phép** | Duyệt hoặc từ chối đơn nghỉ phép của nhân viên. |
+| **Công cụ tài liệu** | Gộp/tách/xoay PDF, chuyển đổi PDF, Word, Excel, ảnh và OCR ngay trên máy bạn. Xem bài [Công cụ tài liệu](/huong-dan/cong-cu-tai-lieu). |
+| **Duyệt phép** | Duyệt hoặc từ chối đơn nghỉ phép của nhân viên (không tự duyệt đơn của chính mình). |
 | **Báo cáo doanh số** | Doanh thu và số khách theo Cá nhân, Phòng ban hoặc Tổng tất cả. |
 | **Báo cáo data lỗi** | Danh sách khách bị nhập sai hoặc thiếu thông tin để sửa. |
 | **Thùng rác** | Khôi phục khách đã xoá. |
+| **Quản lý Fanpage** | Danh sách Page/Group, bài đăng, số liệu và ghi chú. Xem bài [Fanpage](/huong-dan/fanpage). |
 
 ### Thông báo và cá nhân
 
@@ -45,6 +48,7 @@ customer-table-by-viewer persona=assistant
 | **Gửi thông báo** | Soạn và gửi thông báo tới nhân viên hoặc cả phòng ban. |
 | **Thông báo đã gửi** | Xem lại thông báo đã gửi và ai đã đọc, ai chưa đọc. |
 | **Profile** | Thông tin cá nhân và Fanpage/Group bạn phụ trách. |
+| **Cài đặt** | Giao diện riêng của bạn (màu, font chữ, Sáng/Tối, sắp xếp menu) và thông báo đẩy. Xem bài [Cài đặt](/huong-dan/cai-dat). |
 | **Nhóm tôi quản lý** | Các nhóm liên kết bạn là quản lý chính hoặc phụ. |
 | **Quản lý UTM** | UTM bạn quản lý và số khách theo từng UTM. |
 | **Hướng dẫn sử dụng** | Đọc hướng dẫn. Xem [Hướng dẫn đọc bài](/huong-dan/huong-dan-su-dung) và [Hướng dẫn soạn bài](/huong-dan/huong-dan-soan-bai). |
@@ -75,6 +79,7 @@ customer-table-by-viewer persona=assistant
 | Trang | Dùng để làm gì |
 |---|---|
 | **Nhật ký hệ thống** | Lịch sử thao tác của toàn hệ thống, dùng khi cần truy vết. |
+| **Hoạt động bảo mật** | Đăng nhập sai, tài khoản/IP bị khoá và cấu hình bảo mật. |
 | **Quản lý lưu trữ ảnh** | Xem dung lượng lưu trữ ảnh và tệp đính kèm. |
 
 ## Việc nên làm khi mới bắt đầu

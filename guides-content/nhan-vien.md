@@ -103,6 +103,12 @@ user-form mode=edit viewer=root
 
 Xoá mềm không mất dữ liệu: người đó **không đăng nhập được ngay lập tức**, dữ liệu vẫn giữ nguyên, và có thể khôi phục ở tab **Đã xoá**.
 
+Nút **Sửa** và **Reset Pass** có thể vẫn hiện trên một số dòng, nhưng hệ thống sẽ **từ chối** khi bạn lưu trong các trường hợp sau:
+
+- Bạn **không phải Admin** mà thao tác lên **tài khoản Admin** (sửa thông tin, đổi vai trò, chuyển **Khóa**, đặt lại mật khẩu hay mở khoá đăng nhập). Chỉ Admin làm được việc này với tài khoản Admin.
+- Bạn là Admin nhưng **không phải Root Admin** mà đặt lại mật khẩu hoặc chuyển **Khóa** một **Root Admin**.
+- Bạn bấm **Reset Pass** cho **chính mình**. Muốn đổi mật khẩu của mình, dùng **Đổi mật khẩu** ở trang [Profile](/huong-dan/profile) (phải nhập mật khẩu hiện tại).
+
 ## Mật khẩu được cấp & hạn mật khẩu
 
 - **Tài khoản bạn tạo** (nút **Thêm nhân viên**) và tài khoản vừa được **Reset Pass** đều bị buộc đổi mật khẩu ở lần đăng nhập kế tiếp: người đó bị đưa sang trang **Đổi mật khẩu để tiếp tục**, nhập **Mật khẩu được cấp** (mật khẩu bạn đặt), **Mật khẩu mới** và nhập lại.
@@ -142,7 +148,8 @@ Người tự đăng ký ở trang đăng nhập **luôn** vào trạng thái **
 - **Duyệt**: mở cửa sổ **Duyệt tài khoản**, cho phép bạn **chốt lại Vai trò, Phòng ban, Vị trí** chính thức (không phải cứ theo ý người đăng ký) rồi bấm **Xác nhận duyệt**. Từ lúc này người đó đăng nhập được.
 - **Từ chối**: mở cửa sổ **Từ chối tài khoản**, có ô **Lý do từ chối (không bắt buộc)**. Tài khoản bị từ chối **không còn trong Danh sách nhân viên**, không đăng nhập được, và được chuyển vào tab **Đã xoá** kèm nhãn “Bị từ chối đăng ký” và lý do.
 - Manager (phạm vi Phòng ban) chỉ thấy và chỉ duyệt / từ chối được người đăng ký vào **phòng ban mình quản lý**. Nếu Manager đổi phòng ban lúc duyệt, phòng ban mới cũng phải là phòng ban mình quản lý. Chỉ Admin duyệt được ai đó thành vai trò Admin.
-- Mỗi người chỉ xử lý được một lần: tài khoản đã duyệt hoặc đã từ chối thì không còn ở trạng thái chờ.
+- Mỗi người chỉ xử lý được một lần: tài khoản đã duyệt hoặc đã từ chối thì không còn ở trạng thái chờ. Nếu hai người cùng bấm Duyệt / Từ chối một tài khoản, người bấm sau sẽ được báo là tài khoản đã được xử lý.
+- Người **đang chờ duyệt** chưa xuất hiện trong các ô chọn nhân viên ở những trang khác (giao việc, chia data...) cho tới khi được duyệt.
 
 ## Thùng rác: tab Đã xoá
 
@@ -160,10 +167,12 @@ Chỉ người có `users.delete` thấy tab này; nút **Xoá vĩnh viễn** tr
 - Bạn **không tự đổi** được trạng thái Root Admin của chính mình, phải nhờ Root Admin khác.
 - Không gỡ được **Root Admin cuối cùng** của hệ thống; phải chỉ định ít nhất một người khác trước.
 - Tài khoản Root Admin **không xoá được** (cả xoá mềm lẫn xoá vĩnh viễn) cho tới khi gỡ trạng thái Root Admin.
+- Chỉ **Root Admin** mới **đặt lại mật khẩu** hoặc **khoá** (chuyển Trạng thái sang **Khóa**) một Root Admin khác. Admin thường không làm được hai việc này.
 
 ## Quy tắc & lưu ý
 
-- **Không tự làm với chính mình**: bạn không tự đổi **Vai trò** của mình, không tự chuyển mình sang **Khóa** (ô **Trạng thái** ẩn khi bạn sửa chính mình), và không tự xoá mình. Cần thì nhờ người khác có quyền.
+- **Không tự làm với chính mình**: bạn không tự đổi **Vai trò** của mình (ô **Vai trò** bị khoá khi bạn sửa chính mình), không tự chuyển mình sang **Khóa** (ô **Trạng thái** ẩn khi bạn sửa chính mình), không tự **Reset Pass** cho mình, và không tự xoá mình. Cần thì nhờ người khác có quyền.
+- **Chỉ Admin quản lý được tài khoản Admin**: Assistant, Manager và các vai trò khác dù có `users.manage` phạm vi Toàn bộ cũng không sửa, đặt lại mật khẩu, khoá hay mở khoá đăng nhập cho tài khoản Admin.
 - **Phòng ban khi sửa (Manager)**: Manager chỉ chuyển được nhân viên sang phòng ban mình quản lý.
 - **Đổi có hiệu lực nhanh**: khi bạn đổi vai trò, phòng ban hoặc khoá một tài khoản, quyền của người đó cập nhật gần như ngay (trong khoảng vài giây).
 - **Ai làm gì được ghi vào Nhật ký hệ thống**: tạo, sửa, duyệt, từ chối, đặt lại mật khẩu, xoá, khôi phục và xoá vĩnh viễn.
@@ -180,6 +189,8 @@ Chỉ người có `users.delete` thấy tab này; nút **Xoá vĩnh viễn** tr
 - **Manager không thấy một nhân viên**: người đó không thuộc phòng ban bạn **quản lý** (kể cả khi bạn cùng thuộc phòng ban đó nhưng không được gán làm Quản lý). Nhờ Admin kiểm tra ở trang **Phòng ban**.
 - **Không thấy người vừa đăng ký trong Danh sách nhân viên**: họ đang ở tab **Chờ duyệt đăng ký**, hoặc đã bị từ chối nên nằm ở **Đã xoá**.
 - **Không chọn được vai trò Admin**: chỉ Admin được gán vai trò này.
+- **Sửa hoặc Reset Pass một tài khoản Admin bị báo không có quyền**: chỉ Admin mới thao tác được trên tài khoản Admin (và chỉ Root Admin với tài khoản Root Admin). Nhờ Admin làm giúp.
+- **Reset Pass cho chính mình bị từ chối**: dùng **Đổi mật khẩu** ở trang Profile.
 - **Nhân viên báo bị bắt đổi mật khẩu khi vừa đăng nhập**: đúng thiết kế, vì tài khoản mới tạo, vừa Reset Pass hoặc mật khẩu đã hết hạn. Bảo họ nhập mật khẩu bạn cấp ở ô **Mật khẩu được cấp**.
 - **Không sửa được Email**: Email là tên đăng nhập, bị khoá khi Sửa. Người dùng tự đổi email ở trang **Profile** nếu được cấp quyền.
 

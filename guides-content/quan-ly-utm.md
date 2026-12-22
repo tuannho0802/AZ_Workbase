@@ -159,7 +159,7 @@ utm-merge-steps
 3. Đọc cảnh báo **Không thể hoàn tác**, bấm **Gộp**.
 4. Thông báo `Đã gộp "nguồn" vào "đích" — chuyển N khách hàng`.
 
-Kết quả: toàn bộ khách của UTM nguồn (**kể cả khách đang ở Thùng rác**) chuyển sang UTM đích và mang tên UTM đích; UTM nguồn bị **xoá**, cùng danh sách Quản lý phụ của nó. Quản lý chính/phụ của UTM đích giữ nguyên. Việc này **không hoàn tác được**, nên hãy kiểm tra kỹ trước khi bấm. Nguồn và đích phải khác nhau, và đích phải đang mở.
+Kết quả: toàn bộ khách của UTM nguồn (**kể cả khách đang ở Thùng rác**) chuyển sang UTM đích và mang tên UTM đích; UTM nguồn bị **xoá**, cùng danh sách Quản lý phụ của nó. Quản lý chính/phụ của UTM đích giữ nguyên. Việc này **không hoàn tác được**, nên hãy kiểm tra kỹ trước khi bấm. Nguồn và đích phải khác nhau, và đích phải đang mở. Bấm **Gộp** hai lần liên tiếp không gộp hai lần: lần sau chỉ báo không tìm thấy UTM nguồn (vì nó đã được gộp).
 
 ### Tab Gợi ý trùng
 
@@ -179,7 +179,7 @@ Chỉ xoá được UTM **không còn khách nào dùng, tính cả khách trong
 Tab này cho biết các khách nhập trong một khoảng ngày đang ở những trạng thái nào, theo từng UTM.
 
 - Phạm vi UTM hiển thị ở đầu tab ("Tất cả UTM", "UTM thuộc phòng ban bạn quản lý…" hoặc "UTM bạn là Quản lý chính/phụ"). Số liệu tính theo **Ngày nhập khách** và **trạng thái hiện tại** của khách, và **chỉ đếm khách bạn được xem**.
-- Mặc định là **30 ngày gần nhất**. Chọn khoảng khác ở ô ngày hoặc dùng gợi ý nhanh (7 ngày qua, 30 ngày qua, Tháng này, Tháng trước, 90 ngày qua). Không chọn được ngày trong tương lai.
+- Mặc định là **30 ngày gần nhất**. Chọn khoảng khác ở ô ngày hoặc dùng gợi ý nhanh (7 ngày qua, 30 ngày qua, Tháng này, Tháng trước, 90 ngày qua). Không chọn được ngày trong tương lai, và mỗi lần chỉ xem tối đa **366 ngày**.
 - Bộ lọc nhanh: **Quản lý chính**, **Quản lý phụ**, **UTM hoạt động**, **UTM đã khoá**.
 - Các thẻ **Khách trong kỳ**, **UTM được thống kê** và số khách theo từng trạng thái kèm tỷ lệ %. Biểu đồ chuyển được giữa **Số lượng** và **Tỷ lệ %**; khoảng trên 92 ngày thì biểu đồ gộp theo **tháng** thay vì theo ngày.
 - Màu tỷ lệ: dưới 30% đỏ, từ 30 đến 70% vàng, trên 70% xanh.

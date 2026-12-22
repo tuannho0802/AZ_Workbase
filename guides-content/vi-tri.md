@@ -71,7 +71,7 @@ position-form mode=edit
 |---|---|
 | **Mã vị trí** | Chỉ khi **Thêm**. Chỉ chữ thường, số và dấu gạch dưới (ví dụ `content`, `hr`), tối đa 50 ký tự. **Không đổi được sau khi tạo** (cửa sổ Sửa không có ô này). Trùng mã sẽ báo “Mã vị trí ... đã tồn tại”. |
 | **Tên vị trí** | Bắt buộc, tối đa 100 ký tự. Hệ thống chỉ kiểm tra trùng **Mã**, không kiểm tra trùng Tên. |
-| **Phòng ban (gợi ý, không bắt buộc)** | Chỉ để nhóm hiển thị trong danh sách. **Không** ràng buộc nhân viên phải thuộc phòng ban đó mới được gán vị trí. |
+| **Phòng ban (gợi ý, không bắt buộc)** | Chỉ để nhóm hiển thị trong danh sách. **Không** ràng buộc nhân viên phải thuộc phòng ban đó mới được gán vị trí. Nếu phòng ban vừa chọn bị xoá ở nơi khác trước khi bạn bấm **OK**, hệ thống báo phòng ban gợi ý không tồn tại và không lưu; tải lại trang rồi chọn lại. |
 | **Mô tả (tuỳ chọn)** | Ghi chú ngắn, tối đa 255 ký tự. |
 | **Màu hiển thị (Tag)** | Màu Tag vị trí ở bảng và các nơi liên quan (chi tiết khách hàng, chọn Sales/Marketing phụ trách...). |
 
@@ -114,7 +114,7 @@ position-visibility state=override
 - Ngăn mở ra ở trạng thái **đang có hiệu lực** (đã gộp Toàn cục/Phòng ban với cấu hình riêng của vị trí). Mặc định mọi mục là **Hiện**.
 - Cấu hình áp dụng cho **mọi nhân viên có đúng Role đó và đang mang Vị trí này**, bất kể phòng ban.
 - Cột bị ẩn bị **bỏ hẳn khỏi dữ liệu máy chủ trả về**, không chỉ ẩn ở giao diện; bộ lọc liên quan trên trang Khách hàng cũng tự ẩn. Riêng **tab** chỉ ẩn ở giao diện (dữ liệu của tab vẫn có quyền riêng).
-- Bấm **Lưu** sẽ lưu **cả 7 mục** thành cấu hình riêng của vị trí (kể cả mục bạn không đổi). Về sau, nếu Admin đổi cấu hình chung ở các mục đó thì vị trí này **không đổi theo** cho tới khi **Gỡ override**.
+- Bấm **Lưu** sẽ lưu **cả 9 mục** thành cấu hình riêng của vị trí (kể cả mục bạn không đổi). Về sau, nếu Admin đổi cấu hình chung ở các mục đó thì vị trí này **không đổi theo** cho tới khi **Gỡ override**.
 - **Gỡ override** chỉ xoá cấu hình của **Role đang chọn** cho vị trí này; các Role khác giữ nguyên.
 - Tài khoản **Admin gốc (Root Admin)** luôn thấy đủ, không bị ẩn. Admin thường vẫn có thể bị ẩn.
 - Người bị đổi cấu hình có thể cần **tải lại trang** (hoặc chờ vài phút) mới thấy thay đổi.

@@ -69,7 +69,7 @@ Tên có thể khác ở hệ thống của bạn nếu Admin đã đổi. **Mã
 
 1. Bấm **Thêm trạng thái mới**.
 2. Điền **Mã trạng thái (code)**: chỉ chữ thường, số và dấu gạch dưới, tối đa 50 ký tự (ví dụ `callback_later`). Mã đã tồn tại sẽ bị từ chối.
-3. Điền **Tên hiển thị** (tối đa 100 ký tự).
+3. Điền **Tên hiển thị** (tối đa 100 ký tự). Tên không được trùng tên một trạng thái khác (không tính khác biệt hoa/thường hay khoảng trắng thừa ở đầu, cuối; chữ có dấu và không dấu vẫn là hai tên khác nhau).
 4. Chọn **Màu hiển thị** (bắt buộc, mặc định xanh `#1890ff`). Tuỳ chọn thêm **Mô tả** (tối đa 255 ký tự) và **Thứ tự hiển thị**.
 5. Bấm **OK**. Thông báo "Đã thêm trạng thái mới".
 
@@ -92,7 +92,7 @@ Khách hàng đang dùng trạng thái đó tự hiện tên và màu mới ở 
 Chỉ xoá được trạng thái **Tuỳ chỉnh**, và chỉ khi bạn có quyền Xoá.
 
 - **Không có khách nào đang dùng**: hộp thoại hỏi xác nhận rồi xoá.
-- **Đang có khách dùng**: hộp thoại hiện cảnh báo "Đang có N khách hàng dùng trạng thái này" và **bắt buộc** chọn một **trạng thái thay thế**. Nút **Xoá** chỉ bật sau khi bạn chọn. Hệ thống chuyển toàn bộ khách đó sang trạng thái thay thế và xoá trạng thái cũ trong cùng một lần, nên không bao giờ bị dở dang.
+- **Đang có khách dùng** (theo cột **Đang dùng**): hộp thoại hiện cảnh báo "Đang có N khách hàng dùng trạng thái này" và **bắt buộc** chọn một **trạng thái thay thế**. Nút **Xoá** chỉ bật sau khi bạn chọn. Hệ thống chuyển toàn bộ khách đó sang trạng thái thay thế và xoá trạng thái cũ trong cùng một lần, nên không bao giờ bị dở dang.
 
 ```az-demo
 status-delete-fallback
@@ -115,7 +115,8 @@ Xem thêm cách dùng ở [Khách hàng](/huong-dan/khach-hang).
 - **Phải đúng danh sách**: tạo hoặc sửa khách với một trạng thái không có trong danh sách sẽ bị từ chối với thông báo "Trạng thái ... không tồn tại. Vui lòng kiểm tra lại ở Quản lý status Khách".
 - **Nhập Excel dùng mã, không dùng tên**: cột **Trạng thái** trong file phải ghi đúng **mã** (ví dụ `closed`, không phải "Đã chốt"), viết đúng chữ thường. Ô trống hoặc giá trị không khớp mã nào sẽ tự thành **Chờ xử lý** (`pending`), hệ thống không báo lỗi.
 - **Thứ tự hiển thị** quyết định thứ tự trong mọi ô chọn: số nhỏ hiện trước, các trạng thái bằng nhau xếp theo thứ tự tạo.
-- **Số "Đang dùng" không tính khách đã nằm trong Thùng rác.** Nếu một trạng thái chỉ còn khách trong Thùng rác dùng, cột này hiện **-** và hệ thống **không bắt chọn trạng thái thay thế** khi xoá, nên những khách đó có thể mang mã đã bị xoá (xem mục "Vì sao tôi không thấy" bên dưới).
+- **Số "Đang dùng" không tính khách đã nằm trong Thùng rác, nhưng khi xoá thì hệ thống tính cả khách trong Thùng rác.** Nếu một trạng thái chỉ còn khách trong Thùng rác dùng, cột này hiện **-**, hộp thoại chỉ hỏi xác nhận, và khi bấm **Xoá** hệ thống **từ chối** với thông báo "Đang có N khách hàng dùng trạng thái … (gồm N khách trong Thùng rác)". Khi đó vào [Thùng rác](/huong-dan/thung-rac) khôi phục các khách đó rồi đổi trạng thái cho họ (hoặc xoá vĩnh viễn nếu không cần giữ), sau đó xoá lại. Nhờ vậy khách trong Thùng rác không còn bị mang mã đã xoá.
+- Nếu có người vừa gán trạng thái này cho khách, hoặc vừa xoá trạng thái thay thế bạn chọn, đúng lúc bạn bấm **Xoá**, hệ thống từ chối và không đổi gì. Tải lại trang rồi làm lại.
 - Mọi thao tác thêm, sửa, xoá đều được ghi vào **Nhật ký hệ thống**.
 
 ## Vì sao tôi không thấy …?
@@ -123,7 +124,7 @@ Xem thêm cách dùng ở [Khách hàng](/huong-dan/khach-hang).
 - **Không vào được trang, bị đưa về Khách hàng**: bạn không có quyền **Xem Trạng thái khách hàng**. Liên hệ Admin.
 - **Không thấy nút Thêm hoặc Sửa**: bạn thiếu quyền **Tạo/sửa Trạng thái khách hàng**.
 - **Không thấy nút Xoá**: hoặc bạn thiếu quyền **Xoá**, hoặc đây là trạng thái **Hệ thống** (không ai xoá được).
-- **Một khách hiện Tag xám ghi mã thô, hoặc ô chọn ghi "(không xác định)"**: khách đó mang một mã không còn trong danh sách (ví dụ trạng thái đã bị xoá khi khách đang ở Thùng rác). Chọn lại một trạng thái hợp lệ cho khách đó.
+- **Một khách hiện Tag xám ghi mã thô, hoặc ô chọn ghi "(không xác định)"**: khách đó mang một mã không còn trong danh sách (thường là dữ liệu cũ: trạng thái bị xoá từ trước khi hệ thống tính cả khách trong Thùng rác, hoặc mã nhập từ nguồn khác). Chọn lại một trạng thái hợp lệ cho khách đó.
 
 ## Xem thêm
 

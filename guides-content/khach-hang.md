@@ -75,8 +75,10 @@ Bấm vào dòng khách. Khung chi tiết có các tab:
 |---|---|
 | **Chi tiết** | Xem toàn bộ thông tin. Bấm **Chỉnh sửa** rồi **Lưu thay đổi**. |
 | **Ghi chú** | Thêm ghi chú mới (chọn loại, bật 🔥 nếu quan trọng), sửa hoặc xoá ghi chú. |
-| **Nạp tiền** | Xem lịch sử nạp tiền của khách. |
+| **Nạp tiền** | Ghi nhận phiếu nạp mới (số tiền, ngày nạp, sàn, ghi chú) bằng nút **Xác nhận nạp tiền**, và xem **5 giao dịch gần nhất**. Cần quyền sửa khách hàng để nạp; nút Xoá phiếu hiện theo quyền của bạn. |
 | **Rút tiền** | Xem, thêm phiếu rút tiền của khách (số tiền, ngày rút, sàn, ghi chú). Phiếu đã tạo chỉ sửa được **ghi chú**; muốn đổi số tiền thì xoá rồi tạo lại. Nút Thêm/Xoá hiện theo quyền của bạn. |
+
+Về phiếu **nạp** và **rút**: số tiền nhận tối đa 2 chữ số thập phân. Lỡ bấm xác nhận hai lần, hoặc cùng một người gửi lại **phiếu giống hệt** (cùng khách, số tiền, ngày, sàn, ghi chú) trong vòng **10 giây**, hệ thống chỉ ghi **một** phiếu. Nếu thật sự cần hai phiếu giống nhau, chờ quá 10 giây rồi tạo phiếu thứ hai.
 | **Chia data** | Xem ai đang được chia khách này; gán thêm, sửa hoặc **Thu hồi** lượt gán. |
 | **Nhóm** | Bật/tắt khách đã tham gia nhóm nào. |
 | **Lịch sử cập nhật** | Xem mọi thao tác trên khách này lấy từ Nhật ký hệ thống: sửa thông tin, ghi chú, nạp / rút tiền, chia data, nhóm. Mỗi dòng ghi **ai làm**, **lúc nào** và các trường đã đổi; bấm **Xem chi tiết** để thấy dữ liệu trước / sau. Lọc theo **Người thực hiện** hoặc **Loại thao tác**. |
@@ -125,6 +127,7 @@ Quy tắc khi nhập:
 - Dòng bị **từ chối** nếu: họ tên trống; SĐT trống hoặc sai định dạng; SĐT **đã có trong hệ thống** (tính cả khách đang nằm trong Thùng rác); SĐT trùng ngay trong file; ngày nhập lớn hơn hôm nay.
 - Nguồn không có trong danh mục sẽ chuyển thành **Other**; trạng thái không hợp lệ sẽ thành **pending**. Ngày ghi dạng `dd/mm/yyyy`.
 - Xong sẽ báo số khách nhập thành công và số dòng bỏ qua. Dòng lỗi hiện thành bảng **Dòng / Họ và tên / SĐT / Lý do bị từ chối** để bạn sửa lại file.
+- Các dòng hợp lệ **đã được nhập** ngay lần đó, nên hộp thoại tự bỏ file đã chọn và nút **Nhập dữ liệu** khoá lại. Muốn nhập tiếp các dòng lỗi, hãy tạo file **chỉ gồm những dòng đã sửa** rồi chọn lại; chọn lại nguyên file cũ thì các dòng đã nhập sẽ bị từ chối vì SĐT đã có.
 
 > Khác với form thêm tay: **nhập Excel bắt buộc có SĐT**.
 

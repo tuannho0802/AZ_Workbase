@@ -12,6 +12,11 @@
 > 2026-09-04: migrate TOÀN BỘ 9+1 module sang `PermissionGuard`/`@RequirePermission()` — không còn module
 > nào dùng `@Roles()` tĩnh. Đọc mục 1.7 + 3 (dòng 2026-09-08) + 4 để biết chi tiết.)
 > **Người xác nhận rule:** Chủ dự án (qua chat trực tiếp với Agent)
+>
+> **Rà soát 22/12/2026 (commit 2d6f74e - đợt vá lỗi/race/bảo mật + trang Công cụ tài liệu):** đối chiếu lại từng permission
+> key với migration seed + `@RequirePermission` trong code; bổ sung key còn thiếu ở bảng §1.7, ghi các luật mới (Admin/Root
+> Admin, chống khoá trang Phân quyền, chặn tự duyệt đơn nghỉ...) và đánh dấu `⚠️ Cần rà soát lại` ở các mục §2 có hành vi bị
+> 2d6f74e đổi. Xem dòng 2026-12-22 ở mục 3.
 
 ---
 
@@ -26,10 +31,15 @@
 
 ### Diễn giải quan trọng (đúng nguyên văn yêu cầu nghiệp vụ, áp dụng cho MỌI module — kể cả Profile/User)
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** commit này thêm ngoại lệ cho tài khoản **Admin / Root Admin** và cho
+> **đơn nghỉ phép của chính mình** (xem khối "Ngoại lệ bổ sung 22/12/2026" ngay dưới) - Assistant/Manager KHÔNG còn "ngang Admin" khi
+> đích là tài khoản Admin. Chủ dự án xác nhận lại các diễn giải bên dưới có còn là ý muốn nghiệp vụ không
+> (`backend/src/modules/users/users.service.ts`, `leave-requests/leave-requests.service.ts`).
+
 - **Assistant = Admin trừ Xoá, không có ngoại lệ nào khác.** Không chỉ riêng module Khách hàng — điều
   này áp dụng cho **TẤT CẢ** hành động quản trị, bao gồm cụ thể (liệt kê rõ vì đã từng gây hiểu nhầm):
   - Khoá/mở tài khoản (`isActive`)
-  - Đặt lại mật khẩu (`reset-password`) của bất kỳ user nào
+  - Đặt lại mật khẩu (`reset-password`) của bất kỳ user nào *(từ 22/12/2026: TRỪ tài khoản Admin và chính mình - xem ngoại lệ bên dưới)*
   - Sửa thông tin User: tên, SĐT, phòng ban, role, email...
   - Duyệt/từ chối đăng ký tài khoản mới (`approve`/`reject`)
   - Quản lý chấm công: map user máy chấm công, đồng bộ log (`sync`), sửa/gán log chấm công
@@ -51,6 +61,20 @@
   bản thân** và **các nhóm (Group) được gán cho mình** (chính hoặc phụ). Employee không có quyền quản
   trị bất kỳ ai khác, không xem được thông tin nhạy cảm (lương, chấm công, profile...) của người khác.
 
+**Ngoại lệ bổ sung 22/12/2026 (commit 2d6f74e, có test khoá hành vi):**
+- **Đích là Admin:** người KHÔNG phải `admin` (kể cả Assistant scope `all`, Manager) bị 403 khi đặt lại mật khẩu, sửa (đổi
+  role / `isActive`) hay mở khoá đăng nhập của tài khoản có role `admin` (`UsersService.assertNotAdminTargetForNonAdmin()`).
+- **Đích là Root Admin:** chỉ Root Admin mới đặt lại mật khẩu hoặc vô hiệu hoá được 1 Root Admin khác; Admin thường bị 403
+  (`resetPassword()` nhận thêm `callerIsRootAdmin`).
+- **Tự đặt lại mật khẩu của chính mình qua `PATCH /users/:id/reset-password`** bị 403 với MỌI role - phải dùng
+  "Đổi mật khẩu" trong hồ sơ (`PATCH /users/me/password`, cần mật khẩu hiện tại).
+- **Chuyển phòng ban** khi sửa nhân viên: mọi scope hẹp hơn `all` (không chỉ role `manager`) chỉ chuyển được sang phòng ban
+  mình quản lý; gửi `departmentId: null` cũng bị chặn.
+- **Đơn nghỉ phép của chính mình:** người không phải `admin` không tự duyệt, tự sửa hộ, tự đưa đơn đã duyệt vào thùng rác
+  (`LeaveRequestsService.assertNotOwnRequest()`); Admin giữ lối thoát hiểm.
+- Phạm vi "phòng ban mình quản lý" hiện đọc từ bảng `department_managers` (1 phòng ban có thể nhiều quản lý); cột
+  `departments.manager_user_id` nhắc ở bảng trên đã DEPRECATED.
+
 ### Quy tắc kỹ thuật bắt buộc khi implement
 
 1. **BE luôn là nơi chặn thật sự.** FE chỉ ẩn UI cho gọn mắt (UX) — không bao giờ được coi FE filter
@@ -65,12 +89,16 @@
 3. **Xoá luôn là 1 hàm/điều kiện tách riêng, cực kỳ đơn giản** (`role === ADMIN`), không có ngoại lệ,
    không có logic "trừ khi là người tạo ra bản ghi" — vì Assistant/Manager/Employee **không bao giờ**
    được xoá dù là dữ liệu của chính họ.
+   *(Thực tế code hiện tại: Xoá đi qua permission riêng `<resource>.delete` / `.hard_delete` trong `role_permissions`
+   - mặc định seed chỉ Admin, Admin có thể cấp thêm qua `/phan-quyen`; vài key xoá có scope như `leave_requests.delete`,
+   `periodic_tasks.delete`. VD `CustomerAccessHelper.canDelete()` đã bị xoá, `customers.delete` + phạm vi xem quyết định.)*
 4. **Khi thêm module mới có khái niệm "phòng ban"**, viết 1 helper tương tự
    `CustomerAccessHelper.applyViewFilter()` cho module đó — không copy-paste điều kiện role rải rác
    trong nhiều file (dễ quên 1 chỗ — bug gốc `getAssigned()` thiếu hẳn filter chính là do không tái
    dùng 1 helper chung, xem mục 3 "Lịch sử" bên dưới).
 5. **FE**: nút Xoá chỉ hiện khi `user.role === 'admin'` — không viết điều kiện phức tạp kiểu
-   `role === 'admin' || (role === 'assistant' && isOwner)`. Dropdown/filter phụ (không phải nút hành
+   `role === 'admin' || (role === 'assistant' && isOwner)`. *(Thực tế hiện tại: FE dùng `can('<resource>.delete')` của
+   `useMyPermissions()`, VD `chia-data/page.tsx`: `canDelete = can('customers.delete')`.)* Dropdown/filter phụ (không phải nút hành
    động) có thể lọc theo phạm vi Xem để UX gọn hơn, nhưng đây chỉ là tối ưu trải nghiệm, không phải
    yêu cầu bảo mật bắt buộc.
 6. **Ngoại lệ có chủ đích, KHÔNG tính là vi phạm rule ở mục 1:** vài tính năng có mô hình quyền riêng vì
@@ -81,9 +109,10 @@
    nhau**: Admin/Assistant vẫn luôn full quyền; Manager vẫn theo phòng ban; còn cơ chế "chính/phụ" chỉ
    mở thêm 1 lối truy cập hẹp cho đúng Employee được gán, không nới quyền chung của Employee.
 7. **Hệ thống Permission tuỳ chỉnh (Dynamic RBAC) — MỚI, xem mục 1.7 ngay dưới đây.** Đây KHÔNG thay thế
-   rule tĩnh ở mục 1-6 (rule đó vẫn là "hợp đồng" cho toàn bộ 9 module hiện có) — đây là 1 TẦNG BỔ SUNG,
-   hiện chỉ áp dụng cho đúng module `roles`/`permissions`. Đọc kỹ mục 1.7 trước khi thêm permission mới
-   hoặc tưởng nhầm cả app đã "tự do hoá" theo Admin tuỳ chỉnh — CHƯA đúng, mới chỉ 1 module.
+   rule tĩnh ở mục 1-6 (rule đó vẫn là "hợp đồng" nghiệp vụ, thể hiện qua seed mặc định) — đây là 1 TẦNG BỔ SUNG.
+   *(Đính chính 22/12/2026: câu cũ "hiện chỉ áp dụng cho đúng module `roles`/`permissions`... mới chỉ 1 module" đã lỗi thời -
+   từ 2026-09-04 MỌI module đều enforce qua `@RequirePermission()` + `PermissionGuard`, xem mục 1.7.)* Đọc kỹ mục 1.7
+   trước khi thêm permission mới.
 
 ### 1.7. Hệ thống Permission tuỳ chỉnh (Dynamic RBAC) — cơ chế MỚI, đọc kỹ phạm vi áp dụng
 
@@ -108,13 +137,15 @@ role-permission}.entity.ts`):**
 **✅ PHẠM VI ÁP DỤNG THỰC TẾ (2026-09-04 — ĐÃ MIGRATE HOÀN TOÀN):**
 
 Cơ chế Dynamic RBAC **ĐÃ ENFORCE cho TOÀN BỘ 10 module** (2026-09-04). Không còn module nào
-dùng `@Roles()` enum tĩnh. Danh mục permission đầy đủ trong DB (sau 2 migration):
+dùng `@Roles()` enum tĩnh. Danh mục permission trong DB (tích luỹ qua nhiều migration `Add*/Seed*/Split*Permission`;
+bảng dưới đã đối chiếu lại 22/12/2026 với migration + `@RequirePermission` / `can()` trong code - key thiếu ở bảng gốc
+được liệt kê ở bảng **"Bổ sung 22/12/2026"** ngay sau):
 
 | Permission key | Resource | Mô tả ngắn |
 |---|---|---|
 | `customers.view` | customers | Xem KH (scope: own/department/all) |
 | `customers.assign` | customers | Chia data KH |
-| `customers.note` | customers | Ghi chú KH |
+| `customers.note` | customers | ⚠️ **LEGACY** - đã tách thành `customer_notes.create/edit/delete` (migration `1779200000000-SplitCustomerNotesPermissions`); key cũ còn trong DB nhưng không route nào dùng |
 | `customers.create` | customers | Tạo mới KH (tách từ `customers.manage` cũ - xem cảnh báo dưới bảng) |
 | `customers.edit` | customers | Sửa thông tin KH — **đồng thời gate luôn 1 sub-resource**: `POST /customers/:id/deposits` (nạp tiền). ⚠️ KHÔNG còn gate `PATCH .../group-memberships/:groupId` nữa kể từ 2026-09-08 — xem `customer_group_memberships.set` bên dưới |
 | `customer_group_memberships.set` | customer_group_memberships | **MỚI (2026-09-08).** Bật/tắt trạng thái "đã tham gia nhóm" của 1 khách hàng (`PATCH /customers/:id/group-memberships/:groupId`) — permission RIÊNG, tách khỏi `customers.edit` để Admin cấu hình độc lập qua `/phan-quyen` và cho phép use case tick nhóm ngay lúc tạo mới KH không phụ thuộc `customers.edit`. Mặc định seed: Admin/Assistant `all`, Manager `department`, Employee `own`. `GET .../group-memberships` (xem checklist) vẫn dùng `customers.view`, không đổi |
@@ -153,15 +184,15 @@ dùng `@Roles()` enum tĩnh. Danh mục permission đầy đủ trong DB (sau 2 
 | `fanpages.create` | fanpages | Thêm Page (người tạo mặc định là người phụ trách). Nhị phân. Seed: cả 4 role |
 | `fanpages.edit` | fanpages | Sửa Page (tên/link/nền tảng/trạng thái). Có scope. **Đổi/giao người phụ trách chỉ khi scope RỘNG** (`all`/`department`; department chỉ giao trong phòng ban mình quản lý). Seed như `fanpages.view` |
 | `fanpages.delete` | fanpages | Xoá Page (kèm bài đăng + ghi chú, FK CASCADE). Có scope. Seed: CHỈ Admin=`all` |
-| `fanpage_posts.manage` / `fanpage_posts.delete` | fanpage_posts | Thêm-sửa / xoá bài đăng của Page. Có scope (so với người phụ trách Page). Seed: manage như `fanpages.view`; delete CHỈ Admin |
+| `fanpage_posts.manage` / `fanpage_posts.delete` | fanpage_posts | ⚠️ **ĐÃ GỠ** (migration `1786521000000-RemoveFanpageManualDataPermissions`): bài đăng / số liệu Page chỉ do bot quét ghi, không còn route thêm/sửa/xoá tay. *(Cũ: thêm-sửa / xoá bài đăng của Page, có scope)* |
 | `fanpage_notes.manage` / `fanpage_notes.delete` | fanpage_notes | Thêm-sửa / xoá ghi chú tiến trình. Có scope. Seed: manage như `fanpages.view`; delete CHỈ Admin |
 | `fanpage_platforms.manage` | fanpage_platforms | Thêm/sửa/khoá-mở nền tảng (KHÔNG xoá). Nhị phân. Seed: Admin, Assistant |
 | `fanpages.export` | fanpages | **MỚI (PLAN_FANPAGE_ANALYTICS, migration `1786391000000`).** Xuất Excel danh sách Fanpage. Có scope (theo người phụ trách). Seed như `fanpages.view` (Admin/Assistant=`all`, Manager=`department`, Employee=`own`). *GĐ6 (2026-11-12): `GET /fanpages/export` gate key này; Page xuất = scope `fanpages.export`, nhưng Bài đăng/Số liệu/Follower chỉ lấy Page nằm trong scope `fanpages.view` của người xuất.* |
-| `fanpage_metrics.manage` / `fanpage_metrics.delete` | fanpage_metrics | Nhập-sửa / xoá số liệu định kỳ Page (GĐ4). Có scope. Seed: manage như `fanpages.view`; delete CHỈ Admin=`all` |
+| `fanpage_metrics.manage` / `fanpage_metrics.delete` | fanpage_metrics | `manage` nay CHỈ còn nghĩa "đặt mục tiêu follower theo tháng" cho Page (1 route ở `fanpages.controller.ts`). `delete` **ĐÃ GỠ** (migration `1786521000000`). *(Cũ: nhập-sửa / xoá số liệu định kỳ Page, GĐ4)* |
 | `fanpage_stats.view` | fanpage_stats | Mở tab Thống kê Fanpage (GĐ4-5). Có scope. Seed như `fanpages.view`. Số khách theo Page còn bị giới hạn bởi scope `customers.view` |
 | `fanpage_rankings.view` | fanpage_rankings | Xếp hạng đóng góp người phụ trách (GĐ6). Có scope: own = chỉ dòng mình, department = người thuộc phòng ban mình quản lý. Seed: Admin/Assistant=`all`, Manager=`department`, **Employee KHÔNG có** |
 | `fanpage_revenue.view` | fanpage_revenue | Xem **Tổng nạp** quy theo Page (GĐ5). Có scope, nhưng là GIAO của 3 lớp: key này ∩ phạm vi khách `customers.view` ∩ không bị ẩn UI `tab:deposits`. Seed: Admin/Assistant=`all`, Manager=`department`, **Employee KHÔNG có** |
-| `fanpage_statuses.manage` / `fanpage_post_types.manage` | fanpage_statuses / fanpage_post_types | Thêm/sửa/khoá-mở danh mục Tình trạng Page / Loại bài (KHÔNG xoá). Nhị phân. Seed: Admin, Assistant. *(Loại bài: GĐ6 xong — `/fanpage-post-types`, GET gate `fanpages.view`, KHÔNG có DELETE)* |
+| `fanpage_statuses.manage` / `fanpage_post_types.manage` | fanpage_statuses / fanpage_post_types | Thêm/sửa/khoá-mở danh mục Tình trạng Page (KHÔNG xoá). Nhị phân. Seed: Admin, Assistant. ⚠️ `fanpage_post_types.manage` + route `/fanpage-post-types` **ĐÃ GỠ** (migration `1786522000000-RemoveFanpagePostTypes`). |
 | `fanpage_kpi.view` / `fanpage_kpi.manage` | fanpage_kpi | `view`: xem trang Báo cáo KPI Fanpage (`GET /fanpage-kpi/{report,dates,settings,bot,pages/last-scans}`) + cột/khối "Bot quét" ở trang Fanpage. `manage`: `PUT settings`, `POST/DELETE bot/scan`. Nhị phân. Seed (migration `1786510000000`): CHỈ role admin (thay `AdminRoleGuard` cũ đã xoá). Bot gửi số liệu (`/fanpage-kpi/bot/*`) vẫn dùng secret, không qua quyền. |
 | `shared_fonts.manage` | shared_fonts | Font dùng chung của công ty (Cài đặt > Font chữ > "Font của công ty"): `POST /fonts/shared` (upload), `PATCH /fonts/shared/:id` (đổi tên), `DELETE /fonts/shared/:id` (xoá - người đang dùng về font mặc định), `GET /fonts/shared/:id/usage`. Nhị phân. Seed (migration `1786526000000`): CHỈ role admin. Xem danh sách + tải file (`GET /fonts/shared`, `GET /fonts/shared/:id/file`) KHÔNG cần quyền - ai đăng nhập cũng chọn được font chung. Audit: `CREATE_SHARED_FONT`, `RENAME_SHARED_FONT`, `DELETE_SHARED_FONT`. |
 | `periodic_task_supervisors.manage` | periodic_task_supervisors | Phân **Người giám sát Công việc định kỳ** (nút "Người giám sát" ở trang Công việc định kỳ): `GET /periodic-task-supervisors`, `PUT /periodic-task-supervisors/:userId` (phạm vi `all` / `departments` + `departmentIds` / `users` + `userIds`, bật/tạm dừng, ghi chú), `DELETE /periodic-task-supervisors/:userId`, `POST /periodic-task-supervisors/:userId/check-access` (chỉ đọc - cảnh báo ở Modal). Nhị phân. Seed (migration `1786528000000`): CHỈ role admin. Người giám sát nhận thông báo Task (relation `TASK_SUPERVISOR`, câu chữ "[Giám sát] ...", từ 2026-12-07 GỒM cả nhắc hạn / quá hạn / chuyển phòng ban) - KHÔNG được thêm quyền xem Task, không hiện trên giao diện Task. **Bổ nhiệm (đang bật) bị CHẶN nếu người đó không xem được đủ Task trong phạm vi** (`evaluateSupervisorAccess`: thiếu `periodic_tasks.view`; phạm vi `all` mà quyền xem không phải all; phòng ban không nằm trong phòng mình + phòng mình quản lý; "theo người" mà không xem được phòng ban của người đó) - lỗi 400 với câu "… không có quyền truy cập phòng ban "X", bạn hãy setup lại quyền truy cập trước khi bổ nhiệm giám sát viên." Tạm dừng thì vẫn lưu được. Audit: `CREATE/UPDATE/DELETE_TASK_SUPERVISOR`. |
@@ -179,12 +210,33 @@ dùng `@Roles()` enum tĩnh. Danh mục permission đầy đủ trong DB (sau 2 
 | `positions.manage` | positions | **MỚI (2026-09-10).** Tạo/sửa Vị trí (POST/PATCH /positions) — bảng cấu hình toàn cục, không có scope (mọi user thấy chung 1 danh mục, không theo phòng ban). Seed mặc định: Admin/Assistant = `all` (thực chất là quyền nhị phân vì `supportsScope=false`, giá trị scope luôn NULL). **KHÔNG còn bao gồm xoá** (xem `positions.delete`). Xem mục 1.8 để biết Position dùng để làm gì |
 | `positions.view` | positions | **MỚI (2026-09-10, fix bug audit).** Xem danh mục Vị trí (GET /positions, GET /positions/:id) — tách riêng khỏi `positions.manage` giống cặp `departments.view`/`departments.manage`. Seed mặc định: CẢ 4 role (admin/assistant/manager/employee) = quyền nhị phân, vì đây chỉ là danh mục tham chiếu dùng cho dropdown khi tạo/sửa/đăng ký tài khoản, không phải hành động nhạy cảm. `GET /positions/public` (không cần đăng nhập, chỉ id/name) dùng riêng cho form `POST /auth/register` |
 | `positions.delete` | positions | **MỚI (2026-09-10, fix bug audit lần 2).** Xoá Vị trí (DELETE /positions/:id) — tách riêng khỏi `positions.manage`, mirror đúng cặp `departments.manage`/`departments.delete`. Seed mặc định: CHỈ `admin` (giống `departments.delete`), KHÔNG gán cho Assistant dù Assistant có `positions.manage` |
-| `assignment_groups.manage` | assignment_groups | **MỚI (2026-09-10, Phase 4 PLAN Assignment Group).** CRUD "Quản lý phụ trách" (`/assignment-groups`) — bảng cấu hình toàn cục "nhóm phụ trách X gồm N Phòng ban (BẮT BUỘC ≥1) + N Vị trí (TUỲ CHỌN)", thay thế hardcode FE dò tên phòng ban. `supportsScope=false`. Seed mặc định: Admin/Assistant = `all`. Riêng `GET /assignment-groups/:key/users` KHÔNG cần permission này — chỉ cần đăng nhập (data hỗ trợ dropdown, giống triết lý `my-permissions`). Seed sẵn 2 config hệ thống `sales`/`marketing` (migration `1781100000000-CreateAssignmentGroupConfigs.ts`, auto map phòng ban theo tên chứa "kinh doanh"/"marketing", không xoá được). ⚠️ **CHƯA có nơi nào ở FE gọi `resolveUsers()` này** — `customers/page.tsx` vẫn đang dùng hardcode cũ, API mới chỉ tồn tại song song, chờ quyết định chuyển đổi riêng |
+| `assignment_groups.manage` | assignment_groups | ⚠️ *(Đính chính 22/12/2026: key gộp này KHÔNG được seed - ngay trong migration `1781100000000-CreateAssignmentGroupConfigs` đã tách thành `assignment_groups.view/create/update/delete`, xem bảng bổ sung dưới; FE hiện đã dùng `GET /assignment-groups/:key/users` ở form khách hàng, lọc nhanh, quản lý nhóm liên kết - câu "CHƯA có nơi nào ở FE gọi" bên dưới đã lỗi thời.)* **MỚI (2026-09-10, Phase 4 PLAN Assignment Group).** CRUD "Quản lý phụ trách" (`/assignment-groups`) — bảng cấu hình toàn cục "nhóm phụ trách X gồm N Phòng ban (BẮT BUỘC ≥1) + N Vị trí (TUỲ CHỌN)", thay thế hardcode FE dò tên phòng ban. `supportsScope=false`. Seed mặc định: Admin/Assistant = `all`. Riêng `GET /assignment-groups/:key/users` KHÔNG cần permission này — chỉ cần đăng nhập (data hỗ trợ dropdown, giống triết lý `my-permissions`). Seed sẵn 2 config hệ thống `sales`/`marketing` (migration `1781100000000-CreateAssignmentGroupConfigs.ts`, auto map phòng ban theo tên chứa "kinh doanh"/"marketing", không xoá được). ⚠️ **CHƯA có nơi nào ở FE gọi `resolveUsers()` này** — `customers/page.tsx` vẫn đang dùng hardcode cũ, API mới chỉ tồn tại song song, chờ quyết định chuyển đổi riêng |
+
+**Bổ sung 22/12/2026 - key có trong migration + code nhưng bảng trên chưa liệt kê:**
+
+| Permission key | Resource | Mô tả ngắn (seed mặc định theo migration) |
+|---|---|---|
+| `customer_notes.create` / `.edit` / `.delete` | customer_notes | Thêm / sửa / xoá ghi chú khách (có scope). `create` copy scope từ `customers.note` cũ; edit/delete seed chặt hơn, Manager/Employee chỉ sửa/xoá ghi chú mình tạo (`CustomerNoteAccessHelper`). Migration `1779200000000` |
+| `customers.export` | customers | Xuất Excel danh sách khách, có scope, seed cùng scope với `customers.view` cho 4 role. Migration `1783800000000` |
+| `customers.hard_delete` | customers | Xoá VĨNH VIỄN khách khỏi thùng rác, nhị phân, mặc định chỉ Admin; `customers.trash_manage` chỉ còn xem + khôi phục. Migration `1783000000000` |
+| `customer_statuses.view` / `.manage` / `.delete` | customer_statuses | Danh mục Trạng thái khách: view 4 role, manage Admin/Assistant, delete chỉ Admin. Migration `1781400000000` |
+| `leave_types.view` / `.manage` / `.delete` | leave_types | Danh mục Loại đơn nghỉ phép: view 4 role, manage Admin/Assistant, delete chỉ Admin. Migration `1781500000000` |
+| `periodic_task_statuses.view` / `.manage` / `.delete` | periodic_task_statuses | Danh mục Trạng thái công việc định kỳ: view 4 role (gate thuần FE), manage Admin/Assistant, delete chỉ Admin. Migration `1781900000000` |
+| `assignment_groups.view` / `.create` / `.update` / `.delete` | assignment_groups | Trang "Quản lý phụ trách" (`/quan-ly-phu-trach`): seed Admin/Assistant. BE `GET /assignment-groups` (+`:id`, `:key/users`) cố ý chỉ cần đăng nhập; `view` gate nav + route FE. Migration `1781100000000` |
+| `profile.edit_info` / `.change_password` / `.edit_avatar` / `.edit_email` | profile | Tự sửa hồ sơ của chính mình (`PATCH /users/me/profile|password|avatar|email`): edit_info, change_password, edit_avatar seed 4 role; edit_email chỉ Admin. Migration `1779700000000`, `1779800000000` |
+| `uploads.manage_limits` | uploads | Chỉnh giới hạn số lượng / dung lượng ảnh upload (avatar, đính kèm nghỉ phép), nhị phân, seed Admin/Assistant. Migration `1780000000000` |
+| `periodic_tasks.audit_view` | periodic_tasks | Trang Lịch sử Công việc (log gộp), có scope, copy nguyên trạng từ `periodic_tasks.view`. Migration `1783200000000` |
+| `periodic_tasks.approve` / `.edit_locked` | periodic_tasks | Bật/tắt khoá Task (có scope, seed Admin/Assistant/Manager) / sửa Task đang khoá (nhị phân, chỉ Admin). Migration `1782600000000` |
+| `periodic_tasks.performance_view` | periodic_tasks | Phạm vi xem trang Hiệu suất công việc (thiếu = chỉ của mình). Migration `1784500000000` |
+| `periodic_tasks.feedback_history_view` | periodic_tasks | Xem lịch sử sửa feedback, nhị phân, seed Admin/Manager. Migration `1786519000000` |
+| `fanpage_teams.manage` | fanpage_teams | Phân nhân sự vào Team Fanpage, thêm/sửa/xoá team, nhị phân, chỉ Admin. Migration `1786523000000` |
 
 Nghĩa là: Admin vào trang Phân quyền **BẬT/TẮT bất kỳ permission nào ở bảng trên** → BE **thật sự
-chặn/mở** ngay (không cần deploy), FE **tự ẩn/hiện** trong tối đa 60 giây.
+chặn/mở** ngay (không cần deploy; cache quyền ở BE tối đa ~30 giây), FE **tự ẩn/hiện** sau tối đa khoảng 5 phút
+(đính chính 22/12/2026: không còn "60 giây" - xem gạch đầu dòng FE bên dưới).
 
-→ **Việc cần làm tiếp:** Không còn backlog migration — tất cả đã xong.
+→ **Việc cần làm tiếp:** Không còn backlog migration cho các key trên. *(22/12/2026: migration mới nhất
+`1786560000000-SeedDocumentToolsPermission` phải chạy tay trên DB thật thì trang Công cụ tài liệu mới hiện.)*
 
 **Cách hoạt động kỹ thuật (đúng nguyên tắc "API và UI đồng bộ" — mục 1, quy tắc kỹ thuật #1):**
 
@@ -196,12 +248,14 @@ chặn/mở** ngay (không cần deploy), FE **tự ẩn/hiện** trong tối đ
   của chính tôi" không thể bị chính cơ chế phân quyền chặn, nếu không sẽ tự khoá luôn UI của chính mình)
   trả về `{ [permissionKey]: scope | null }`. Hook `useMyPermissions()` (`lib/hooks/useMyPermissions.ts`)
   là **hook DUY NHẤT** toàn app dùng để quyết định hiện/ẩn UI cho phần đã migrate — `can(key)` trả
-  true/false, `scope(key)` trả phạm vi. `staleTime=60s` — Admin đổi ma trận quyền, UI người khác tự cập
-  nhật trong tối đa 60s không cần F5 (riêng chính Admin vừa đổi thì cập nhật ngay, do
+  true/false, `scope(key)` trả phạm vi. *(Đính chính 22/12/2026: `staleTime` nay là 30 phút; UI người khác cập nhật
+  nhờ chữ ký `permSig` trong `/notifications/poll` (nhịp 300s) -> `usePermissionChangeSignal` invalidate `my-permissions`,
+  tức trễ tối đa ~5 phút. Câu gốc: "`staleTime=60s` — UI người khác tự cập nhật trong tối đa 60s".)* Admin đổi ma trận quyền
+  không cần F5 (riêng chính Admin vừa đổi thì cập nhật ngay, do
   `useUpdateRolePermissions` tự invalidate `my-permissions` sau khi lưu).
 - **`nav-config.tsx`** hỗ trợ SONG SONG 2 cơ chế trên cùng 1 mảng `NAV_ITEMS`: field `roles: string[] |
-  null` (tĩnh, dùng cho 9 module chưa migrate) và field `permission?: string` (động, hiện CHỈ mục "Phân
-  quyền" dùng `permission: 'roles.view'`). Item nào có `permission` thì BỎ QUA `roles` — xem comment
+  null` (tĩnh) và field `permission?: string` (động). *(Đính chính 22/12/2026: hiện ~31 mục nav đã dùng `permission`
+  (kèm `requireAll` khi cần AND), không còn "CHỈ mục Phân quyền".)* Item nào có `permission` thì BỎ QUA `roles` — xem comment
   trong chính file đó để biết quy tắc chọn dùng field nào khi thêm mục nav mới.
 - **Trang `/phan-quyen`** (`app/(dashboard)/phan-quyen/page.tsx`) tự áp dụng ĐÚNG cơ chế nó quản lý:
   chặn cả ở mức route (redirect + toast nếu thiếu `roles.view`, phòng trường hợp gõ thẳng URL bỏ qua
@@ -217,13 +271,19 @@ chặn/mở** ngay (không cần deploy), FE **tự ẩn/hiện** trong tối đ
 | `GET /permissions` | `roles.view` | Danh mục permission hệ thống (để UI vẽ ma trận theo `resource`) |
 | `POST /roles` | `roles.manage` | Tạo Role tuỳ chỉnh |
 | `PATCH /roles/:id` | `roles.manage` | Sửa tên/mô tả (không đổi được `code`) |
-| `DELETE /roles/:id` | `roles.manage` | Không xoá được role hệ thống hoặc role đang có người dùng |
-| `PATCH /roles/:id/permissions` | `roles.manage` | Ghi đè TOÀN BỘ ma trận quyền của 1 Role |
+| `DELETE /roles/:id` | `roles.manage` | Không xoá được role hệ thống. *(Đính chính 22/12/2026: role tuỳ chỉnh ĐANG có người dùng vẫn xoá được - user của role đó tự chuyển về `employee`, trả `usersReassigned`. Từ 2d6f74e: bị chặn nếu đây là role DUY NHẤT giữ `roles.manage` ở ma trận Toàn cục.)* |
+| `PATCH /roles/:id/permissions` | `roles.manage` | Ghi đè TOÀN BỘ ma trận quyền của 1 Role. Key trùng / key không tồn tại -> 400 (2d6f74e) |
+| `GET /roles/colors` | Không cần gì (chỉ cần đăng nhập) | id/code/name/màu của mọi Role, để FE tô Tag màu - không lộ ma trận quyền |
+| `GET/PUT/DELETE /roles/:id/department-overrides[/:departmentId]` | `roles.manage` | Override theo Phòng ban (xem §1.8). Phòng ban không tồn tại -> 404; key trùng / lạ -> 400 (2d6f74e) |
 
 **An toàn đã cài sẵn (đọc `roles.service.ts` để xác nhận):** không cho xoá 4 role hệ thống, không cho
 xoá role đang có user gán, không cho đổi `code` sau khi tạo (tránh mồ côi `users.role` — cột này giờ là
-`VARCHAR(50)` + FK tới `roles.code`, không còn ENUM cứng). **Chưa có** cơ chế chặn Admin tự khoá hết
-quyền `roles.manage` của chính role mình đang mang (tự khoá cửa) — xem mục 4.
+`VARCHAR(50)` + FK tới `roles.code`, không còn ENUM cứng). ~~**Chưa có** cơ chế chặn Admin tự khoá hết
+quyền `roles.manage` của chính role mình đang mang (tự khoá cửa) — xem mục 4.~~ *(Đính chính 22/12/2026: ĐÃ CÓ luật
+"chống khoá trang Phân quyền" - `RolesService.assertGuardianNotOrphaned()`: không cho gỡ `roles.manage` khỏi / xoá role
+DUY NHẤT còn giữ quyền này ở ma trận **Toàn cục**. 2d6f74e sửa: chỉ đếm dòng Toàn cục của role KHÁC (trước đây đếm cả
+override Phòng ban/Vị trí, kể cả dòng từ chối), chạy trong transaction có khoá `SELECT ... FOR UPDATE` (2 Admin gỡ song
+song không cùng lọt), và áp cho cả `DELETE /roles/:id`. Root Admin luôn vào được trang Phân quyền.)*
 
 ---
 
@@ -236,10 +296,14 @@ quyền `roles.manage` của chính role mình đang mang (tự khoá cửa) —
 > đủ 3 tab `Toàn cục` / `Theo phòng ban` / `Theo Vị trí` (component `PositionOverridesPanel.tsx`, wire
 > vào `RolePermissionsDrawer` trong `page.tsx`, gate bằng `can('positions.view')` giống hệt
 > `canManageDepartments`/`departments.view`). Xem WORKFLOW_LOG.md ngày 2026-09-10 (2 entry, entry sau
-> cùng là bản audit+FE-wiring mới nhất). **Phase 3 (UI Visibility Rules - ẩn field/tab theo
-> Role×Phòng ban×Vị trí) và Phase 4 (Assignment Group Config) CHƯA làm** — đừng nhầm là đã xong toàn
-> bộ plan, mới xong đúng phần "Override Action Permission theo Position" (tương tự Override Phòng ban
-> đã có, KHÔNG phải phần field/tab visibility chi tiết hơn nêu ở mục 3 của PLAN).
+> cùng là bản audit+FE-wiring mới nhất). ~~**Phase 3 (UI Visibility Rules - ẩn field/tab theo
+> Role×Phòng ban×Vị trí) và Phase 4 (Assignment Group Config) CHƯA làm**~~
+>
+> **Đính chính trạng thái (đối chiếu code 22/12/2026):** Phase 3 và Phase 4 ĐÃ có code - module `ui-visibility`
+> (bảng `ui_visibility_rules`, `GET /ui-visibility/my-hidden`, `GET/PUT/DELETE /roles/:id/ui-visibility-rules`, key
+> `tab:*` / `field:*` dùng ở Chi tiết khách hàng, xem §2.19 và `CUSTOMER_HISTORY.md`) và module `assignment-groups`
+> (bảng `assignment_group_configs`, trang `/quan-ly-phu-trach`, xem §2.19 + bảng bổ sung §1.7). Mức độ hoàn thành chi tiết
+> theo PLAN xem `PLAN_POSITION_FIELD_VISIBILITY_ASSIGNMENT_GROUPS.md`.
 
 **Khái niệm:** `Position` (bảng `positions`) là 1 lớp phân quyền chi tiết hơn Role, đặt DƯỚI Role (vd
 Role `employee` + Position `content`/`editor`/`media`, hoặc Role `admin` + Position `hr`/`it`/`director`/
@@ -342,13 +406,19 @@ truyền, bỏ qua dimension còn lại — có test khoá hành vi ở `permiss
 
 ### 2.1. Khách hàng / Chia Data (`modules/customers`) — ✅ ĐÃ KHỚP (6 sub-resource đã vá xong)
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `DELETE /customers/deposits/:id` trước đây chỉ gate theo key (IDOR B1-01: xoá được
+> phiếu nạp của khách ngoài phạm vi) - nay kiểm phạm vi khách trong service (ngoài phạm vi -> 404); phiếu nạp/rút gửi giống hệt
+> trong 10 giây trả lại phiếu cũ (`customers/helpers/double-submit.guard.ts`); chia data khoá dòng chống trùng phân công. Dòng
+> "Xoá" / "FE — nút Xoá" ở bảng dưới còn mô tả cơ chế `role === ADMIN` cũ (`customers.controller.ts`, `customers.service.ts`,
+> `customers-withdrawals.service.ts`).
+
 | Hành động | File chịu trách nhiệm |
 |---|---|
 | Filter Xem (View) | `CustomerAccessHelper.applyViewFilter()` — dùng chung cho `findAll`, `findOne`, `getAssigned`, `getUnassigned`, `getStats*` |
 | Filter Sửa (Update) | Gián tiếp qua `findOne()` (dùng lại `applyViewFilter`) — không có bộ điều kiện riêng |
-| Xoá | `CustomerAccessHelper.canDelete()` — `role === ADMIN`, không ngoại lệ. Controller `@Delete(':id')` khoá `@Roles(Role.ADMIN)` |
+| Xoá | *(Đính chính 22/12/2026: `CustomerAccessHelper.canDelete()` đã bị xoá.)* Xoá mềm = `@RequirePermission('customers.delete')` + khách phải nằm trong phạm vi xem (`findOne()`); xoá vĩnh viễn trong thùng rác = `customers.hard_delete`. Mặc định seed chỉ Admin. *(Cũ: `role === ADMIN`, `@Roles(Role.ADMIN)`)* |
 | Gán data (`bulkAssign`) | Có rule chặt hơn 1 chút cho Employee (chỉ gán được KH mình tạo & chưa ai nhận, hoặc đang là sales chính của mình) — xem chú thích trong `customer-access.helper.ts` |
-| FE — nút Xoá | `chia-data/page.tsx`, `customers/page.tsx`: `canDelete = user?.role === 'admin'` |
+| FE — nút Xoá | `chia-data/page.tsx`: `canDelete = can('customers.delete')`; `customers/page.tsx` truyền `canDeleteCustomer` theo cùng key. *(Cũ: `user?.role === 'admin'`)* |
 | Spec test khoá hành vi | `customer-access.helper.spec.ts`, phần mở rộng trong `customers.service.spec.ts` |
 
 **✅ ĐÃ VÁ (2026-08-28, đối chiếu trực tiếp từng dòng code, xác nhận sau khi merge) — cả 6 endpoint
@@ -371,7 +441,7 @@ sub-resource phát hiện thiếu filter ở lần rà soát trước đã đư�
 | `GET /customers/:id/withdrawals` | `customers.view` | Tối đa 50 phiếu mới nhất; cùng cổng phạm vi |
 | `GET /customers/:id/finance-summary` | `customers.view` | Tổng nạp / Đã rút / Nạp thực TOÀN THỜI GIAN (SUM trong DB) |
 | `PATCH /customers/withdrawals/:id` | `customers.edit` | Chỉ sửa ghi chú. Audit `UPDATE_WITHDRAWAL_NOTE` |
-| `DELETE /customers/withdrawals/:id` | `customers.delete` | Cũng kiểm tra phạm vi khách (khác `deleteDeposit` chỉ gate theo key). Audit `DELETE_WITHDRAWAL` (lưu snapshot) |
+| `DELETE /customers/withdrawals/:id` | `customers.delete` | Cũng kiểm tra phạm vi khách (từ 2d6f74e `deleteDeposit` cũng vậy - trước đó chỉ gate theo key). Audit `DELETE_WITHDRAWAL` (lưu snapshot) |
 
 - Route 2 đoạn `withdrawals/:id` khai TRƯỚC `@Patch(':id')`/`@Delete(':id')` (có spec khoá thứ tự + key quyền).
 - `GET /customers/stats` trả thêm `totalWithdrawalAmount`, `netDepositAmount` (cùng phạm vi xem + bộ lọc + khung ngày với Tổng nạp; Nạp thực có thể ÂM).
@@ -383,12 +453,17 @@ Toàn bộ 6 điểm trên giờ đi qua đúng "1 nguồn áp filter duy nhất
 
 ### 2.2. Nhân viên (`modules/users`) — ✅ ĐÃ KHỚP
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** hành vi đổi: người không phải Admin không còn reset mật khẩu / sửa role / khoá / mở
+> khoá tài khoản Admin; Admin thường không làm vậy với Root Admin; không ai tự reset mật khẩu mình qua endpoint quản trị;
+> `GET /users/all` chỉ trả tài khoản đã duyệt; duyệt/từ chối song song -> request thua nhận 409. Bảng dưới còn dùng cột
+> `@Roles(...)` lịch sử và có 2 dòng lỗi thời đã đính chính (`users.controller.ts`, `users.service.ts`).
+
 Đối chiếu trực tiếp `users.controller.ts` + `UsersAccessHelper` (`helpers/users-access.helper.ts`,
 pattern giống hệt `CustomerAccessHelper`):
 
 | Endpoint | Guard hiện tại |
 |---|---|
-| `GET /users/all` (dropdown rút gọn) | `ADMIN, MANAGER, ASSISTANT, EMPLOYEE` — ✅ đúng, không nhạy cảm |
+| `GET /users/all` (dropdown rút gọn) | `ADMIN, MANAGER, ASSISTANT, EMPLOYEE` — ✅ đúng, không nhạy cảm. Từ 2d6f74e chỉ trả tài khoản **đã duyệt** (`approvalStatus='approved'`) |
 | `GET /users` (danh sách đầy đủ) | `ADMIN, ASSISTANT, MANAGER` + `UsersAccessHelper.applyViewFilter()` (Manager chỉ thấy phòng ban mình quản lý + chính mình) |
 | `GET /users/:id` | Như trên |
 | `GET /users/me` | Không giới hạn role (tự xem bản thân) — ✅ đúng |
@@ -396,14 +471,27 @@ pattern giống hệt `CustomerAccessHelper`):
 | `POST /users` (tạo mới) | `ADMIN, ASSISTANT, MANAGER` — Manager chỉ tạo được trong phòng ban mình quản lý |
 | `PATCH /users/:id` (sửa) | `ADMIN, ASSISTANT, MANAGER` + `UsersAccessHelper.canManageUser()` |
 | `PATCH /users/:id/approve`, `.../reject` | `ADMIN, ASSISTANT, MANAGER` — Manager chỉ duyệt/từ chối đúng phòng ban mình quản lý (khớp rule §2.8) |
-| `PATCH /users/:id/reset-password` | `ADMIN, ASSISTANT, MANAGER` + `canManageUser()` |
-| `PATCH /users/:id/unlock-login` | `users.manage` + `canManageUser()` (cùng phạm vi với reset-password) — mở khoá sớm tài khoản bị khoá đăng nhập do sai mật khẩu quá 5 lần; `GET /users` trả thêm `loginLockSeconds` |
-| `GET/PUT /users/:id/profile` | `ADMIN, ASSISTANT, MANAGER` + `canManageUser()`; role khác chỉ tự xem/sửa của chính mình |
+| `PATCH /users/:id/reset-password` | `ADMIN, ASSISTANT, MANAGER` + `canManageUser()`. Từ 2d6f74e: đích là Admin -> chỉ Admin; đích là Root Admin -> chỉ Root Admin; đích là chính mình -> 403 (dùng `PATCH /users/me/password`) |
+| `PATCH /users/:id/unlock-login` | `users.manage` + `canManageUser()` (cùng phạm vi với reset-password) — mở khoá sớm tài khoản bị khoá đăng nhập do sai mật khẩu quá 5 lần; `GET /users` trả thêm `loginLockSeconds`. Từ 2d6f74e: đích là Admin -> chỉ Admin |
+| ~~`GET/PUT /users/:id/profile`~~ | *(Đính chính 22/12/2026: không có route này.)* Tự sửa hồ sơ: `PATCH /users/me/profile` (`profile.edit_info`), `me/avatar` (`profile.edit_avatar`), `me/email` (`profile.edit_email`), `me/password` (`profile.change_password`) |
+| `PATCH /users/:id/soft-delete`, `PATCH /users/trash/:id/restore`, `GET /users/trash` | `users.delete` |
+| `DELETE /users/trash/:id/hard-delete` | `users.hard_delete` |
+| `GET/DELETE /users/:id/sessions[/:sid]` | `users.sessions` (xem §2.16) |
 
-Không có endpoint Xoá user (đúng thiết kế — chỉ có `isActive=false` qua `update()`). Spec test:
-`users.service.spec.ts` (278 dòng, cover đủ approve/reject/create/update/resetPassword theo từng role).
+~~Không có endpoint Xoá user (đúng thiết kế — chỉ có `isActive=false` qua `update()`).~~ *(Đính chính 22/12/2026: đã có
+xoá mềm / khôi phục / xoá vĩnh viễn ở 3 dòng cuối bảng trên. Rủi ro còn mở, chưa sửa - cần chủ dự án quyết: `users.delete` /
+`users.hard_delete` không chặn đích là Admin nếu Admin cấp 2 quyền này cho role khác; người có `users.manage` không phải Admin
+vẫn gán được role tuỳ chỉnh có nhiều quyền hơn mình - xem báo cáo nhóm A.)* Spec test:
+`users.service.spec.ts` (cover approve/reject/create/update/resetPassword theo từng role; khối `[A1] rà soát lỗi auth/users`
+khoá các luật mới của 2d6f74e).
 
 ### 2.3. Máy chấm công (`modules/zk-device`) — ✅ ĐÃ KHỚP
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** phạm vi `attendance.view` từng bị bỏ qua ở 2 chỗ - đã vá: (1) xuất chấm công
+> (`attendance-export.controller.ts`) không truyền scope nên Manager phạm vi phòng ban xuất được toàn công ty (C-ATT-1); (2) scope
+> `own` rơi vào "không giới hạn" ở `getAttendanceLogs`/`getAttendanceSummary` (`zk-device.service.ts`, C-ATT-2). Xuất chấm công
+> nay giới hạn tối đa 366 ngày. `/iclock/*` (ADMS) có thể chặn theo IP nguồn bằng biến môi trường `ZK_ADMS_ALLOWED_IPS`
+> (tuỳ chọn, `common/security/adms-source.ts`). Cần xác nhận lại trên dữ liệu thật.
 
 Đối chiếu trực tiếp `zk-device.controller.ts`: `@Roles(ADMIN, ASSISTANT, MANAGER)` áp ở mức class, Manager
 bị giới hạn theo phòng ban ngay trong từng service method (`mapUser`, `unmapUser`, `getAttendanceLogs`,
@@ -467,6 +555,13 @@ này, chỉ Admin/Assistant CRUD (Assistant không Xoá). Cùng lý do: module c
 với Media Source, chủ dự án chốt hướng an toàn thay vì để treo.
 
 ### 2.6. Nghỉ phép (`modules/leave-requests`) — ✅ ĐÃ KHỚP
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** (1) người không phải Admin KHÔNG còn tự duyệt / tự sửa hộ / tự đưa đơn đã duyệt
+> của chính mình vào thùng rác (`assertNotOwnRequest()`, C-LEAVE-2); (2) duyệt 2 đơn phép năm song song không còn làm số dư âm,
+> duyệt bị từ chối khi số dư không đủ (C-LEAVE-3); (3) giới hạn khoảng ngày: `GET /leave-requests/approved-range` tối đa 62 ngày,
+> Thống kê tối đa 731 ngày; (4) `attachmentKeys` khi tạo đơn chỉ nhận key trong `leave-attachments/{người tạo}/`, key đã gắn đơn
+> khác -> 400; huỷ / xoá đơn không xoá file đơn khác còn dùng (IDOR C-LEAVE-1 / S9). Bảng role-cặp bên dưới vốn đã lỗi thời
+> (xem cảnh báo giữa mục). File: `leave-requests.service.ts`, `leave-requests-stats.service.ts`.
 
 > **Lịch tháng (2026-10-16):** `GET /leave-requests/mine/calendar` (`leave_requests.request`, chỉ đơn của chính mình) và
 > `GET /leave-requests/calendar` (`leave_requests.view`, scope + rule `applyApproverScope` y hệt tab Lịch sử). Đơn **pending** CHỈ trả
@@ -583,6 +678,11 @@ tái dùng `audit.view`/`audit.manage`:**
 
 Spec khoá hợp đồng: `retention-cron.controller.spec.ts` (guard class + đúng key từng route + secret).
 
+**Thay đổi hành vi 22/12/2026 (2d6f74e, không đổi key):** `DELETE /audit-logs/cleanup` (route 1-khoảng cũ) nay cũng GIỮ LẠI các
+action trong `RETENTION_PROTECTED_AUDIT_ACTIONS` (trước đây xoá cả, đi vòng qua lớp bảo vệ) và trả `count` = số dòng xoá thật;
+muốn xoá cả sự kiện bảo mật dùng `cleanup-ranges` với `includeSecurityEvents=true`. `DELETE /audit-logs/bulk` nhận 1–1000 id.
+Cấu hình số ngày giữ nhật ký (`POST /audit-logs/settings`) phải là số nguyên 7–3650. Ô tìm tên khách escape `%`/`_`.
+
 **Xoá nhiều khoảng ngày (PLAN_RETENTION Phase 2 / A2) — KHÔNG permission key mới, KHÔNG migration; mỗi route
 dùng ĐÚNG key + rule của route 1-khoảng cũ (có spec khoá `audit-cleanup-ranges.spec.ts`):**
 
@@ -627,6 +727,11 @@ không quản lý, user chưa có `departmentId`, và cùng bộ case cho `rejec
 *(Mục này mô tả chi tiết rule "duyệt đăng ký" theo góc nhìn nghiệp vụ auth/registration; xem mục 2.2 để
 có bức tranh đầy đủ toàn bộ module Users bao gồm cả các hành động quản trị khác.)*
 
+**Bổ sung 22/12/2026 (2d6f74e):** route đã chuyển sang `@RequirePermission('users.manage')` (phạm vi phòng ban theo scope, không
+còn so `approverRole === MANAGER`); duyệt và từ chối dùng `UPDATE ... WHERE approval_status='pending'` nguyên tử - 2 request
+song song thì request thua nhận **409**, không ghi audit. `POST /auth/register` giới hạn 5 lần / 10 phút / IP; BE chỉ tin
+header IP do FE chuyển tiếp khi kèm secret khớp biến `FIREWALL_BYPASS_SECRET` (xem §2.16). Trùng email do race -> 409.
+
 ### 2.9. Phòng ban (`modules/departments`) — ✅ ĐÃ KHỚP (blocker đã được giải quyết)
 
 **Đối chiếu trực tiếp `departments.controller.ts`, `departments.service.ts`, 2 DTO (2026-08-28):**
@@ -638,7 +743,7 @@ có bức tranh đầy đủ toàn bộ module Users bao gồm cả các hành �
 | `GET /departments/:id` | Mọi role đã đăng nhập | ✅ Đúng, cùng lý do trên |
 | `POST /departments` (tạo mới) | `@Roles(ADMIN, ASSISTANT)` | ✅ Đúng |
 | `PATCH /departments/:id` (sửa, gồm gán Manager) | `@Roles(ADMIN, ASSISTANT)` | ✅ Đúng |
-| Xoá phòng ban | Không tồn tại endpoint xoá | ✅ Không cần giới hạn gì thêm |
+| Xoá phòng ban | *(Đính chính 22/12/2026: ĐÃ CÓ `DELETE /departments/:id`, `@RequirePermission('departments.delete')`, mặc định chỉ Admin. Từ 2d6f74e: chạy trong transaction, không cho dời nhân viên sang phòng ban đang vô hiệu hoá.)* | ✅ |
 
 **🎉 Blocker trước đây ĐÃ ĐƯỢC GIẢI QUYẾT** — `UpdateDepartmentDto` giờ có field `managerUserId?: number
 | null`, và `DepartmentsService.update()` validate chặt trước khi gán:
@@ -658,22 +763,31 @@ theo phòng ban" ở TẤT CẢ module khác giờ vận hành được đầy �
 **Spec test mới:** `departments.service.spec.ts` (11 test) — cover đủ: gỡ Manager, gán hợp lệ, user không
 tồn tại, sai role, bị khoá tài khoản, và không đụng `managerUserId` nếu DTO không truyền field này.
 
-**Còn thiếu (không phải bug, chỉ là chưa làm — thuộc phạm vi FE, chủ dự án nói tính sau):** Frontend hiện
-chưa có UI chọn Manager cho phòng ban (trang quản lý Department nói chung còn chưa có, chỉ dùng
+**Đính chính 22/12/2026:** phạm vi Manager hiện đọc từ bảng `department_managers` (1 phòng ban nhiều quản lý,
+`departments.service.ts`); cột `department.manager_user_id` nhắc ở trên đã DEPRECATED. FE trang `/phong-ban` đã có thao tác
+gán quản lý (mục 4 xác minh 2026-10-16), nên đoạn "Còn thiếu" dưới đây đã lỗi thời.
+
+~~**Còn thiếu (không phải bug, chỉ là chưa làm — thuộc phạm vi FE, chủ dự án nói tính sau):** Frontend hiện
+chưa có UI chọn Manager cho phòng ban~~ (trang quản lý Department nói chung còn chưa có, chỉ dùng
 `GET /departments/public` ở trang đăng ký) — Admin/Assistant hiện phải gọi thẳng API `PATCH
 /departments/:id` (qua Swagger hoặc công cụ khác) để gán Manager cho tới khi có UI.
 
 ### 2.10. Phân quyền tuỳ chỉnh (`modules/roles`, `modules/permissions`) — ✅ ĐÃ KHỚP (module TỰ enforce chính nó)
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** luật "chống khoá trang Phân quyền" đổi cách đếm (chỉ dòng Toàn cục của role KHÁC,
+> khoá `FOR UPDATE` trong transaction) và nay áp cả cho `DELETE /roles/:id`; danh sách permission có key trùng / key lạ trả 400
+> (trước đây âm thầm bỏ qua hoặc 500); override cho phòng ban không tồn tại -> 404; tạo trùng mã/tên song song -> 409. Nếu FE
+> từng gửi key đã bị migration gỡ thì giờ nhận 400 (`roles/roles.service.ts`, xem mục 1.7 "An toàn đã cài sẵn").
+
 Xem mục 1.7 để hiểu đầy đủ kiến trúc. Đối chiếu nhanh trạng thái tuân thủ của chính module này:
 
 | Hành động | File chịu trách nhiệm |
 |---|---|
-| Guard | `PermissionGuard` + `@RequirePermission()` — KHÔNG dùng `@Roles()` tĩnh (module duy nhất trong 10 module hiện có làm vậy — hợp lý, vì đây chính là module ĐỊNH NGHĨA hệ thống quyền) |
+| Guard | `PermissionGuard` + `@RequirePermission()` — KHÔNG dùng `@Roles()` tĩnh *(câu cũ "module duy nhất trong 10 module" đã lỗi thời: từ 2026-09-04 mọi module đều vậy)* |
 | FE — ẩn/hiện mục nav "Phân quyền" | `nav-config.tsx` (`permission: 'roles.view'`) + `getVisibleNavItems()` trong `layout.tsx`/`page.tsx` (trang chủ) |
 | FE — chặn vào thẳng URL | `phan-quyen/page.tsx` — `useEffect` redirect + `message.warning` nếu thiếu `roles.view`, cùng pattern `audit-logs/page.tsx` nhưng dùng permission động thay vì role tĩnh |
 | FE — ẩn nút Tạo/Sửa/Xoá/Lưu ma trận | `canManage = can('roles.manage')` — thiếu thì Drawer chuyển read-only (`Segmented`/`Checkbox` disabled), có `Alert` báo rõ "Chỉ xem" |
-| Xoá | Không áp rule "chỉ Admin" tuyệt đối như mục 1 — thay vào đó chặn theo nghiệp vụ riêng: không xoá được role hệ thống, không xoá được role đang có user gán (xem `roles.service.ts`). Đây là **ngoại lệ có chủ đích** (mục 1.6) vì bản chất "xoá 1 Role" khác hẳn "xoá 1 bản ghi dữ liệu nghiệp vụ" |
+| Xoá | Không áp rule "chỉ Admin" tuyệt đối như mục 1 — thay vào đó chặn theo nghiệp vụ riêng: không xoá được role hệ thống, không xoá được role DUY NHẤT giữ `roles.manage`; role đang có user gán VẪN xoá được, user tự chuyển về `employee` (đính chính 22/12/2026, xem `roles.service.ts` `deleteRole()`). Đây là **ngoại lệ có chủ đích** (mục 1.6) vì bản chất "xoá 1 Role" khác hẳn "xoá 1 bản ghi dữ liệu nghiệp vụ" |
 | Spec test | `roles.service.spec.ts`, `permissions.service.spec.ts` |
 
 ### 2.11. Công việc định kỳ (`modules/periodic-tasks`) — ✅ ĐÃ KHỚP (Phase 1-3/7, xem `PLAN_PERIODIC_TASKS_MODULE.md`)
@@ -688,6 +802,9 @@ Admin (đồng bộ mục 1).
 | `periodic_tasks.delete` | true (own/department/all) | all/_(không seed)_/_(không seed)_/_(không seed)_ | Xoá mềm THEO SCOPE (đổi 2026-09-24): own = Task mình tạo/phụ trách chính; bulk-xoá/dọn dẹp log lịch sử chỉ Admin hoặc scope `all` |
 | `periodic_tasks.trash_manage` | false (nhị phân) | bật/tắt/tắt/tắt | Thùng rác Task: xem Task đã xoá mềm + KHÔI PHỤC + xoá VĨNH VIỄN + dọn sạch (mặc định chỉ Admin, migration `1784300000000`) |
 | `periodic_tasks.link_customer` | false (nhị phân) | bật/bật/tắt/tắt | Bật/tắt tính năng gắn Khách hàng vào Task — xem mục 2.4 của PLAN |
+| `periodic_tasks.approve` / `periodic_tasks.edit_locked` | true / false | approve: Admin/Assistant/Manager; edit_locked: chỉ Admin | *(bổ sung 22/12/2026)* Bật/tắt khoá Task / sửa Task đang khoá (migration `1782600000000`) |
+| `periodic_tasks.audit_view`, `periodic_tasks.performance_view`, `periodic_tasks.feedback_history_view` | xem bảng bổ sung §1.7 | xem bảng bổ sung §1.7 | *(bổ sung 22/12/2026)* Trang Lịch sử Công việc / Hiệu suất / lịch sử sửa feedback |
+| `periodic_task_statuses.*`, `periodic_task_supervisors.manage` | false | xem §1.7 | *(bổ sung 22/12/2026)* Danh mục trạng thái Task / Người giám sát |
 
 **Phase 1 (nền tảng CRUD)** — `PeriodicTaskAccessHelper.applyViewFilter()` mirror 1-1
 `CustomerAccessHelper` (dùng bảng `department_managers`, KHÔNG dùng cột đơn đã deprecated). Mọi
@@ -721,9 +838,13 @@ lưu cạnh — không đụng gì tới RBAC ngoài gọi lại `findOne()` là
 `periodic-task-access.helper.spec.ts`. Verify (2026-09-15): `tsc --noEmit` sạch, `nest build` sạch,
 **33/33 suite / 613/613 test pass** (toàn bộ, không regression).
 
-**Còn lại (Phase 4-7, chưa code):** phụ trách chính/phụ (`periodic_task_secondary_assignees`),
+~~**Còn lại (Phase 4-7, chưa code):** phụ trách chính/phụ (`periodic_task_secondary_assignees`),
 approve/lock (`periodic_tasks.approve`/`edit_locked`), checklist con kiểu Trello, audit log riêng — xem
-`PLAN_PERIODIC_TASKS_MODULE.md` mục 6.
+`PLAN_PERIODIC_TASKS_MODULE.md` mục 6.~~ *(Đính chính 22/12/2026: các phần này ĐÃ có code - bảng
+`periodic_task_secondary_assignees`, `periodic_task_checklist_items`, `periodic_task_audit_logs`, route khoá/mở khoá
+`@RequirePermission('periodic_tasks.approve')` ở `periodic-tasks.controller.ts`, xem các dòng bổ sung ở bảng trên. Trạng thái
+từng phase xem `PLAN_PERIODIC_TASKS_MODULE.md`.)* Từ 2d6f74e (không đổi key): lưu cả Task không còn ghi đè thay đổi của người
+khác (C-TASK-1); endpoint cron nhắc việc định kỳ vẫn CHƯA có throttle (ghi chú nhóm C).
 
 ---
 
@@ -812,6 +933,10 @@ restart backend** — Agent không có quyền/không nên tự sửa file `.env
 cho qua (nếu thiếu quyền sẽ là 403), đúng với message "Tính năng thông báo đang tắt" khớp 100%
 `BadRequestException` ở `notification-broadcasts.service.ts` dòng `isEnabled()`.
 
+**Bổ sung 22/12/2026 (2d6f74e, không đổi key):** gửi lại thông báo thủ công Y HỆT (cùng người gửi, nội dung, người nhận)
+trong 60 giây trả lại lần gửi trước thay vì tạo bản mới (`BROADCAST_DUPLICATE_WINDOW_SECONDS`); `POST /notification-broadcasts`
+vẫn giới hạn 10 lần / giờ.
+
 **Còn lại:** không còn phần nào của module `notifications` theo PLAN v2 đang "chưa code" — chỉ còn các
 mục tuỳ chọn Phase 5/6/M3 (deep-link highlight tự động, `notification_preferences` UI, cron dọn dẹp, "Nhắc
 người chưa đọc") — xem `PLAN_NOTIFICATION_SYSTEM.md` mục 10.
@@ -827,7 +952,10 @@ người chưa đọc") — xem `PLAN_NOTIFICATION_SYSTEM.md` mục 10.
 - Override phòng ban **Marketing** (tên chứa "marketing", không phân biệt hoa/thường) cho employee: `view/edit/assign=own`, `create`, `my_managed`; KHÔNG `delete`.
 - **Tích hợp Customers (BE)**: `POST /customers`/`PATCH /customers/:id` nhận `utmId` (chuẩn) hoặc `campaign` (tương thích, deprecated) → `UtmsService.resolveForCustomer()`; `campaign` luôn = tên UTM (snapshot). Chỉ validate khi UTM **thay đổi** (UTM đã khoá / restricted vẫn giữ được trên KH cũ); UTM khoá → 400, restricted không được dùng → 403, UTM chưa có + không có `utms.create` → 400. Quyền chọn UTM ở form KH **không** đòi `utms.view` (UTM `shared` ai cũng chọn). Lọc danh sách: `GET /customers?utmId=`. Import Excel: cột "Chiến dịch" resolve theo tên (cache theo tên), thiếu quyền tạo → lỗi dòng, kết quả trả `createdUtms`.
 - Đổi tên UTM cascade `customers.campaign` theo lô 5.000 trong cùng transaction, giữ `updated_at` của khách. Quản lý UTM KHÔNG mở rộng quyền xem khách hàng.
-- Chưa làm: `customer-counts`, `:id/customers` (áp scope `customers.view`), Gộp UTM, tích hợp `CustomersService`/Import, FE.
+- ~~Chưa làm: `customer-counts`, `:id/customers` (áp scope `customers.view`), Gộp UTM, tích hợp `CustomersService`/Import, FE.~~
+  *(Đính chính 22/12/2026: ĐÃ có trong code - `GET /utms/customer-counts`, `GET /utms/:id/customers`, `POST /utms/:id/merge`,
+  `stats`, `duplicates`, `bulk/status`, `bulk/delete` ở `utms.controller.ts`, trang FE `/quan-ly-utm`; tích hợp Customers/Import
+  đã mô tả ở gạch đầu dòng trên. Kiểm lại quyền từng route bằng `grep -n RequirePermission backend/src/modules/utms/*.controller.ts`.)*
 
 ### 2.14. Hướng dẫn sử dụng (`modules/guides`) — ✅ BE + FE xong (PLAN_HARDENING P7)
 
@@ -859,6 +987,12 @@ người chưa đọc") — xem `PLAN_NOTIFICATION_SYSTEM.md` mục 10.
   `1786335000000-AddUsersSessionsPermission`, seed mặc định chỉ role `admin`; scope all/department). Field `sessionCount` ở danh sách chỉ trả cho người có `users.sessions`.
 - Swagger `/api/docs`: Basic auth, chỉ `role = admin` (xem `backend/README.md`) — không đi qua ma trận permission.
 - FE: trang `/security-activity` (ẩn/hiện chỉ để gọn mắt, BE mới là nơi chặn).
+- **Rate limit & IP (2d6f74e, không đổi key):** `POST /auth/login` 30 lần/phút/IP, `POST /auth/refresh` 60 lần/phút/IP
+  (`common/guards/throttler-direct-ip.guard.ts`, chỉ dùng `req.ip`, vượt -> `429 code=RATE_LIMITED` + `retryAfterSeconds`);
+  `/api/keep-alive` 20 lần/phút/IP; `/reports/*` theo từng user (60/phút báo cáo tổng hợp, 120/phút danh sách & chi tiết khách).
+  Khoá tài khoản sau 5 lần sai nay giữ chỗ lượt thử nguyên tử (`UsersService.reserveLoginAttempt()`, không bắn song song vượt
+  ngưỡng được). BE chỉ tin header `x-az-client-ip` khi kèm `x-az-internal-secret` khớp biến `FIREWALL_BYPASS_SECRET` (phải đặt
+  ở project backend, cùng giá trị frontend). Throttler đếm trong bộ nhớ từng instance - chặn bot/DDoS thật cần luật ở Vercel Firewall.
 
 ### 2.17. Hoàn tác thao tác hàng loạt (`modules/bulk-operations`) — ✅
 
@@ -883,6 +1017,12 @@ người chưa đọc") — xem `PLAN_NOTIFICATION_SYSTEM.md` mục 10.
 | `assignment-groups` | GET (danh sách/chi tiết/`:key/users`) chỉ cần đăng nhập — cố ý, xem comment ở controller. POST `assignment_groups.create`, PATCH `.update`, DELETE `.delete` |
 
 ### 2.20. Fanpage (`modules/fanpages`) — ✅ BE + FE xong (2026-11-10)
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** (1) `DELETE /fanpages/:id` qua API nay trả **409** nếu Page CHƯA lưu trữ
+> (trước chỉ FE ẩn nút); xoá Page đang là Page chính của UTM dùng chung tự chuyển Page chính sang Page khác (F-1)
+> (`fanpages.service.ts`). (2) Các dòng GĐ6 bên dưới về `POST /fanpages/:id/posts/bulk` (`fanpage_posts.manage`) và
+> `/fanpage-post-types` (`fanpage_post_types.manage`) đã LỖI THỜI từ trước 2d6f74e: route + key đã bị gỡ ở migration
+> `1786521000000` / `1786522000000` (bài đăng và số liệu nay chỉ do bot quét ghi). Thêm key `fanpage_teams.manage` (Team Fanpage).
 
 - Bảng `fanpage_platforms`, `fanpages`, `fanpage_posts`, `fanpage_notes` (migration `1786370000000-CreateFanpages`), seed permission `1786371000000-SeedFanpagePermissions`.
 - **MỌI route đều có `@RequirePermission`** (khác `link-groups`/`utms`): Page là dữ liệu theo người phụ trách, không phải danh mục công khai. Dữ liệu lọc ở service theo scope; quan hệ người gọi ↔ Page tính ở hàm thuần `FanpageAccessHelper.allows()`. Root Admin luôn `all` (bypass cứng ở `FanpageAccessService.scopeOf()`).
@@ -927,6 +1067,7 @@ người chưa đọc") — xem `PLAN_NOTIFICATION_SYSTEM.md` mục 10.
 
 - Không có endpoint: mọi xử lý chạy trong trình duyệt (pdf-lib, PDF.js, Tesseract.js), file không gửi lên server, không lưu DB.
 - `document_tools.use` chỉ gate UI: mục `cong-cu-tai-lieu` ở `nav-config.tsx` + trang `/cong-cu-tai-lieu` tự về `/` nếu thiếu quyền (cùng kiểu `periodic_task_statuses.view`). Không có dữ liệu nào để bảo vệ ở BE nên không cần `@RequirePermission`.
+- Nhãn resource `document_tools` ở `frontend/src/lib/permissions/resource-labels.ts`; lưới an toàn `backend/src/modules/permissions/document-tools-permission.contract.spec.ts`. Trang ẩn với mọi người cho tới khi chạy tay migration `1786560000000-SeedDocumentToolsPermission`. OCR tải dữ liệu từ `cdn.jsdelivr.net` (mạng công ty phải cho truy cập).
 
 ## 3. Lịch sử quyết định & rà soát
 
@@ -953,6 +1094,7 @@ người chưa đọc") — xem `PLAN_NOTIFICATION_SYSTEM.md` mục 10.
 ---
 | 2026-10-16 | Rà soát lại docs sau Security/Retention P3–P8: đọc trực tiếp controller của `security`, `bulk-operations`, `retention`, `system`, `storage`, `ui-visibility`, `sidebar-badges`, `customer-statuses`, `assignment-groups` | Thêm §2.16–§2.19, bổ sung `GET /system/health` vào §2.15, đổi mục 4 (2 việc nice-to-have đã xong) | Xem từng mục tương ứng; migration `1786335000000`, `1786340000000`, `1786350000000` |
 | 2026-11-12 | Fanpage GĐ6 kiểm chứng + GĐ7 QA: chạy thật jest/vitest/build, migration M1–M5 trên MySQL 8, đo hiệu năng, thêm `fanpage-permissions.contract.spec.ts`, viết lại `guides-content/fanpage.md` | Không đổi quy tắc phân quyền; xem §2.20 (GĐ7) và `PLAN_FANPAGE_ANALYTICS.md` |
+| 2026-12-22 | Rà soát lại toàn bộ file sau commit 2d6f74e (vá lỗi/race/rate limit/bảo mật + Công cụ tài liệu): đối chiếu từng key với migration + `@RequirePermission`/`can()` | Thêm bảng key bổ sung ở §1.7 (customer_notes.*, customers.export/hard_delete, *_statuses.*, leave_types.*, assignment_groups.*, profile.*, uploads.manage_limits, periodic_tasks.*, fanpage_teams.manage); đánh dấu key đã gỡ (fanpage_posts.*, fanpage_metrics.delete, fanpage_post_types.manage); ghi luật mới Admin/Root Admin, chống tự duyệt đơn nghỉ, chống khoá trang Phân quyền; đính chính §1.8, §2.2, §2.9, §2.11, §2.13 lỗi thời; chèn `⚠️ Cần rà soát lại` ở §1, §2.1, §2.2, §2.3, §2.6, §2.10, §2.20 |
 | 2026-11-26 | Fanpage GĐ8 Patch 2 + FE: bỏ công tắc `is_active`, "Tạm ngừng" thành Tình trạng chặn (M7); số liệu kênh chỉ Follow + Lượt xem theo kỳ; ô Follower sửa tại chỗ | KHÔNG đổi key/scope. `PUT /fanpages/:id` và `GET /fanpages` không còn nhận `isActive` (400 nếu gửi); ô Follower dùng `flags.canManageMetrics` (`fanpage_metrics.manage`) |
 
 ## 4. Việc cần làm tiếp theo
@@ -972,3 +1114,14 @@ Việc còn mở theo `WORKFLOW_LOG.md` (2026-10-16):
 1. **P3.6** — xác minh header `x-vercel-ip-country` trên môi trường Preview của Vercel.
 2. Migration P3–P8 do người dùng tự chạy (`1786340000000`, `1786350000000`...) — kiểm tra `npm run migration:show` trước khi dựa vào tính năng liên quan.
 3. Guide mới (`guides-content/`) còn `published: false` thì cần `npm run guides:sync` (dry-run trước, rồi `--apply`).
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** 2 mục 1–2 ở trên ghi theo WORKFLOW_LOG 2026-10-16, chưa xác minh lại được
+> từ code (phụ thuộc môi trường Vercel / DB thật).
+
+Việc mở thêm sau commit 2d6f74e (22/12/2026):
+
+4. Chạy tay migration `1786560000000-SeedDocumentToolsPermission` (`npm run migration:run`) + `npm run guides:sync -- --apply`
+   cho bài hướng dẫn Công cụ tài liệu.
+5. Đặt `FIREWALL_BYPASS_SECRET` ở project backend (cùng giá trị frontend); tuỳ chọn đặt `ZK_ADMS_ALLOWED_IPS`.
+6. Cần chủ dự án quyết (chưa sửa): người không phải Admin có `users.manage` vẫn gán được role "cao hơn" mình (trừ `admin`);
+   `users.delete`/`users.hard_delete` chưa chặn đích là Admin; `POST /auth/logout` thu hồi mọi thiết bị.

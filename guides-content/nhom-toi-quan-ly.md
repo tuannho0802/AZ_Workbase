@@ -102,7 +102,7 @@ Tuy vậy, cột **Sales chính** và **Marketing** vẫn theo cấu hình ẩn 
 - **Bảng trống:** bạn chưa là Quản lý chính, phụ hay Nhân viên Content của nhóm nào. Dòng gợi ý trong bảng cũng nói vậy.
 - **Không thấy nút "Xem khách hàng":** bạn thiếu quyền `customers.view`.
 - **N bằng 0 / danh sách khách trống:** chưa ai được tick "đã tham gia" nhóm này, hoặc các khách đó đã nằm trong Thùng rác. Tick tham gia nhóm làm ở tab **Nhóm** của khách hàng, xem [Khách hàng](/huong-dan/khach-hang).
-- **Nhóm vừa được gán nhưng chưa thấy:** danh sách được lưu tạm khoảng 30 giây, tải lại trang nếu cần.
+- **Nhóm vừa được gán nhưng chưa thấy:** danh sách được lưu tạm trên trình duyệt và tự làm mới ở lần kiểm tra định kỳ kế tiếp (có thể mất vài phút); tải lại trang nếu cần.
 - **Không thấy nút Thêm trong hộp thoại Quản lý:** bạn không phải Admin hay Quản lý chính của nhóm đó.
 
 ## Xem thêm

@@ -51,7 +51,7 @@ Dark mode cho đúng; C trước D vì 2 giai đoạn dùng chung 1 migration).
 | Áp theme | `components/providers/AppThemeProvider.tsx` (root layout): antd `ConfigProvider` với `darkAlgorithm`/`defaultAlgorithm`, token `colorPrimary`, `colorLink`, `fontFamily`; set `html[data-theme]`, `colorScheme`, `body.style.fontFamily/background` **sau khi mount** (`useSyncExternalStore` → lần render đầu luôn mặc định) |
 | Store | `lib/stores/ui-prefs.store.ts` - zustand persist `localStorage['az-ui-prefs']` (kèm `userId`); `reset()` khi `logout`/`logoutLocal` |
 | Đồng bộ | `lib/hooks/useUserPreferencesSync.ts` - `GET /me/preferences` 1 lần/phiên (staleTime 5 phút), đổi tài khoản → reset ngay |
-| Sidebar | `lib/user-settings/sidebar.ts` (`resolveSidebar`, `groupItems`, `orderItems`, `DEFAULT_SIDEBAR_GROUPS` 9 nhóm) + test; `(dashboard)/layout.tsx` dựng `Menu` phẳng hoặc SubMenu theo nhóm; `openKeys` chỉ là state tạm (mất khi F5) |
+| Sidebar | `lib/user-settings/sidebar.ts` (`resolveSidebar`, `groupItems`, `orderItems`, `DEFAULT_SIDEBAR_GROUPS` 9 nhóm; ở HEAD 22/12/2026 là 11 nhóm, gồm `market` "Thị trường" và `tools` "Công cụ" chứa trang Công cụ tài liệu `cong-cu-tai-lieu` thêm ở commit 2d6f74e) + test; `(dashboard)/layout.tsx` dựng `Menu` phẳng hoặc SubMenu theo nhóm; `openKeys` chỉ là state tạm (mất khi F5) |
 | Trang | `(dashboard)/cai-dat/page.tsx` + `components/user-settings/{Appearance,Font,Sidebar}Settings.tsx` |
 | Font | `lib/user-settings/fonts.ts` (15 font), `web-fonts.ts` (`@fontsource*` tự host), `custom-font-loader.ts` (FontFace từ ArrayBuffer) |
 | Sider/Drawer | **Luôn tối** (`theme="dark"`, `#001529` - 9 chỗ ghi cứng trong layout/Drawer/preview) |
@@ -179,6 +179,8 @@ idempotent; `down()` xoá quyền, bảng, cột; đưa `font_family` đang là 
 | DELETE | `/fonts/shared/:id` | JWT + `shared_fonts.manage` | E |
 
 Xuất/nhập (#11) **không thêm API** - xuất từ store FE, nhập qua `PUT /me/preferences` (đã validate).
+
+*Bổ sung 22/12/2026 (commit 2d6f74e, nhóm A3):* `PUT /me/preferences` lần lưu **đầu tiên** bị gọi đồng thời (2 tab, bấm nhanh) không còn trả 500 vì `UNIQUE(user_id)`: request thua đọc lại dòng vừa tạo và chỉ áp field của chính nó (`user-preferences.service.ts#updateMine`).
 
 ---
 
@@ -534,6 +536,7 @@ và xác nhận; patch đã push lên `main`; mục 12 được đánh dấu.
     mỗi dòng, khối Đã ẩn (bấm để hiện lại). Ctrl+K: "Ghim trang hiện tại" (hoặc phím `*`). Trang chủ: trang ghim lên đầu
     (ngôi sao), trang ẩn có nhãn "Đã ẩn khỏi menu".
 - [x] GĐ E - #12 Kiểm tra tiếng Việt · #10 Font dùng chung (migration `1786526000000`, quyền `shared_fonts.manage`)
+  > ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `shared-fonts.service.ts` được sửa: tên file tiếng Việt bị multer đọc nhầm latin1 nay giải mã lại đúng (S5, `decodeMultipartFileName`); upload/đổi tên song song cùng tên trả 409 thay vì 500 (S6). Còn mở (S11, chưa sửa): giới hạn 10 font dùng chung đếm `count()` rồi mới insert, 2 Admin upload cùng lúc có thể vượt 10.
   - BE thêm phụ thuộc `fontkit` (+ `@types/fontkit` dev). `font-coverage.ts` kiểm 134 ký tự (`VIETNAMESE_CHARS`), file đúng
     magic bytes nhưng hỏng -> 400; log cảnh báo nếu > 500ms. Font mẫu test tự dựng bằng fontTools ở
     `user-preferences/__fixtures__/` (đủ dấu / Latin thuần, < 10KB).

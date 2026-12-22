@@ -7,7 +7,7 @@
 | `frontend/` (Next.js) | Vercel, project frontend | Trang Báo cáo KPI Fanpage, thẻ **Bot quét Facebook** |
 | `backend/` (NestJS) | Vercel, project backend (serverless) | API `/api/fanpage-kpi/*` (Admin, JWT) và `/api/fanpage-kpi-bot/*` (bot, header `x-bot-secret`) |
 | MySQL | Aiven (như hiện tại) | Bảng `fanpage_kpi_daily`, `fanpage_kpi_clips`; trạng thái bot nằm trong bảng `settings` |
-| `bot-kpi-fanpage/` | **1 VPS Windows** (Server 2012 R2 trở lên), cài bằng `AZBotKpiFanpage-Setup.exe`, chạy nền 24/7 bằng tác vụ SYSTEM | Cần Chromium đã đăng nhập Facebook và giữ phiên lâu dài |
+| `bot-kpi-fanpage/` | **VPS Windows** (Server 2012 R2 trở lên; 1 máy hoặc nhiều máy tự chia Page từ bot v1.1.9, mục 19), cài bằng `AZBotKpiFanpage-Setup.exe`, chạy nền 24/7 bằng tác vụ SYSTEM | Cần Chromium đã đăng nhập Facebook và giữ phiên lâu dài |
 
 Bot **không chạy được trên Vercel**: function serverless không giữ được hồ sơ trình duyệt đã đăng nhập, bị giới hạn thời gian mỗi lần gọi, và Facebook chặn đăng nhập từ IP datacenter. Vì vậy bot chạy ở máy riêng và **tự gọi ra** backend (không cần mở port, không cần IP tĩnh):
 
@@ -22,7 +22,7 @@ agent ──── số liệu ngày KPI (ingest) ──▶ backend ──▶ My
 ## 2. Cài đặt Production (làm 1 lần)
 
 ### 2.1 Backend (Vercel, project backend)
-1. Merge nhánh này vào `main`, để Vercel tự deploy backend.
+1. Merge nhánh này vào `main` bằng commit có `[deploy]` trong message (Vercel bỏ qua build nếu thiếu `[deploy]`).
 2. **Settings > Environment Variables** (Production) thêm:
    - `FANPAGE_KPI_BOT_SECRET` = chuỗi ngẫu nhiên ≥ 20 ký tự, chỉ chữ và số (ví dụ tạo bằng `openssl rand -hex 24`).
    Thiếu biến này thì API của bot trả 503 (tắt).
@@ -78,11 +78,13 @@ Chạy lại nhanh không build: `demo-prod-local.cmd nobuild`. Muốn có dữ 
 
 Lưu ý: demo local giữ `NODE_ENV=development` trong `.env.development` để kết nối MySQL local không cần SSL. Code chạy là bản build production.
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `npm run start:prod` = `node dist/main`, nhưng `backend/tsconfig.json` không giới hạn `include` nên `nest build` biên dịch cả `backend/scripts/*.ts` và đặt file vào `dist/src/main.js` (nhật ký WORKFLOW_LOG cũng chạy `node dist/src/main`). Cần chạy thử `demo-prod-local.cmd` (hoặc `npm run build && npm run start:prod`) để xác nhận cửa sổ Backend có lên không; nếu lỗi thì sửa script `start:prod` trong `backend/package.json`.
+
 ## 4. Kiểm tra nhanh
 
 | Kiểm tra | Cách làm | Kết quả đúng |
 |---|---|---|
-| Backend nhận bot | Trên máy bot: `npm run check` | 5 mục `[OK]` |
+| Backend nhận bot | Trên máy bot: `npm run check` | Mọi mục `[OK]`, không có `[LỖI]` / `[!!]` |
 | Secret đúng | `curl -H "x-bot-secret: <secret>" https://<backend>/api/fanpage-kpi-bot/ping` | `{"ok":true,...}` |
 | Web thấy bot | Trang Báo cáo KPI Fanpage | Badge **Bot: Online**, "liên lạc vài giây trước" |
 | 1 click | Chọn ngày ở ô chọn ngày > **Quét lại ngày dd/mm** (ngày đang diễn ra: **Quét tạm tính ngày dd/mm**) | Trong ~1 phút chuyển "Đang quét", xong có dòng Thành công trong Lịch sử chạy, bảng tự làm mới |
@@ -106,8 +108,8 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 | GET | `/api/fanpage-kpi-bot/ping` | bot | Kiểm tra secret, không chạm DB |
 | POST | `/api/fanpage-kpi-bot/heartbeat` | bot | Báo Online; trả `job` nếu Admin đã bấm Quét ngay (`claim:false` để chỉ báo Online; `status:"stopped"` = bot vừa tắt bằng nút nguồn) |
 | POST | `/api/fanpage-kpi-bot/wait` | bot | Chờ tín hiệu (long-poll): như heartbeat nhưng giữ kết nối tối đa `waitSeconds` (5-55) giây, có yêu cầu Quét là trả `job` ngay |
-| POST | `/api/fanpage-kpi-bot/runs` | bot | Ghi lượt quét tự chạy (lịch / chạy tay) |
-| POST | `/api/fanpage-kpi-bot/runs/:id/finish` | bot | Báo kết quả lượt quét (bot bản mới 1.0.0 gửi kèm `pages` từng Page + `logs` nhật ký) |
+| POST | `/api/fanpage-kpi-bot/runs` | bot | Ghi lượt quét tự chạy (lịch / chạy tay). Từ 2d6f74e nhận `requestKey` tuỳ chọn: gửi lại cùng mã (sau timeout) trả lại lượt cũ, không tạo lượt trùng |
+| POST | `/api/fanpage-kpi-bot/runs/:id/finish` | bot | Báo kết quả lượt quét (bot bản mới 1.0.0 gửi kèm `pages` từng Page + `logs` nhật ký). Từ 2d6f74e: báo lại lần 2 cho cùng lượt trả `{ ok: true, duplicate: true }`, không xử lý lại |
 | POST | `/api/fanpage-kpi-bot/ingest` | bot | Gửi số liệu 1 ngày KPI; kèm `runId` thì số liệu trước → sau được ghi vào Chi tiết lượt quét. Clip có `shares` (chia sẻ, bot ≥ 1.1.0). `mode: "merge"` = quét bù: chỉ cập nhật / thêm clip gửi lên, không xoá clip khác |
 | GET | `/api/fanpage-kpi-bot/backfill-targets?date=` | bot | Quét bù số liệu 1 ngày: các reel cần đọc lại (clip của ngày + bài đăng có link reel), `missing` = số mục thiếu số tương tác |
 | POST | `/api/fanpage-kpi-bot/post-metrics` | bot | Quét bù: ghi lượt xem / cảm xúc / bình luận / chia sẻ cho bài đăng ngoài khung giờ ngày KPI |
@@ -120,13 +122,13 @@ Chỉnh trong giao diện bot > **Liên lạc với web (Poll)** (hoặc `POLL_M
 | GET | `/api/fanpage-kpi-cron/cleanup-runs` | Vercel Cron (`CRON_SECRET`) | Hằng ngày 03:30 VN: xoá log cũ hơn `keepDays` nếu đã bật cron, chưa bật thì trả `skipped: DISABLED` |
 | GET | `/api/fanpage-kpi/trend?from&to&fanpageId` | Admin | Thống kê tăng trưởng theo khoảng ngày KPI (tối đa 92 ngày) |
 | POST | `/api/fanpage-kpi/bot/scan` | Admin | Quét ngay: `{ mode: 'catchup' \| 'today' \| 'date' \| 'backfill', date? }` (`backfill` = quét bù số liệu reel của 1 ngày) |
+| DELETE | `/api/fanpage-kpi/bot/scan` | Admin | Huỷ yêu cầu đang chờ |
 
 ### Nâng cấp lên bản đọc chia sẻ + Quét bù số liệu (bot 1.1.0)
 1. Deploy backend **trước**, chạy migration `AddFanpageKpiShares1786520000000` (`cd backend && npm run migration:run` với biến DB_* production): thêm `fanpage_kpi_clips.shares`, `fanpage_kpi_daily.total_shares`, đảm bảo `fanpage_posts.likes/comments/shares`.
 2. Deploy frontend.
 3. Phát hành bot `bot-v1.1.0` (VPS tự cập nhật). Bot cũ vẫn gửi được (không có `shares` -> web báo "thiếu số liệu").
 4. Mở Báo cáo KPI Fanpage, chọn ngày có cảnh báo "còn thiếu số liệu tương tác" -> bấm **Quét bù số liệu ngày dd/mm**.
-| DELETE | `/api/fanpage-kpi/bot/scan` | Admin | Huỷ yêu cầu đang chờ |
 
 ## 7. Bot v1.0.3: phiên Facebook, chặn ghi 0, sao lưu
 
@@ -279,3 +281,15 @@ Backend mới + bot cũ / chưa migration: chạy như 1 máy (không chia). Bot
 ## 25. Bot v1.2.3 (22/12): trình duyệt sập / treo không làm hỏng cả lượt
 
 **Chỉ phát hành bot** `bot-v1.2.3` (áp sau v1.2.2; không đổi backend / frontend, không migration). Trình duyệt sập -> giảm tab, tạm bỏ qua Page gây sập (2 lần) / treo quá giờ rồi quét tiếp; Page bị bỏ qua được quét bù riêng bằng 1 tab sau 15 / 30 / 45 phút (tối đa 3 lần); lượt lịch chỉ lỗi vì Page đã bỏ qua thì không chạy lại cả lượt. Máy VPS 2 GB RAM nên để **1 tab** (bỏ `SCAN_IGNORE_RAM`) nếu vẫn sập thường xuyên.
+
+## 26. Đợt rà soát 22/12 (commit 2d6f74e): chống gửi lặp bot <-> backend
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** phần bot (`bot-kpi-fanpage/src/api.mjs`, gửi `requestKey`) đã nằm trong code nhưng `bot-kpi-fanpage/package.json` vẫn là `1.2.3` và commit không có `[release]` -> VPS chưa nhận. Cần chủ dự án quyết tăng version (vd `1.2.4`) + commit `[release]` để phát hành.
+
+**Không migration, không đổi giao diện.** Backend đã deploy cùng commit 2d6f74e (`[deploy]`), tương thích bot cũ.
+- **Gửi số liệu cùng Page song song** (bot timeout rồi gửi lại, hoặc 2 máy cùng gửi): `ingest` khoá dòng `fanpages` của các Page trong lần gửi (`SELECT ... FOR UPDATE`) trước khi đọc -> các lần gửi cùng Page chạy lần lượt, không còn lỗi trùng khoá (500) hay tạo trùng bài đăng bên module Fanpage. Page khác nhau vẫn song song.
+- **Báo kết thúc lượt 2 lần** (`POST /fanpage-kpi-bot/runs/:id/finish`): lần sau trả `duplicate: true`, không xử lý lại -> hết gắn nhầm "Nghi bị ẩn" và thông báo sự cố lặp. Xử lý lỗi giữa chừng thì bot gửi lại được.
+- **Bắt đầu lượt gửi lại sau timeout**: backend nhận `requestKey` (tuỳ chọn), gặp mã đã có thì trả lượt cũ -> không còn lượt mồ côi "Bot ngừng giữa chừng". Cần bot bản có `requestKey` (chưa phát hành, xem dòng trên); bot cũ vẫn chạy như trước.
+- **Lượt đang chạy không bị đẩy khỏi danh sách 30 lượt gần nhất** (nhiều máy tạo nhiều lượt nhỏ): trần cứng 60, lượt treo thật vẫn được watchdog đóng.
+- Module Fanpage: xoá vĩnh viễn Page qua API giờ bắt buộc Page đã lưu trữ (409 nếu chưa); xoá Page đang là Page chính của UTM dùng chung thì tự nâng Page khác lên Page chính.
+- Chưa làm (cần migration + dọn dữ liệu trùng): index UNIQUE `fanpage_posts(fanpage_id, external_id)`.

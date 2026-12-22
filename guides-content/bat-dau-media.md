@@ -21,8 +21,10 @@ Dành cho **Media**. Bài này giới thiệu các trang có trong menu của b�
 | **Công việc định kỳ** | Việc lặp lại theo Ngày/Tuần/Tháng/Năm được giao cho bạn. Xem dạng Bảng, Kanban hoặc Lịch tháng, cập nhật trạng thái. |
 | **Hiệu suất công việc** | Số liệu công việc của chính bạn: % hoàn thành, xong muộn, quá hạn chưa xong. |
 | **Nghỉ phép** | Bấm **Tạo đơn** để xin nghỉ, theo dõi đơn đã gửi (trạng thái, người duyệt) và huỷ đơn khi cần. |
+| **Công cụ tài liệu** | Gộp/tách/xoay PDF, chuyển đổi PDF, Word, Excel, ảnh và OCR ngay trên máy bạn. Xem bài [Công cụ tài liệu](/huong-dan/cong-cu-tai-lieu). |
 | **Thông báo** | Hộp thư của bạn: tin về công việc và thông báo từ quản lý. |
 | **Profile** | Thông tin cá nhân (họ tên, email, phòng ban, vị trí) và Fanpage/Group bạn phụ trách. |
+| **Cài đặt** | Giao diện riêng của bạn (màu, font chữ, Sáng/Tối, sắp xếp menu) và thông báo đẩy. Xem bài [Cài đặt](/huong-dan/cai-dat). |
 | **Hướng dẫn sử dụng** | Đọc các bài hướng dẫn. Xem [Hướng dẫn đọc bài](/huong-dan/huong-dan-su-dung). |
 
 ## Việc nên làm khi mới bắt đầu

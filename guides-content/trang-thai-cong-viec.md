@@ -11,7 +11,7 @@ permissions: [periodic_task_statuses.view]
 
 ## Trang này để làm gì
 
-Trang **Quản lý Trạng thái công việc** là nơi cấu hình **danh sách Trạng thái của Công việc định kỳ**: tên, màu, mô tả, thứ tự và hai công tắc quyết định trạng thái đó có được tính là *xong* hay không. Ô chọn **Trạng thái** khi tạo/sửa việc, Tag màu, bộ lọc và **các cột của Kanban** đều lấy danh sách từ trang này, nên thêm hoặc đổi một trạng thái ở đây có hiệu lực ngay ở khắp nơi, không cần nhờ lập trình viên.
+Trang **Quản lý Trạng thái công việc** là nơi cấu hình **danh sách Trạng thái của Công việc định kỳ**: tên, màu, mô tả, thứ tự, chữ hiện ở cột **Tình trạng** của bảng việc, và các công tắc quyết định trạng thái đó có được tính là *xong*, có bị tính *hết hạn* khi quá Deadline, có ghi lại giờ chuyển trạng thái hay không. Ô chọn **Trạng thái** khi tạo/sửa việc, Tag màu, bộ lọc và **các cột của Kanban** đều lấy danh sách từ trang này, nên thêm hoặc đổi một trạng thái ở đây có hiệu lực ngay ở khắp nơi, không cần nhờ lập trình viên.
 
 Vào từ mục **Quản lý Trạng thái công việc** ở menu, hoặc nút **Quản lý Trạng thái** ở đầu trang [Công việc định kỳ](/huong-dan/cong-viec-dinh-ky).
 
@@ -50,13 +50,16 @@ Phía trên bảng có ô tìm **theo tên hoặc mã trạng thái** và bộ l
 | **Mã (code)** | Giá trị thật được lưu vào dữ liệu việc. Không đổi được sau khi tạo. |
 | **Mô tả** | Ghi chú ngắn về ý nghĩa, không bắt buộc. |
 | **Tính % hoàn thành** | **Hoàn thành** (xanh) nếu trạng thái này được tính là đã xong, **Chưa tính** nếu không. Xem phần "Hai công tắc" bên dưới. |
+| **Tình trạng** | Chữ hiện ở cột **Tình trạng** của bảng việc khi việc ở trạng thái này (ví dụ "Đang xem xét"). **Tự động theo deadline** nghĩa là cột đó tự hiện Trong hạn / Quá deadline / Quá hạn N ngày; **Tự động: Đã xong** với trạng thái tính là Hoàn thành. |
+| **Quá Deadline = hết hạn** | **Có tính** nếu việc ở trạng thái này bị coi là hết hạn khi qua Deadline, **Không** nếu không. Xem phần "Tình trạng, hết hạn và ghi log giờ". |
+| **Ghi log giờ** | **Bật** nếu mỗi lần việc chuyển sang trạng thái này đều được ghi ngày giờ; **Tự động** với trạng thái tính là Hoàn thành (luôn ghi); **Tắt** nếu không ghi. |
 | **Đang dùng** | Số Công việc định kỳ đang ở trạng thái này (xem lưu ý ở phần Xoá). Số **0** nghĩa là chưa có việc nào. |
 | **Thứ tự hiển thị** | Số nhỏ hiện trước trong ô chọn **và là thứ tự các cột Kanban**. |
 | **Thao tác** | **Sửa** và **Xoá** (theo quyền ở trên). |
 
 ### 5 trạng thái hệ thống
 
-Hệ thống có sẵn 5 trạng thái (đều có ổ khoá). Bạn **sửa được tên, màu, mô tả, thứ tự và hai công tắc** nhưng **không xoá được**.
+Hệ thống có sẵn 5 trạng thái (đều có ổ khoá). Bạn **sửa được tên, màu, mô tả, tình trạng, thứ tự và các công tắc** nhưng **không xoá được**.
 
 | Mã (code) | Tên ban đầu | Ý nghĩa | Tính % hoàn thành |
 |---|---|---|---|
@@ -76,8 +79,9 @@ Tên có thể khác ở hệ thống của bạn nếu Admin đã đổi. **Mã
 2. Điền **Mã trạng thái (code)**: chỉ chữ thường, số và dấu gạch dưới, tối đa 50 ký tự (ví dụ `waiting_client`). Mã đã tồn tại sẽ bị từ chối.
 3. Điền **Tên hiển thị** (tối đa 100 ký tự).
 4. Chọn **Màu hiển thị** (bắt buộc, mặc định xanh `#1890ff`). Tuỳ chọn thêm **Mô tả** (tối đa 255 ký tự) và **Thứ tự hiển thị** (mặc định 0).
-5. Bật hoặc tắt hai công tắc **Tính là Hoàn thành (cho % rollup)** và **Loại khỏi % rollup** (mặc định đều tắt).
-6. Bấm **OK**. Thông báo "Đã thêm trạng thái mới".
+5. Chọn cách hiện cột **Tình trạng**: bật **Tình trạng tự động theo deadline**, hoặc để tắt và điền **Tình trạng hiển thị** (bắt buộc khi tắt, tối đa 100 ký tự, ví dụ "Đang xem xét"), có thể chọn **Màu tình trạng** (để trống = dùng màu của trạng thái).
+6. Bật hoặc tắt các công tắc **Tính là Hoàn thành (cho % rollup)**, **Loại khỏi % rollup**, **Ghi log thời gian (giờ/phút)** và **Tính là hết hạn nếu quá Deadline** (mặc định đều tắt).
+7. Bấm **OK**. Thông báo "Đã thêm trạng thái mới". Bấm OK hai lần liên tiếp chỉ gửi một lần.
 
 ```az-demo
 task-status-form
@@ -88,7 +92,7 @@ task-status-form
 ### 2. Sửa một trạng thái
 
 1. Bấm **Sửa** ở dòng cần đổi.
-2. Đổi **Tên hiển thị**, **Mô tả**, **Màu**, **Thứ tự** hoặc hai công tắc. Ô **Mã** bị khoá.
+2. Đổi **Tên hiển thị**, **Mô tả**, **Màu**, cách hiện **Tình trạng**, **Thứ tự** hoặc các công tắc. Ô **Mã** bị khoá.
 3. Bấm **OK**. Thông báo "Đã cập nhật trạng thái".
 
 Việc đang dùng trạng thái đó tự hiện tên và màu mới ở mọi nơi.
@@ -125,7 +129,7 @@ Công tắc **Tính là Hoàn thành** hiện đang tác động tới:
 - **Trang Hiệu suất công việc**: việc ở trạng thái này được tính là đã xong; việc ở trạng thái **Loại khỏi % rollup** bị trừ khỏi tổng.
 - **Nhắc deadline tự động**: chỉ nhắc các việc **Ngày/Tuần** chưa ở trạng thái "tính là Hoàn thành" (khi dịch vụ nhắc được bật).
 
-> **Lưu ý quan trọng.** Cờ **Quá hạn** và việc **tự khoá khi quá hạn kỳ hơn 7 ngày** nhận biết "đã xong phần việc" theo **mã** trạng thái `in_review` hoặc `done`, **không** theo công tắc **Tính là Hoàn thành**. Mã `completed` của trạng thái **Hoàn thành** không nằm trong hai mã này, và một trạng thái do bạn tự thêm cũng vậy. Xem thêm ở [Công việc định kỳ](/huong-dan/cong-viec-dinh-ky).
+> **Lưu ý quan trọng.** Cờ **Quá hạn** và việc **tự khoá khi quá hạn kỳ hơn 7 ngày** **không** áp dụng cho việc ở trạng thái bật **Tính là Hoàn thành**, hoặc có mã `in_review`, `done`, `completed`. Với các trạng thái còn lại, chỉ trạng thái bật **Tính là hết hạn nếu quá Deadline** mới bị đánh dấu quá hạn và tự khoá (xem phần dưới). Xem thêm ở [Công việc định kỳ](/huong-dan/cong-viec-dinh-ky).
 
 ### Mã trạng thái mà hệ thống dùng riêng
 
@@ -133,9 +137,17 @@ Một vài chức năng tự đổi trạng thái hộ bạn và tìm trạng th
 
 - `not_started`: trạng thái mặc định khi tạo việc mà không chọn trạng thái.
 - `in_progress`: hệ thống tự chuyển việc sang đây khi bạn tick mục checklist đầu tiên của việc đang ở `not_started`, hoặc khi **mở lại** việc đã xong (kéo dài kỳ tới hôm nay nếu kỳ đã qua).
-- `in_review` và `done`: nhận biết \"đã xong phần việc\" cho cờ Quá hạn, tự khoá và Hiệu suất (xem lưu ý ở trên). Hệ thống có sẵn `in_review`; mã `done` không có sẵn, chỉ có tác dụng nếu Admin tự thêm.
+- `in_review`, `done` và `completed`: luôn được coi là "đã xong phần việc", không bị cờ Quá hạn hay tự khoá (xem lưu ý ở trên). Hệ thống có sẵn `in_review` và `completed`; mã `done` không có sẵn, chỉ có tác dụng nếu Admin tự thêm. Trang Hiệu suất coi `in_review` và mọi trạng thái bật **Tính là Hoàn thành** là đã xong.
 
 Vì vậy **đừng đặt lại ý nghĩa** của các mã này. Mã không đổi được sau khi tạo, nên chọn mã ngay từ đầu.
+
+## Tình trạng, hết hạn và ghi log giờ
+
+| Thiết lập | Tác dụng |
+|---|---|
+| **Tình trạng tự động theo deadline** / **Tình trạng hiển thị** | Quyết định chữ ở cột **Tình trạng** của bảng việc. Bật tự động: cột tự hiện **Trong hạn**, **Quá deadline** hoặc **Quá hạn N ngày** (trạng thái tính là Hoàn thành thì hiện **Đã xong** kèm giờ hoàn thành). Tắt: luôn hiện đúng chữ và màu bạn đặt. |
+| **Tính là hết hạn nếu quá Deadline** | Việc ở trạng thái này mà qua Deadline thì cột **Tình trạng** tự đổi sang **Quá deadline / Quá hạn N ngày** (đè lên chữ đã đặt), hệ thống tự đánh dấu **Quá hạn** (sau 3 ngày kể từ hết kỳ), tự khoá khi quá hạn kỳ hơn 7 ngày, và bộ lọc **Chỉ Task quá hạn** có tính. Mặc định bật cho `not_started` và `in_progress`. Trạng thái tính là Hoàn thành không bao giờ bị tính hết hạn. |
+| **Ghi log thời gian (giờ/phút)** | Mỗi lần việc chuyển **sang** trạng thái này, hệ thống ghi ngày, giờ, phút và người đổi. Xem ở mục **Lịch sử chuyển trạng thái (giờ/phút)** khi mở sửa việc. Trạng thái tính là Hoàn thành luôn được ghi, kể cả khi tắt. |
 
 ## Trạng thái hiện ra ở đâu
 
@@ -147,10 +159,11 @@ Xem cách dùng các chế độ xem ở [Công việc định kỳ](/huong-dan/
 
 ## Quy tắc & lưu ý nghiệp vụ
 
-- **"Hệ thống" nghĩa là không xoá được**, không phải "khoá không cho sửa". Ổ khoá chỉ chặn nút **Xoá**; bạn vẫn sửa tên, màu, mô tả, thứ tự và hai công tắc. Trạng thái **không có khái niệm "khoá" việc**: khoá là thuộc tính của từng **công việc**, không phải của trạng thái.
+- **"Hệ thống" nghĩa là không xoá được**, không phải "khoá không cho sửa". Ổ khoá chỉ chặn nút **Xoá**; bạn vẫn sửa tên, màu, mô tả, tình trạng, thứ tự và các công tắc. Trạng thái **không có khái niệm "khoá" việc**: khoá là thuộc tính của từng **công việc**, không phải của trạng thái.
 - **Mã (code) bất biến** và không trùng nhau (trùng sẽ báo "Mã trạng thái ... đã tồn tại").
 - **Thứ tự hiển thị** quyết định thứ tự trong ô chọn và thứ tự cột Kanban: số nhỏ hiện trước.
-- **Số "Đang dùng" không tính việc đã nằm trong Thùng rác.** Nếu một trạng thái chỉ còn việc trong Thùng rác dùng, cột này hiện **0** và hệ thống **không bắt chọn trạng thái thay thế** khi xoá. Vì dữ liệu việc vẫn đang trỏ tới trạng thái đó nên thao tác xoá có thể bị từ chối; hãy khôi phục hoặc xử lý các việc đó trước rồi xoá lại.
+- **Số "Đang dùng" không tính việc đã nằm trong Thùng rác, nhưng khi xoá thì hệ thống tính cả việc trong Thùng rác.** Nếu một trạng thái chỉ còn việc trong Thùng rác dùng, cột này hiện **0**, hộp thoại chỉ hỏi xác nhận, và khi bấm **Xoá** hệ thống từ chối với thông báo "Đang có N Công việc định kỳ dùng trạng thái … (gồm N Công việc trong Thùng rác)". Hãy khôi phục hoặc đổi trạng thái các việc đó trước rồi xoá lại.
+- Nếu có người vừa tạo việc hoặc kéo việc sang đúng trạng thái này trong lúc bạn xoá, hệ thống từ chối ("Vừa có Công việc định kỳ chuyển sang trạng thái … trong lúc xoá") và không đổi gì. Tải lại trang rồi xoá lại, chọn trạng thái thay thế nếu được hỏi.
 - Mọi thao tác thêm, sửa, xoá đều được ghi vào **Nhật ký hệ thống**.
 
 ## Vì sao tôi không thấy …?

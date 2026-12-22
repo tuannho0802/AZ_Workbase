@@ -4,6 +4,15 @@
 > **v2 (2026-09-21):** thêm **Thông báo thủ công** (kiểu "email nội bộ": người gửi chọn 1/nhiều/toàn bộ user, theo dõi ai đã đọc/chưa đọc). Các mục có thay đổi/thêm mới được đánh dấu **[MỚI v2]**.
 > **Đối chiếu code:** HEAD `f8ea812` (2026-09-21; commit này chỉ sửa `roles.service.spec.ts`). Mọi khẳng định "hiện trạng" ở mục 0 đều đọc trực tiếp từ code/lệnh thật.
 > **Vị trí đặt file:** `AZ-Workbase Skills/PLAN_NOTIFICATION_SYSTEM.md` (cùng chỗ các `PLAN_*.md` khác).
+>
+> **Rà soát 22/12/2026 (HEAD `2d6f74e`):** Phase 0, 1, 2, 3, 4, M1, M2 có trong code (`backend/src/modules/notifications/`,
+> trang `/thong-bao`, `/thong-bao/gui`, `/thong-bao/da-gui`). Phase 5 làm **một phần** (tô sáng khi mở từ thông báo
+> có ở `customers/page.tsx` và `cong-viec-dinh-ky/page.tsx` + CSS `notif-focus-*` trong `globals.css`, nhưng không có
+> hook chung `useNotificationFocus` và BE `GET /customers` chưa nhận `focusId`). Phase 6 **chưa làm theo plan**: bảng
+> `notification_preferences` có nhưng không có endpoint/UI tuỳ chọn; dọn dẹp do module `retention`
+> (`GET /api/system-cron/retention`) đảm nhiệm, không có `notifications-cron`. Thông báo đẩy (Web Push) làm sau,
+> xem `PLAN_PUSH_NOTIFICATIONS.md`. Từ `2d6f74e`: gửi lại thông báo chung y hệt trong 60 giây trả lại lần gửi trước
+> (C-NOTI-2); ẩn thông báo xoá luôn `coalesce_key` (C-NOTI-1); cron nhắc hạn chạy lặp không đẩy push lần 2 (C-NOTI-3).
 
 ---
 
@@ -209,6 +218,7 @@ CREATE TABLE notifications (
 
 Ghi chú:
 - **Gộp khi chưa đọc (tự động):** MySQL không có unique index từng phần → `coalesce_key` nullable, đọc xong set `NULL`. Sự kiện gộp: `INSERT … ON DUPLICATE KEY UPDATE occurrences = occurrences + 1, sort_at = NOW(3), …`. Sự kiện không gộp: `INSERT IGNORE` trên `dedupe_key`.
+- *(Thực tế — đối chiếu 22/12/2026: migration `1783300000000-CreateNotifications.ts` tạo `is_read TINYINT(1) NOT NULL DEFAULT 0`, cột GHI ĐƯỢC, không phải cột sinh — đúng ghi chú "Đã lệch plan" ở dòng trạng thái đầu file.)*
 - **`is_read` là cột sinh (STORED generated column), không phải cột ghi được.** Entity khai `@Column({ type: 'tinyint', insert: false, update: false, transformer: new BooleanTransformer() })`. Migration **viết tay** (không dựa `migration:generate` cho cột này); sau khi viết, chạy `migration:generate` thử — phải ra **rỗng** (nếu TypeORM đòi diff cột sinh thì bỏ khai `asExpression`, giữ cột đọc-thuần). Nếu chủ dự án muốn cột `is_read` ghi được độc lập thì xem quyết định 11.13.
 - Truy vấn nặng nhất (đếm chưa đọc) vẫn dùng `read_at IS NULL` + `dismissed_at IS NULL` trên index `(recipient_id, read_at)`; `is_read` phục vụ báo cáo/đọc dữ liệu thủ công.
 - **Không khai `@OneToMany` ngược** từ `User`/`Customer`/`PeriodicTask`.
@@ -262,6 +272,12 @@ Chỉ có dòng khi người dùng **khác mặc định**. Event `mandatory` (g
 ## 6. Thiết kế Backend
 
 ### 6.1. Cấu trúc module (mirror `audit`)
+
+> Đối chiếu 22/12/2026: thực tế KHÔNG có `notifications-cron.controller.ts` và `notification-preferences.service.ts`
+> (dọn dẹp chuyển sang module `retention`; preference chỉ được đọc trong `notifications.service.ts`); có thêm
+> `catalog/push-catalog.ts`, `broadcasts/dto/audience.dto.ts`, `list-broadcasts.dto.ts`, `update-broadcast.dto.ts`.
+> Migration thật: `1783300000000-CreateNotifications`, `1783400000000-AddEditDeleteToNotificationBroadcasts`,
+> `1783500000000-SeedNotificationBroadcastPermissions`.
 ```
 backend/src/modules/notifications/
   notifications.module.ts          @Global()
@@ -315,15 +331,26 @@ this.notificationsService.emit({
 | GET / PUT | `/notifications/preferences` | Tuỳ chọn cá nhân (bỏ qua `mandatory`) |
 | GET | `/notifications-cron/cleanup` | Dọn dẹp, `CRON_SECRET` |
 
+> Đối chiếu 22/12/2026: `notifications.controller.ts` có `GET /`, `GET poll`, `PATCH read-all`, `POST bulk`,
+> `PATCH :id/read`, `PATCH :id/restore`, `DELETE :id`, `DELETE :id/permanent`. **Chưa có** `GET/PUT
+> /notifications/preferences` và `/notifications-cron/cleanup` (xem 6.6).
+
 Không thêm permission key cho inbox cá nhân (mọi người dùng đăng nhập đều có hộp thư của mình). **Ghi rõ vào `PERMISSIONS.md`** để lần rà soát sau không tưởng là sót guard.
 
 ### 6.6. Dọn dẹp
+
+> Thực tế (đối chiếu 22/12/2026): dọn thông báo nằm trong module `retention` (`retention.constants.ts`, khoá
+> `notification_cleanup_enabled` mặc định TẮT, `notification_retention_days` mặc định 60, thêm số ngày giữ thông báo
+> chưa đọc), gọi qua `GET /api/system-cron/retention` (so `CRON_SECRET` bằng `timingSafeEqual`). Quy tắc 30/90/180
+> ngày bên dưới chưa áp dụng nguyên văn — chủ dự án cần chốt lại nếu vẫn muốn tách riêng thông báo thủ công.
 Cron 1 lần/ngày (khớp Vercel Hobby), xoá theo lô `LIMIT 1000` lặp tới hết:
 - **Tự động (`broadcast_id IS NULL`):** đã đọc quá **30 ngày**; chưa đọc quá **90 ngày**.
 - **[MỚI v2] Thủ công:** xoá **cả lần gửi** (`DELETE FROM notification_broadcasts WHERE created_at < NOW() - INTERVAL 180 DAY`, các dòng `notifications` tự `ON DELETE CASCADE`). **Không** áp quy tắc 30/90 ngày cho thông báo thủ công, vì người gửi cần dữ liệu đọc/chưa đọc tồn tại đủ lâu để kiểm tra. Con số 180 ngày là đề xuất (11.10).
 Endpoint chấp nhận `x-cron-secret` / `?secret=` (mẫu hiện có) **và** `Authorization: Bearer $CRON_SECRET` (cách Vercel Cron gọi); so sánh bằng `crypto.timingSafeEqual`.
 
 ### 6.7. **[MỚI v2]** Thông báo thủ công — Backend
+
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** `notification-broadcasts.service.ts` `send()` đổi hành vi (C-NOTI-2): khoá dòng người gửi trong transaction, nếu trong 60 giây gần nhất đã có lần gửi y hệt (tiêu đề, nội dung, loại + tham số đối tượng) thì trả lại lần gửi đó thay vì tạo mới (`BROADCAST_DUPLICATE_WINDOW_SECONDS`). Form FE (`useBroadcastCompose.ts`) vẫn chưa chặn bấm 2 lần.
 
 > **✅ ĐÃ TRIỂN KHAI (2026-09-22, Phase M1) — CRUD đầy đủ, KHÁC dự thảo gốc bên dưới ở 2 điểm:**
 > chủ dự án yêu cầu seed đủ 4 permission (không dừng ở `send`/`view`) và có `update`/`remove` ngay từ
@@ -486,19 +513,19 @@ CSS chung trong `globals.css`:
 ---
 
 ## 8. Bảo mật & riêng tư (checklist)
-- [ ] Endpoint inbox không nhận `recipientId` từ client; test đọc/sửa/xoá thông báo người khác → 404.
+- [x] Endpoint inbox không nhận `recipientId` từ client; test đọc/sửa/xoá thông báo người khác → 404.
 - [ ] Thông báo **tự động**: `params/title/body` không chứa SĐT, email, số tiền; test snapshot.
 - [ ] FE render text thuần, không HTML (cả `title` và `body` thủ công).
 - [ ] Người nhận tự động chỉ suy từ quan hệ thật; user `isActive = false` bị loại.
-- [ ] Endpoint cron kiểm `CRON_SECRET` bằng `crypto.timingSafeEqual`.
+- [x] Endpoint cron kiểm `CRON_SECRET` bằng `crypto.timingSafeEqual`. *(Không có cron riêng của thông báo; dọn dẹp qua `retention-cron.controller.ts` dùng `timingSafeEqual`.)*
 - [ ] `emit()` không throw; test khi DB lỗi vẫn không làm hỏng request chính.
 - [ ] Ghi vào `PERMISSIONS.md`: inbox cá nhân chỉ cần đăng nhập, lý do.
 - [ ] **[MỚI v2]** `send()` **không tin** `userIds` từ client: test Manager (scope `department`) chọn user ngoài phòng ban → 403; chọn `ALL` → 403; Employee/không quyền → 403.
 - [ ] **[MỚI v2]** `GET /notification-broadcasts/:id` và `/recipients` với lần gửi của người khác khi scope không phải `all` → **404**.
 - [ ] **[MỚI v2]** Gửi không tạo dòng cho người gửi; không tạo dòng cho user khoá; không tạo trùng khi gọi lại (unique `dedupe_key`).
-- [ ] **[MỚI v2]** Mọi lần gửi có audit `SEND_NOTIFICATION_BROADCAST` (không kèm `body`).
-- [ ] **[MỚI v2]** `@Throttle` cho `POST /notification-broadcasts`; trần `NOTIFICATION_BROADCAST_MAX_RECIPIENTS`.
-- [ ] **[MỚI v2]** Permission `notification_broadcasts.send/view` đã seed **trước** khi `@RequirePermission` dùng (key chưa seed = khoá vĩnh viễn với mọi role trừ Root Admin); Root Admin bypass còn nguyên ở 3 lớp.
+- [x] **[MỚI v2]** Mọi lần gửi có audit `SEND_NOTIFICATION_BROADCAST` (không kèm `body`).
+- [x] **[MỚI v2]** `@Throttle` cho `POST /notification-broadcasts`; trần `NOTIFICATION_BROADCAST_MAX_RECIPIENTS`. *(Code: 10 lần/giờ; trần mặc định 2000 trong `broadcast-audience.resolver.ts`.)*
+- [x] **[MỚI v2]** Permission `notification_broadcasts.send/view` (thực tế `create/view/edit/delete`, migration `1783500000000`) đã seed **trước** khi `@RequirePermission` dùng (key chưa seed = khoá vĩnh viễn với mọi role trừ Root Admin); Root Admin bypass còn nguyên ở 3 lớp.
 - [ ] **[MỚI v2]** Cập nhật `PERMISSIONS.md`: bảng permission (mục 1.7) + section mới "2.11 Thông báo (`modules/notifications`)" mô tả scope đặc thù của `send` (giới hạn người nhận, không phải giới hạn dữ liệu xem).
 
 ---
@@ -527,15 +554,17 @@ CSS chung trong `globals.css`:
 |---|---|---|---|
 | **0** | Chốt mục 11; `git pull` + `ls migrations` lấy timestamp thật | S | Bắt buộc trước code |
 | **1** | BE nền tảng: **3 entity** (`notifications`, `notification_preferences`, `notification_broadcasts`) + migration, `NotificationsModule` (Global), catalog, resolver, `emit()`, endpoint list/poll/read/read-all/delete, test | L | Chưa móc vào nghiệp vụ nào. **[v2]** Tạo sẵn cột `broadcast_id/dismissed_at/is_read` ngay từ đầu để khỏi phải migration sửa bảng sau |
-| **2** | ✅ **XONG (2026-09-22)** — Móc **Task** (mirror 17 audit action, gồm coalesce checklist). Code chính đã qua `tsc --noEmit` sạch ở lượt trước; 3 spec phụ vừa bổ sung mock ở lượt này **CHƯA chạy lại `jest`/`nest build`** để lấy số liệu mới | M | Làm Task trước: action đã chuẩn hoá |
+| **2** | ✅ **XONG (2026-09-22)** — Móc **Task** (mirror 17 audit action, gồm coalesce checklist). Code chính đã qua `tsc --noEmit` sạch ở lượt trước; 3 spec phụ vừa bổ sung mock ở lượt này **CHƯA chạy lại `jest`/`nest build`** để lấy số liệu mới *(→ đã chạy lại và sạch cùng ngày, xem dòng trạng thái đầu file và WORKFLOW_LOG 2026-09-22 10:15)* | M | Làm Task trước: action đã chuẩn hoá |
 | **3** | ✅ **XONG (2026-09-21)** — Móc **Customer**: create/update (allowlist)/remove/note/assignment + **batch `bulkAssign`** | M–L | Ca khó nhất là gộp batch |
 | **4** | ✅ **XONG (2026-09-21, mức cơ bản)** — FE hộp thư: chuông, dropdown, `/thong-bao`, polling + toast, `resolve-link`, điều hướng cơ bản (dùng `?id=` hiện có) | M | Dùng được ngay không cần highlight |
 | **M1 [MỚI v2]** | ✅ **XONG (2026-09-22).** **BE thủ công, CRUD đầy đủ** (mở rộng hơn dự thảo gốc theo yêu cầu chủ dự án — không dừng ở 2 permission `send/view`): migration seed đủ 4 permission `notification_broadcasts.view/create/edit/delete`, `notification-broadcasts` (preview/send/list/detail/recipients/**update/remove**), audience resolver, audit, throttle, test (controller+service+resolver). Sửa → `updatedAt` + đồng bộ `title` vào `notifications` (nhãn "Đã chỉnh sửa"); Xoá → xoá cứng `notifications` liên quan (mất khỏi mọi hộp thư), soft-delete `notification_broadcasts` để giữ audit | **Chỉ phụ thuộc Phase 1** — đã làm ngay sau Phase 1, không cần Phase 2–3. Xem `PERMISSIONS.md` §2.12 |
-| **M2 [MỚI v2]** | ✅ **XONG (2026-09-22).** **FE thủ công:** `SendBroadcastModal` (Modal soạn & gửi — theo yêu cầu bổ sung của chủ dự án, dùng chung cho `/thong-bao/gui` và nút "Soạn thông báo mới" ở `/thong-bao/da-gui`), trang `/thong-bao/da-gui` (bảng lịch sử + Drawer chi tiết Tabs Tất cả/Chưa đọc/Đã đọc + Sửa/Xoá gọi `PATCH`/`DELETE` có sẵn ở M1), nav gating động (`nav-config.tsx`). **CHƯA chạy** `tsc --noEmit`(FE)/`next build`/`vitest` để verify — cần làm ở lượt sau trước khi coi là Definition of Done | M | Cần Phase 4 (chuông/poll, đã xong) + M1 (đã xong) |
+| **M2 [MỚI v2]** | ✅ **XONG (2026-09-22).** **FE thủ công:** `SendBroadcastModal` (Modal soạn & gửi — theo yêu cầu bổ sung của chủ dự án, dùng chung cho `/thong-bao/gui` và nút "Soạn thông báo mới" ở `/thong-bao/da-gui`), trang `/thong-bao/da-gui` (bảng lịch sử + Drawer chi tiết Tabs Tất cả/Chưa đọc/Đã đọc + Sửa/Xoá gọi `PATCH`/`DELETE` có sẵn ở M1), nav gating động (`nav-config.tsx`). **CHƯA chạy** `tsc --noEmit`(FE)/`next build`/`vitest` để verify — cần làm ở lượt sau trước khi coi là Definition of Done *(→ đã verify sạch 2026-09-22, xem dòng trạng thái đầu file)* | M | Cần Phase 4 (chuông/poll, đã xong) + M1 (đã xong) |
 | **5** | Deep-link + highlight tự động: `useNotificationFocus`, CSS, BE `focusId` cho `GET /customers`, reset bộ lọc Task, banner, thẻ ghim, trợ năng | M | Phần tinh tế nhất |
 | **6** | Tuỳ chọn cá nhân (`notification_preferences` + UI) + cron dọn dẹp (gồm quy tắc 180 ngày cho thủ công) | S–M | |
 | **M3 [MỚI v2] (tuỳ chọn)** | ~~`notification_broadcasts.delete`~~ **đã chuyển sang M1 và LÀM XONG** (chủ dự án yêu cầu CRUD đầy đủ ngay, không đợi optional). Còn lại: "Nhắc người chưa đọc", xuất danh sách, đính kèm Khách hàng/Task | S–M | Chỉ làm khi cần |
 | **7** (tuỳ chọn) | Rule theo Vị trí/Phòng ban, thông báo chéo miền, realtime Pusher/Ably, outbox, kênh ngoài, hẹn giờ gửi | — | Chỉ khi có nhu cầu thật |
+
+> Đối chiếu 22/12/2026: Phase **5** làm một phần (tô sáng khách hàng/Task khi mở từ thông báo đã có; chưa có `focusId` ở BE, banner "Khôi phục bộ lọc", thẻ ghim). Phase **6** chưa làm theo plan (không có UI/endpoint tuỳ chọn cá nhân; dọn dẹp chuyển sang module `retention`). Phase **M3**, **7** chưa làm.
 
 **Thứ tự đề xuất nếu muốn có Thông báo thủ công sớm nhất:** 0 → 1 → 4 → M1 → M2 → (2, 3, 5, 6 sau). Triển khai theo: migration → BE (feature flag `NOTIFICATIONS_ENABLED`; `emit()` no-op khi tắt; **[v2]** flag này cũng che các route `/notification-broadcasts` và nav item) → FE.
 

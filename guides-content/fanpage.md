@@ -67,7 +67,7 @@ Danh sách việc cần làm của bạn: các Page còn hoạt động (không 
 - Bấm vào 3 ô tóm tắt (hoặc thanh chuyển nhóm) để xem từng nhóm; góc phải ghi giờ **bot quét gần nhất**.
 - Chỉ cần **một** người phụ trách đăng là Page biến mất khỏi danh sách của **tất cả** người phụ trách Page đó.
 - Hết việc sẽ hiện *"Hôm nay không còn Page nào cần đăng gấp"*.
-- Mục **Fanpage** ở thanh bên có **số đỏ** = số Page đang cần hành động (cùng nguồn với tab này).
+- Mục **Quản lý Fanpage** ở thanh bên có **số đỏ** = số Page đang cần hành động (cùng nguồn với tab này).
 
 ### Danh sách
 
@@ -157,7 +157,7 @@ Xếp hạng người phụ trách có đóng góp dữ liệu trong kỳ, gồm
 
 ### Đã lưu trữ
 
-Page đã đóng hẳn: ẩn khỏi danh sách chính, bị loại khỏi thống kê và nhắc việc nhưng **giữ nguyên toàn bộ lịch sử**. Có thể **Bỏ lưu trữ** bất cứ lúc nào. **Xoá vĩnh viễn** chỉ làm được từ tab này.
+Page đã đóng hẳn: ẩn khỏi danh sách chính, bị loại khỏi thống kê và nhắc việc nhưng **giữ nguyên toàn bộ lịch sử**. Có thể **Bỏ lưu trữ** bất cứ lúc nào. **Xoá vĩnh viễn** chỉ làm được từ tab này và chỉ với Page **đang lưu trữ**: nếu người khác vừa **Bỏ lưu trữ** Page đó, thao tác xoá bị chặn (tải lại trang để thấy trạng thái mới). Page đã lưu trữ cũng không gắn/gỡ UTM hay đổi Page chính được, hãy bỏ lưu trữ trước.
 
 ## Khung chi tiết của một Page
 
@@ -177,6 +177,7 @@ Bấm tên Page để mở. Các tab:
 - Page **đầu tiên** gắn một UTM tự thành **Page chính** của UTM đó.
 - **Đổi Page chính** làm số liệu cả các kỳ cũ dồn sang Page chính mới — hộp xác nhận sẽ cảnh báo trước. Cần quyền sửa trên **cả hai** Page.
 - **Gỡ UTM khỏi Page chính** khi UTM còn Page khác sẽ bị chặn: hãy chọn Page chính mới trước.
+- **Xoá vĩnh viễn một Page đang là Page chính** của UTM dùng chung: Page gắn UTM đó **sớm nhất** còn lại (ưu tiên Page chưa lưu trữ) tự lên làm Page chính, nên khách của UTM không bị rơi về *Chưa quy về Page*.
 - UTM hạn chế mà bạn không có quyền dùng hiện tên *"UTM hạn chế"* và bị khoá, không gỡ được.
 
 ### Tab Nhật ký cập nhật
@@ -231,7 +232,7 @@ Thông báo chỉ gửi **sau 17:00 giờ Việt Nam** cho Page chưa đăng hô
 - **Chỉ Page còn hoạt động mới được tính** vào thống kê, thẻ KPI, tab **Hôm nay** và nhắc việc. Page đã **lưu trữ** hoặc có tình trạng chặn (như *Tạm ngừng*, *Bị khoá*, *Đã bỏ*) bị loại ra. Muốn tạm ngừng một Page, đổi **Tình trạng Page** sang *Tạm ngừng*.
 - Người tạo Page mặc định là người phụ trách. Chỉ người có quyền Sửa Fanpage phạm vi **Phòng ban** hoặc **Tất cả** mới giao Page cho người khác (phòng ban: chỉ giao trong phòng ban mình quản lý).
 - **Nền tảng, Tình trạng đã khoá** không chọn được cho dữ liệu mới; dữ liệu cũ vẫn hiện đúng. Các danh mục này không xoá được.
-- **Bài đăng và số liệu không ai xoá được** (kể cả Admin). **Xoá Page, ghi chú** mặc định chỉ **Admin**. Xoá Page sẽ xoá luôn toàn bộ bài đăng, ghi chú và số liệu của Page đó — nên ưu tiên **Lưu trữ**.
+- **Bài đăng và số liệu không ai xoá được** (kể cả Admin). **Xoá Page, ghi chú** mặc định chỉ **Admin**. Chỉ xoá được Page **đã lưu trữ** (lưu trữ trước, rồi xoá ở tab **Đã lưu trữ**). Xoá Page sẽ xoá luôn toàn bộ bài đăng, ghi chú và số liệu của Page đó — nên ưu tiên chỉ **Lưu trữ**.
 - **Tiền nạp theo Page** chỉ hiện khi **đủ cả bốn điều kiện**: có quyền xem tiền nạp theo Page; khách nằm trong phạm vi xem khách hàng của bạn; tab **Tiền nạp** của khách hàng không bị Admin ẩn với bạn; và chỉ hiển thị **Tổng nạp**. Thiếu một điều kiện thì cột tiền **biến mất hoàn toàn** (không hiện số 0).
 
 ## Vì sao tôi không thấy …?

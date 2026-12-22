@@ -11,7 +11,7 @@ permissions: [roles.manage]
 
 ## Trang này để làm gì
 
-Trang **Phân quyền** cho phép tạo **Role tuỳ chỉnh** và quyết định mỗi Role được làm gì (xem, sửa, xoá, duyệt...) trên từng chức năng. Thay đổi ở đây tác động trực tiếp tới API; Sidebar và các nút bấm tự ẩn/hiện theo trong tối đa khoảng 60 giây, không cần triển khai lại.
+Trang **Phân quyền** cho phép tạo **Role tuỳ chỉnh** và quyết định mỗi Role được làm gì (xem, sửa, xoá, duyệt...) trên từng chức năng. Thay đổi ở đây có hiệu lực gần như ngay với hệ thống (áp dụng từ lần thao tác tiếp theo của người dùng); Sidebar và các nút bấm trên máy người khác tự ẩn/hiện theo sau vài phút (trong giờ làm việc) hoặc ngay khi họ tải lại trang, không cần triển khai lại.
 
 ## Ai dùng được & thấy gì
 
@@ -46,7 +46,7 @@ permission-matrix viewer=view
 
 - **Sửa quyền** (hoặc **Xem quyền** nếu bạn chỉ có `roles.view`): mở ngăn Ma trận quyền.
 - **Sửa tên**: đổi tên hiển thị, mô tả, màu. **Mã Role (code)** chỉ nhập lúc tạo và không đổi được sau đó.
-- **Xoá**: chỉ có ở Role không phải Hệ thống. Khi xoá, những nhân viên đang mang Role đó được chuyển về Role `employee`.
+- **Xoá**: chỉ có ở Role không phải Hệ thống. Khi xoá, những nhân viên đang mang Role đó được chuyển về Role `employee`. Không xoá được Role đang là Role duy nhất giữ quyền `roles.manage` (xem Quy tắc bên dưới).
 
 **Ngăn Ma trận quyền**: quyền được nhóm theo chức năng. Mỗi dòng có ô tích, tên hành động, mô tả, và (khi đã tích, quyền có phạm vi) bộ chọn phạm vi. Thẻ cam **Ghi đè** hiện khi dòng đó khác với ma trận Toàn cục.
 
@@ -62,7 +62,7 @@ override-layers layer=global
 override-layers layer=position
 ```
 
-Ở tab Theo phòng ban/Theo Vị trí, chọn đối tượng từ danh sách (mục đang có override ghi thêm "(đang override)"); nút **Gỡ override** đưa đối tượng về dùng lại tầng trước.
+Ở tab Theo phòng ban/Theo Vị trí, chọn đối tượng từ danh sách (mục đang có override ghi thêm "(đang override)"); nút **Gỡ override** đưa đối tượng về dùng lại tầng trước. Nút **Chép từ...** lấy quyền hiệu lực của một phòng ban/Vị trí khác (có thể của Role khác) đổ vào bảng đang mở; cấu hình chỉ được ghi khi bạn kiểm tra lại và bấm **Lưu thay đổi**.
 
 ### Ẩn/hiện cột và tab
 
@@ -78,16 +78,17 @@ ui-visibility-matrix
 - Ma trận **Toàn cục** không có khái niệm "từ chối"; từ chối chỉ có ở override theo phòng ban/Vị trí.
 - Lưu ma trận **Toàn cục** chỉ ghi đè phần Toàn cục, **không xoá** các override phòng ban/Vị trí đã đặt.
 - Không thể tự tạo quyền mới ở đây: danh mục quyền do đội phát triển thêm sẵn. Trang chỉ bật/tắt các quyền đó.
-- Hệ thống chặn gỡ `roles.manage` khỏi Role cuối cùng còn giữ quyền này, để không ai bị khoá khỏi trang Phân quyền.
+- Hệ thống chặn gỡ `roles.manage` khỏi Role cuối cùng còn giữ quyền này ở ma trận **Toàn cục**, và chặn cả việc **xoá** Role đó, để không ai bị khoá khỏi trang Phân quyền. Override theo phòng ban/Vị trí không được tính là "còn giữ". Muốn gỡ hoặc xoá, hãy bật `roles.manage` cho một Role khác ở ma trận Toàn cục trước.
 - Chỉ **Root Admin** (Role `admin` và được đánh dấu Root Admin) luôn có mọi quyền, bất kể ma trận. Admin thường vẫn đi theo ma trận như Role khác.
-- Role hệ thống không xoá được; Role tuỳ chỉnh xoá được kể cả khi còn người dùng (họ được chuyển về `employee`).
+- Role hệ thống không xoá được; Role tuỳ chỉnh xoá được kể cả khi còn người dùng (họ được chuyển về `employee`), trừ khi đó là Role duy nhất còn giữ `roles.manage`.
 
 ## Vì sao tôi không thấy …?
 
 - Không thấy mục **Phân quyền** ở menu: bạn thiếu `roles.view`.
 - Không có nút **Tạo Role mới**, **Sửa tên**, **Xoá** hoặc tab Theo phòng ban/Theo Vị trí: bạn thiếu `roles.manage`.
 - Vào tab Theo phòng ban thấy cảnh báo thiếu quyền: cần thêm `departments.view` (tương tự `positions.view` cho Vị trí).
-- Vừa đổi quyền mà người khác chưa thấy thay đổi: chờ tối đa khoảng 60 giây hoặc tải lại trang.
+- Vừa đổi quyền mà người khác chưa thấy thay đổi trên giao diện: chờ vài phút hoặc nhờ họ tải lại trang (quyền thật đã có hiệu lực gần như ngay khi lưu).
+- Lưu hoặc xoá Role báo không thể gỡ quyền "Quản lý phân quyền": Role này đang là Role duy nhất giữ `roles.manage` ở ma trận Toàn cục. Bật quyền đó cho một Role khác trước.
 
 ## Xem thêm
 

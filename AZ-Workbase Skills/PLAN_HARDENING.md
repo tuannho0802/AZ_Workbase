@@ -8,7 +8,7 @@
 
 **Đã có, không làm:**
 - Sao lưu DB: `.github/workflows/db-backup.yml` (GitHub Action -> Google Drive).
-- Health check: đã có API keep-alive.
+- Health check: đã có API keep-alive (từ commit 2d6f74e giới hạn 20 lần/phút/IP qua `ThrottlerDirectIpGuard`, lỗi DB không còn trả nguyên văn; xem `backend/src/keep-alive/keep-alive.controller.ts`).
 - Cron hiện tại: giữ nguyên, không đụng.
 - Nghiệp vụ Task / Customer / UTM / Group / Chấm công / Nghỉ phép: ngoài phạm vi.
 
@@ -84,6 +84,8 @@
 - [ ] Thêm `headers()`: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `Strict-Transport-Security`.
 - [ ] CSP: **Report-Only trước** (1–2 tuần), rồi mới enforce. Cần cho phép: `style-src 'unsafe-inline'` (antd CSS-in-JS), `img-src` domain B2/CDN ảnh, `connect-src` domain API **và domain Sentry (P5)**, font nếu dùng.
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** CSP trong `frontend/next.config.js` đã được nới thêm `'wasm-unsafe-eval'` + `https://cdn.jsdelivr.net` (script-src, connect-src) cho trang Công cụ tài liệu (OCR/pdf.js chạy WebAssembly); thêm `X-Robots-Tag` (FE + BE `security-headers.ts`) và `poweredByHeader: false`. CSP vẫn Report-Only, `script-src` còn `'unsafe-inline'`: cần xem lại console trình duyệt thật (gồm `/cong-cu-tai-lieu`) trước khi bật `CSP_ENFORCE=true`.
+
 **Rủi ro:** CSP dễ chặn nhầm. **Rollback:** xoá cấu hình `headers()`.
 **Xong khi:** mọi trang chính mở bình thường, console không còn vi phạm CSP, Swagger vẫn dùng được.
 
@@ -113,6 +115,8 @@ Lý do: trình duyệt tự hiện hộp thoại đăng nhập khi mở trang (k
 
 **Xong khi:** ném thử 1 lỗi ở FE và 1 lỗi ở BE thấy trên dashboard Sentry, payload không chứa PII.
 
+> ⚠️ **Cần rà soát lại (22/12/2026, commit 2d6f74e):** Sentry đã nhận lỗi production (WORKFLOW_LOG 06/10/2026, ECONNRESET ở JwtStrategy) nhưng chưa có ghi nhận nào xác nhận payload trên dashboard không chứa PII (`backend/src/common/observability/sentry-scrub.ts`, cấu hình Sentry FE). Cần chủ dự án kiểm 1 sự kiện thật.
+
 ## P6 — CI kiểm tra tự động khi push/PR
 
 **Mục tiêu:** phát hiện lỗi build/test trước khi deploy.
@@ -129,23 +133,25 @@ Lý do: trình duyệt tự hiện hộp thoại đăng nhập khi mở trang (k
 **Mục tiêu:** trang hướng dẫn mà người có quyền tự soạn/sửa/xoá được, mỗi vai trò chỉ thấy phần dành cho mình. **Phase này cần migration.**
 
 **Dữ liệu (migration mới, timestamp > mọi migration hiện có):**
-- [ ] Bảng `guides`: `id`, `title`, `slug` (unique), `content` (TEXT, Markdown), `sort_order`, `is_published`, `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at` (xoá mềm, đúng quy ước dự án).
-- [ ] Bảng `guide_roles` (`guide_id`, `role_id`): guide hiển thị cho những role nào. Không có dòng nào = mọi role đăng nhập đều thấy. Dùng `roles` động của hệ thống, không hardcode tên role.
-- [ ] Seed permission mới trong cùng migration: `guides.manage` (tạo/sửa/xoá/xuất bản, **gán mặc định chỉ role `admin`**). Xem guide **không cần permission riêng**: ai đăng nhập cũng xem được guide đã xuất bản và đúng role của mình. Người dùng khác được cấp `guides.manage` qua ma trận quyền sẵn có (Toàn cục hoặc override phòng ban).
-- [ ] Cột `string | null` trong entity khai `type: 'varchar'` tường minh.
+- [x] Bảng `guides`: `id`, `title`, `slug` (unique), `content` (TEXT, Markdown), `sort_order`, `is_published`, `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at` (xoá mềm, đúng quy ước dự án).
+- [x] Bảng `guide_roles` (`guide_id`, `role_id`): guide hiển thị cho những role nào. Không có dòng nào = mọi role đăng nhập đều thấy. Dùng `roles` động của hệ thống, không hardcode tên role.
+- [x] Seed permission mới trong cùng migration: `guides.manage` (tạo/sửa/xoá/xuất bản, **gán mặc định chỉ role `admin`**). Xem guide **không cần permission riêng**: ai đăng nhập cũng xem được guide đã xuất bản và đúng role của mình. Người dùng khác được cấp `guides.manage` qua ma trận quyền sẵn có (Toàn cục hoặc override phòng ban).
+- [x] Cột `string | null` trong entity khai `type: 'varchar'` tường minh.
 
 **Backend (`modules/guides/`):**
-- [ ] `GET /guides` (danh sách theo role người gọi, chỉ bản đã xuất bản), `GET /guides/:slug`, và nhóm quản trị `POST/PATCH/DELETE /guides`, `GET /guides/manage/all` dùng `@RequirePermission('guides.manage')`. Admin cố định vẫn bypass ở `PermissionGuard`, `RolesService.getMyPermissions()` như quy ước.
-- [ ] DTO có validation; ghi `AuditService.logAction` cho create/update/delete; dùng `Logger`.
-- [ ] Kiểm tra quyền xem ở BE (không chỉ ẩn ở FE): user không thuộc role được gán thì `404/403`.
+- [x] `GET /guides` (danh sách theo role người gọi, chỉ bản đã xuất bản), `GET /guides/:slug`, và nhóm quản trị `POST/PATCH/DELETE /guides`, `GET /guides/manage/all` dùng `@RequirePermission('guides.manage')`. Admin cố định vẫn bypass ở `PermissionGuard`, `RolesService.getMyPermissions()` như quy ước.
+- [x] DTO có validation; ghi `AuditService.logAction` cho create/update/delete; dùng `Logger`.
+- [x] Kiểm tra quyền xem ở BE (không chỉ ẩn ở FE): user không thuộc role được gán thì `404/403`.
 
 **Frontend:**
-- [ ] Trang `/huong-dan`: sidebar mục lục + vùng nội dung. Mục menu hiển thị cho mọi role đăng nhập.
-- [ ] Nút Tạo/Sửa/Xoá/Xuất bản chỉ hiện khi `can('guides.manage')` (hook `useMyPermissions`), không hardcode `role === 'admin'`.
-- [ ] Trình soạn: Markdown có xem trước, chọn role được xem, thứ tự sắp xếp, bật/tắt xuất bản.
-- [ ] **Render Markdown an toàn:** dùng `react-markdown` **không bật HTML thô** (hoặc thêm sanitize), chặn `javascript:` trong link. Đây là nội dung do người dùng nhập nên là nguồn XSS, đặc biệt khi token nằm trong storage.
-- [ ] Hình ảnh trong guide: giai đoạn đầu chỉ cho link ảnh/đính kèm bằng luồng presign B2 sẵn có; không tự viết luồng upload mới.
-- [ ] Cập nhật tài liệu: thêm `guides.manage` vào `PERMISSIONS.md`.
+- [x] Trang `/huong-dan`: sidebar mục lục + vùng nội dung. Mục menu hiển thị cho mọi role đăng nhập.
+- [x] Nút Tạo/Sửa/Xoá/Xuất bản chỉ hiện khi `can('guides.manage')` (hook `useMyPermissions`), không hardcode `role === 'admin'`.
+- [x] Trình soạn: Markdown có xem trước, chọn role được xem, thứ tự sắp xếp, bật/tắt xuất bản.
+- [x] **Render Markdown an toàn:** dùng `react-markdown` **không bật HTML thô** (hoặc thêm sanitize), chặn `javascript:` trong link. Đây là nội dung do người dùng nhập nên là nguồn XSS, đặc biệt khi token nằm trong storage.
+- [x] Hình ảnh trong guide: giai đoạn đầu chỉ cho link ảnh/đính kèm bằng luồng presign B2 sẵn có; không tự viết luồng upload mới.
+- [x] Cập nhật tài liệu: thêm `guides.manage` vào `PERMISSIONS.md`.
+
+> Ghi chú thực hiện: migration `1785500000000-CreateGuidesSystem` (+ các migration guide mở rộng tới `1786000000000-AddGuideExclusions`), `content` dùng MEDIUMTEXT thay vì TEXT, phạm vi xem mở rộng thêm Vị trí/Phòng ban/permission/loại trừ, có thêm `GET /guides/manage/{roles,positions,departments,permissions}`. Commit 2d6f74e thêm khoá lạc quan: `PATCH /guides/:id` nhận `expectedUpdatedAt`, lệch với DB trả 409 (2 người cùng sửa không ghi đè im lặng); slug dạng `deleted-<số>-...` bị chặn vì trùng dạng slug của bài đã xoá.
 
 **Xong khi:** admin tạo/sửa/xoá được; user thường chỉ thấy guide đúng role và không thấy nút quản trị; user được cấp `guides.manage` thao tác được; gọi API trực tiếp bằng token user thường vào endpoint quản trị nhận `403`; test BE cho phân quyền pass.
 
@@ -159,7 +165,7 @@ Lý do: trình duyệt tự hiện hộp thoại đăng nhập khi mở trang (k
 - [ ] Giai đoạn 2 (tuỳ chọn, sau P7): tìm cả tiêu đề hướng dẫn mà user được xem.
 - [x] Dùng component antd (Modal + Input + List) hoặc thư viện nhỏ; không thêm thư viện nặng. Có `dynamic import`.
 
-> Ghi chú thực hiện: `nav-config.tsx` vốn đã là nguồn chung của sidebar/trang chủ nên chỉ tái dùng `getVisibleNavItems()`. `ui-visibility` hiện chỉ có resource `customers` (cột/tab/trường), không có mục menu nào ẩn theo cơ chế đó. Giai đoạn 2 để trống vì P7 chưa làm.
+> Ghi chú thực hiện: `nav-config.tsx` vốn đã là nguồn chung của sidebar/trang chủ nên chỉ tái dùng `getVisibleNavItems()`. `ui-visibility` hiện chỉ có resource `customers` (cột/tab/trường), không có mục menu nào ẩn theo cơ chế đó. Giai đoạn 2 để trống vì P7 chưa làm. (Cập nhật 22/12/2026: P7 đã xong nhưng giai đoạn 2 vẫn chưa làm, `CommandPalette.tsx` chỉ tìm mục menu. Mục "Công cụ tài liệu" thêm ở 2d6f74e tự hiện trong Ctrl+K theo quyền `document_tools.use` vì dùng chung `nav-config.tsx`.)
 
 **Xong khi:** Ctrl+K mở được trên mọi trang dashboard, mỗi role chỉ thấy đúng các trang trong sidebar của mình, không xung đột phím tắt với ô nhập liệu.
 
@@ -182,14 +188,14 @@ Lý do: trình duyệt tự hiện hộp thoại đăng nhập khi mở trang (k
 
 | Phase | Nội dung | Trạng thái | Ngày xong | Ghi chú |
 |---|---|---|---|---|
-| P1 | Nâng gói BE có lỗ hổng + TLS Aiven | [x] | 2026-10-01 | Audit prod: 16 -> 5 (còn xlsx high -> P2; exceljs/uuid -> không áp dụng; @nestjs/swagger/js-yaml moderate -> chờ swagger 12). TLS: bỏ fallback `rejectUnauthorized:false` |
+| P1 | Nâng gói BE có lỗ hổng + TLS Aiven | [x] | 2026-10-01 | Audit prod: 16 -> 5 (còn xlsx high -> P2; exceljs/uuid -> không áp dụng; @nestjs/swagger/js-yaml moderate -> chờ swagger 12). TLS: bỏ fallback `rejectUnauthorized:false` (thiếu `DB_CA_CERT` ở production thì dừng app; chỉ cho kết nối không xác thực khi chủ động đặt `DB_SSL_ALLOW_INSECURE=true`) |
 | P2 | Thay `xlsx` (BE -> FE), hỗ trợ CSV | [x] | 2026-10-01 | BE: exceljs (.xlsx) + papaparse (.csv); FE: file mẫu tĩnh `public/templates/` sinh bằng `backend/scripts/generate-import-templates.ts`. Đã gỡ `xlsx` khỏi cả 2 package.json; audit prod BE: 0 high |
 | P3 | Header bảo mật (BE + FE) | [x] | 2026-10-01 | BE: `helmet` (CSP chặt cho API, nới riêng cho Swagger + landing, CORP cross-origin). FE: `headers()` + CSP **Report-Only** (bật enforce bằng env `CSP_ENFORCE=true`). Chưa xem console trình duyệt thật |
 | P4 | Bảo vệ Swagger (Basic auth, admin) | [x] | 2026-10-01 | Middleware Basic auth + `AuthService.verifySwaggerAdmin()` (chỉ role admin), rate limit 5 lần sai/15 phút/IP (RAM từng instance), `SWAGGER_ENABLED=false` để tắt hẳn. Chưa thử trên Vercel thật |
 | P5 | Sentry + `(dashboard)/error.tsx` | [x] | 2026-10-01 | Code xong + test pass. **Chưa xác nhận trên Sentry thật** (cần tạo 2 project + đặt env trên Vercel, ném thử 1 lỗi FE + 1 lỗi BE, xem payload không có PII). BE: `@sentry/nestjs` v11, filter chỉ gửi 5xx; FE: `@sentry/nextjs` v11, không Replay |
-| P6 | CI tự động | [ ] | | |
-| P7 | Hướng dẫn sử dụng động (có migration) | [~] | | BE + FE `/huong-dan` xong (đã build/test); còn: chạy migration trên DB thật, kiểm tra UI thủ công |
-| P8 | Ctrl+K theo quyền | [ ] | | |
+| P6 | CI tự động | [x] | | Đã có `.github/workflows/ci.yml` (PR + push `main`): BE `npm ci` -> tsc -> `nest build` -> jest; FE `npm ci` -> `next typegen` -> tsc -> vitest -> `next build`; job `npm audit --omit=dev --audit-level=high` chỉ cảnh báo (`continue-on-error`). Không rõ ngày xong (bảng chưa được tick lúc làm) |
+| P7 | Hướng dẫn sử dụng động (có migration) | [x] | 2026-10-02 | BE + FE `/huong-dan` xong (đã build/test), đã mở rộng nhiều đợt sau (Vị trí/Phòng ban/loại trừ, `guides-content/` + `npm run guides:sync`). Việc chạy migration trên DB thật + kiểm UI thủ công là của chủ dự án, WORKFLOW_LOG không ghi nhận trực tiếp |
+| P8 | Ctrl+K theo quyền | [x] | 2026-10-01 | `CommandPalette.tsx` + `HeaderSearchTrigger.tsx` (ô tìm trên Header), lọc bằng `getVisibleNavItems()`. Giai đoạn 2 (tìm tiêu đề hướng dẫn) chưa làm |
 
 **Thứ tự đề xuất:** P1 -> P2 (BE) -> P6 -> P3 -> P4 -> P5 -> P2 (FE) -> P7 -> P8.
 Lý do đưa P6 lên sớm: có CI trước khi làm các phase thay đổi lớn giúp bắt lỗi sớm. P8 sau P7 để có thể tìm luôn hướng dẫn.

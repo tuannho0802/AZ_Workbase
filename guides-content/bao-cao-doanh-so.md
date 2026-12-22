@@ -59,7 +59,7 @@ report-period-explainer period=week
 report-period-explainer period=quarter
 ```
 
-Với **Tuỳ chọn**, chọn khoảng **Từ ngày → Đến ngày**; kỳ so sánh (ở tab Marketing) là khoảng cùng số ngày ngay trước đó.
+Với **Tuỳ chọn**, chọn khoảng **Từ ngày → Đến ngày**; kỳ so sánh (ở tab Marketing) là khoảng cùng số ngày ngay trước đó. Khoảng tự chọn dài **tối đa 1830 ngày** (khoảng 5 năm); chọn dài hơn thì báo cáo không tải và hiện lỗi, hãy thu hẹp lại.
 
 ## 6 tab, mỗi tab một câu hỏi
 
@@ -135,6 +135,7 @@ Muốn sửa khách thật, vào trang [Khách hàng](/huong-dan/khach-hang).
 - Báo cáo **tính trực tiếp từ dữ liệu mỗi lần mở**, không lưu sẵn. Khách đổi trạng thái hoặc khoản nạp nhập trễ sẽ thay đổi số của kỳ tương ứng.
 - Doanh thu và số khách ở tab Doanh thu / Doanh số khách / Chất lượng data **gắn với Sales chính** của khách (xem [Chia data](/huong-dan/chia-data)). Khách chưa có Sales chính không có dòng riêng trong các bảng theo nhân viên.
 - Khách trong **Thùng rác** không được tính vào báo cáo.
+- Để tránh quá tải, mỗi người chỉ được tải mỗi loại báo cáo một số lần nhất định trong 1 phút. Nếu đổi kỳ hoặc bấm **Làm mới** liên tục quá nhanh mà số không tải, hãy chờ khoảng một phút rồi thử lại.
 
 ## Vì sao tôi không thấy …?
 
@@ -142,6 +143,7 @@ Muốn sửa khách thật, vào trang [Khách hàng](/huong-dan/khach-hang).
 - **Không có thẻ “… toàn hệ thống”**: phạm vi xem của bạn là Phòng ban hoặc Của tôi; chỉ Admin hoặc vai trò có phạm vi Toàn bộ mới thấy tổng toàn hệ thống.
 - **Thiếu một nhân viên trong bảng**: nhân viên đó không có doanh thu / data trong kỳ này, hoặc khách của họ nằm ngoài phạm vi xem của bạn.
 - **Số thấp hơn mong đợi**: kiểm tra dòng **Đang xem** có đúng kỳ không (kỳ là cả khoảng lịch, và tuần bắt đầu từ Thứ Hai), rồi bấm **Làm mới**.
+- **Báo cáo báo lỗi, không tải khi chọn Tuỳ chọn**: khoảng ngày dài quá 1830 ngày, hãy chọn khoảng ngắn hơn.
 - **Tỷ lệ không bằng “đã chốt ÷ tổng data” bạn tự tính**: do mốc ngày khác nhau; tỷ lệ chính thức dùng data mới của kỳ.
 
 ## Xem thêm

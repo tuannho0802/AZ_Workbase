@@ -4,7 +4,7 @@ Mỗi case có id; spec tương ứng mang id trong tên test để `npx jest -t
 
 | Id | Mức | Lỗi trước khi sửa (đã đo thực tế) | Sửa | Spec |
 |---|---|---|---|---|
-| LR-RACE-01 | Cao | 3 lệnh duyệt song song 1 đơn phép năm 3 ngày -> cả 3 trả 200, quỹ phép 8.5 về -0.5 | `approve()` chốt trạng thái bằng `UPDATE ... WHERE id AND status='pending'`, chỉ request thắng mới trừ phép; request thua nhận 409 | `leave-requests.service.spec.ts` (LR-RACE) |
+| LR-RACE-01 | Cao | 3 lệnh duyệt song song 1 đơn phép năm 3 ngày -> cả 3 trả 200, quỹ phép 8.5 về -0.5 | `approve()` chốt trạng thái bằng `UPDATE ... WHERE id AND status='pending'`, chỉ request thắng mới trừ phép; request thua nhận 409. Bổ sung 22/12/2026 (commit 2d6f74e, C-LEAVE-3): chốt trạng thái + trừ phép trong CÙNG 1 transaction, trừ bằng UPDATE có điều kiện `annual_leave_balance >= totalDays` (2 đơn KHÁC NHAU duyệt song song không làm số dư âm; không đủ phép -> 400, đơn vẫn Chờ duyệt) | `leave-requests.service.spec.ts` (LR-RACE, C-LEAVE-3) |
 | LR-RACE-02 | Cao | Duyệt + từ chối cùng lúc -> đơn thành REJECTED dù phép đã bị trừ | `reject()` dùng cùng UPDATE có điều kiện | như trên |
 | LR-RACE-03 | Cao | Chủ đơn huỷ đúng lúc quản lý duyệt -> đơn CANCELLED nhưng phép vẫn bị trừ | `cancel()` dùng cùng UPDATE có điều kiện, thua thì giữ nguyên ảnh đính kèm | như trên |
 | LR-RACE-04 | Cao | 2 lần sửa hộ đơn APPROVED cùng lúc -> hoàn/trừ phép 2 lần | Kiểm tra đủ phép trước, ghi đơn bằng UPDATE có điều kiện (trạng thái + loại phép + số ngày đã đọc), chỉ request thắng mới hoàn/trừ | như trên |
@@ -29,3 +29,7 @@ Mỗi case có id; spec tương ứng mang id trong tên test để `npx jest -t
 - `exceljs` -> `archiver` -> `glob@7` / `minimatch@3` (6 advisory moderate): bản vá duy nhất là đổi major exceljs; các đường glob này chỉ dùng khi nén file nội bộ, không nhận mẫu glob từ người dùng.
 - `@sentry/bundler-plugins` -> `minimatch@10.2.6` (FE + BE): chỉ chạy lúc build.
 - Công cụ dev của FE (vitest / vite / typescript-eslint) có advisory nhưng không đưa lên production.
+
+## Đợt rà soát tiếp theo 22/12/2026 (commit 2d6f74e)
+
+Đợt này (lỗi, race condition, rate limit, bảo mật) không lập bảng case trong file này. Mã case nằm trong comment code và tên test, lọc lại bằng `npx jest -t "<mã>"` hoặc grep: `SECURITY-*` (vd `SECURITY-BF-01`, `SECURITY-RL-01/02`, `SECURITY-ADMS-01`, `SECURITY-CRON-01`), `A1-*`/`A2-*` (tài khoản, phân quyền), `B1-*`..`B5-*` (khách hàng, báo cáo, UTM, nhóm liên kết), `C-LEAVE-*`/`C-TASK-*`/`C-ATT-*` (nghỉ phép, công việc, chấm công), `S1`..`S9`/`F-1`/`K1`/`K2`/`N4`/`N7` (lưu trữ, fanpage, KPI, hướng dẫn, keep-alive). Quy ước chống race / rate limit / lưu file rút ra từ đợt này: `SKILL_NESTJS_BACKEND.md` mục 8, 16, 17.
