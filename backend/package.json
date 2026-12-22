@@ -141,6 +141,9 @@
     },
     "typeorm": {
       "glob": "^14.0.8"
+    },
+    "@sentry/bundler-plugins": {
+      "glob": "^14.0.8"
     }
   }
 }

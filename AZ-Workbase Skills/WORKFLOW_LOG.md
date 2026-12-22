@@ -9750,3 +9750,17 @@ VPS báo Facebook "Invalid request - please try starting the flow from beginning
 **Phát hành:** commit `[release]` -> bot-v1.2.3; VPS tự cập nhật (hoặc bấm "Cập nhật ngay"). Không đổi backend / frontend.
 
 ---
+
+## [2026-12-22 11:20] | CI Audit BE + FE: vá các lỗ hổng npm audit (mysql2, papaparse, vite, semver, glob/minimatch) | [Status: Success]
+
+**Actor:** Agent
+**Yêu cầu:** CI `npm audit --omit=dev --audit-level=high` lỗi ở backend (mysql2 high - SQL injection khi NO_BACKSLASH_ESCAPES, papaparse high - DoS CSV, semver / glob / minimatch moderate) và frontend (vite critical - RCE dev server qua @sentry/cloudflare, semver / glob / minimatch moderate).
+
+**Đã làm:**
+- `npm audit fix --omit=dev` (không đổi major): backend mysql2 -> 3.27.0, papaparse -> 5.7.2, semver -> 7.8.6; frontend vite -> 8.4.5, semver (sharp) -> 7.8.6.
+- glob / minimatch (qua `@sentry/bundler-plugins` -> glob 13.x): `npm audit fix` không vá được -> thêm `overrides` `"@sentry/bundler-plugins": { "glob": "^14.0.8" }` ở cả backend và frontend (cùng cách đã làm cho typeorm).
+- Kết quả: `npm audit --omit=dev` = **0 lỗ hổng** ở cả backend và frontend.
+
+**Kiểm thử:** BE `tsc` + `nest build` OK, jest 3663/3663, chạy thử backend với mysql2 mới gọi `/customers` + `/customers/stats/period` OK. FE `tsc`, `next build` OK, vitest 1837/1837 (234 file).
+
+---
