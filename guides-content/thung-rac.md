@@ -2,7 +2,7 @@
 title: Thùng rác
 slug: thung-rac
 sortOrder: 90
-published: false
+published: true
 roles: []
 positions: []
 departments: []

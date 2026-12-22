@@ -2,7 +2,7 @@
 title: Nhật ký hệ thống
 slug: nhat-ky-he-thong
 sortOrder: 150
-published: false
+published: true
 roles: []
 positions: []
 departments: []

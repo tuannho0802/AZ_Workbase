@@ -2,7 +2,7 @@
 title: Thông báo
 slug: thong-bao
 sortOrder: 50
-published: false
+published: true
 roles: []
 positions: []
 departments: []

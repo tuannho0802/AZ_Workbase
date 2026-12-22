@@ -2,7 +2,7 @@
 title: Sức khoẻ hệ thống
 slug: suc-khoe-he-thong
 sortOrder: 156
-published: false
+published: true
 roles: [admin]
 positions: []
 departments: []

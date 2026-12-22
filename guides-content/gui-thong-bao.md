@@ -2,7 +2,7 @@
 title: Gửi thông báo
 slug: gui-thong-bao
 sortOrder: 51
-published: false
+published: true
 roles: []
 positions: []
 departments: []

@@ -2,7 +2,7 @@
 title: Quản lý nhóm liên kết
 slug: nhom-lien-ket
 sortOrder: 70
-published: false
+published: true
 roles: []
 positions: []
 departments: []

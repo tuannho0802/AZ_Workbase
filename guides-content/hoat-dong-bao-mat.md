@@ -2,7 +2,7 @@
 title: Hoạt động bảo mật
 slug: hoat-dong-bao-mat
 sortOrder: 155
-published: false
+published: true
 roles: []
 positions: []
 departments: []

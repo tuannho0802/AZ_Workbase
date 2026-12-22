@@ -2,7 +2,7 @@
 title: Phòng ban
 slug: phong-ban
 sortOrder: 120
-published: false
+published: true
 roles: []
 positions: []
 departments: []

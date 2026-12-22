@@ -2,7 +2,7 @@
 title: Quản lý Loại phép
 slug: loai-phep
 sortOrder: 45
-published: false
+published: true
 roles: []
 positions: []
 departments: []

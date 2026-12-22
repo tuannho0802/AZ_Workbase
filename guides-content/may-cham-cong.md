@@ -2,7 +2,7 @@
 title: Máy chấm công
 slug: may-cham-cong
 sortOrder: 160
-published: false
+published: true
 roles: []
 positions: []
 departments: []

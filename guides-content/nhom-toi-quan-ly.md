@@ -2,7 +2,7 @@
 title: Nhóm tôi quản lý
 slug: nhom-toi-quan-ly
 sortOrder: 80
-published: false
+published: true
 roles: []
 positions: []
 departments: []

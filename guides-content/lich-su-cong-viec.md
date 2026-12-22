@@ -2,7 +2,7 @@
 title: Lịch sử Công việc
 slug: lich-su-cong-viec
 sortOrder: 13
-published: false
+published: true
 roles: []
 positions: []
 departments: []

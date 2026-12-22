@@ -2,7 +2,7 @@
 title: Thông báo đẩy trên điện thoại & máy tính
 slug: thong-bao-day
 sortOrder: 77
-published: false
+published: true
 roles: []
 positions: []
 departments: []

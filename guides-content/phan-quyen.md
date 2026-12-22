@@ -2,7 +2,7 @@
 title: Phân quyền
 slug: phan-quyen
 sortOrder: 140
-published: false
+published: true
 roles: []
 positions: []
 departments: []

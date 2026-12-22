@@ -2,7 +2,7 @@
 title: Cài đặt giao diện
 slug: cai-dat
 sortOrder: 76
-published: false
+published: true
 roles: []
 positions: []
 departments: []

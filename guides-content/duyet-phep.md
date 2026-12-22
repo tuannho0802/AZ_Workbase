@@ -2,7 +2,7 @@
 title: Duyệt phép
 slug: duyet-phep
 sortOrder: 16
-published: false
+published: true
 roles: []
 positions: []
 departments: []

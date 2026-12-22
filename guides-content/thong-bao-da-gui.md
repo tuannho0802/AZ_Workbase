@@ -2,7 +2,7 @@
 title: Thông báo đã gửi
 slug: thong-bao-da-gui
 sortOrder: 52
-published: false
+published: true
 roles: []
 positions: []
 departments: []

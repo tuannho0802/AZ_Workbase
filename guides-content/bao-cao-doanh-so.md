@@ -2,7 +2,7 @@
 title: Báo cáo doanh số
 slug: bao-cao-doanh-so
 sortOrder: 85
-published: false
+published: true
 roles: []
 positions: []
 departments: []

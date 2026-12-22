@@ -2,7 +2,7 @@
 title: Báo cáo data lỗi
 slug: bao-cao-data-loi
 sortOrder: 100
-published: false
+published: true
 roles: []
 positions: []
 departments: []

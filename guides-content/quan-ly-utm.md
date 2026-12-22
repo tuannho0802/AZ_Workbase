@@ -2,7 +2,7 @@
 title: Quản lý UTM
 slug: quan-ly-utm
 sortOrder: 60
-published: false
+published: true
 roles: []
 positions: []
 departments: []

@@ -2,7 +2,7 @@
 title: Nghỉ phép
 slug: nghi-phep
 sortOrder: 15
-published: false
+published: true
 roles: []
 positions: []
 departments: []

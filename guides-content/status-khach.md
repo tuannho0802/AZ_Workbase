@@ -2,7 +2,7 @@
 title: Quản lý Status khách
 slug: status-khach
 sortOrder: 40
-published: false
+published: true
 roles: []
 positions: []
 departments: []

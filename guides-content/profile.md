@@ -2,7 +2,7 @@
 title: Profile
 slug: profile
 sortOrder: 75
-published: false
+published: true
 roles: []
 positions: []
 departments: []

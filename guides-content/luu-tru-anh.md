@@ -2,7 +2,7 @@
 title: Quản lý lưu trữ ảnh
 slug: luu-tru-anh
 sortOrder: 170
-published: false
+published: true
 roles: []
 positions: []
 departments: []

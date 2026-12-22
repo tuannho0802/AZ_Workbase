@@ -2,7 +2,7 @@
 title: Nhân viên
 slug: nhan-vien
 sortOrder: 110
-published: false
+published: true
 roles: []
 positions: []
 departments: []

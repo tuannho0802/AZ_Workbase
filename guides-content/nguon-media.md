@@ -2,7 +2,7 @@
 title: Quản lý nguồn
 slug: nguon-media
 sortOrder: 55
-published: false
+published: true
 roles: []
 positions: []
 departments: []

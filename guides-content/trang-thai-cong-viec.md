@@ -2,7 +2,7 @@
 title: Quản lý Trạng thái công việc
 slug: trang-thai-cong-viec
 sortOrder: 12
-published: false
+published: true
 roles: []
 positions: []
 departments: []

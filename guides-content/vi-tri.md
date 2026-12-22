@@ -2,7 +2,7 @@
 title: Vị trí
 slug: vi-tri
 sortOrder: 130
-published: false
+published: true
 roles: []
 positions: []
 departments: []
